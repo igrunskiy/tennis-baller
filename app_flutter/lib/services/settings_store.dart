@@ -12,8 +12,8 @@ class AppSettings {
 
   const AppSettings({
     this.polarity = const MotorPolarity(),
-    this.mountHeightM = 0.30,
-    this.nominalPitchDownDeg = 21.0,
+    this.mountHeightM = 0.435,
+    this.nominalPitchDownDeg = 15.0,
     this.basketCapacity = 24,
   });
 
@@ -50,9 +50,9 @@ class AppSettings {
           invertRight: (m['invertRight'] as bool?) ?? false,
           invertIntake: (m['invertIntake'] as bool?) ?? false,
         ),
-        mountHeightM: (m['mountHeightM'] as num?)?.toDouble() ?? 0.30,
+        mountHeightM: (m['mountHeightM'] as num?)?.toDouble() ?? 0.435,
         nominalPitchDownDeg:
-            (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 21.0,
+            (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 15.0,
         basketCapacity: (m['basketCapacity'] as num?)?.toInt() ?? 24,
       );
 }

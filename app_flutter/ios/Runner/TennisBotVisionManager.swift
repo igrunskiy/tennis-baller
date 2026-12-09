@@ -47,8 +47,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var pendingSnapshotTag: String?
   private var pendingSnapshotResult: FlutterResult?
 
-  // Latest IMU attitude (degrees)
-  private var latestPitchDownDeg: Double = 21.0
+  // Latest IMU attitude (degrees) — defaults to V8.3 upright 15 deg
+  private var latestPitchDownDeg: Double = 15.0
   private var latestRollDeg: Double = 0.0
 
   // Nominal 4:3 FOV (updated dynamically from activeFormat.videoFieldOfView)

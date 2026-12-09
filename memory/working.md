@@ -1,12 +1,13 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:42 PST
+- **Last Updated:** 2026-12-09 01:53 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 19 + Round 2 Hardware Feedback pushed:**
-1. **Round 2 Hardware Feedback sent** in [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md) for Phase 2 `cad/v8_chassis_full.scad`: `0.42–0.45 m @ 15°` default upright pin hole (+ `0.30 m/21°` compact & `0°/+5°` Shot-Shape), key wired dock to **`LandscapeRight`** (USB-C exiting RIGHT into Right Pod + top lens + native zero-copy orientation + inline charging switch OFF by default), `≥ 55°` clear cone in front of `0.5x` lens, matte black/dark-charcoal ramp & wings (white PETG on sun-hood only), `+15–20 mm` wider TPU funnel flare if plate allows, `3–5 mm` lens dust baffle on `4010` fan duct, `2 mm` TPU arch damper washers, optional unpopulated encoder pads, and confirmed `firmware/src/main.cpp` GPIO pin map.
-2. **Iteration 19 iPhone App fixes:** Fixed critical landscape orientation sync (`Info.plist` supports both `LandscapeRight` + `LandscapeLeft`; `TennisBotVisionManager.swift` syncs preview layer + `AVCaptureVideoDataOutput` + `CoreMotion` roll dynamically so preview/boxes/snapshots are always upright), upgraded Day-1 YCbCr detector from `160×120` → **`320×240`** (zero-alloc buffers, tighter BT.601 optic-yellow thresholds, ~2× range), added projected `268 mm` intake corridor + `SKY` labels on `CourtOverlayPainter`, and added `TennisBot-unsigned.ipa` artifact upload in `.github/workflows/ci.yml`.
+**Iteration 21 complete — V8.3 Phase 2 Hardware ↔ App/Spec 100% Synced:**
+- Hardware thread (`73ec7de`) folded **all 9 Round 2 items** into V8.3 Phase 2 full chassis (`cad/v8_chassis_full.scad`, 23 CGAL-verified X1C STLs across 7 plates).
+- Synced `protocol/tennisbot_spec.json`, `packages/tennisbot_core`, `app_flutter`, and `TennisBotVisionManager.swift` to locked **V8.3 geometry**: `orientation = landscape_right_keyed`, `mount_height_m = 0.435` @ `15.0°` upright default (compact `0.30 m @ 21.0°` toggle), widened `funnel_half_width_m = 0.150` (`300 mm` projected intake corridor), and `default_basket_capacity = 24`.
+- All local tests passing: 5-way spec sync, `5/5` Python (incl. BT.601 YCbCr calibration), `5/5` C++17 ESP32 safety, `14/14` Dart core, `8/8` closed-loop scenarios, `7/7` Flutter tests.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

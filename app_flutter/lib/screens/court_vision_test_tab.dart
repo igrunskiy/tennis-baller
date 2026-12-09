@@ -384,7 +384,7 @@ class CourtVisionTestTab extends StatelessWidget {
                     onPressed: () {
                       final isTall = ctrl.settings.mountHeightM >= 0.36;
                       ctrl.setMountPreset(
-                        heightM: isTall ? 0.30 : 0.42,
+                        heightM: isTall ? 0.30 : 0.435,
                         pitchDownDeg: isTall ? 21.0 : 15.0,
                       );
                     },
@@ -462,11 +462,11 @@ class CourtOverlayPainter extends CustomPainter {
       );
     }
 
-    // 2b. Projected Intake Funnel Corridor (backup-camera guide for 268mm V8.2 funnel)
+    // 2b. Projected Intake Funnel Corridor (backup-camera guide for 300mm V8.3 funnel)
     final corridorPaint = Paint()
       ..color = const Color(0x55CCFF00)
       ..strokeWidth = 1.6;
-    const halfFunnelM = 0.134;
+    final halfFunnelM = pose.funnelHalfWidthM;
     for (final side in [-1.0, 1.0]) {
       final near = _projectGroundToImage(
           geom, imu, side * halfFunnelM, pose.intakeForwardOffsetM + 0.15);

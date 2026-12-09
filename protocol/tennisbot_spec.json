@@ -35,7 +35,7 @@
   "target_phone": {
     "baseline_device": "iPhone 13 (A15, iOS 16+)",
     "lens": "ultra_wide_0.5x",
-    "orientation": "landscape_left_keyed",
+    "orientation": "landscape_right_keyed",
     "capture_width": 1920,
     "capture_height": 1440,
     "near_input_width": 640,
@@ -47,15 +47,15 @@
     "vfov_deg": 86.0
   },
   "camera_pose_default": {
-    "mount_height_m": 0.30,
+    "mount_height_m": 0.435,
     "mount_height_range_m": [0.30, 0.45],
-    "pitch_down_deg": 21.0,
+    "pitch_down_deg": 15.0,
     "pitch_tolerance_deg": 3.0,
     "intake_forward_offset_m": 0.209,
     "ramp_lip_forward_offset_m": 0.097,
-    "funnel_half_width_m": 0.134,
+    "funnel_half_width_m": 0.150,
     "intake_lateral_offset_m": 0.0,
-    "status": "v8_2_low_profile_locked_awaiting_e1_height"
+    "status": "v8_3_phase2_locked"
   },
   "safety_and_fsm": {
     "vision_freshness_ms_normal": 250,

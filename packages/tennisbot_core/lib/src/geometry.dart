@@ -12,6 +12,7 @@ class CameraPose {
   final double vfovDeg;
   final double intakeForwardOffsetM;
   final double intakeLateralOffsetM;
+  final double funnelHalfWidthM;
 
   const CameraPose({
     this.mountHeightM = 0.30,
@@ -21,6 +22,7 @@ class CameraPose {
     this.vfovDeg = 86.0,
     this.intakeForwardOffsetM = 0.209,
     this.intakeLateralOffsetM = 0.0,
+    this.funnelHalfWidthM = 0.150,
   });
 
   double get tanHalfHfov => math.tan(0.5 * hfovDeg * _deg2Rad);
