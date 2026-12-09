@@ -16,6 +16,7 @@
 - Keep detection, tracking, control FSM (`BallChaseFsm`), and BLE transport modular so logic can be unit-tested offline on Linux CI/remote VMs without physical hardware or macOS/Xcode.
 - Document every BLE protocol message or state-machine change in [`memory/long-term/architecture.md`](./architecture.md) alongside firmware & app updates.
 - Verify all CAD geometry and ball-intake mechanics with exact mm-grade vector/force math (Python scripts) before finalizing STLs.
+- **Always Render Preview + Print Breakdown After Every Structural Change (User Preference):** Whenever structural CAD geometry changes, ALWAYS render an updated interactive 3D preview (`<agent-embed>`) showing the exact new structure AND include a concise high-level breakdown of printed plates, parts, mass, and Bambu Lab X1C print time.
 
 ## Safety, Court & Hardware Constraints
 - **Dead-Man Watchdog:** ESP32 MUST cut all motors if BLE commands stop for `> 350 ms` or on disconnect.
