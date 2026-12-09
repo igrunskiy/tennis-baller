@@ -1,13 +1,23 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:04 PST
-- **Last Updated By:** Conversation `34d8a94a-6772-4e21-a7c3-e8ca2e0e185a`
+- **Last Updated:** 2026-12-09 00:08 PST
+- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-Finalize user sign-off on the **Mobile App & Simulation Sandbox Requirements & Design Specification** ([`docs/app-requirements-and-design.md`](../docs/app-requirements-and-design.md)), alongside locking the mechanical pickup mechanism (V7 Twin-Spin leading), then build Phase 1A (`packages/tennisbot_core` + 2-layer simulation sandbox + pluggable 2026 vision model benchmark) and Phase 1B (`app_flutter` + `packages/tennis_vision`).
+**App spec v1.0 REJECTED by 4-agent red team** ([`docs/design-review-adversarial.md`](../docs/design-review-adversarial.md)). Next: user sign-off on decisions D1–D7 there, then revise the spec to v1.1. Proposed gated plan: **Gate 0a** phone perception experiments E1–E7 on a tripod (pixel budget, mount height/tilt, model latency on device, thermal, legs-only person detection, net) **in parallel with Gate 0b** (lock the pickup + electrical fixes) → Gate 0c (lock mount, resolution, model; write `spec.json`) → Gate 1 (collect data) → Gate 2 (lean core + one OS + one Apache model) → Gate 3. Only `tennisbot_core` + `dart test` (thresholds in metres) is allowed before Gate 2.
 
 ## Current State
-- **App & Simulation Sandbox Requirements & Design Complete (`docs/app-requirements-and-design.md`):**
+- **Red-team key findings (2026-12-09):**
+  - At 640 px a ball is ≥8 px only within ~2 m (3.4 px at 5 m), so the effective detection radius is ~2.5 m.
+  - The horizon sits at cy≈0.31, not 0.14. Use the IMU horizon and put thresholds in metres.
+  - The person trigger at 0.89 m sees only legs.
+  - There is no hardware E-stop. Make a latching NC switch on VM mandatory, add a remote stop in the MVP, and add a vision-freshness watchdog (250 ms).
+  - Scope FSM tiers by mode. Make BLIND_COAST an FSM state. Fix the net livelock.
+  - AGPL YOLO26/YOLOE clash with the App Store. RF-DETR uses grid_sample, has an iPhone ANE FP16 bug (#1692), and needs a 2-graph LiteRT split.
+  - Default model: Apache CNN (YOLOX-S/Tiny).
+  - The native plugin is 2.5–4.5k LOC, not 650.
+  - Electrical issues R11: TB6612 under-rated, divider 100k/33k → 47k/10k, 1 s sag dwell, no `vbat<3V` bench bypass, current sense. These belong to the hardware conversation.
+- **App & Simulation Sandbox Requirements & Design v1.0 (`docs/app-requirements-and-design.md`, superseded pending v1.1):**
   - Synthesized by 4-agent team (Product & UX, Vision & ML + 2026 Model Trade-Study, Control FSM & BLE, Simulation Sandbox).
   - Key upgrades over initial scaffold: thin native `packages/tennis_vision` plugin (fixes `0.5x` ultra-wide lock + headless black OLED + zero-copy CoreML ANE / LiteRT GPU), 2026 model benchmark shortlist (**`YOLO26n`** vs **`RF-DETR Nano` Apache-2.0** vs **`YOLOE-26n`** zero-shot), 12-state pure-Dart `BallChaseFsm` + 1-slot BLE conflation + `0.55 s` blind-spot coast, and a 2-layer interactive browser (`dart compile js`) + headless 9-scenario (`S01`–`S09`) & real ONNX model benchmark sandbox.
 - **Hardware & Software Prototype Ready in Staging (`/home/antigravity/tennis_bot_v1/` in conversation `34d8a94a-...`):**
@@ -35,20 +45,31 @@ Finalize user sign-off on the **Mobile App & Simulation Sandbox Requirements & D
 - [x] **Sensing & unloading:** Vision-only (NO ultrasonic, NO active side brushes) + `2×` passive TPU wall-wiper arms w/ `KW11-3Z` micro-switches + `1×` IR break-beam counter + 0-servo deep top lift-out basket (`32-ball` default / `50-ball` coach).
 
 ## Open Questions & Decisions Needed
-- [ ] **App & Sandbox Design Sign-Off (`docs/app-requirements-and-design.md` §7):**
-  - Vision model license priority (`YOLO26n` AGPL-3.0 vs `RF-DETR Nano` / `YOLOX-S` Apache-2.0) — benchmark all 3 in simulator first?
-  - Approve `packages/tennis_vision` native plugin (iOS 16+ / Android 11+) & confirm primary iPhone test device(s).
-  - Safety UX defaults: `person` auto-resume (`1.5–2 s`) vs manual resume; cart-not-found stop-in-place (`20 s`); pocket BLE button in MVP vs Mode 2.0.
-  - Firmware protocol alignment (`TennisBot` name, rising-edge `RESET_BALL_COUNT`, auto-clear software `ESTOP`).
+- [ ] **App design sign-off. Use D1–D7 in [`docs/design-review-adversarial.md` §6](../docs/design-review-adversarial.md); this replaces spec §7:**
+  - D1: gated re-sequence.
+  - D2: model license (Apache-only recommended).
+  - D3: first platform (Android APK first recommended).
+  - D4: mandatory hardware E-stop + which remote stop.
+  - D5: allow a higher or flatter phone mount.
+  - D6: electrical fixes go to the hardware conversation.
+  - D7: cut the Layer A browser sim from the MVP.
+- [ ] **Hardware conversation inputs (from red-team R4/R11/R3):**
+  - Latching NC E-stop on VM.
+  - MDD3A/DRV8871 for the intake + 15 A slow-blow fuse + current sense.
+  - Divider 47k/10k + 100 nF; 1 s sag dwell + 10.5 V latch; VBUS-sense bench mode.
+  - Throat IR.
+  - Phone mount: 21° detent, single keyed orientation, clear of the basket lift envelope, possibly ≥0.42 m high.
+  - Reflective screen hood; charging off by default.
 - [ ] **Final pickup mechanism lock-in:** The review downgraded V7 Twin-Spin to a conditional lead (blocked exit, launch speed too low at 10–11 V, wrong bite-angle claim, driver overload). Choose between: Scoop-Flip (B) or the hybrid feeder + flip (C) per the alternatives study, fixing V7 (A) and passing a bench test (≥95% of 50 dry/worn/damp balls at 10.0 V), switch to the V6.1 belt elevator, or reduce the 150 mm lift. ADR-0005 must be revised accordingly.
 - [ ] **Repo code layout:** Migrate `/home/antigravity/tennis_bot_v1` firmware & CAD into `igrunskiy/tennis-baller`.
 
 ## Next Actions
-1. Get user sign-off on `docs/app-requirements-and-design.md` §7 decisions (and add ADR-0006 for vision model & `packages/tennis_vision` once locked).
-2. Execute **Phase 1A** with model-tiered subagents: `packages/tennisbot_core` + Layer A Interactive Browser Sandbox (`dart compile js`) + Layer B 9-scenario headless suite (`S01`–`S09`) + pluggable ONNX model bench (`YOLO26n` / `RF-DETR Nano` / `YOLOE-26n`).
-3. Execute **Phase 1B**: `app_flutter/` + `packages/tennis_vision` (Swift CoreML + Kotlin LiteRT).
-4. Execute hardware Phase 0/1: lock V7 CAD, migrate ESP32 firmware, bench-test 10/10 dry + damp + wall balls.
+1. Get user sign-off on D1–D7. Then revise `docs/app-requirements-and-design.md` to v1.1, reconcile `architecture.md` and the ADRs, and add ADR-0006 (model + license + plugin).
+2. Gate 0a: write the E1–E7 phone experiment protocols and scripts (tripod at 0.30/0.45 m, 15°/21°; stock COCO; Xcode/LiteRT benchmarks). This needs the user's phone(s) and a court.
+3. Gate 0b (hardware conversation): lock the pickup with a bench test, apply the R11 electrical fixes, and migrate the firmware/CAD into the repo.
+4. Allowed now: `packages/tennisbot_core` (FSM, tracker, codec) with `dart test`, thresholds in metres, and the safety fixes R5/R9/R10/R14.
 
 ## Recent Session Handoffs
+- [2026-12-09-adversarial-review.md](sessions/2026-12-09-adversarial-review.md) — 4-agent red-team review of app spec v1.0: rejected, 20 consolidated findings, fact corrections, gated plan (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-08-app-requirements-design.md](sessions/2026-12-08-app-requirements-design.md) — 4-agent App & Simulation Sandbox Requirements & Design spec + 2026 visual model trade-study (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-08-initial-context.md](sessions/2026-12-08-initial-context.md) — Full initial design, competitor/patent check, V1→V7 physics & CAD iterations, pickup mechanism tradeoff analysis, and ESP32/Flutter/YOLO scaffolds (`34d8a94a-6772-4e21-a7c3-e8ca2e0e185a`).

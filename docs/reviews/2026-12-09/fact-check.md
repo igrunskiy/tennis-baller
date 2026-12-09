@@ -1,0 +1,15 @@
+# Design Fact-Checker (b2699171) — received 08:00Z
+- YOLO26 exists, GA Jan 2026 (preview Sep 2025), DFL-free, STAL, AGPL ✅
+- YOLO26 NMS-free is OPTIONAL one-to-one head; n=40.9 w/NMS / 40.1 e2e; s=48.6 / 47.8 ⚠️
+- "100% CNN" REFUTED: C2PSA + neck PSABlock attention. 3–6 ms is Apple M4 CoreML, not iPhone; #23221 CoreML NMS-free export speed issue. Must bench on target iPhone.
+- YOLOE-26: only *-seg.pt weights (mask/SAVPE overhead), set_classes() pulls mobileclip2_b.ts 254 MB, no verified phone latency → offline pre-labeler/sim only.
+- RF-DETR ICLR 2026 ✅; Nano 48.0 paper/48.4 current @384; Small 53.0 @512; Nano–Large detect + all Seg = Apache-2.0; Atto/Femto/Pico/XL/2XL + NAS = PML 1.0.
+- RF-DETR Nano LiteRT: S26 GPU 25.9 ms, NPU+GPU 22.5; Pixel 8a ~27 ms model / ~100 ms e2e; needs 2-graph split + host top-300 + litert-torch re-authoring. CoreML: M4 Max fp16 slower than fp32 (23.6 vs 12.0); rf-detr#1692 wrong boxes on iPhone ANE FP16 → HIGH RISK.
+- D-FINE/DEIM Apache ✅; 150–450 ms is D-FINE-S-LiteRT 640 specifically; N/DEIMv2 unbenchmarked.
+- YOLO12: Ultralytics warns CPU throughput/memory/training instability; ANE claim is 3rd party.
+- flutter#173406 ✅ (dup of #91247 canonical).
+- yolo-flutter-app#292 OUTDATED: PR #478 (Apr 2026, v0.3.1+) LensFacing.backWide on Android. Native plugin still justified: headless OLED (YOLOView couples preview), AF/AE lock, iOS ultra-wide.
+- Depth-Anything-V2 Small Apache, B/L/G CC-BY-NC ✅. SmolVLM2 Apache; FastVLM weights non-commercial.
+- US20240218863A1 Tennibot ✅. US11033780B2 REFUTED: individual (Rachel Natasha New), Expired-Fee Related → fix conventions.md line 12.
+- SeekerBot: $1,499 reg/$999 sale, 8 kg, retailer mentions iPhone wide-angle compatibility → soften.
+- Tennibot Rover: $2,275 standalone ($3,500 crossed-out MSRP), 90 balls, easy-remove net bag.

@@ -9,7 +9,7 @@
 - **No Ultrasonic Sensors:** Vision-only obstacle/net/person awareness, supplemented only by cheap mechanical switches (`2× KW11-3Z` arm micro-switches) and `1×` IR break-beam ball counter.
 - **No Active Rotating Side Brushes:** Use passive flexible TPU wall-wiper arms only.
 - **Zero Unloading Servos:** Use a deep top lift-out basket that pours directly into a regular tennis ball cart.
-- **IP / Patent Hygiene:** Reactive vision + manual lift-out basket deliberately avoids Tennibot's patent claims around court-line digital mapping + net-mounted base station (`US20240218863A1`) and automated ball-transfer into a ball launcher (`US11033780B2`).
+- **IP / Patent Hygiene:** Reactive vision + manual lift-out basket deliberately avoids Tennibot's patent claims around court-line digital mapping + net-mounted base station (`US20240218863A1`, pending). Note (fact-check 2026-12-09): `US11033780B2` (automated ball-transfer into a launcher) is owned by an individual, not Tennibot, and is **expired (fee-related)**, so it is not an active constraint. This is not a freedom-to-operate opinion.
 
 ## Engineering Conventions
 - **Hardware-First Prototyping Gate:** Prove mechanical ball pickup on a real court (bench rig → 10/10 balls open-floor + wall) *before* debugging vision/AI software.
