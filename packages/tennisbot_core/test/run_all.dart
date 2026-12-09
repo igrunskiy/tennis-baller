@@ -1,0 +1,347 @@
+import 'dart:io';
+
+import '../lib/tennisbot_core.dart';
+
+int _passed = 0;
+int _failed = 0;
+
+void expect(bool cond, String msg) {
+  if (!cond) {
+    stderr.writeln('  FAIL: $msg');
+    _failed++;
+  }
+}
+
+void test(String name, void Function() body) {
+  final before = _failed;
+  try {
+    body();
+  } catch (e, st) {
+    stderr.writeln('  ERROR in "$name": $e\n$st');
+    _failed++;
+  }
+  if (_failed == before) {
+    stdout.writeln('  PASS: $name');
+    _passed++;
+  }
+}
+
+TelemPacket _okTelem({
+  int ballCount = 0,
+  int statusFlags = 0,
+  int switchMask = 0,
+}) =>
+    TelemPacket(
+      vbatMv: 11800,
+      switchMask: switchMask,
+      ballCount: ballCount,
+      statusFlags: statusFlags,
+      seq: 1,
+    );
+
+VisionFrame _frame(
+  int tsMs, {
+  List<Detection> dets = const [],
+  double pitch = 21.0,
+  double roll = 0.0,
+  double? farBearing,
+}) =>
+    VisionFrame(
+      seq: tsMs ~/ 67,
+      timestampMs: tsMs,
+      imu: ImuAttitude(pitchDownDeg: pitch, rollDeg: roll),
+      detections: dets,
+      farBallBearingRad: farBearing,
+    );
+
+void main() {
+  stdout.writeln('Running tennisbot_core unit & safety tests...');
+
+  test('BLE CMD & TELEM codec round-trip + clamping', () {
+    final cmd = CmdPacket(leftPct: 140, rightPct: -120, intakePct: 80, flags: 5);
+    final decoded = CmdPacket.decode(cmd.encode());
+    expect(decoded.leftPct == 100, 'left clamped to 100');
+    expect(decoded.rightPct == -100, 'right clamped to -100');
+    expect(decoded.intakePct == 80, 'intake round-trips');
+    expect(decoded.flags == 5, 'flags round-trip');
+
+    final telem = _okTelem(
+      ballCount: 28,
+      statusFlags: BleSpec.statusBasketFull | BleSpec.statusResetEpochAck,
+      switchMask: BleSpec.swLeftArm | BleSpec.swThroatIr,
+    );
+    final td = TelemPacket.decode(telem.encode());
+    expect(td.vbatMv == 11800, 'vbat little-endian');
+    expect(td.ballCount == 28, 'ballCount');
+    expect(td.basketFull && td.resetEpochAck, 'status flags');
+    expect(td.leftArmHit && td.throatIrBlocked && !td.rightArmHit, 'switches');
+  });
+
+  test('ResetEpochController is idempotent and blocks resume until acked (R14)', () {
+    final fsm = BallChaseFsm();
+    fsm.requestBallCountReset();
+    final bit1 = fsm.resetEpoch.currentBit;
+    fsm.requestBallCountReset(); // duplicate tap while pending
+    expect(fsm.resetEpoch.currentBit == bit1, 'epoch does not double-flip');
+
+    fsm.startAutonomous(100);
+    expect(fsm.state == BotState.idle, 'resume blocked while reset pending');
+
+    // Acked with ballCount == 0
+    fsm.tick(FsmTickInput(
+      nowMs: 200,
+      bleConnected: true,
+      latestTelem: _okTelem(
+        ballCount: 0,
+        statusFlags: bit1 ? BleSpec.statusResetEpochAck : 0,
+      ),
+      latestTelemMs: 200,
+    ));
+    expect(!fsm.resetEpoch.isPending, 'reset cleared after ack');
+    fsm.startAutonomous(250);
+    expect(fsm.state == BotState.scan, 'resume allowed after reset ack');
+  });
+
+  test('IMU horizon & ground projection match pinhole math (R1, R2)', () {
+    final geom = CourtGeometry(const CameraPose(
+      mountHeightM: 0.30,
+      nominalPitchDownDeg: 21.0,
+      hfovDeg: 106.0,
+      vfovDeg: 86.0,
+      intakeForwardOffsetM: 0.16,
+    ));
+    final imu = const ImuAttitude(pitchDownDeg: 21.0, rollDeg: 0.0);
+    final hY = geom.horizonY(imu);
+    // Red-team verified horizon ~0.29-0.32 for 21 deg down-tilt at 4:3
+    expect(hY > 0.27 && hY < 0.34, 'horizonY=$hY expected ~0.30');
+
+    // Above horizon -> filtered out
+    expect(geom.isAboveHorizon(0.5, 0.20, imu), 'y=0.20 is above horizon');
+    expect(!geom.isAboveHorizon(0.5, 0.55, imu), 'y=0.55 is on court');
+
+    // Ball pixel budget: 640 full-frame vs 1920 strip at 5 m
+    final px640 = geom.estimatedBallPixels(5.0, inputWidthPx: 640);
+    final px1920 = geom.estimatedBallPixels(5.0, inputWidthPx: 1920);
+    expect(px640 < 4.5, '640 full-frame at 5m is tiny ($px640 px)');
+    expect(px1920 > 9.0, '1920 strip at 5m gives >=9 px ($px1920 px)');
+
+    final tiles = geom.computeFarStripTiles(imu);
+    expect(tiles.length == 3, '3 far-strip tiles');
+    expect(tiles.first.top < hY, 'strip starts slightly above horizon');
+  });
+
+  test('Vision-freshness watchdog halts even while BLE stays alive (R5)', () {
+    final fsm = BallChaseFsm();
+    fsm.startAutonomous(1000);
+    final ok = fsm.tick(FsmTickInput(
+      nowMs: 1100,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1100,
+      latestVision: _frame(1050),
+    ));
+    expect(ok.state == BotState.scan, 'running while vision fresh');
+
+    // BLE & telemetry stay fresh at 1400ms, but vision froze at 1050ms (350ms > 250ms)
+    final stale = fsm.tick(FsmTickInput(
+      nowMs: 1400,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1400,
+      latestVision: _frame(1050),
+    ));
+    expect(stale.state == BotState.fault, 'faults on stale vision');
+    expect(stale.faultReason == FaultReason.visionStale, 'reason is visionStale');
+    expect(stale.command.leftPct == 0 && stale.command.rightPct == 0 && stale.command.intakePct == 0,
+        'instant zero output on stale vision');
+  });
+
+  test('Mode-scoped safety: MANUAL & BASKET_FULL ignore person hijack (R9)', () {
+    final fsm = BallChaseFsm();
+    fsm.enterManual(100);
+    final closePerson = const Detection(
+      cls: DetectionClass.person,
+      left: 0.4,
+      top: 0.3,
+      right: 0.6,
+      bottom: 0.70,
+      confidence: 0.9,
+    );
+    // Even with a person right in front of the workbench, MANUAL obeys joystick
+    final out = fsm.tick(FsmTickInput(
+      nowMs: 200,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 200,
+      latestVision: _frame(200, dets: [closePerson]),
+      manualLeftPct: 40,
+      manualRightPct: 40,
+    ));
+    expect(out.state == BotState.manual, 'remains in MANUAL');
+    expect(out.command.leftPct > 0, 'drive responds in MANUAL');
+
+    // BASKET_FULL hard-locks (0,0,0) and never transitions to pausedPerson or auto-resumes
+    fsm.startAutonomous(300);
+    final fullOut = fsm.tick(FsmTickInput(
+      nowMs: 350,
+      bleConnected: true,
+      latestTelem: _okTelem(ballCount: 28, statusFlags: BleSpec.statusBasketFull),
+      latestTelemMs: 350,
+      latestVision: _frame(350, dets: [closePerson]),
+    ));
+    expect(fullOut.state == BotState.basketFull, 'enters basketFull');
+    final afterPersonLeaves = fsm.tick(FsmTickInput(
+      nowMs: 4000,
+      bleConnected: true,
+      latestTelem: _okTelem(ballCount: 28, statusFlags: BleSpec.statusBasketFull),
+      latestTelemMs: 4000,
+      latestVision: _frame(4000),
+    ));
+    expect(afterPersonLeaves.state == BotState.basketFull, 'stays locked at basketFull');
+    expect(afterPersonLeaves.command.leftPct == 0, 'drive stays zero');
+  });
+
+  test('Person guard: 1-hit slow, 2-of-3 stop, manual resume if < 0.8m (R3)', () {
+    final fsm = BallChaseFsm();
+    fsm.startAutonomous(1000);
+    final ball = const Detection(
+      cls: DetectionClass.tennisBall,
+      left: 0.48,
+      top: 0.48,
+      right: 0.52,
+      bottom: 0.52,
+      confidence: 0.85,
+    );
+    // bottom=0.65 -> ~0.35m from intake (< 0.8m manual-resume zone)
+    final closeLeg = const Detection(
+      cls: DetectionClass.person,
+      left: 0.45,
+      top: 0.30,
+      right: 0.55,
+      bottom: 0.65,
+      confidence: 0.80,
+    );
+
+    // Hit 1: slows to <=30%, does NOT stop yet
+    final t1 = fsm.tick(FsmTickInput(
+      nowMs: 1067,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1067,
+      latestVision: _frame(1067, dets: [ball, closeLeg]),
+    ));
+    expect(t1.state == BotState.chase, '1st hit does not false-stop');
+    expect(t1.command.leftPct <= 30 && t1.command.rightPct <= 30, '1st hit caps speed <=30%');
+
+    // Hit 2: confirmed -> pausedPerson + manualResumeRequired
+    final t2 = fsm.tick(FsmTickInput(
+      nowMs: 1134,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1134,
+      latestVision: _frame(1134, dets: [ball, closeLeg]),
+    ));
+    expect(t2.state == BotState.pausedPerson, '2nd hit stops immediately');
+    expect(t2.manualResumeRequired, 'close person requires manual resume');
+    expect(t2.command.leftPct == 0 && t2.command.intakePct == 0, 'instant zero');
+
+    // Even 5 s later with clear court, does NOT auto-resume
+    final t3 = fsm.tick(FsmTickInput(
+      nowMs: 6200,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 6200,
+      latestVision: _frame(6200, dets: [ball]),
+    ));
+    expect(t3.state == BotState.pausedPerson, 'no auto-resume after <0.8m person');
+  });
+
+  test('Net safety: blind-coast suppressed near net + net-ball blacklist kills livelock (R10)', () {
+    final fsm = BallChaseFsm();
+    fsm.startAutonomous(1000);
+    // Close ball near intake (bottom=0.68) AND net nearby (bottom=0.58)
+    final ball = const Detection(
+      cls: DetectionClass.tennisBall,
+      left: 0.48,
+      top: 0.64,
+      right: 0.52,
+      bottom: 0.68,
+      confidence: 0.9,
+    );
+    final netFar = const Detection(
+      cls: DetectionClass.tennisNet,
+      left: 0.0,
+      top: 0.30,
+      right: 1.0,
+      bottom: 0.43, // ~1.07m from intake -> sets _lastNetSeenMs without triggering 0.85m avoid
+      confidence: 0.9,
+    );
+
+    // Chase ball while net is visible in background
+    final c1 = fsm.tick(FsmTickInput(
+      nowMs: 1100,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1100,
+      latestVision: _frame(1100, dets: [ball, netFar]),
+    ));
+    expect(c1.state == BotState.chase, 'chasing ball in front of net');
+
+    // Ball disappears next frame: blindCoast MUST be suppressed because net was seen <2s ago
+    final c2 = fsm.tick(FsmTickInput(
+      nowMs: 1167,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1167,
+      latestVision: _frame(1167, dets: [netFar]),
+    ));
+    expect(c2.state == BotState.scan, 'blindCoast suppressed near net (got ${c2.state})');
+
+    // Close net triggers avoidObstacle with 1-tick instant zero
+    final netClose = const Detection(
+      cls: DetectionClass.tennisNet,
+      left: 0.0,
+      top: 0.30,
+      right: 1.0,
+      bottom: 0.62,
+      confidence: 0.9,
+    );
+    final av = fsm.tick(FsmTickInput(
+      nowMs: 1234,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1234,
+      latestVision: _frame(1234, dets: [ball, netClose]),
+    ));
+    expect(av.state == BotState.avoidObstacle, 'enters avoidObstacle on close net');
+    expect(av.command.leftPct == 0 && av.command.intakePct == 0, '1-tick instant zero');
+  });
+
+  test('ESTOP latches and never auto-clears without explicit clearEstop', () {
+    final fsm = BallChaseFsm();
+    fsm.startAutonomous(100);
+    fsm.triggerEstop(150);
+    final t1 = fsm.tick(FsmTickInput(
+      nowMs: 200,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 200,
+      latestVision: _frame(200),
+    ));
+    expect(t1.state == BotState.fault && t1.command.isEstopLatched, 'ESTOP stays latched');
+
+    fsm.clearEstop(250);
+    final t2 = fsm.tick(FsmTickInput(
+      nowMs: 300,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 300,
+      latestVision: _frame(300),
+    ));
+    expect(t2.state == BotState.pausedUser, 'clearEstop lands in pausedUser');
+    expect(t2.command.isEstopClear, 'sends explicit estopClear flag');
+  });
+
+  stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
+  if (_failed > 0) exit(1);
+}

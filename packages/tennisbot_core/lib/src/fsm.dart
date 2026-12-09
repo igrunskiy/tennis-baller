@@ -1,0 +1,699 @@
+import 'dart:math' as math;
+
+import 'geometry.dart';
+import 'protocol.dart';
+import 'tracker.dart';
+
+enum BotState {
+  idle,
+  manual,
+  pausedUser,
+  pausedPerson,
+  scan,
+  chase,
+  blindCoast,
+  avoidObstacle,
+  basketFull,
+  fault,
+}
+
+enum FaultReason {
+  none,
+  bleDisconnected,
+  telemStale,
+  visionStale,
+  lowBattery,
+  chuteJam,
+  thermalCritical,
+  estopLatched,
+}
+
+class FsmConfig {
+  final int visionFreshnessMs;
+  final int telemStaleMs;
+  final double personSlowDistM;
+  final double personStopDistM;
+  final double personManualResumeDistM;
+  final double personAutoResumeClearSec;
+  final double netAvoidDistM;
+  final double netBallBlacklistSec;
+  final double blindCoastTriggerM;
+  final double blindCoastSec;
+  final double avoidReverseMaxSec;
+  final double avoidTurnSec;
+  final double scanStepTurnSec;
+  final double scanStepPauseSec;
+  final int scanStepsPerFullRotation;
+  final int scanFullRotationsBeforeEmpty;
+  final int driveMaxSpeedPct;
+  final int driveSlowSpeedPct;
+  final int scanTurnPct;
+  final double slewAccelPctPerSec;
+  final double slewDecelPctPerSec;
+  final double rollerSlewPctPerSec;
+  final int basketCapacity;
+  final double minBallConf;
+  final double minPersonConf;
+  final double minNetConf;
+
+  const FsmConfig({
+    this.visionFreshnessMs = 250,
+    this.telemStaleMs = 1000,
+    this.personSlowDistM = 2.2,
+    this.personStopDistM = 1.35,
+    this.personManualResumeDistM = 0.80,
+    this.personAutoResumeClearSec = 2.0,
+    this.netAvoidDistM = 0.85,
+    this.netBallBlacklistSec = 8.0,
+    this.blindCoastTriggerM = 0.45,
+    this.blindCoastSec = 0.45,
+    this.avoidReverseMaxSec = 0.35,
+    this.avoidTurnSec = 0.65,
+    this.scanStepTurnSec = 0.35,
+    this.scanStepPauseSec = 0.20,
+    this.scanStepsPerFullRotation = 12,
+    this.scanFullRotationsBeforeEmpty = 2,
+    this.driveMaxSpeedPct = 80,
+    this.driveSlowSpeedPct = 30,
+    this.scanTurnPct = 35,
+    this.slewAccelPctPerSec = 220.0,
+    this.slewDecelPctPerSec = 450.0,
+    this.rollerSlewPctPerSec = 300.0,
+    this.basketCapacity = 28,
+    this.minBallConf = 0.35,
+    this.minPersonConf = 0.35,
+    this.minNetConf = 0.40,
+  });
+}
+
+/// Asymmetric slew-rate limiter with instant 1-tick safety bypass (R10).
+class MotionSmoother {
+  double _left = 0;
+  double _right = 0;
+  double _intake = 0;
+
+  final double accelPctPerSec;
+  final double decelPctPerSec;
+  final double rollerPctPerSec;
+
+  MotionSmoother({
+    this.accelPctPerSec = 220.0,
+    this.decelPctPerSec = 450.0,
+    this.rollerPctPerSec = 300.0,
+  });
+
+  CmdPacket step({
+    required int targetLeft,
+    required int targetRight,
+    required int targetIntake,
+    required double dtSec,
+    required int flags,
+    bool instantZeroBypass = false,
+  }) {
+    if (instantZeroBypass) {
+      _left = 0;
+      _right = 0;
+      _intake = 0;
+      return CmdPacket(leftPct: 0, rightPct: 0, intakePct: 0, flags: flags);
+    }
+    final dt = dtSec.clamp(0.001, 0.25);
+    _left = _slew(_left, targetLeft.toDouble(), dt, isDrive: true);
+    _right = _slew(_right, targetRight.toDouble(), dt, isDrive: true);
+    _intake = _slew(_intake, targetIntake.toDouble(), dt, isDrive: false);
+    return CmdPacket(
+      leftPct: _left.round(),
+      rightPct: _right.round(),
+      intakePct: _intake.round(),
+      flags: flags,
+    );
+  }
+
+  void reset() {
+    _left = 0;
+    _right = 0;
+    _intake = 0;
+  }
+
+  double _slew(double cur, double target, double dt, {required bool isDrive}) {
+    final diff = target - cur;
+    if (diff == 0) return cur;
+    final slowingDown = target.abs() < cur.abs() || (target * cur < 0);
+    final rate = isDrive
+        ? (slowingDown ? decelPctPerSec : accelPctPerSec)
+        : rollerPctPerSec;
+    final maxDelta = rate * dt;
+    if (diff.abs() <= maxDelta) return target;
+    return cur + diff.sign * maxDelta;
+  }
+}
+
+/// Snapshot of runtime inputs to one FSM tick.
+class FsmTickInput {
+  final int nowMs;
+  final bool bleConnected;
+  final TelemPacket? latestTelem;
+  final int? latestTelemMs;
+  final VisionFrame? latestVision;
+  final bool thermalCritical;
+
+  /// Manual drive targets (only used when state == BotState.manual).
+  final int manualLeftPct;
+  final int manualRightPct;
+  final int manualIntakePct;
+
+  const FsmTickInput({
+    required this.nowMs,
+    required this.bleConnected,
+    this.latestTelem,
+    this.latestTelemMs,
+    this.latestVision,
+    this.thermalCritical = false,
+    this.manualLeftPct = 0,
+    this.manualRightPct = 0,
+    this.manualIntakePct = 0,
+  });
+}
+
+class FsmTickOutput {
+  final BotState state;
+  final FaultReason faultReason;
+  final CmdPacket command;
+  final bool manualResumeRequired;
+  final String? note;
+
+  const FsmTickOutput({
+    required this.state,
+    required this.faultReason,
+    required this.command,
+    required this.manualResumeRequired,
+    this.note,
+  });
+}
+
+/// Lean, mode-scoped autonomous ball-collection FSM (v1.1).
+///
+/// Key red-team guarantees:
+/// - R1/R2: All thresholds in ground metres via IMU horizon; stop-and-look scan
+///   with far-strip heading explore and >=2 rotations before empty-court pause.
+/// - R3: 1-hit slow-down, 2-of-3 stop, manual-only resume if person < 0.8 m.
+/// - R5: Vision-freshness watchdog (<= 250 ms) halts even if BLE stays alive.
+/// - R9: Mode-scoped safety: MANUAL only enforces link/ESTOP/battery;
+///   IDLE/PAUSED_USER/BASKET_FULL/FAULT hard-lock (0,0,0) with no auto-resume.
+/// - R10: BLIND_COAST is an interruptible FSM state suppressed near nets;
+///   1-tick zero bypass on safety stops; 8 s net-ball blacklist kills livelock.
+class BallChaseFsm {
+  final FsmConfig config;
+  final CourtGeometry geometry;
+  final MotionSmoother smoother;
+  final PersonGuard personGuard;
+  final NetBlacklist netBlacklist;
+  final ResetEpochController resetEpoch;
+
+  BotState _state = BotState.idle;
+  FaultReason _faultReason = FaultReason.none;
+  bool _estopLatched = false;
+  bool _estopClearPending = false;
+  bool _manualResumeRequired = false;
+
+  int? _lastTickMs;
+  int _stateEnteredMs = 0;
+  int _lastNetSeenMs = -999999;
+  int? _personClearSinceMs;
+
+  // Blind-coast & avoid tracking
+  GroundPoint? _lastChasedBall;
+  int _avoidDirSign = 1; // +1 turn right, -1 turn left
+
+  // Stop-and-look scan state
+  int _scanStepCount = 0;
+  bool _scanPausing = false;
+  int _scanPhaseStartMs = 0;
+  double? _pendingFarBearingRad;
+
+  BallChaseFsm({
+    FsmConfig? config,
+    CameraPose? pose,
+  })  : config = config ?? const FsmConfig(),
+        geometry = CourtGeometry(pose ?? const CameraPose()),
+        smoother = MotionSmoother(
+          accelPctPerSec: (config ?? const FsmConfig()).slewAccelPctPerSec,
+          decelPctPerSec: (config ?? const FsmConfig()).slewDecelPctPerSec,
+          rollerPctPerSec: (config ?? const FsmConfig()).rollerSlewPctPerSec,
+        ),
+        personGuard = PersonGuard(),
+        netBlacklist = NetBlacklist(
+          blacklistSec: (config ?? const FsmConfig()).netBallBlacklistSec,
+        ),
+        resetEpoch = ResetEpochController();
+
+  BotState get state => _state;
+  FaultReason get faultReason => _faultReason;
+  bool get manualResumeRequired => _manualResumeRequired;
+
+  // --- User commands ---
+
+  void startAutonomous(int nowMs) {
+    if (_estopLatched || _state == BotState.fault) return;
+    if (resetEpoch.isPending) return; // Block resume until ballCount == 0 acked (R14)
+    _manualResumeRequired = false;
+    personGuard.reset();
+    _enterState(BotState.scan, nowMs);
+  }
+
+  void enterManual(int nowMs) {
+    if (_estopLatched) return;
+    _faultReason = FaultReason.none;
+    _manualResumeRequired = false;
+    _enterState(BotState.manual, nowMs);
+  }
+
+  void pauseUser(int nowMs) {
+    _enterState(BotState.pausedUser, nowMs);
+  }
+
+  void stopToIdle(int nowMs) {
+    _enterState(BotState.idle, nowMs);
+  }
+
+  /// Latches software ESTOP (never auto-clears on bit0 == 0; requires clearEstop).
+  void triggerEstop(int nowMs) {
+    _estopLatched = true;
+    _estopClearPending = false;
+    _faultReason = FaultReason.estopLatched;
+    _enterState(BotState.fault, nowMs);
+  }
+
+  /// Explicitly clears latched ESTOP and returns to pausedUser (requires user start).
+  void clearEstop(int nowMs) {
+    _estopLatched = false;
+    _estopClearPending = true;
+    _faultReason = FaultReason.none;
+    _enterState(BotState.pausedUser, nowMs);
+  }
+
+  /// Requests an idempotent ball-count reset (e.g. after pouring basket).
+  void requestBallCountReset() {
+    resetEpoch.requestReset();
+  }
+
+  // --- Main tick (call synchronously on each VisionFrame or safety timer) ---
+
+  FsmTickOutput tick(FsmTickInput input) {
+    final nowMs = input.nowMs;
+    final dtSec = _lastTickMs == null
+        ? 0.067
+        : ((nowMs - _lastTickMs!) / 1000.0).clamp(0.001, 0.5);
+    _lastTickMs = nowMs;
+
+    if (input.latestTelem != null) {
+      resetEpoch.onTelemetry(input.latestTelem!);
+    }
+
+    int buildFlags() {
+      var f = BleSpec.cmdFlagAutoUnjamEn;
+      if (_estopLatched) f |= BleSpec.cmdFlagEstopLatch;
+      if (_estopClearPending) {
+        f |= BleSpec.cmdFlagEstopClear;
+        _estopClearPending = false;
+      }
+      if (resetEpoch.currentBit) f |= BleSpec.cmdFlagResetEpoch;
+      return f;
+    }
+
+    FsmTickOutput zeroOutput({String? note, bool instant = true}) {
+      final cmd = smoother.step(
+        targetLeft: 0,
+        targetRight: 0,
+        targetIntake: 0,
+        dtSec: dtSec,
+        flags: buildFlags(),
+        instantZeroBypass: instant,
+      );
+      return FsmTickOutput(
+        state: _state,
+        faultReason: _faultReason,
+        command: cmd,
+        manualResumeRequired: _manualResumeRequired,
+        note: note,
+      );
+    }
+
+    // 1. Universal Tier-1 safety: latched ESTOP or BLE disconnect
+    if (_estopLatched || (input.latestTelem?.estopLatched ?? false)) {
+      _estopLatched = true;
+      _faultReason = FaultReason.estopLatched;
+      _enterState(BotState.fault, nowMs);
+      return zeroOutput(note: 'estop_latched');
+    }
+
+    if (!input.bleConnected) {
+      if (_isAutonomous(_state) || _state == BotState.manual) {
+        _faultReason = FaultReason.bleDisconnected;
+        _enterState(BotState.fault, nowMs);
+      }
+      return zeroOutput(note: 'ble_disconnected');
+    }
+
+    // 2. Universal Tier-2 safety: low battery or stale telemetry (when active)
+    final telem = input.latestTelem;
+    if (telem != null && telem.lowBattLatched) {
+      _faultReason = FaultReason.lowBattery;
+      _enterState(BotState.fault, nowMs);
+      return zeroOutput(note: 'low_batt_latched');
+    }
+
+    final telemStale = input.latestTelemMs == null ||
+        (nowMs - input.latestTelemMs!) > config.telemStaleMs;
+    if (telemStale && (_isAutonomous(_state) || _state == BotState.manual)) {
+      _faultReason = FaultReason.telemStale;
+      _enterState(BotState.fault, nowMs);
+      return zeroOutput(note: 'telem_stale');
+    }
+
+    // 3. Mode-scoped hard-locked states (R9): NEVER auto-resume or trigger person hijack!
+    if (_state == BotState.idle ||
+        _state == BotState.pausedUser ||
+        _state == BotState.basketFull ||
+        _state == BotState.fault) {
+      return zeroOutput(note: _state.name);
+    }
+
+    // 4. MANUAL mode (R9): ignores person/net/vision-stale so bench testing works!
+    if (_state == BotState.manual) {
+      final cmd = smoother.step(
+        targetLeft: input.manualLeftPct,
+        targetRight: input.manualRightPct,
+        targetIntake: input.manualIntakePct,
+        dtSec: dtSec,
+        flags: buildFlags(),
+      );
+      return FsmTickOutput(
+        state: _state,
+        faultReason: _faultReason,
+        command: cmd,
+        manualResumeRequired: false,
+      );
+    }
+
+    // --- Autonomous mode only below this line ---
+
+    // 5. Thermal critical & hardware chute jam / basket full
+    if (input.thermalCritical) {
+      _faultReason = FaultReason.thermalCritical;
+      _enterState(BotState.fault, nowMs);
+      return zeroOutput(note: 'thermal_critical');
+    }
+
+    if (telem != null && telem.chuteJam) {
+      _faultReason = FaultReason.chuteJam;
+      _enterState(BotState.fault, nowMs);
+      return zeroOutput(note: 'chute_jam');
+    }
+
+    if (telem != null &&
+        (telem.basketFull || telem.ballCount >= config.basketCapacity)) {
+      _enterState(BotState.basketFull, nowMs);
+      return zeroOutput(note: 'basket_full');
+    }
+
+    // 6. Vision-freshness watchdog (R5): frozen camera/NPU halts immediately
+    final vf = input.latestVision;
+    final visionAgeMs = vf == null ? 999999 : (nowMs - vf.timestampMs);
+    if (vf == null || visionAgeMs > config.visionFreshnessMs) {
+      _faultReason = FaultReason.visionStale;
+      _enterState(BotState.fault, nowMs);
+      return zeroOutput(note: 'vision_stale_${visionAgeMs}ms');
+    }
+
+    // Parse & project detections using per-frame IMU attitude (R1)
+    final nets = <Detection>[];
+    double? closestNetM;
+    double? closestPersonM;
+    final balls = <ProjectedBall>[];
+
+    for (final d in vf.detections) {
+      if (d.cls == DetectionClass.tennisNet && d.confidence >= config.minNetConf) {
+        nets.add(d);
+        final gp = geometry.projectToGround(d.cx, d.bottom, vf.imu);
+        if (gp != null &&
+            (closestNetM == null || gp.forwardFromIntakeM < closestNetM)) {
+          closestNetM = gp.forwardFromIntakeM;
+        }
+      } else if (d.cls == DetectionClass.person &&
+          d.confidence >= config.minPersonConf) {
+        final gp = geometry.projectToGround(d.cx, d.bottom, vf.imu);
+        if (gp != null) {
+          final dist = gp.distanceFromIntakeM;
+          if (closestPersonM == null || dist < closestPersonM) {
+            closestPersonM = dist;
+          }
+        }
+      }
+    }
+
+    if (closestNetM != null && closestNetM <= config.netAvoidDistM * 1.5) {
+      _lastNetSeenMs = nowMs;
+    }
+
+    for (final d in vf.detections) {
+      if (d.cls != DetectionClass.tennisBall ||
+          d.confidence < config.minBallConf ||
+          d.fromFarStrip) {
+        continue;
+      }
+      if (geometry.isAboveHorizon(d.cx, d.bottom, vf.imu)) continue;
+      if (isBallBeyondOrInsideNet(d, nets)) continue;
+      final gp = geometry.projectToGround(d.cx, d.bottom, vf.imu);
+      if (gp == null || gp.forwardFromIntakeM < -0.10) continue;
+      if (netBlacklist.isBlocked(gp, nowMs)) continue;
+      balls.add(ProjectedBall(detection: d, ground: gp));
+    }
+
+    // 7. Person safety guard (R3): 1-hit slow, 2-of-3 stop, manual resume if < 0.8 m
+    final personStatus = personGuard.update(
+      closestPersonDistM: closestPersonM,
+      slowDistM: config.personSlowDistM,
+      stopDistM: config.personStopDistM,
+    );
+
+    if (personStatus.shouldStop) {
+      _personClearSinceMs = null;
+      if (closestPersonM != null &&
+          closestPersonM <= config.personManualResumeDistM) {
+        _manualResumeRequired = true;
+      }
+      _enterState(BotState.pausedPerson, nowMs);
+      return zeroOutput(note: 'person_stop');
+    }
+
+    if (_state == BotState.pausedPerson) {
+      if (_manualResumeRequired) {
+        return zeroOutput(note: 'person_manual_resume_required');
+      }
+      if (closestPersonM == null || closestPersonM > config.personStopDistM) {
+        _personClearSinceMs ??= nowMs;
+        if ((nowMs - _personClearSinceMs!) >=
+            (config.personAutoResumeClearSec * 1000).round()) {
+          _personClearSinceMs = null;
+          _enterState(BotState.scan, nowMs);
+        } else {
+          return zeroOutput(note: 'person_clearing');
+        }
+      } else {
+        _personClearSinceMs = null;
+        return zeroOutput(note: 'person_still_close');
+      }
+    }
+
+    // 8. Net or physical arm-switch obstacle avoidance (R10)
+    final netTooClose =
+        closestNetM != null && closestNetM <= config.netAvoidDistM;
+    final armHit = telem?.anyArmHit ?? false;
+
+    if ((netTooClose || armHit) && _state != BotState.avoidObstacle) {
+      if (netTooClose && _lastChasedBall != null) {
+        netBlacklist.add(_lastChasedBall!, nowMs);
+      }
+      _avoidDirSign = (telem?.leftArmHit ?? false) ? 1 : -1;
+      _enterState(BotState.avoidObstacle, nowMs);
+      // 1-tick instant zero on entry to kill forward momentum immediately (R10)
+      return zeroOutput(note: netTooClose ? 'avoid_net_enter' : 'avoid_wall_enter');
+    }
+
+    // 9. State execution
+    final speedCap = personStatus.shouldSlow
+        ? config.driveSlowSpeedPct
+        : config.driveMaxSpeedPct;
+
+    switch (_state) {
+      case BotState.avoidObstacle:
+        final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
+        if (elapsedSec < config.avoidReverseMaxSec) {
+          return _drive(-35, -35, 0, dtSec, buildFlags(), note: 'avoid_reverse');
+        } else if (elapsedSec < config.avoidReverseMaxSec + config.avoidTurnSec) {
+          final turn = 45 * _avoidDirSign;
+          return _drive(turn, -turn, 0, dtSec, buildFlags(), note: 'avoid_turn');
+        } else {
+          _enterState(BotState.scan, nowMs);
+          return zeroOutput(note: 'avoid_done');
+        }
+
+      case BotState.blindCoast:
+        final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
+        if (elapsedSec >= config.blindCoastSec) {
+          _enterState(BotState.scan, nowMs);
+          return zeroOutput(note: 'blind_coast_done');
+        }
+        final coastSpd = math.min(55, speedCap);
+        return _drive(coastSpd, coastSpd, 100, dtSec, buildFlags(),
+            note: 'blind_coast');
+
+      case BotState.chase:
+        if (balls.isEmpty) {
+          // Enter interruptible BLIND_COAST only if ball was close AND no recent net (R10)
+          final netRecent = (nowMs - _lastNetSeenMs) < 2000;
+          if (_lastChasedBall != null &&
+              _lastChasedBall!.forwardFromIntakeM <= config.blindCoastTriggerM &&
+              !netRecent) {
+            _enterState(BotState.blindCoast, nowMs);
+            final coastSpd = math.min(55, speedCap);
+            return _drive(coastSpd, coastSpd, 100, dtSec, buildFlags(),
+                note: 'blind_coast_start');
+          }
+          _lastChasedBall = null;
+          _enterState(BotState.scan, nowMs);
+          return zeroOutput(note: 'ball_lost');
+        }
+        return _chaseBestBall(balls, speedCap, dtSec, buildFlags());
+
+      case BotState.scan:
+        if (balls.isNotEmpty) {
+          _enterState(BotState.chase, nowMs);
+          return _chaseBestBall(balls, speedCap, dtSec, buildFlags());
+        }
+        if (vf.farBallBearingRad != null) {
+          _pendingFarBearingRad = vf.farBallBearingRad;
+        }
+        return _runStopAndLookScan(nowMs, speedCap, dtSec, buildFlags());
+
+      default:
+        return zeroOutput();
+    }
+  }
+
+  FsmTickOutput _chaseBestBall(
+    List<ProjectedBall> balls,
+    int speedCap,
+    double dtSec,
+    int flags,
+  ) {
+    balls.sort(
+        (a, b) => a.ground.distanceFromIntakeM.compareTo(b.ground.distanceFromIntakeM));
+    final best = balls.first;
+    _lastChasedBall = best.ground;
+
+    // Proportional steering from horizontal bearing (rad)
+    final steer = (best.ground.bearingRad * 65.0).clamp(-45.0, 45.0);
+    final base = best.ground.forwardFromIntakeM < 0.70
+        ? math.min(55, speedCap)
+        : speedCap;
+    final left = (base + steer).round().clamp(-speedCap, speedCap);
+    final right = (base - steer).round().clamp(-speedCap, speedCap);
+    final intake = best.ground.forwardFromIntakeM < 1.2 ? 100 : 0;
+
+    return _drive(left, right, intake, dtSec, flags, note: 'chase');
+  }
+
+  /// Stop-and-look scan (R13): turn briefly, pause 200 ms for blur-free frame,
+  /// or steer toward far-strip heading if available (R2).
+  FsmTickOutput _runStopAndLookScan(
+    int nowMs,
+    int speedCap,
+    double dtSec,
+    int flags,
+  ) {
+    // If far-strip spotted a distant ball, steer toward it gently to explore (R2)
+    if (_pendingFarBearingRad != null) {
+      final bearing = _pendingFarBearingRad!;
+      _pendingFarBearingRad = null;
+      final steer = (bearing * 50.0).clamp(-35.0, 35.0);
+      final fwd = math.min(45, speedCap);
+      return _drive(
+        (fwd + steer).round(),
+        (fwd - steer).round(),
+        0,
+        dtSec,
+        flags,
+        note: 'explore_far_hint',
+      );
+    }
+
+    final phaseElapsed = (nowMs - _scanPhaseStartMs) / 1000.0;
+    if (_scanPausing) {
+      if (phaseElapsed >= config.scanStepPauseSec) {
+        _scanPausing = false;
+        _scanPhaseStartMs = nowMs;
+        _scanStepCount++;
+        final maxSteps =
+            config.scanStepsPerFullRotation * config.scanFullRotationsBeforeEmpty;
+        if (_scanStepCount >= maxSteps) {
+          _enterState(BotState.pausedUser, nowMs);
+          return _drive(0, 0, 0, dtSec, flags,
+              note: 'court_clear_after_full_scans');
+        }
+      }
+      return _drive(0, 0, 0, dtSec, flags, note: 'scan_pause_look');
+    } else {
+      if (phaseElapsed >= config.scanStepTurnSec) {
+        _scanPausing = true;
+        _scanPhaseStartMs = nowMs;
+        return _drive(0, 0, 0, dtSec, flags, note: 'scan_pause_look');
+      }
+      final turn = math.min(config.scanTurnPct, speedCap);
+      return _drive(turn, -turn, 0, dtSec, flags, note: 'scan_step_turn');
+    }
+  }
+
+  FsmTickOutput _drive(
+    int left,
+    int right,
+    int intake,
+    double dtSec,
+    int flags, {
+    String? note,
+  }) {
+    final cmd = smoother.step(
+      targetLeft: left,
+      targetRight: right,
+      targetIntake: intake,
+      dtSec: dtSec,
+      flags: flags,
+    );
+    return FsmTickOutput(
+      state: _state,
+      faultReason: _faultReason,
+      command: cmd,
+      manualResumeRequired: _manualResumeRequired,
+      note: note,
+    );
+  }
+
+  void _enterState(BotState next, int nowMs) {
+    if (_state != next) {
+      _state = next;
+      _stateEnteredMs = nowMs;
+      if (next == BotState.scan) {
+        _scanStepCount = 0;
+        _scanPausing = false;
+        _scanPhaseStartMs = nowMs;
+      }
+    }
+  }
+
+  static bool _isAutonomous(BotState s) =>
+      s == BotState.scan ||
+      s == BotState.chase ||
+      s == BotState.blindCoast ||
+      s == BotState.avoidObstacle ||
+      s == BotState.pausedPerson;
+}

@@ -1,9 +1,16 @@
-# TennisBot Mobile App & Simulation Sandbox — Requirements & Design Specification (v1.0)
+# TennisBot Mobile App & Simulation Sandbox — Requirements & Design Specification (v1.1)
 
-- **Status:** Draft for Sign-Off (Before Implementation)
-- **Date:** 2026-12-08
+- **Status:** **v1.1 Active (Post-Red-Team Revision — Decisions D1–D7 Locked)**
+- **Updated:** 2026-12-09 (v1.0 drafted 2026-12-08)
 - **Repository:** `igrunskiy/tennis-baller`
-- **Aligned With:** [`AGENTS.md`](../AGENTS.md), [`memory/long-term/architecture.md`](../memory/long-term/architecture.md), [`memory/long-term/conventions.md`](../memory/long-term/conventions.md), and ADRs `0002`–`0005`
+- **Authoritative Sources:** [Adversarial Review & Decisions §7](design-review-adversarial.md) · [ADR-0006](../memory/decisions/0006-vision-model-license-platform-hires.md) · [`protocol/tennisbot_spec.json`](../protocol/tennisbot_spec.json) · [Gate 0a iPhone Checks](gate0a-iphone-experiments.md) · [`packages/tennisbot_core`](../packages/tennisbot_core/)
+
+> [!IMPORTANT]
+> **v1.1 Delta (overrides v1.0 sections below where they differ):**
+> 1. **Platform & License:** iOS first (baseline **iPhone 13, A15, iOS 16+**), permissive Apache/MIT/BSD code & weights only (**YOLOX-Tiny** default; **YOLOv9-MIT-P2** / **RTMDet-tiny** in E3; AGPL YOLO26/YOLOE and RF-DETR dropped).
+> 2. **Resolution & Geometry:** `1920×1440` capture → `640×480` near pass (15 FPS) + `3× 640×192` IMU-horizon far-strip tiles (3–5 Hz). All FSM thresholds are in **ground metres** using per-frame IMU pitch/roll (replaces fixed `cy`/`bottom` magic numbers).
+> 3. **Safety & FSM (`packages/tennisbot_core`):** Mode-scoped priority (`MANUAL` and `IDLE`/`PAUSED`/`BASKET_FULL`/`FAULT` cannot be hijacked by `person`), `250 ms` vision-freshness watchdog, 1-hit slow / 2-of-3 person stop + manual resume `< 0.8 m`, interruptible `blindCoast` suppressed near net, 1-tick instant zero on safety stops, 8 s net-ball blacklist, idempotent `reset_epoch` ack, latched software `ESTOP`, top-mounted main power switch (no dedicated E-stop/remote clicker in MVP).
+> 4. **Scope & Build Order:** Layer A browser sim, Return-to-Cart, Coach 50, Tank Mode, and Mode 2.0 seams deferred. Gated order: Gate 0a (E1/E3/E5) + Gate 0b (hardware lock) → Gate 1 (full-res data) → Gate 2 (iOS MVP).
 
 ---
 

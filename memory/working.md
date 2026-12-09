@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:18 PST
+- **Last Updated:** 2026-12-09 00:25 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Decisions D1–D7 taken (2026-12-09)** ([ADR-0006](decisions/0006-vision-model-license-platform-hires.md), [`docs/design-review-adversarial.md` §7](../docs/design-review-adversarial.md)). Next: revise `docs/app-requirements-and-design.md` to v1.1, reconcile `architecture.md`, write the slimmed Gate 0a experiment protocols (E1/E3/E5), and build `packages/tennisbot_core` (`dart test`, thresholds in metres) while waiting on the hardware thread's reply to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md).
+**Iteration 1 complete:** [`protocol/tennisbot_spec.json`](../protocol/tennisbot_spec.json), pure-Dart [`packages/tennisbot_core`](../packages/tennisbot_core/) (`dart analyze` clean, 8/8 safety & geometry tests passing), [`docs/gate0a-iphone-experiments.md`](../docs/gate0a-iphone-experiments.md) (baseline **iPhone 13, A15, iOS 16+**), and [`docs/app-requirements-and-design.md`](../docs/app-requirements-and-design.md) v1.1. Next: run Gate 0a E1/E3/E5 on iPhone + wait for hardware thread reply to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md), then start Gate 2 iOS app spike.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

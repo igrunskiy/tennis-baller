@@ -1,0 +1,171 @@
+import 'dart:math' as math;
+
+const double _deg2Rad = math.pi / 180.0;
+const double _rad2Deg = 180.0 / math.pi;
+
+/// Physical camera mount parameters (sourced from protocol/tennisbot_spec.json).
+class CameraPose {
+  final double mountHeightM;
+  final double nominalPitchDownDeg;
+  final double pitchToleranceDeg;
+  final double hfovDeg;
+  final double vfovDeg;
+  final double intakeForwardOffsetM;
+  final double intakeLateralOffsetM;
+
+  const CameraPose({
+    this.mountHeightM = 0.30,
+    this.nominalPitchDownDeg = 21.0,
+    this.pitchToleranceDeg = 3.0,
+    this.hfovDeg = 106.0,
+    this.vfovDeg = 86.0,
+    this.intakeForwardOffsetM = 0.16,
+    this.intakeLateralOffsetM = 0.0,
+  });
+
+  double get tanHalfHfov => math.tan(0.5 * hfovDeg * _deg2Rad);
+  double get tanHalfVfov => math.tan(0.5 * vfovDeg * _deg2Rad);
+}
+
+/// Per-frame phone attitude from CoreMotion / Android IMU.
+/// [pitchDownDeg] is positive when camera tilts downward toward the court.
+/// [rollDeg] is positive when right side of landscape phone tilts downward.
+class ImuAttitude {
+  final double pitchDownDeg;
+  final double rollDeg;
+
+  const ImuAttitude({required this.pitchDownDeg, this.rollDeg = 0.0});
+
+  bool isWithinTolerance(CameraPose pose) {
+    return (pitchDownDeg - pose.nominalPitchDownDeg).abs() <=
+            pose.pitchToleranceDeg &&
+        rollDeg.abs() <= 5.0;
+  }
+}
+
+/// Ground-plane projection relative to the robot's intake mouth (in metres).
+class GroundPoint {
+  /// Forward distance ahead of the intake mouth (m). Can be negative if behind nose.
+  final double forwardFromIntakeM;
+
+  /// Forward distance ahead of the camera foot (m).
+  final double forwardFromCameraM;
+
+  /// Lateral offset (+ right, - left) in metres.
+  final double lateralM;
+
+  /// Horizontal bearing angle in radians (+ right, - left).
+  final double bearingRad;
+
+  const GroundPoint({
+    required this.forwardFromIntakeM,
+    required this.forwardFromCameraM,
+    required this.lateralM,
+    required this.bearingRad,
+  });
+
+  double get distanceFromIntakeM => math.sqrt(
+      forwardFromIntakeM * forwardFromIntakeM + lateralM * lateralM);
+}
+
+/// Normalized rectangle (0..1) for horizon-strip far-field tiling.
+class NormRect {
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  const NormRect(this.left, this.top, this.width, this.height);
+}
+
+/// Pinhole + IMU geometry helpers (R1, R2).
+class CourtGeometry {
+  final CameraPose pose;
+
+  const CourtGeometry(this.pose);
+
+  /// Normalized vertical coordinate `y` (0 = top, 1 = bottom) of the court
+  /// horizon at horizontal normalized position `x` (0..1), accounting for
+  /// per-frame IMU pitch and roll.
+  double horizonY(ImuAttitude imu, {double x = 0.5}) {
+    final pitchRad = imu.pitchDownDeg * _deg2Rad;
+    final rollRad = imu.rollDeg * _deg2Rad;
+    // Centerline horizon: ray at +pitchRad above optical axis.
+    final centerY = 0.5 - (math.tan(pitchRad) / (2.0 * pose.tanHalfVfov));
+    // Roll tilts the horizon line across the frame.
+    final aspect = pose.tanHalfHfov / pose.tanHalfVfov;
+    final dx = (x - 0.5) * aspect;
+    final rolledY = centerY + dx * math.tan(rollRad);
+    return rolledY.clamp(0.0, 1.0);
+  }
+
+  /// True if a detection's bottom point sits above the horizon (e.g., adjacent court
+  /// through fence or sky), with a small angular margin in normalized Y.
+  bool isAboveHorizon(double cx, double bottomY, ImuAttitude imu,
+      {double marginNorm = 0.015}) {
+    return bottomY < horizonY(imu, x: cx) + marginNorm;
+  }
+
+  /// Projects a ground-contact pixel (`cx`, `bottomY` in 0..1) onto the flat
+  /// court plane (z = 0). Returns null if the ray points at or above the horizon.
+  GroundPoint? projectToGround(double cx, double bottomY, ImuAttitude imu) {
+    final u = (cx - 0.5) * 2.0 * pose.tanHalfHfov;
+    final v = (bottomY - 0.5) * 2.0 * pose.tanHalfVfov; // +v is downward in image
+
+    // Undo roll around optical axis.
+    final rollRad = imu.rollDeg * _deg2Rad;
+    final cosR = math.cos(rollRad);
+    final sinR = math.sin(rollRad);
+    final uUnrolled = u * cosR + v * sinR;
+    final vUnrolled = -u * sinR + v * cosR;
+
+    // Angle below optical axis, plus camera pitch-down.
+    final rayDownFromAxis = math.atan(vUnrolled);
+    final depressionRad = imu.pitchDownDeg * _deg2Rad + rayDownFromAxis;
+    if (depressionRad <= 0.015) {
+      // ~0.86 deg below horizon -> effectively at infinity / above horizon.
+      return null;
+    }
+
+    final forwardCam = pose.mountHeightM / math.tan(depressionRad);
+    final forwardIntake = forwardCam - pose.intakeForwardOffsetM;
+    final lateral = forwardCam * uUnrolled - pose.intakeLateralOffsetM;
+    final bearing = math.atan2(lateral, math.max(0.05, forwardCam));
+
+    return GroundPoint(
+      forwardFromIntakeM: forwardIntake,
+      forwardFromCameraM: forwardCam,
+      lateralM: lateral,
+      bearingRad: bearing,
+    );
+  }
+
+  /// Computes [tileCount] horizontal strip tiles centered just below the IMU
+  /// horizon to give full-res (~10 px @ 5 m) far-ball detection (ADR-0006).
+  List<NormRect> computeFarStripTiles(
+    ImuAttitude imu, {
+    int tileCount = 3,
+    double stripHeightNorm = 192.0 / 1440.0,
+    double overlapNorm = 0.04,
+  }) {
+    final hY = horizonY(imu, x: 0.5);
+    // Start slightly above horizon so 1-2 deg bounce never clips far balls.
+    final top = (hY - 0.02).clamp(0.0, 1.0 - stripHeightNorm);
+    final step = (1.0 - overlapNorm) / tileCount;
+    final tileW = (step + overlapNorm).clamp(0.0, 1.0);
+    return List.generate(tileCount, (i) {
+      final left = (i * step).clamp(0.0, 1.0 - tileW);
+      return NormRect(left, top, tileW, stripHeightNorm);
+    });
+  }
+
+  /// Estimates ball pixel width at [distanceM] for a given horizontal input width.
+  double estimatedBallPixels(double distanceM, {int inputWidthPx = 640}) {
+    const ballDiameterM = 0.067;
+    if (distanceM <= 0.05) return inputWidthPx.toDouble();
+    final halfWidthAtDist = distanceM * pose.tanHalfHfov;
+    return (ballDiameterM / (2.0 * halfWidthAtDist)) * inputWidthPx;
+  }
+
+  static double radToDeg(double r) => r * _rad2Deg;
+}

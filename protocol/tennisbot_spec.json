@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "protocol_version": 1,
+  "device_name": "TennisBot",
+  "ble": {
+    "service_uuid": "4f540001-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "cmd_uuid": "4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "telem_uuid": "4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "proto_ver_uuid": "4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "cmd_hz": 15,
+    "telem_hz": 4,
+    "preferred_conn_interval_ms": [7.5, 15.0],
+    "esp32_watchdog_ms": 450,
+    "telem_stale_ms": 1000,
+    "cmd_flags": {
+      "estop_latch": 1,
+      "reset_epoch_bit": 2,
+      "auto_unjam_en": 4,
+      "estop_clear": 8
+    },
+    "telem_status_flags": {
+      "estop_latched": 1,
+      "watchdog_stop": 2,
+      "low_batt_latched": 4,
+      "chute_jam": 8,
+      "basket_full": 16,
+      "reset_epoch_ack": 32
+    },
+    "telem_switch_mask": {
+      "left_arm": 1,
+      "right_arm": 2,
+      "throat_ir": 4
+    }
+  },
+  "target_phone": {
+    "baseline_device": "iPhone 13 (A15, iOS 16+)",
+    "lens": "ultra_wide_0.5x",
+    "orientation": "landscape_left_keyed",
+    "capture_width": 1920,
+    "capture_height": 1440,
+    "near_input_width": 640,
+    "near_input_height": 480,
+    "far_strip_tiles": 3,
+    "far_tile_width": 640,
+    "far_tile_height": 192,
+    "hfov_deg": 106.0,
+    "vfov_deg": 86.0
+  },
+  "camera_pose_default": {
+    "mount_height_m": 0.30,
+    "pitch_down_deg": 21.0,
+    "pitch_tolerance_deg": 3.0,
+    "intake_forward_offset_m": 0.16,
+    "intake_lateral_offset_m": 0.0,
+    "status": "provisional_until_hardware_lock"
+  },
+  "safety_and_fsm": {
+    "vision_freshness_ms_normal": 250,
+    "vision_freshness_ms_hot": 350,
+    "person_slow_distance_m": 2.2,
+    "person_stop_distance_m": 1.35,
+    "person_manual_resume_distance_m": 0.80,
+    "person_confirm_hits": 2,
+    "person_confirm_window": 3,
+    "person_auto_resume_clear_sec": 2.0,
+    "net_avoid_distance_m": 0.85,
+    "net_ball_blacklist_sec": 8.0,
+    "blind_coast_trigger_m": 0.45,
+    "blind_coast_sec": 0.45,
+    "avoid_reverse_max_sec": 0.35,
+    "avoid_turn_sec": 0.65,
+    "scan_step_turn_sec": 0.35,
+    "scan_step_pause_sec": 0.20,
+    "scan_full_rotations_before_empty": 2,
+    "drive_max_speed_pct": 80,
+    "drive_slow_speed_pct": 30,
+    "slew_accel_pct_per_sec": 220,
+    "slew_decel_pct_per_sec": 450,
+    "roller_slew_pct_per_sec": 300,
+    "default_basket_capacity": 28,
+    "battery_cutoff_mv": 9900,
+    "battery_recover_mv": 10500,
+    "battery_sag_dwell_ms": 1000
+  }
+}

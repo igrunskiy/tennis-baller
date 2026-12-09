@@ -1,0 +1,168 @@
+import 'geometry.dart';
+
+enum DetectionClass { tennisBall, person, tennisNet }
+
+/// Single normalized detection (0..1 in full-frame coordinates).
+class Detection {
+  final DetectionClass cls;
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final double confidence;
+
+  /// True when produced by the far-field horizon-strip pass (heading hint only).
+  final bool fromFarStrip;
+
+  const Detection({
+    required this.cls,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    required this.confidence,
+    this.fromFarStrip = false,
+  });
+
+  double get cx => 0.5 * (left + right);
+  double get cy => 0.5 * (top + bottom);
+  double get width => (right - left).clamp(0.0, 1.0);
+  double get height => (bottom - top).clamp(0.0, 1.0);
+}
+
+/// Complete vision output delivered synchronously to the FSM on each frame.
+class VisionFrame {
+  final int seq;
+  final int timestampMs;
+  final ImuAttitude imu;
+  final List<Detection> detections;
+
+  /// Optional heading hint (radians, + right) from the latest far-strip pass.
+  final double? farBallBearingRad;
+
+  const VisionFrame({
+    required this.seq,
+    required this.timestampMs,
+    required this.imu,
+    required this.detections,
+    this.farBallBearingRad,
+  });
+}
+
+/// Ball detection projected onto the court ground plane.
+class ProjectedBall {
+  final Detection detection;
+  final GroundPoint ground;
+
+  const ProjectedBall({required this.detection, required this.ground});
+}
+
+/// Rolling 2-of-3 person confirmation & closest-distance guard (R3).
+/// Prevents single-frame false positives from causing ~9 stops/min while
+/// slowing immediately on the first hit.
+class PersonGuard {
+  final int confirmHits;
+  final int windowSize;
+  final List<bool> _recentStopHits = <bool>[];
+
+  PersonGuard({this.confirmHits = 2, this.windowSize = 3});
+
+  PersonGuardStatus update({
+    required double? closestPersonDistM,
+    required double slowDistM,
+    required double stopDistM,
+  }) {
+    final inStopZone =
+        closestPersonDistM != null && closestPersonDistM <= stopDistM;
+    final inSlowZone =
+        closestPersonDistM != null && closestPersonDistM <= slowDistM;
+
+    _recentStopHits.add(inStopZone);
+    if (_recentStopHits.length > windowSize) {
+      _recentStopHits.removeAt(0);
+    }
+
+    final hits = _recentStopHits.where((h) => h).length;
+    return PersonGuardStatus(
+      shouldStop: hits >= confirmHits,
+      shouldSlow: inStopZone || inSlowZone,
+      closestDistM: closestPersonDistM,
+    );
+  }
+
+  void reset() => _recentStopHits.clear();
+}
+
+class PersonGuardStatus {
+  final bool shouldStop;
+  final bool shouldSlow;
+  final double? closestDistM;
+
+  const PersonGuardStatus({
+    required this.shouldStop,
+    required this.shouldSlow,
+    required this.closestDistM,
+  });
+}
+
+/// Tracks net-adjacent ground locations blacklisted for [blacklistSec] to kill
+/// CHASE <-> AVOID_NET livelocks (R10).
+class NetBlacklist {
+  final double blacklistSec;
+  final double radiusM;
+  final List<_BlacklistEntry> _entries = <_BlacklistEntry>[];
+
+  NetBlacklist({this.blacklistSec = 8.0, this.radiusM = 0.55});
+
+  void add(GroundPoint pt, int nowMs) {
+    _prune(nowMs);
+    _entries.add(_BlacklistEntry(
+      forwardM: pt.forwardFromCameraM,
+      lateralM: pt.lateralM,
+      expiresAtMs: nowMs + (blacklistSec * 1000).round(),
+    ));
+  }
+
+  bool isBlocked(GroundPoint pt, int nowMs) {
+    _prune(nowMs);
+    for (final e in _entries) {
+      final df = pt.forwardFromCameraM - e.forwardM;
+      final dl = pt.lateralM - e.lateralM;
+      if (df * df + dl * dl <= radiusM * radiusM) return true;
+    }
+    return false;
+  }
+
+  void clear() => _entries.clear();
+
+  void _prune(int nowMs) {
+    _entries.removeWhere((e) => e.expiresAtMs <= nowMs);
+  }
+}
+
+class _BlacklistEntry {
+  final double forwardM;
+  final double lateralM;
+  final int expiresAtMs;
+
+  const _BlacklistEntry({
+    required this.forwardM,
+    required this.lateralM,
+    required this.expiresAtMs,
+  });
+}
+
+/// Checks whether a ball lies beyond (or overlapping) a detected net line (R10).
+bool isBallBeyondOrInsideNet(
+  Detection ball,
+  List<Detection> nets, {
+  double verticalPad = 0.03,
+}) {
+  for (final net in nets) {
+    final horizOverlap = ball.cx >= net.left && ball.cx <= net.right;
+    if (horizOverlap && ball.bottom <= net.bottom + verticalPad) {
+      return true;
+    }
+  }
+  return false;
+}
