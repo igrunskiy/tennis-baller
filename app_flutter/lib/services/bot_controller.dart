@@ -116,6 +116,11 @@ class BotController extends ChangeNotifier {
   int _thermalState = 0;
   int? _batteryPct;
   bool _thermalCritical = false;
+  bool _visionRunning = false;
+  bool _useUltraWide = true;
+  String _activeDetector = 'optic_yellow';
+  double _liveHfovDeg = 106.0;
+  double _liveVfovDeg = 86.0;
   final List<String> _sunSoakSamples = <String>[];
   int _lastSunSoakSampleMs = 0;
   bool _sunSoakActive = false;
@@ -153,6 +158,10 @@ class BotController extends ChangeNotifier {
       _thermalState = ev.thermalState;
       _batteryPct = ev.batteryPct;
       _thermalCritical = ev.thermalCritical;
+      _useUltraWide = (ev.lens == '0.5x');
+      _activeDetector = ev.detector;
+      _liveHfovDeg = ev.hfovDeg;
+      _liveVfovDeg = ev.vfovDeg;
       if (_sunSoakActive && (ev.frame.timestampMs - _lastSunSoakSampleMs) >= 60000) {
         _lastSunSoakSampleMs = ev.frame.timestampMs;
         _sunSoakSamples.add(
@@ -170,15 +179,59 @@ class BotController extends ChangeNotifier {
       negotiatedProtocolVersion != null &&
       negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
+  VisionFrame? get latestVision => _latestVision;
   FsmTickOutput? get lastOutput => _lastOutput;
   AppSettings get settings => _settings;
   MotorPolarity get polarity => _settings.polarity;
   int get manualIntake => _manualIntake;
   int get thermalState => _thermalState;
   int? get batteryPct => _batteryPct;
+  bool get visionRunning => _visionRunning;
+  bool get useUltraWide => _useUltraWide;
+  String get activeDetector => _activeDetector;
+  double get liveHfovDeg => _liveHfovDeg;
+  double get liveVfovDeg => _liveVfovDeg;
   bool get sunSoakActive => _sunSoakActive;
   int get sunSoakSampleCount => _sunSoakSamples.length;
   String exportSunSoakJsonl() => _sunSoakSamples.join('\n');
+
+  CameraPose get activeCameraPose => CameraPose(
+        mountHeightM: _settings.mountHeightM,
+        nominalPitchDownDeg: _settings.nominalPitchDownDeg,
+        hfovDeg: _liveHfovDeg,
+        vfovDeg: _liveVfovDeg,
+      );
+
+  Future<void> toggleStandaloneVision() async {
+    if (_visionRunning) {
+      await visionBridge?.stop();
+      _visionRunning = false;
+    } else {
+      await visionBridge?.start();
+      _visionRunning = true;
+    }
+    notifyListeners();
+  }
+
+  Future<void> toggleLens() async {
+    _useUltraWide = !_useUltraWide;
+    _liveHfovDeg = _useUltraWide ? 106.0 : 68.0;
+    _liveVfovDeg = _useUltraWide ? 86.0 : 54.0;
+    await visionBridge?.setLens(ultraWide: _useUltraWide);
+    notifyListeners();
+  }
+
+  Future<void> setDetectorMode(String mode) async {
+    _activeDetector = mode == 'optic_yellow' ? 'optic_yellow' : 'auto';
+    await visionBridge?.setDetectorMode(mode);
+    notifyListeners();
+  }
+
+  /// Injects a test VisionFrame (for offline/desktop interactive Court Vision testing).
+  void injectTestVisionFrame(VisionFrame frame) {
+    _latestVision = frame;
+    notifyListeners();
+  }
 
   void toggleSunSoakLog() {
     _sunSoakActive = !_sunSoakActive;
@@ -194,18 +247,19 @@ class BotController extends ChangeNotifier {
 
   ImuAttitude get currentImu =>
       _latestVision?.imu ?? const ImuAttitude(pitchDownDeg: 21.0);
-  bool get tiltWithinTolerance => currentImu.isWithinTolerance(fsm.geometry.pose);
+  bool get tiltWithinTolerance => currentImu.isWithinTolerance(activeCameraPose);
 
   int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 
   Future<void> toggleConnection() async {
     if (transport.isConnected) {
       _tickTimer?.cancel();
-      await visionBridge?.stop();
+      if (!_visionRunning) await visionBridge?.stop();
       await transport.disconnect();
     } else {
       await transport.connect();
       await visionBridge?.start();
+      _visionRunning = true;
       _startLoop();
     }
     notifyListeners();

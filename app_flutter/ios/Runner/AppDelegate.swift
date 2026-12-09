@@ -16,8 +16,10 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let messenger = engineBridge.applicationRegistrar.messenger()
+    let registrar = engineBridge.applicationRegistrar
+    let messenger = registrar.messenger()
     bleManager.register(with: messenger)
     visionManager.register(with: messenger)
+    registrar.register(visionManager.previewFactory(), withId: "com.tennisbot/camera_preview")
   }
 }

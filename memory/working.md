@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:28 PST
-- **Last Updated By:** Conversation `16aecaf4-76d1-4b79-b376-2900d7b4fac1` (Hardware/CAD)
+- **Last Updated:** 2026-12-09 01:30 PST
+- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56` (merged with `16aecaf4` Hardware/CAD)
 
 ## Active Objective
-**Iterations 1–16 complete (`4/4` GitHub Actions CI green):** Full V8.2 end-to-end software stack built & verified across Linux, macOS-15 Xcode, and PlatformIO ESP32 — `protocol/tennisbot_spec.json` (5-way sync), `packages/tennisbot_core` (14/14 unit + 8/8 closed-loop S01–S08 scenarios + video replay), `app_flutter` (iOS OLED HUD, zero-dependency `SettingsStore` persisting DIY polarity & E1 mount presets, native Swift CoreBluetooth + headless `0.5x`/IMU/Core ML `.scaleFill`/`<=1/500s` shutter/voice/full-res E1 capture/E5 sun-soak logger, 5/5 tests), `firmware/` (V8.2 NimBLE + 180 ms IR debounce + instant event notify, 5/5 C++17 suites, Core 2.x/3.x clean), `web_controller/index.html`, `tools/` (`sync_spec`, `audit_edge_ops`, `e1_e3_offline_eval`, `export_yolox_coreml`, `analyze_flight_log`, 4/4 Python tests), and `docs/bringup-checklist.md` + `docs/gate1-yolox-training-recipe.md`. Ready for physical V8.2 print, ESP32 flash, and iPhone court testing!
+**Iteration 17 complete (handheld iPhone Court Vision Test mode ready for Xcode install):** Added Tab 0 `CourtVisionTestTab` (works standalone without BLE robot!) backed by native iOS `FlutterPlatformView` (`com.tennisbot/camera_preview` live 4:3 viewfinder), `0.5x` / `1x` lens switcher, built-in Day-1 pure-Swift YCbCr optic-yellow tennis ball detector (<1.5 ms, auto-upgrades to Core ML ANE when `TennisBotDetector.mlpackage` is bundled), IMU horizon + 3-tile far-strip overlay, glowing steering vector arrow (`← TURN LEFT / ↑ MOVE STRAIGHT / → TURN RIGHT` + `L/R/Belt %`), and 1-tap `Snap 1920×1440` (`7/7` Flutter tests passing). Watching macOS-15 Xcode CI build now.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

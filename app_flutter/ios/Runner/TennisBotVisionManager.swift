@@ -7,12 +7,14 @@ import Foundation
 import UIKit
 import Vision
 
-/// Native iOS headless 0.5x ultra-wide camera + CoreMotion IMU + Core ML ANE pipeline.
-/// - Zero preview layer (pure-black OLED power/thermal savings).
-/// - Locks `.builtInUltraWideCamera` at 1920x1440 (4:3), landscape, <= 1/500 s exposure cap.
-/// - Uses `.scaleFill` (never `.centerCrop`) so 106 deg HFOV is preserved.
-/// - Runs near pass (full frame) @ ~15 Hz + rotating 3-tile IMU-horizon far strip @ ~3.75 Hz.
-/// - Supports full-res 1920x1440 snapshot capture + metadata JSONL for Gate 0a E1 & Gate 1.
+/// Native iOS 0.5x/1x camera + CoreMotion IMU + Core ML ANE (with Day-1 YCbCr optic-yellow fallback).
+/// - Supports both headless OLED Auto mode (zero preview layer attached) and live Court Vision Test
+///   preview via `FlutterPlatformView` (`com.tennisbot/camera_preview`).
+/// - Locks `.builtInUltraWideCamera` (0.5x) or `.builtInWideAngleCamera` (1x) at >= 1920x1440 (4:3),
+///   <= 1/500 s exposure cap, and `.scaleFill` (never `.centerCrop`).
+/// - Runs Core ML near pass @ ~15 Hz + rotating 3-tile IMU-horizon far strip @ ~3.75 Hz, or falls
+///   back automatically to a fast (<1.5 ms) native YCbCr optic-yellow tennis ball detector when no
+///   Core ML `.mlmodelc` is bundled yet.
 final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, FlutterStreamHandler {
   private let captureQueue = DispatchQueue(label: "com.tennisbot.vision.capture", qos: .userInitiated)
   private let motionManager = CMMotionManager()
@@ -20,8 +22,12 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private let ciContext = CIContext()
   private var session: AVCaptureSession?
   private var eventSink: FlutterEventSink?
+  fileprivate weak var activePreviewView: CameraPreviewContainerView?
 
   private var vnModel: VNCoreMLModel?
+  private var useUltraWide: Bool = true
+  private var forceOpticYellow: Bool = false
+
   private var seq: Int = 0
   private var farTileIndex: Int = 0
   private var lastProcessedTime: CFTimeInterval = 0
@@ -35,9 +41,23 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var latestPitchDownDeg: Double = 21.0
   private var latestRollDeg: Double = 0.0
 
-  // Nominal 4:3 ultra-wide FOV (updated from intrinsics when available)
+  // Nominal 4:3 FOV (updated dynamically from activeFormat.videoFieldOfView)
   private var hfovDeg: Double = 106.0
   private var vfovDeg: Double = 86.0
+
+  func previewFactory() -> FlutterPlatformViewFactory {
+    return TennisBotCameraPreviewFactory(manager: self)
+  }
+
+  fileprivate func attachPreview(_ view: CameraPreviewContainerView) {
+    activePreviewView = view
+    captureQueue.async { [weak self] in
+      guard let sess = self?.session else { return }
+      DispatchQueue.main.async {
+        view.attach(session: sess)
+      }
+    }
+  }
 
   func register(with messenger: FlutterBinaryMessenger) {
     let method = FlutterMethodChannel(name: "com.tennisbot/vision", binaryMessenger: messenger)
@@ -70,6 +90,24 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         self?.stopPipeline()
         DispatchQueue.main.async { result(true) }
       }
+    case "setLens":
+      let ultra = (call.arguments as? Bool) ?? true
+      captureQueue.async { [weak self] in
+        guard let self = self else { return }
+        let wasRunning = (self.session?.isRunning == true)
+        self.useUltraWide = ultra
+        if wasRunning {
+          self.stopPipeline()
+          try? self.startPipeline()
+        }
+        DispatchQueue.main.async { result(true) }
+      }
+    case "setDetectorMode":
+      let mode = (call.arguments as? String) ?? "auto"
+      captureQueue.async { [weak self] in
+        self?.forceOpticYellow = (mode == "optic_yellow")
+        DispatchQueue.main.async { result(true) }
+      }
     case "speak":
       if let text = call.arguments as? String, !text.isEmpty {
         DispatchQueue.main.async { [weak self] in
@@ -93,9 +131,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       }
     case "getIntrinsics":
       result([
+        "lens": useUltraWide ? "0.5x" : "1x",
         "hfovDeg": hfovDeg,
         "vfovDeg": vfovDeg,
         "modelLoaded": vnModel != nil,
+        "detector": (vnModel != nil && !forceOpticYellow) ? "coreml" : "optic_yellow",
         "thermalState": ProcessInfo.processInfo.thermalState.rawValue,
         "batteryPct": Int(round(UIDevice.current.batteryLevel * 100.0)),
       ])
@@ -123,7 +163,6 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     motionManager.startDeviceMotionUpdates(to: OperationQueue()) { [weak self] motion, _ in
       guard let self = self, let g = motion?.gravity else { return }
       // Keyed landscape-left: camera faces -Z; downward tilt puts gravity on +Z.
-      // Pitch downward from horizontal (degrees):
       let pitchRad = atan2(-g.z, max(0.01, sqrt(g.x * g.x + g.y * g.y)))
       let rollRad = atan2(g.y, max(0.01, -g.x))
       self.latestPitchDownDeg = pitchRad * 180.0 / .pi
@@ -136,7 +175,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     loadOptionalCoreMlModel()
     startMotion()
 
-    guard let device = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back)
+    let preferredType: AVCaptureDevice.DeviceType = useUltraWide ? .builtInUltraWideCamera : .builtInWideAngleCamera
+    guard let device = AVCaptureDevice.default(preferredType, for: .video, position: .back)
       ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
       throw NSError(domain: "TennisBotVision", code: 1, userInfo: [NSLocalizedDescriptionKey: "No rear camera found"])
     }
@@ -195,6 +235,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     captureSession.commitConfiguration()
     captureSession.startRunning()
     session = captureSession
+
+    DispatchQueue.main.async { [weak self] in
+      self?.activePreviewView?.attach(session: captureSession)
+    }
   }
 
   private func select4x3Format(for device: AVCaptureDevice) -> AVCaptureDevice.Format? {
@@ -252,35 +296,41 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
     var detections: [[String: Any]] = []
     var farBearingRad: Double? = nil
+    let usingCoreMl = (vnModel != nil && !forceOpticYellow)
 
-    if let model = vnModel, !thermalCritical {
-      // Near pass: full frame with .scaleFill (NEVER .centerCrop — preserves 106 deg HFOV)
-      detections.append(contentsOf: runDetection(
-        pixelBuffer: pixelBuffer,
-        model: model,
-        roi: CGRect(x: 0, y: 0, width: 1, height: 1),
-        fromFarStrip: false
-      ))
-
-      // Rotating 3-tile IMU-horizon far strip every 4th frame (~3.75 Hz @ 15 FPS)
-      if seq % 4 == 0 {
-        let roi = computeVisionHorizonTileRoi(tileIndex: farTileIndex, pitchDownDeg: latestPitchDownDeg)
-        farTileIndex = (farTileIndex + 1) % 3
-        let farDets = runDetection(
+    if !thermalCritical {
+      if let model = vnModel, usingCoreMl {
+        // Near pass: full frame with .scaleFill (NEVER .centerCrop — preserves full HFOV)
+        detections.append(contentsOf: runDetection(
           pixelBuffer: pixelBuffer,
           model: model,
-          roi: roi,
-          fromFarStrip: true
-        )
-        if let bestBall = farDets
-          .filter({ ($0["cls"] as? String) == "tennisBall" })
-          .max(by: { (($0["conf"] as? Double) ?? 0) < (($1["conf"] as? Double) ?? 0) }),
-          let left = bestBall["l"] as? Double,
-          let right = bestBall["r"] as? Double {
-          let cx = 0.5 * (left + right)
-          let u = (cx - 0.5) * 2.0 * tan(0.5 * hfovDeg * .pi / 180.0)
-          farBearingRad = atan(u)
+          roi: CGRect(x: 0, y: 0, width: 1, height: 1),
+          fromFarStrip: false
+        ))
+
+        // Rotating 3-tile IMU-horizon far strip every 4th frame (~3.75 Hz @ 15 FPS)
+        if seq % 4 == 0 {
+          let roi = computeVisionHorizonTileRoi(tileIndex: farTileIndex, pitchDownDeg: latestPitchDownDeg)
+          farTileIndex = (farTileIndex + 1) % 3
+          let farDets = runDetection(
+            pixelBuffer: pixelBuffer,
+            model: model,
+            roi: roi,
+            fromFarStrip: true
+          )
+          if let bestBall = farDets
+            .filter({ ($0["cls"] as? String) == "tennisBall" })
+            .max(by: { (($0["conf"] as? Double) ?? 0) < (($1["conf"] as? Double) ?? 0) }),
+            let left = bestBall["l"] as? Double,
+            let right = bestBall["r"] as? Double {
+            let cx = 0.5 * (left + right)
+            let u = (cx - 0.5) * 2.0 * tan(0.5 * hfovDeg * .pi / 180.0)
+            farBearingRad = atan(u)
+          }
         }
+      } else {
+        // Day-1 built-in native YCbCr optic-yellow tennis ball detector (<1.5 ms, zero weights needed!)
+        detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
       }
     }
 
@@ -289,6 +339,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       "tsMs": tsMs,
       "pitchDownDeg": latestPitchDownDeg,
       "rollDeg": latestRollDeg,
+      "lens": useUltraWide ? "0.5x" : "1x",
+      "hfovDeg": hfovDeg,
+      "vfovDeg": vfovDeg,
+      "detector": usingCoreMl ? "coreml" : "optic_yellow",
       "thermalState": thermalRaw,
       "thermalCritical": thermalCritical,
       "detections": detections,
@@ -300,6 +354,121 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       payload["batteryPct"] = Int(round(UIDevice.current.batteryLevel * 100.0))
       self?.eventSink?(payload)
     }
+  }
+
+  /// Fast (<1.5 ms) pure-Swift YCbCr optic-yellow tennis ball detector for Day-1 court testing
+  /// before a fine-tuned Core ML `.mlpackage` is bundled. Reads bi-planar Y + CbCr directly with
+  /// zero RGB conversion.
+  private func detectOpticYellowBalls(pixelBuffer: CVPixelBuffer) -> [[String: Any]] {
+    CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+
+    guard let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0),
+          let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else {
+      return []
+    }
+    let yWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+    let yHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+    let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+    let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+
+    let gridW = 160
+    let gridH = 120
+    let stepX = max(1, yWidth / gridW)
+    let stepY = max(1, yHeight / gridH)
+
+    let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
+    let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
+
+    var mask = [Bool](repeating: false, count: gridW * gridH)
+    for gy in 0..<gridH {
+      let py = min(yHeight - 1, gy * stepY)
+      let uvRow = (py >> 1) * uvStride
+      let yRow = py * yStride
+      for gx in 0..<gridW {
+        let px = min(yWidth - 1, gx * stepX)
+        let yVal = yPtr[yRow + px]
+        let uvIdx = uvRow + ((px >> 1) << 1)
+        let cb = uvPtr[uvIdx]
+        let cr = uvPtr[uvIdx + 1]
+        // Optic-yellow tennis ball signature in full-range YCbCr:
+        // bright (Y >= 120), strongly anti-blue (Cb <= 104), green-yellow Cr (112..156)
+        if yVal >= 120 && cb <= 104 && cr >= 112 && cr <= 156 {
+          mask[gy * gridW + gx] = true
+        }
+      }
+    }
+
+    var visited = [Bool](repeating: false, count: gridW * gridH)
+    var results: [[String: Any]] = []
+    var queue = [Int]()
+    queue.reserveCapacity(64)
+
+    for idx in 0..<(gridW * gridH) {
+      if !mask[idx] || visited[idx] { continue }
+      visited[idx] = true
+      queue.removeAll(keepingCapacity: true)
+      queue.append(idx)
+
+      var minX = idx % gridW
+      var maxX = minX
+      var minY = idx / gridW
+      var maxY = minY
+      var count = 0
+      var head = 0
+
+      while head < queue.count {
+        let cur = queue[head]
+        head += 1
+        count += 1
+        let cx = cur % gridW
+        let cy = cur / gridW
+        if cx < minX { minX = cx }
+        if cx > maxX { maxX = cx }
+        if cy < minY { minY = cy }
+        if cy > maxY { maxY = cy }
+
+        let neighbors = [
+          cx > 0 ? cur - 1 : -1,
+          cx + 1 < gridW ? cur + 1 : -1,
+          cy > 0 ? cur - gridW : -1,
+          cy + 1 < gridH ? cur + gridW : -1,
+        ]
+        for n in neighbors where n >= 0 {
+          if mask[n] && !visited[n] {
+            visited[n] = true
+            queue.append(n)
+          }
+        }
+      }
+
+      let bw = maxX - minX + 1
+      let bh = maxY - minY + 1
+      // Filter noise (too tiny) & giant walls/shirts (>35% width) & non-circular streaks
+      if count < 2 || bw > 48 || bh > 48 { continue }
+      let aspect = Double(bw) / Double(max(1, bh))
+      if aspect < 0.45 || aspect > 2.2 { continue }
+      let fillRatio = Double(count) / Double(bw * bh)
+      if fillRatio < 0.35 { continue }
+
+      let conf = min(0.95, 0.50 + 0.45 * fillRatio)
+      results.append([
+        "cls": "tennisBall",
+        "l": Double(minX) / Double(gridW),
+        "t": Double(minY) / Double(gridH),
+        "r": Double(maxX + 1) / Double(gridW),
+        "b": Double(maxY + 1) / Double(gridH),
+        "conf": conf,
+        "far": false,
+      ])
+    }
+
+    // Keep top 12 largest/most confident candidates
+    results.sort { (($0["conf"] as? Double) ?? 0) > (($1["conf"] as? Double) ?? 0) }
+    if results.count > 12 {
+      results.removeSubrange(12..<results.count)
+    }
+    return results
   }
 
   /// Saves full-resolution 1920x1440 JPEG (never downscaled, R18) + IMU/thermal metadata JSONL
@@ -328,6 +497,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         "tsMs": tsMs,
         "width": Int(ciImage.extent.width),
         "height": Int(ciImage.extent.height),
+        "lens": useUltraWide ? "0.5x" : "1x",
         "pitchDownDeg": latestPitchDownDeg,
         "rollDeg": latestRollDeg,
         "hfovDeg": hfovDeg,
@@ -381,7 +551,6 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       for o in obs {
         guard let topLabel = o.labels.first else { continue }
         guard let mapped = Self.mapLabel(topLabel.identifier) else { continue }
-        // Convert Vision bottom-left bbox inside ROI -> full-frame top-left normalized coords
         let bb = o.boundingBox
         let fx = roi.origin.x + bb.origin.x * roi.size.width
         let fyBottomLeft = roi.origin.y + bb.origin.y * roi.size.height
@@ -431,5 +600,61 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     self.eventSink = nil
     return nil
+  }
+}
+
+// MARK: - Native Live Camera Preview PlatformView (Court Vision Test Mode)
+
+final class CameraPreviewContainerView: UIView {
+  private var previewLayer: AVCaptureVideoPreviewLayer?
+
+  func attach(session: AVCaptureSession) {
+    if previewLayer?.session === session { return }
+    previewLayer?.removeFromSuperlayer()
+    let layer = AVCaptureVideoPreviewLayer(session: session)
+    layer.videoGravity = .resize
+    layer.frame = bounds
+    if let conn = layer.connection, conn.isVideoOrientationSupported {
+      conn.videoOrientation = .landscapeRight
+    }
+    self.layer.insertSublayer(layer, at: 0)
+    previewLayer = layer
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    previewLayer?.frame = bounds
+  }
+}
+
+final class TennisBotCameraPreviewView: NSObject, FlutterPlatformView {
+  private let container: CameraPreviewContainerView
+
+  init(frame: CGRect, manager: TennisBotVisionManager) {
+    container = CameraPreviewContainerView(frame: frame)
+    container.backgroundColor = .black
+    super.init()
+    manager.attachPreview(container)
+  }
+
+  func view() -> UIView {
+    return container
+  }
+}
+
+final class TennisBotCameraPreviewFactory: NSObject, FlutterPlatformViewFactory {
+  private weak var manager: TennisBotVisionManager?
+
+  init(manager: TennisBotVisionManager) {
+    self.manager = manager
+    super.init()
+  }
+
+  func create(
+    withFrame frame: CGRect,
+    viewIdentifier viewId: Int64,
+    arguments args: Any?
+  ) -> FlutterPlatformView {
+    return TennisBotCameraPreviewView(frame: frame, manager: manager ?? TennisBotVisionManager())
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
+import 'screens/court_vision_test_tab.dart';
 import 'services/bot_controller.dart';
 import 'services/settings_store.dart';
 
@@ -11,8 +12,9 @@ void main() {
 
 class TennisBotApp extends StatefulWidget {
   final BotController? controller;
+  final int initialTabIndex;
 
-  const TennisBotApp({super.key, this.controller});
+  const TennisBotApp({super.key, this.controller, this.initialTabIndex = 0});
 
   @override
   State<TennisBotApp> createState() => _TennisBotAppState();
@@ -21,11 +23,12 @@ class TennisBotApp extends StatefulWidget {
 class _TennisBotAppState extends State<TennisBotApp> {
   late final BotController _ctrl;
   late final bool _ownsController;
-  int _tabIndex = 0;
+  late int _tabIndex;
 
   @override
   void initState() {
     super.initState();
+    _tabIndex = widget.initialTabIndex;
     _ownsController = widget.controller == null;
     _ctrl = widget.controller ??
         BotController(settingsStore: SettingsStore.defaultSandbox());
@@ -81,16 +84,22 @@ class _TennisBotAppState extends State<TennisBotApp> {
               ],
             ),
             body: _tabIndex == 0
-                ? _AutoHudTab(ctrl: _ctrl)
-                : _ManualBenchTab(ctrl: _ctrl),
+                ? CourtVisionTestTab(ctrl: _ctrl)
+                : (_tabIndex == 1
+                    ? _AutoHudTab(ctrl: _ctrl)
+                    : _ManualBenchTab(ctrl: _ctrl)),
             bottomNavigationBar: NavigationBar(
               backgroundColor: const Color(0xFF0A0A0A),
               selectedIndex: _tabIndex,
               onDestinationSelected: (i) {
                 setState(() => _tabIndex = i);
-                if (i == 1 && _ctrl.isConnected) _ctrl.enterManual();
+                if (i == 2 && _ctrl.isConnected) _ctrl.enterManual();
               },
               destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.center_focus_strong),
+                  label: 'Vision Test',
+                ),
                 NavigationDestination(
                   icon: Icon(Icons.sports_tennis),
                   label: 'Auto HUD',

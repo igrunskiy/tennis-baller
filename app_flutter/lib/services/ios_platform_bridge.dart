@@ -82,12 +82,20 @@ class IosBleTransport implements BotTransport {
 /// Snapshot emitted by native iOS Vision/IMU pipeline on each processed frame.
 class NativeVisionEvent {
   final VisionFrame frame;
+  final String lens; // '0.5x' or '1x'
+  final double hfovDeg;
+  final double vfovDeg;
+  final String detector; // 'coreml' or 'optic_yellow'
   final int thermalState; // 0=nominal, 1=fair, 2=serious, 3=critical
   final bool thermalCritical;
   final int? batteryPct;
 
   const NativeVisionEvent({
     required this.frame,
+    this.lens = '0.5x',
+    this.hfovDeg = 106.0,
+    this.vfovDeg = 86.0,
+    this.detector = 'optic_yellow',
     this.thermalState = 0,
     required this.thermalCritical,
     this.batteryPct,
@@ -101,6 +109,10 @@ class NativeVisionEvent {
 
     final pitch = (raw['pitchDownDeg'] as num?)?.toDouble() ?? 21.0;
     final roll = (raw['rollDeg'] as num?)?.toDouble() ?? 0.0;
+    final lens = (raw['lens'] as String?) ?? '0.5x';
+    final hfov = (raw['hfovDeg'] as num?)?.toDouble() ?? 106.0;
+    final vfov = (raw['vfovDeg'] as num?)?.toDouble() ?? 86.0;
+    final detector = (raw['detector'] as String?) ?? 'optic_yellow';
     final thermalState = (raw['thermalState'] as num?)?.toInt() ?? 0;
     final thermal = (raw['thermalCritical'] as bool?) ?? (thermalState >= 3);
     final batteryPct = (raw['batteryPct'] as num?)?.toInt();
@@ -133,6 +145,10 @@ class NativeVisionEvent {
         detections: dets,
         farBallBearingRad: farBearing,
       ),
+      lens: lens,
+      hfovDeg: hfov,
+      vfovDeg: vfov,
+      detector: detector,
       thermalState: thermalState,
       thermalCritical: thermal,
       batteryPct: batteryPct,
@@ -161,6 +177,10 @@ class IosVisionBridge {
 
   Future<bool> start() async => (await _method.invokeMethod<bool>('start')) ?? false;
   Future<bool> stop() async => (await _method.invokeMethod<bool>('stop')) ?? false;
+  Future<bool> setLens({required bool ultraWide}) async =>
+      (await _method.invokeMethod<bool>('setLens', ultraWide)) ?? false;
+  Future<bool> setDetectorMode(String mode) async =>
+      (await _method.invokeMethod<bool>('setDetectorMode', mode)) ?? false;
   Future<void> speak(String phrase) async {
     await _method.invokeMethod<bool>('speak', phrase);
   }

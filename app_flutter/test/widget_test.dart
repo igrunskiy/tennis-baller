@@ -18,7 +18,7 @@ void main() {
     );
     addTearDown(ctrl.dispose);
 
-    await tester.pumpWidget(TennisBotApp(controller: ctrl));
+    await tester.pumpWidget(TennisBotApp(controller: ctrl, initialTabIndex: 1));
     expect(find.text('TennisBot'), findsOneWidget);
     expect(find.text('IDLE'), findsOneWidget);
 
@@ -54,7 +54,7 @@ void main() {
     final ctrl = BotController(transport: _MismatchTransport());
     addTearDown(ctrl.dispose);
 
-    await tester.pumpWidget(TennisBotApp(controller: ctrl));
+    await tester.pumpWidget(TennisBotApp(controller: ctrl, initialTabIndex: 1));
     await tester.tap(find.text('Connect'));
     await tester.pump();
 
