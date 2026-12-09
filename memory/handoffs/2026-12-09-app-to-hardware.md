@@ -2,7 +2,7 @@
 
 - **From:** conversation `794875b5` (app, vision, red-team review)
 - **To:** conversation `34d8a94a` (pickup, CAD, firmware)
-- **Status:** ROUND 2 SENT (2026-12-09 01:41 PST — Phase 2 V8.2 full-chassis CAD & vision/sim feedback added below; Round 1 was replied & accepted).
+- **Status:** ROUND 3 SENT (2026-12-09 08:22 PST — V8.5 Wall/90° Corner/Flexible Net contact-physics findings added below; Rounds 1 & 2 replied & integrated).
 
 The user asked for decisions made "with the $200 budget and simplicity in mind". **The user skipped a dedicated E-stop or remote stop (D4).** Below are the zero- or near-zero-cost requests that came out of the red-team review ([`docs/design-review-adversarial.md`](../../docs/design-review-adversarial.md), R3/R4/R11/R12).
 
@@ -124,4 +124,34 @@ All 9 Round 2 vision/thermal/firmware items have been folded directly into **`ca
 - **`funnel_half_width_m`:** **`0.150`** *(UPDATED from `0.134` → `0.150` per Round 2 #5!)*
 - **`default_basket_capacity`:** **`24`** *(confirmed for off-the-shelf `310 × 211 × 119 mm` = `12.2" × 8.3" × 4.7"` Amazon ventilated basket)*
 - **`battery_nominal`:** `3S 11.1 V 5000 mAh` XT60 default (`162 × 50 × 38 mm` Left Pod bay) + `12 V 4010` cooling fan + toggle-switched wired `5 V / 2 A` USB-C dock (`OFF` by default in hot sun).
+
+---
+
+## Round 3 Feedback — V8.5 Edge-Hardening: Wall, 90° Corner & Flexible Tennis Net Physics (2026-12-09 08:22 PST)
+We built a millimeter-accurate rigid-body + 3D `P1` flap-hemisphere + flexible-net contact physics simulator ([`tools/sim_edge_physics.py`](../../tools/sim_edge_physics.py), verified in CI by `test_edge_contact_physics_v83_vs_v84`) directly against the exact coordinates in `cad/v8_belt_assembly.scad` and `cad/v8_chassis_full.scad` (confirmed still present in V8.4 `e0ab8ad`).
+
+**5 concrete hardware fixes (all 3D-printed PETG/TPU, ~\$0 extra BOM cost) transform edge-of-court pickup reliability:**
+
+### 1. Taper / Pull Back Front Caster Outriggers (`X = +194 → ~+135 mm`, `Y = ±172 → ±148 mm`) — Fixes 90° Corner Lockout (`-4.5 mm → +34.5 mm`)
+- **Measured V8.3/V8.4 failure:** Approaching a 90° corner at `45°`, the wide rigid front outrigger corners (`POD_X1 (-16) + 210 = +194 mm`, `POD_Y_OUT = ±172 mm`) wedge into both perpendicular walls when the corner ball center is still at **`X_axle = 416.6 mm`** (`X_cad = 318.6 mm`). Because the `P1` (`264.8, 73.9 mm`) TPU flap arc (`R = 56.9 mm`) only reaches **`X_axle = 412.1 mm`** at ball upper-front hook height (`Z = 45.5 mm`), the flap is **`-4.5 mm` short** — it strikes the **rear-top quadrant** of the ball and **slaps it harder into the corner** instead of hooking it onto the ramp!
+- **Fix:** Pull `front_outrigger` forward length back `~55–60 mm` (caster pad ending around `X_cad ≈ +135 mm`) and taper/chamfer outer front corners inward to `Y ≈ ±148 mm` (keeping 32 mm swivel clearance). Now the gantry cheeks (`278, ±49`) become the corner stop, letting the nose dive **`+39 mm` deeper** into 90° corners (`+34.5 mm` positive flap-hook margin → `corner_45` flips `NO → YES`!).
+
+### 2. Extend Flexible TPU Wall-Wiper Fins Past Outer Tires (`Y = ±150 → ±205 mm`) — Kills Parallel-Wall Dead Zone (`+12.5 mm → -54.5 mm`)
+- **Measured V8.3/V8.4 failure:** Outer Ø86 drive tires reach **`Y = ±196 mm`** (`POD_Y_OUT 172 + 24 mm` tire) and outriggers reach **`Y = ±172 mm`**, while the TPU wings stop at **`Y = ±150 mm`**. A ball resting flush against a wall (`ball center Y = 162.5–164.5 mm`) sits **`+12.5 mm` OUTSIDE** the wing tip — it hits the *outer* face of the wing and gets **pinched against the wall and rejected** (`wall_parallel: NO`).
+- **Fix:** Add a soft, thin (`1.6–2.0 mm` thick) flexible **TPU 95A wall-wiper fin** extending `+40–55 mm` outward from each wing tip to **`Y ≈ ±205 mm`** (just past the outer tire edge!), and if easy, recess the tire standoff slightly (`Y ≈ ±184 mm`). Because it's thin TPU 95A, it flexes smoothly along walls/fences *behind* the ball and peels wall-hugger balls cleanly into the throat (`wall_parallel` flips `NO → YES`!).
+
+### 3. Hinged Smooth Curved Bow Bumper Actuating `KW11-3Z` — Fixes Unreachable Bumper Switches & Net Wing Snags
+- **Measured V8.3/V8.4 failure:** `front_intake_bridge` puts `KW11-3Z` at **`X_cad = 182 mm, Y = ±60 mm`** — **`12 mm` behind the rigid outriggers (`194 mm`), `100 mm` behind the gantry cheeks (`282 mm`), and `114 mm` behind the left TPU wing tip (`296 mm`)**, with no mechanical actuator linking the nose/wings to the switch lever! On wall or corner impact, **`KW11-3Z` NEVER fires** and drive motors stall (`~3–5 A`).
+- **Second failure fixed simultaneously:** The open forward-pointing left TPU wing tip (`X = 296 mm`, `+14 mm` ahead of cheeks) pokes straight through `42 mm` square tennis net mesh and hooks like a barb when reversing.
+- **Fix:** Print a **smooth closed-loop curved PETG/TPU bow bumper** linking each outrigger/cheek corner to the outer wing (zero open forward barbs!) with an integral **rear striker tab** resting directly on the `KW11-3Z` switch lever (`X = 182–210 mm`). Also keep wing tips flush with or behind the cheek front (`X ≤ 278 mm`) except for the soft outward-swept wiper fin.
+
+### 4. Upper Curved PETG Net-Deflector Brow (`Z = 68–140 mm`) — Prevents Belt Swallowing Flexible Net Mesh
+- **Measured V8.3/V8.4 failure:** Exposed downward-moving `P1` TPU flaps (`X = 265..322 mm, Z = 17..131 mm`) grab slack tennis net bottom tape/mesh and wind the net into the `500-2GT` belt when approaching balls resting against the net.
+- **Fix:** Add a lightweight **curved PETG net-deflector brow** bridging the two gantry cheeks across the **upper front arc of `P1` (`Z = 68–140 mm`, protruding `~6 mm` ahead of the `P1` flap sweep)** while leaving **`Z = 17–67 mm` completely open underneath**. Slack net mesh glides smoothly *over* the brow while the lower flaps reach underneath to pull balls off the net!
+- **App/FSM pairing (already shipping in Iteration 24):** We are pairing this with **`BotState.netStealth`** in `packages/tennisbot_core` — for balls on *our* side of the net, the robot creeps slowly with **belt OFF** for the last `18 cm` (prevents flapping/kicking the ball *under* the yielding flexible net!), then fires **belt `100%` for `0.65 s` with a tiny `-5%` reverse pull**, then backs straight out `~385 mm` (`S09` & `S10` closed-loop scenarios).
+
+### 5. V8.4 Rear Dolly Clearance Note (`e0ab8ad`)
+- Love the `-536 g / -49%` lightweight truss & rear dolly kit! Just ensure the dolly wheels/handle fold cleanly or stay close to `X = -254 mm` during autonomous court play so rear corner swing radius stays `≤ 232 mm` during `90°` corner escape turns (our `EdgeFSM` now uses `0.65 s @ -50%` straight reverse after wall/corner/net pickups to guarantee plenty of turn-out clearance).
+
+- **Repro command:** `python3 tools/sim_edge_physics.py` (prints full static CAD audit + dynamic Wall/Corner/Net table comparing current CAD vs V8.5 Edge-Hardened fixes).
 

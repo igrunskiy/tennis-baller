@@ -128,6 +128,7 @@ class _AutoHudTab extends StatelessWidget {
     final telem = ctrl.latestTelem;
     final isRunning = state == BotState.scan ||
         state == BotState.chase ||
+        state == BotState.netStealth ||
         state == BotState.blindCoast ||
         state == BotState.avoidObstacle;
     final vbatStr =

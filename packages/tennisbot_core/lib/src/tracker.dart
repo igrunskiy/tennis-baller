@@ -152,11 +152,13 @@ class _BlacklistEntry {
   });
 }
 
-/// Checks whether a ball lies beyond (or overlapping) a detected net line (R10).
+/// Checks whether a ball lies beyond (or tangled inside) a detected net line (R10).
+/// Uses tight 0.005 (~3 cm) mesh-thickness pad so balls resting on OUR side of the
+/// net remain collectable by BotState.netStealth.
 bool isBallBeyondOrInsideNet(
   Detection ball,
   List<Detection> nets, {
-  double verticalPad = 0.03,
+  double verticalPad = 0.005,
 }) {
   for (final net in nets) {
     final horizOverlap = ball.cx >= net.left && ball.cx <= net.right;

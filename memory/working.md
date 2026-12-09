@@ -1,13 +1,12 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 07:08 PST
+- **Last Updated:** 2026-12-09 08:24 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 22 complete — Full Runtime Speed Control (3D Sim + Core FSM + iOS App + Web Bench):**
-- **3D Simulator (`tennisbot_3d_sim.html`):** Added **Robot Drive Cap (`30–100%`, default `90%`)**, **Top Wheel Speed (`0.65–1.80 m/s`, default `1.20 m/s`)**, and **Sim Time (`0.5×–8.0×`, default `2.0×`)** with `1× / 2× / 4× / 8×` quick buttons.
-- **Core FSM (`packages/tennisbot_core`):** Added runtime `BallChaseFsm.setDriveMaxSpeedPct(30..100)` scaling chase, approach, blind-coast, far-strip explore, and scan speeds while **always preserving `PersonGuard` `30%` slow-zone and `0%` stop caps** (`15/15` unit tests + `8/8` scenarios).
-- **iOS/Flutter App & Web Bench:** Persisted `driveMaxSpeedPct` (`default 85%`) in `SettingsStore`, added Speed sliders + `50%/85%/100%` presets in **Auto HUD**, **Manual / Bench** (scaling FWD/REV/LEFT/RIGHT), **Vision Test** (`Spd:` quick cycle), and **`web_controller/index.html`**.
+**Iteration 24 + Round 3 Hardware Feedback (V8.5 Edge-Hardening + EdgeFSM `S09–S10`):**
+1. **Round 3 Hardware Feedback sent** in [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md) (backed by exact mm contact-physics simulator [`tools/sim_edge_physics.py`](../tools/sim_edge_physics.py)): pull front outriggers back `~59 mm` & taper to `Y=±148 mm` (fixes `-4.5 mm` 90° corner lockout → `+34.5 mm` hook margin), extend flexible TPU wall-wiper fins to `Y=±205 mm` past outer tires (kills `+12.5 mm` parallel-wall dead zone), add hinged smooth curved bow bumper mechanically actuating `KW11-3Z` (fixes dead switches & barbed net-wing snags), add upper curved PETG net-deflector brow (`Z=68–140 mm`) shielding `P1` flaps from swallowing flexible net mesh, and check rear dolly corner-swing clearance.
+2. **EdgeFSM implemented in `packages/tennisbot_core`:** Added `BotState.netStealth` (belt-OFF slow creep for our-side net balls → `0.65 s` `-5%`/belt-100% draw → `0.65 s` straight escape reverse) and wall/corner `bumper_funnel_dwell` (`0.55 s` drive-0/belt-100% dwell when bumper hits with close ball in funnel → `0.65 s` straight escape reverse), verified by **10/10 closed-loop scenarios (`S01`–`S10`)**.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

@@ -96,6 +96,8 @@ List<ScenarioResult> runClosedLoopScenarios() {
     _scenarioS06LowBatteryAndBasketFullLock(),
     _scenarioS07WallArmBumpEscape(),
     _scenarioS08FalsePositivePersonJitterResilience(),
+    _scenarioS09NetStealthPickup(),
+    _scenarioS10BumperFunnelDwellAndEscape(),
   ];
 }
 
@@ -624,6 +626,173 @@ ScenarioResult _scenarioS08FalsePositivePersonJitterResilience() {
     name: 'Isolated single-frame person FPs incur 0 false stops (2-of-3 guard, V-4)',
     passed: ok,
     summary: 'falseStops=$falseStops collected=${ball.collected}',
+  );
+}
+
+ScenarioResult _scenarioS09NetStealthPickup() {
+  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  const netX = 0.80; // Flexible net at x = 0.80 m from intake (inside 0.85m avoid band)
+  final ball = SimBall(0.65, 0.0); // Ball resting 15 cm on OUR side of net
+  double rx = 0.0;
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  bool sawStealthCreepBeltOff = false;
+  bool sawStealthDrawBeltOn = false;
+  bool sawEscapeReverse = false;
+
+  for (int step = 0; step < 120; step++) {
+    nowMs += 67;
+    final relNet = netX - rx;
+    final relBall = ball.x - rx;
+    final dets = <Detection>[];
+
+    final netDet = projectWorldToCamera(
+      cls: DetectionClass.tennisNet,
+      relForwardM: relNet,
+      relRightM: 0.0,
+      pose: pose,
+      imu: imu,
+    );
+    if (netDet != null) {
+      dets.add(Detection(
+        cls: DetectionClass.tennisNet,
+        left: 0.0,
+        top: 0.25,
+        right: 1.0,
+        bottom: netDet.bottom,
+        confidence: 0.92,
+      ));
+    }
+    if (!ball.collected) {
+      final bDet = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: relBall,
+        relRightM: 0.0,
+        pose: pose,
+        imu: imu,
+      );
+      if (bDet != null) dets.add(bDet);
+    }
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+          vbatMv: 11800,
+          switchMask: 0,
+          ballCount: ball.collected ? 1 : 0,
+          statusFlags: 0,
+          seq: step & 0xFF),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: dets,
+      ),
+    ));
+
+    if (out.state == BotState.netStealth &&
+        out.note == 'net_stealth_creep' &&
+        out.command.intakePct == 0) {
+      sawStealthCreepBeltOff = true;
+    }
+    if (out.state == BotState.netStealth && out.note == 'net_stealth_draw') {
+      if (out.command.intakePct >= 50) {
+        sawStealthDrawBeltOn = true;
+        ball.collected = true;
+      }
+    }
+    if (out.state == BotState.avoidObstacle &&
+        out.note == 'avoid_reverse' &&
+        out.command.leftPct < 0) {
+      sawEscapeReverse = true;
+      break;
+    }
+
+    final v = ((out.command.leftPct + out.command.rightPct) / 200.0) * 0.70;
+    rx += v * 0.067;
+  }
+
+  final ok = sawStealthCreepBeltOff &&
+      sawStealthDrawBeltOn &&
+      ball.collected &&
+      sawEscapeReverse;
+  return ScenarioResult(
+    id: 'S09',
+    name: 'Net-Stealth pickup: belt-OFF creep -> belt-ON draw -> straight escape',
+    passed: ok,
+    summary:
+        'creepOff=$sawStealthCreepBeltOff drawOn=$sawStealthDrawBeltOn collected=${ball.collected} escRev=$sawEscapeReverse',
+  );
+}
+
+ScenarioResult _scenarioS10BumperFunnelDwellAndEscape() {
+  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // First tick: chase a ball already inside the close funnel (0.25 m ahead of intake)
+  final closeBall = projectWorldToCamera(
+    cls: DetectionClass.tennisBall,
+    relForwardM: 0.25,
+    relRightM: 0.0,
+    pose: pose,
+    imu: imu,
+  )!;
+  nowMs += 67;
+  fsm.tick(FsmTickInput(
+    nowMs: nowMs,
+    bleConnected: true,
+    latestTelem: const TelemPacket(
+        vbatMv: 11800, switchMask: 0, ballCount: 0, statusFlags: 0, seq: 1),
+    latestTelemMs: nowMs,
+    latestVision: VisionFrame(
+        seq: 1, timestampMs: nowMs, imu: imu, detections: [closeBall]),
+  ));
+
+  // Wall/corner bumper fires while ball is in funnel -> MUST dwell with drive=0 & belt=100%, then reverse >0.5s!
+  bool sawDwellBeltOn = false;
+  int reverseTicks = 0;
+  bool returnedScan = false;
+
+  for (int step = 2; step < 45; step++) {
+    nowMs += 67;
+    final sw = step == 2 ? BleSpec.swLeftArm : 0;
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+          vbatMv: 11800, switchMask: sw, ballCount: 0, statusFlags: 0, seq: step),
+      latestTelemMs: nowMs,
+      latestVision:
+          VisionFrame(seq: step, timestampMs: nowMs, imu: imu, detections: const []),
+    ));
+    if (out.note == 'bumper_funnel_dwell' &&
+        out.command.leftPct == 0 &&
+        out.command.intakePct > 0) {
+      sawDwellBeltOn = true;
+    }
+    if (out.note == 'avoid_reverse' && out.command.leftPct < 0) {
+      reverseTicks++;
+    }
+    if (step > 10 && out.state == BotState.scan) {
+      returnedScan = true;
+      break;
+    }
+  }
+
+  final ok = sawDwellBeltOn && reverseTicks >= 8 && returnedScan;
+  return ScenarioResult(
+    id: 'S10',
+    name: 'Wall/corner bumper dwell keeps belt ON for funnel capture then escapes',
+    passed: ok,
+    summary: 'dwellBeltOn=$sawDwellBeltOn revTicks=$reverseTicks scan=$returnedScan',
   );
 }
 
