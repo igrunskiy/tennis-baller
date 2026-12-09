@@ -94,7 +94,27 @@ void main() {
       ),
     );
     expect(stopAdv.headline, contains('PERSON STOP'));
-    expect(stopAdv.leftPct, 0);
+    // Ball above horizon -> ignored (returns SCAN)
+    final skyAdv = computeSteeringAdvice(
+      pose: pose,
+      frame: const VisionFrame(
+        seq: 5,
+        timestampMs: 1267,
+        imu: imu,
+        detections: [
+          Detection(
+            cls: DetectionClass.tennisBall,
+            left: 0.47,
+            top: 0.05,
+            right: 0.53,
+            bottom: 0.12,
+            confidence: 0.95,
+          ),
+        ],
+      ),
+    );
+    expect(skyAdv.headline, contains('SCAN'));
+    expect(skyAdv.targetBall, isNull);
   });
 
   testWidgets(
@@ -111,6 +131,7 @@ void main() {
     expect(find.text('TAP START CAMERA'), findsOneWidget);
     expect(find.text('Lens: 0.5x'), findsOneWidget);
     expect(find.text('Light: normal'), findsOneWidget);
+    expect(find.text('Det: Yellow'), findsOneWidget);
 
     await tester.tap(find.text('Lens: 0.5x'));
     await tester.pump();
@@ -120,6 +141,11 @@ void main() {
     await tester.pump();
     expect(find.text('Light: sun'), findsOneWidget);
 
+    await tester.tap(find.text('Det: Yellow'));
+    await tester.pump();
+    expect(find.text('Det: Auto'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Voice'));
     await tester.tap(find.text('Voice'));
     await tester.pump();
     expect(find.text('Voice ON'), findsOneWidget);

@@ -188,6 +188,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
   }
 
+  private var modelInputW: Double = 640.0
+  private var modelInputH: Double = 480.0
+
   private func loadOptionalCoreMlModel() {
     if vnModel != nil { return }
     guard let url = Bundle.main.url(forResource: "TennisBotDetector", withExtension: "mlmodelc") else {
@@ -197,6 +200,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     cfg.computeUnits = .all
     if let mlModel = try? MLModel(contentsOf: url, configuration: cfg),
        let wrapped = try? VNCoreMLModel(for: mlModel) {
+      if let imgConstraint = mlModel.modelDescription.inputDescriptionsByName.values
+        .compactMap({ $0.imageConstraint }).first {
+        modelInputW = Double(imgConstraint.pixelsWide)
+        modelInputH = Double(imgConstraint.pixelsHigh)
+      }
       vnModel = wrapped
     }
   }
@@ -449,11 +457,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let maxCr: UInt8
     switch yellowPreset {
     case "sun":
-      minY = 150; maxCb = 94; minCr = 115; maxCr = 142
+      minY = 150; maxCb = 94; minCr = 116; maxCr = 142
     case "shade":
-      minY = 82; maxCb = 106; minCr = 111; maxCr = 148
+      minY = 82; maxCb = 106; minCr = 114; maxCr = 148
     default:
-      minY = 115; maxCb = 100; minCr = 113; maxCr = 145
+      minY = 115; maxCb = 100; minCr = 115; maxCr = 145
     }
 
     for gy in 0..<gridH {
@@ -623,27 +631,32 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     fromFarStrip: Bool
   ) -> [[String: Any]] {
     var out: [[String: Any]] = []
-    let req = VNCoreMLRequest(model: model) { request, _ in
-      guard let obs = request.results as? [VNRecognizedObjectObservation] else { return }
-      for o in obs {
-        guard let topLabel = o.labels.first else { continue }
-        guard let mapped = Self.mapLabel(topLabel.identifier) else { continue }
-        let bb = o.boundingBox
-        let fx = roi.origin.x + bb.origin.x * roi.size.width
-        let fyBottomLeft = roi.origin.y + bb.origin.y * roi.size.height
-        let fw = bb.size.width * roi.size.width
-        let fh = bb.size.height * roi.size.height
-        let top = max(0.0, min(1.0, 1.0 - (fyBottomLeft + fh)))
-        let bottom = max(0.0, min(1.0, 1.0 - fyBottomLeft))
-        out.append([
-          "cls": mapped,
-          "l": max(0.0, min(1.0, fx)),
-          "t": top,
-          "r": max(0.0, min(1.0, fx + fw)),
-          "b": bottom,
-          "conf": Double(topLabel.confidence),
-          "far": fromFarStrip,
-        ])
+    let req = VNCoreMLRequest(model: model) { [weak self] request, _ in
+      if let obs = request.results as? [VNRecognizedObjectObservation], !obs.isEmpty {
+        for o in obs {
+          guard let topLabel = o.labels.first else { continue }
+          guard let mapped = Self.mapLabel(topLabel.identifier) else { continue }
+          let bb = o.boundingBox
+          let fx = roi.origin.x + bb.origin.x * roi.size.width
+          let fyBottomLeft = roi.origin.y + bb.origin.y * roi.size.height
+          let fw = bb.size.width * roi.size.width
+          let fh = bb.size.height * roi.size.height
+          let top = max(0.0, min(1.0, 1.0 - (fyBottomLeft + fh)))
+          let bottom = max(0.0, min(1.0, 1.0 - fyBottomLeft))
+          out.append([
+            "cls": mapped,
+            "l": max(0.0, min(1.0, fx)),
+            "t": top,
+            "r": max(0.0, min(1.0, fx + fw)),
+            "b": bottom,
+            "conf": Double(topLabel.confidence),
+            "far": fromFarStrip,
+          ])
+        }
+      } else if let feats = request.results as? [VNCoreMLFeatureValueObservation],
+                let arr = feats.first?.featureValue.multiArrayValue,
+                let self = self {
+        out = self.decodeRawYoloMultiArray(arr, roi: roi, fromFarStrip: fromFarStrip)
       }
     }
     req.imageCropAndScaleOption = .scaleFill
@@ -652,6 +665,131 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
     try? handler.perform([req])
     return out
+  }
+
+  /// Decodes raw YOLOX-Tiny / YOLO Core ML `MLMultiArray` outputs (`[1, N, 8]` for 3-class custom
+  /// or `[1, N, 85]` for 80-class COCO) with per-class IoU NMS so models exported without a Core ML
+  /// NMS Pipeline wrapper still work out of the box.
+  private func decodeRawYoloMultiArray(
+    _ arr: MLMultiArray,
+    roi: CGRect,
+    fromFarStrip: Bool
+  ) -> [[String: Any]] {
+    let shape = arr.shape.map { $0.intValue }
+    let strides = arr.strides.map { $0.intValue }
+    let rows: Int
+    let cols: Int
+    let rowStride: Int
+    let colStride: Int
+    if shape.count == 3 {
+      rows = shape[1]; cols = shape[2]
+      rowStride = strides[1]; colStride = strides[2]
+    } else if shape.count == 2 {
+      rows = shape[0]; cols = shape[1]
+      rowStride = strides[0]; colStride = strides[1]
+    } else {
+      return []
+    }
+
+    // Supported layouts: 3-class custom [cx,cy,w,h,obj,ball,person,net] or COCO-80 (0=person, 32=sports ball)
+    let classMap: [(col: Int, name: String)]
+    if cols == 8 {
+      classMap = [(5, "tennisBall"), (6, "person"), (7, "tennisNet")]
+    } else if cols == 85 {
+      classMap = [(5 + 32, "tennisBall"), (5 + 0, "person")]
+    } else {
+      return []
+    }
+
+    struct RawBox {
+      let cls: String
+      let l: Double
+      let t: Double
+      let r: Double
+      let b: Double
+      let conf: Double
+    }
+
+    let roiTopDown = 1.0 - (roi.origin.y + roi.size.height)
+    let minConf = 0.30
+    var candidates: [RawBox] = []
+    candidates.reserveCapacity(32)
+
+    for r in 0..<rows {
+      let base = r * rowStride
+      let obj = arr[base + 4 * colStride].doubleValue
+      if obj < 0.25 { continue }
+
+      var bestCls: String? = nil
+      var bestScore = minConf
+      for entry in classMap {
+        let s = obj * arr[base + entry.col * colStride].doubleValue
+        if s >= bestScore {
+          bestScore = s
+          bestCls = entry.name
+        }
+      }
+      guard let cls = bestCls else { continue }
+
+      var cx = arr[base + 0 * colStride].doubleValue
+      var cy = arr[base + 1 * colStride].doubleValue
+      var bw = arr[base + 2 * colStride].doubleValue
+      var bh = arr[base + 3 * colStride].doubleValue
+      if cx > 1.5 || cy > 1.5 || bw > 1.5 || bh > 1.5 {
+        cx /= max(1.0, modelInputW)
+        cy /= max(1.0, modelInputH)
+        bw /= max(1.0, modelInputW)
+        bh /= max(1.0, modelInputH)
+      }
+      if bw <= 0.002 || bh <= 0.002 { continue }
+
+      let l = max(0.0, min(1.0, roi.origin.x + (cx - 0.5 * bw) * roi.size.width))
+      let top = max(0.0, min(1.0, roiTopDown + (cy - 0.5 * bh) * roi.size.height))
+      let right = max(0.0, min(1.0, roi.origin.x + (cx + 0.5 * bw) * roi.size.width))
+      let bottom = max(0.0, min(1.0, roiTopDown + (cy + 0.5 * bh) * roi.size.height))
+      if right <= l || bottom <= top { continue }
+      candidates.append(RawBox(cls: cls, l: l, t: top, r: right, b: bottom, conf: bestScore))
+    }
+
+    candidates.sort { $0.conf > $1.conf }
+    var kept: [RawBox] = []
+    for c in candidates {
+      var suppressed = false
+      for k in kept where k.cls == c.cls {
+        let ix1 = max(c.l, k.l)
+        let iy1 = max(c.t, k.t)
+        let ix2 = min(c.r, k.r)
+        let iy2 = min(c.b, k.b)
+        let iw = max(0.0, ix2 - ix1)
+        let ih = max(0.0, iy2 - iy1)
+        let inter = iw * ih
+        if inter > 0 {
+          let areaC = (c.r - c.l) * (c.b - c.t)
+          let areaK = (k.r - k.l) * (k.b - k.t)
+          let iou = inter / max(1e-6, areaC + areaK - inter)
+          if iou > 0.45 {
+            suppressed = true
+            break
+          }
+        }
+      }
+      if !suppressed {
+        kept.append(c)
+        if kept.count >= 20 { break }
+      }
+    }
+
+    return kept.map {
+      [
+        "cls": $0.cls,
+        "l": $0.l,
+        "t": $0.t,
+        "r": $0.r,
+        "b": $0.b,
+        "conf": $0.conf,
+        "far": fromFarStrip,
+      ]
+    }
   }
 
   private static func mapLabel(_ raw: String) -> String? {

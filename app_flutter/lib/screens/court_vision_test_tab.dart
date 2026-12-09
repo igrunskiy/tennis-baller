@@ -318,7 +318,7 @@ class CourtVisionTestTab extends StatelessWidget {
 
           // Bottom Compact Test Toolbar
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             color: const Color(0xFF0A0A0A),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -330,33 +330,57 @@ class CourtVisionTestTab extends StatelessWidget {
                           ? const Color(0xFFFF9500)
                           : const Color(0xFFCCFF00),
                       foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
                     ),
                     onPressed: ctrl.toggleStandaloneVision,
                     icon: Icon(
-                        ctrl.visionRunning ? Icons.stop : Icons.videocam),
+                        ctrl.visionRunning ? Icons.stop : Icons.videocam,
+                        size: 16),
                     label:
                         Text(ctrl.visionRunning ? 'Stop Cam' : 'Start Cam'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     onPressed: ctrl.toggleLens,
                     child: Text('Lens: ${ctrl.useUltraWide ? "0.5x" : "1x"}'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     onPressed: ctrl.cycleYellowPreset,
                     child: Text('Light: ${ctrl.yellowPreset}'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    onPressed: () {
+                      final next = ctrl.activeDetector == 'optic_yellow'
+                          ? 'auto'
+                          : 'optic_yellow';
+                      ctrl.setDetectorMode(next);
+                    },
+                    child: Text(
+                        'Det: ${ctrl.activeDetector == "optic_yellow" ? "Yellow" : "Auto"}'),
+                  ),
+                  const SizedBox(width: 6),
                   OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     icon: Icon(
                         ctrl.voiceCoaching ? Icons.volume_up : Icons.volume_off,
                         size: 16),
                     label: Text(ctrl.voiceCoaching ? 'Voice ON' : 'Voice'),
                     onPressed: ctrl.toggleVoiceCoaching,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     onPressed: () {
                       final isTall = ctrl.settings.mountHeightM >= 0.36;
                       ctrl.setMountPreset(
@@ -368,8 +392,10 @@ class CourtVisionTestTab extends StatelessWidget {
                       'Mount: ${ctrl.settings.mountHeightM.toStringAsFixed(2)}m/${ctrl.settings.nominalPitchDownDeg.toStringAsFixed(0)}°',
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     icon: const Icon(Icons.camera_alt_outlined, size: 16),
                     label: const Text('Snap 1920'),
                     onPressed: () async {

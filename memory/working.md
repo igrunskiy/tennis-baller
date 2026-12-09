@@ -76,6 +76,7 @@
 2. User physical bring-up: order Phase 1 BOM (~$21), print Plate 1–3 on Bambu Lab X1C (`cad/README_X1C_PRINTING.md`), run 50-ball pickup test (`>= 95%` @ 10.0 V), and run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
 
 ## Recent Session Handoffs
+- [2026-12-09-iterations-17-to-20.md](sessions/2026-12-09-iterations-17-to-20.md) — Iterations 17–20: standalone iPhone Court Vision Test (live preview, dual-landscape sync, 320×240 BT.601-calibrated YCbCr ball detector, universal raw YOLOX Core ML + NMS decoder, funnel corridor HUD, voice coaching, unsigned `.ipa` CI artifact) + Round 2 Hardware Feedback (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-09-iterations-7-to-16.md](sessions/2026-12-09-iterations-7-to-16.md) — Iterations 7–16: V8.2 geometry sync, iOS `<=1/500s` shutter/voice/E1 full-res capture/E5 sun-soak/`SettingsStore`, ESP32 Core 3.x + IR debounce + instant notify, `8/8` scenarios, `4/4` CI green (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-09-iterations-1-to-6.md](sessions/2026-12-09-iterations-1-to-6.md) — Iterations 1–6: canonical spec sync, pure-Dart core + S01–S06 replay, iOS-first Flutter + native Swift BLE/Vision/IMU, ESP32 v1.1 firmware + C++ tests, CI (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-09-adversarial-review.md](sessions/2026-12-09-adversarial-review.md) — 4-agent red-team review of app spec v1.0: rejected, 20 consolidated findings, fact corrections, gated plan (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).

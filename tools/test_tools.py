@@ -63,6 +63,50 @@ class TestTools(unittest.TestCase):
         self.assertEqual(ss["max_thermal"], "fair")
         self.assertEqual(ss["battery_drop_pct"], 25)
 
+    def test_swift_ycbcr_optic_yellow_calibration(self):
+        import re
+
+        swift = (ROOT / "app_flutter/ios/Runner/TennisBotVisionManager.swift").read_text()
+        matches = dict(
+            re.findall(
+                r'(?:case "(sun|shade)"|(default)):\s*minY\s*=\s*(\d+);\s*maxCb\s*=\s*(\d+);\s*minCr\s*=\s*(\d+);\s*maxCr\s*=\s*(\d+)',
+                swift,
+            )
+            and [
+                (m[0] or "normal", (int(m[2]), int(m[3]), int(m[4]), int(m[5])))
+                for m in re.findall(
+                    r'(?:case "(sun|shade)"|(default)):\s*minY\s*=\s*(\d+);\s*maxCb\s*=\s*(\d+);\s*minCr\s*=\s*(\d+);\s*maxCr\s*=\s*(\d+)',
+                    swift,
+                )
+            ]
+        )
+        self.assertEqual(set(matches.keys()), {"sun", "normal", "shade"})
+
+        def rgb_to_ycbcr(r, g, b):
+            y = int(round(0.299 * r + 0.587 * g + 0.114 * b))
+            cb = int(round(128 - 0.168736 * r - 0.331264 * g + 0.5 * b))
+            cr = int(round(128 + 0.5 * r - 0.418688 * g - 0.081312 * b))
+            return y, cb, cr
+
+        def hit(preset, rgb):
+            min_y, max_cb, min_cr, max_cr = matches[preset]
+            y, cb, cr = rgb_to_ycbcr(*rgb)
+            return y >= min_y and cb <= max_cb and min_cr <= cr <= max_cr
+
+        # Real optic-yellow tennis balls MUST pass
+        self.assertTrue(hit("normal", (204, 255, 0)))    # pure optic yellow
+        self.assertTrue(hit("normal", (180, 200, 75)))   # weathered court ball
+        self.assertTrue(hit("sun", (220, 235, 70)))      # bright sunlit highlight
+        self.assertTrue(hit("shade", (85, 110, 35)))     # deeply shaded ball
+
+        # Non-ball court clutter MUST be rejected across all presets
+        for preset in ("sun", "normal", "shade"):
+            self.assertFalse(hit(preset, (45, 105, 65)), f"{preset} matched green court")
+            self.assertFalse(hit(preset, (50, 95, 145)), f"{preset} matched blue court")
+            self.assertFalse(hit(preset, (240, 240, 240)), f"{preset} matched white line")
+            self.assertFalse(hit(preset, (100, 150, 50)), f"{preset} matched sunlit grass")
+            self.assertFalse(hit(preset, (195, 150, 115)), f"{preset} matched tan/skin/clay")
+
 
 if __name__ == "__main__":
     unittest.main()
