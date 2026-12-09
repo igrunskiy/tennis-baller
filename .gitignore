@@ -1,0 +1,40 @@
+# OS / Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Xcode / Swift / iOS
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mobileprovision
+*.p12
+*.cer
+
+# Node / Expo / React Native (if used)
+node_modules/
+.expo/
+dist/
+
+# Python / ML datasets & large weights (track via LFS or docs if needed)
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.pt
+*.onnx
+*.mlpackage/Data/
+
+# Environment / Secrets
+.env
+.env.*
+!.env.example
