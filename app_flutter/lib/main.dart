@@ -1,0 +1,381 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:tennisbot_core/tennisbot_core.dart';
+
+import 'services/bot_controller.dart';
+
+void main() {
+  runApp(const TennisBotApp());
+}
+
+class TennisBotApp extends StatefulWidget {
+  final BotController? controller;
+
+  const TennisBotApp({super.key, this.controller});
+
+  @override
+  State<TennisBotApp> createState() => _TennisBotAppState();
+}
+
+class _TennisBotAppState extends State<TennisBotApp> {
+  late final BotController _ctrl;
+  late final bool _ownsController;
+  int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    _ctrl = widget.controller ?? BotController();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'TennisBot',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: const Color(0xFF000000),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFFCCFF00), // Optic yellow
+          surface: Color(0xFF0A0A0A),
+          error: Color(0xFFFF3B30),
+        ),
+      ),
+      home: ListenableBuilder(
+        listenable: _ctrl,
+        builder: (context, _) {
+          return Scaffold(
+            backgroundColor: const Color(0xFF000000),
+            appBar: AppBar(
+              backgroundColor: const Color(0xFF000000),
+              title: const Text('TennisBot'),
+              actions: [
+                TextButton.icon(
+                  onPressed: _ctrl.toggleConnection,
+                  icon: Icon(
+                    _ctrl.isConnected
+                        ? Icons.bluetooth_connected
+                        : Icons.bluetooth_disabled,
+                    color: _ctrl.isConnected
+                        ? const Color(0xFFCCFF00)
+                        : Colors.grey,
+                  ),
+                  label: Text(
+                    _ctrl.isConnected ? 'BLE OK' : 'Connect',
+                    style: TextStyle(
+                      color: _ctrl.isConnected
+                          ? const Color(0xFFCCFF00)
+                          : Colors.white70,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            body: _tabIndex == 0
+                ? _AutoHudTab(ctrl: _ctrl)
+                : _ManualBenchTab(ctrl: _ctrl),
+            bottomNavigationBar: NavigationBar(
+              backgroundColor: const Color(0xFF0A0A0A),
+              selectedIndex: _tabIndex,
+              onDestinationSelected: (i) {
+                setState(() => _tabIndex = i);
+                if (i == 1 && _ctrl.isConnected) _ctrl.enterManual();
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.sports_tennis),
+                  label: 'Auto HUD',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.build_circle_outlined),
+                  label: 'Manual / Bench',
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AutoHudTab extends StatelessWidget {
+  final BotController ctrl;
+
+  const _AutoHudTab({required this.ctrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ctrl.fsm.state;
+    final telem = ctrl.latestTelem;
+    final isRunning = state == BotState.scan ||
+        state == BotState.chase ||
+        state == BotState.blindCoast ||
+        state == BotState.avoidObstacle;
+    final vbatStr =
+        telem == null ? '--.- V' : '${(telem.vbatMv / 1000.0).toStringAsFixed(2)} V';
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _StatusPill(
+                  label: 'TILT ${ctrl.currentImu.pitchDownDeg.toStringAsFixed(0)}°',
+                  ok: ctrl.tiltWithinTolerance,
+                ),
+                _StatusPill(label: vbatStr, ok: !(telem?.lowBattLatched ?? false)),
+                _StatusPill(
+                  label: 'LOG ${ctrl.recorder.length}',
+                  ok: true,
+                ),
+              ],
+            ),
+            const Spacer(),
+            Center(
+              child: Text(
+                '${telem?.ballCount ?? 0}',
+                style: const TextStyle(
+                  fontSize: 72,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFCCFF00),
+                ),
+              ),
+            ),
+            Center(
+              child: Text(
+                state.name.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 24,
+                  letterSpacing: 1.5,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            if (ctrl.fsm.faultReason != FaultReason.none)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: Text(
+                    'FAULT: ${ctrl.fsm.faultReason.name}',
+                    style: const TextStyle(color: Color(0xFFFF3B30), fontSize: 16),
+                  ),
+                ),
+              ),
+            const Spacer(),
+            SizedBox(
+              height: 64,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: isRunning
+                      ? const Color(0xFFFF9500)
+                      : const Color(0xFFCCFF00),
+                  foregroundColor: Colors.black,
+                ),
+                onPressed: ctrl.isConnected
+                    ? (isRunning ? ctrl.pauseAuto : ctrl.startAuto)
+                    : null,
+                child: Text(
+                  isRunning ? 'PAUSE' : 'START AUTO',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFFF3B30),
+                      side: const BorderSide(color: Color(0xFFFF3B30)),
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: ctrl.fsm.state == BotState.fault &&
+                            ctrl.fsm.faultReason == FaultReason.estopLatched
+                        ? ctrl.clearEstop
+                        : ctrl.triggerEstop,
+                    child: Text(
+                      ctrl.fsm.faultReason == FaultReason.estopLatched
+                          ? 'CLEAR ESTOP'
+                          : 'ESTOP',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: ctrl.isConnected ? ctrl.requestBallCountReset : null,
+                    child: const Text('RESET COUNT'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: 'Copy JSONL flight log',
+                  onPressed: () {
+                    Clipboard.setData(
+                        ClipboardData(text: ctrl.exportFlightLogJsonl()));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            'Copied ${ctrl.recorder.length} JSONL log entries'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.copy_all),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ManualBenchTab extends StatelessWidget {
+  final BotController ctrl;
+
+  const _ManualBenchTab({required this.ctrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final telem = ctrl.latestTelem;
+    final cmd = ctrl.lastOutput?.command;
+    final pol = ctrl.polarity;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: const Color(0xFF111111),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'TELEM: vbat=${telem?.vbatMv ?? 0} mV | balls=${telem?.ballCount ?? 0} | '
+                  'sw=0x${(telem?.switchMask ?? 0).toRadixString(16)} | '
+                  'sf=0x${(telem?.statusFlags ?? 0).toRadixString(16)}',
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'CMD: ${cmd ?? "none"}',
+                  style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      color: Color(0xFFCCFF00)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: Column(
+            children: [
+              ElevatedButton(
+                onPressed: () => ctrl.setManualDrive(50, 50),
+                child: const Text('FWD'),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ElevatedButton(
+                    onPressed: () => ctrl.setManualDrive(-40, 40),
+                    child: const Text('LEFT'),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF3B30)),
+                    onPressed: () => ctrl.setManualDrive(0, 0),
+                    child: const Text('STOP'),
+                  ),
+                  const SizedBox(width: 12),
+                  ElevatedButton(
+                    onPressed: () => ctrl.setManualDrive(40, -40),
+                    child: const Text('RIGHT'),
+                  ),
+                ],
+              ),
+              ElevatedButton(
+                onPressed: () => ctrl.setManualDrive(-40, -40),
+                child: const Text('REV'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('Intake: ${ctrl.manualIntake}%'),
+        Slider(
+          value: ctrl.manualIntake.toDouble(),
+          min: -100,
+          max: 100,
+          divisions: 20,
+          onChanged: (v) => ctrl.setManualIntake(v.round()),
+        ),
+        const Divider(),
+        const Text('DIY Motor Polarity (R17)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        SwitchListTile(
+          title: const Text('Invert Left Drive'),
+          value: pol.invertLeft,
+          onChanged: (v) => ctrl.setPolarity(invertLeft: v),
+        ),
+        SwitchListTile(
+          title: const Text('Invert Right Drive'),
+          value: pol.invertRight,
+          onChanged: (v) => ctrl.setPolarity(invertRight: v),
+        ),
+        SwitchListTile(
+          title: const Text('Invert Intake'),
+          value: pol.invertIntake,
+          onChanged: (v) => ctrl.setPolarity(invertIntake: v),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  final String label;
+  final bool ok;
+
+  const _StatusPill({required this.label, required this.ok});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+            color: ok ? const Color(0xFFCCFF00) : const Color(0xFFFF3B30)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          color: ok ? const Color(0xFFCCFF00) : const Color(0xFFFF3B30),
+        ),
+      ),
+    );
+  }
+}

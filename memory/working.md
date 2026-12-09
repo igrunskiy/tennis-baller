@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:25 PST
+- **Last Updated:** 2026-12-09 00:30 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 1 complete:** [`protocol/tennisbot_spec.json`](../protocol/tennisbot_spec.json), pure-Dart [`packages/tennisbot_core`](../packages/tennisbot_core/) (`dart analyze` clean, 8/8 safety & geometry tests passing), [`docs/gate0a-iphone-experiments.md`](../docs/gate0a-iphone-experiments.md) (baseline **iPhone 13, A15, iOS 16+**), and [`docs/app-requirements-and-design.md`](../docs/app-requirements-and-design.md) v1.1. Next: run Gate 0a E1/E3/E5 on iPhone + wait for hardware thread reply to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md), then start Gate 2 iOS app spike.
+**Iteration 2 complete:** Added `FlightRecorder` (JSONL) + `MotorPolarity` to [`packages/tennisbot_core`](../packages/tennisbot_core/) (9/9 tests, `dart analyze --fatal-infos` clean), scaffolded iOS-first [`app_flutter/`](../app_flutter/) (pure-black OLED Auto HUD + Manual/Bench deck + `MockBotTransport`, `flutter analyze` clean, widget test passing), and added [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). Next: Gate 0a E1/E3/E5 on iPhone + hardware thread reply to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md), then wire native CoreBluetooth + Core ML vision plugin (`packages/tennis_vision`).
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

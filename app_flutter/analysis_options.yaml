@@ -1,0 +1,12 @@
+analyzer:
+  errors:
+    # Flutter 3.47+ deprecation notice for material.dart; keep compatible with stable SDKs.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - ios/**
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    avoid_print: true

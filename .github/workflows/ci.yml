@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-and-flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Analyze & test packages/tennisbot_core
+        working-directory: packages/tennisbot_core
+        run: |
+          dart analyze --fatal-infos
+          dart run test/run_all.dart
+      - name: Analyze & test app_flutter
+        working-directory: app_flutter
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test

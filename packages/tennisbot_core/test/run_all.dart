@@ -342,6 +342,33 @@ void main() {
     expect(t2.command.isEstopClear, 'sends explicit estopClear flag');
   });
 
+  test('FlightRecorder ring-buffer JSONL round-trip & MotorPolarity (R17)', () {
+    final rec = FlightRecorder(maxEntries: 2);
+    final fsm = BallChaseFsm();
+    fsm.enterManual(100);
+    for (var i = 0; i < 3; i++) {
+      final inp = FsmTickInput(
+        nowMs: 200 + i * 67,
+        bleConnected: true,
+        latestTelem: _okTelem(ballCount: i),
+        latestTelemMs: 200 + i * 67,
+        manualLeftPct: 50,
+        manualRightPct: 50,
+        manualIntakePct: 80,
+      );
+      rec.record(inp, fsm.tick(inp));
+    }
+    expect(rec.length == 2, 'ring buffer capped at maxEntries=2');
+    final parsed = FlightRecorder.parseJsonl(rec.toJsonl());
+    expect(parsed.length == 2 && parsed.first.ballCount == 1 && parsed.last.ballCount == 2,
+        'JSONL round-trips oldest dropped, newest kept');
+
+    const pol = MotorPolarity(invertLeft: true, invertIntake: true);
+    final flipped = pol.apply(CmdPacket(leftPct: 60, rightPct: 40, intakePct: 100));
+    expect(flipped.leftPct == -60 && flipped.rightPct == 40 && flipped.intakePct == -100,
+        'MotorPolarity flips only configured channels');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

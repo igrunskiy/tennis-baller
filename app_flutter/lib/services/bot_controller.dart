@@ -1,0 +1,254 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:tennisbot_core/tennisbot_core.dart';
+
+/// Abstract BLE transport seam so MockBotTransport runs offline/in tests and
+/// a native iOS CoreBluetooth / flutter_blue_plus adapter plugs in cleanly.
+abstract class BotTransport {
+  bool get isConnected;
+  int? get negotiatedProtocolVersion;
+  Stream<TelemPacket> get telemetryStream;
+
+  Future<void> connect();
+  Future<void> disconnect();
+
+  /// Non-blocking 1-slot latest-wins command write (drops stale queued frames).
+  void sendLatestCommand(Uint8List cmdBytes);
+  void dispose();
+}
+
+/// Offline / bench mock transport that simulates ESP32 telemetry & reset_epoch ack.
+class MockBotTransport implements BotTransport {
+  final _telemCtrl = StreamController<TelemPacket>.broadcast();
+  Timer? _telemTimer;
+  bool _connected = false;
+  int _seq = 0;
+  int _ballCount = 0;
+  bool _lastResetEpoch = false;
+  bool _estopLatched = false;
+  Uint8List? lastSentBytes;
+
+  @override
+  bool get isConnected => _connected;
+
+  @override
+  int? get negotiatedProtocolVersion =>
+      _connected ? BleSpec.protocolVersion : null;
+
+  @override
+  Stream<TelemPacket> get telemetryStream => _telemCtrl.stream;
+
+  @override
+  Future<void> connect() async {
+    _connected = true;
+    _telemTimer?.cancel();
+    _telemTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!_connected) return;
+      var flags = 0;
+      if (_estopLatched) flags |= BleSpec.statusEstopLatched;
+      if (_lastResetEpoch) flags |= BleSpec.statusResetEpochAck;
+      _telemCtrl.add(TelemPacket(
+        vbatMv: 11850,
+        switchMask: 0,
+        ballCount: _ballCount,
+        statusFlags: flags,
+        seq: (_seq++) & 0xFF,
+      ));
+    });
+  }
+
+  @override
+  Future<void> disconnect() async {
+    _connected = false;
+    _telemTimer?.cancel();
+  }
+
+  @override
+  void sendLatestCommand(Uint8List cmdBytes) {
+    if (!_connected) return;
+    lastSentBytes = cmdBytes;
+    final cmd = CmdPacket.decode(cmdBytes);
+    if (cmd.isEstopLatched) _estopLatched = true;
+    if (cmd.isEstopClear) _estopLatched = false;
+    if (cmd.resetEpochBit != _lastResetEpoch) {
+      _lastResetEpoch = cmd.resetEpochBit;
+      _ballCount = 0;
+    }
+  }
+
+  void injectBallCollected() => _ballCount++;
+
+  @override
+  void dispose() {
+    _telemTimer?.cancel();
+    _telemCtrl.close();
+  }
+}
+
+/// Top-level app controller bridging BotTransport, BallChaseFsm, and FlightRecorder.
+class BotController extends ChangeNotifier {
+  final BotTransport transport;
+  final BallChaseFsm fsm;
+  final FlightRecorder recorder;
+
+  StreamSubscription<TelemPacket>? _telemSub;
+  Timer? _tickTimer;
+
+  TelemPacket? _latestTelem;
+  int? _latestTelemMs;
+  VisionFrame? _latestVision;
+  FsmTickOutput? _lastOutput;
+  MotorPolarity _polarity = const MotorPolarity();
+
+  int _manualLeft = 0;
+  int _manualRight = 0;
+  int _manualIntake = 0;
+  bool _thermalCritical = false;
+
+  BotController({
+    BotTransport? transport,
+    BallChaseFsm? fsm,
+    FlightRecorder? recorder,
+  })  : transport = transport ?? MockBotTransport(),
+        fsm = fsm ?? BallChaseFsm(),
+        recorder = recorder ?? FlightRecorder() {
+    _telemSub = this.transport.telemetryStream.listen((t) {
+      _latestTelem = t;
+      _latestTelemMs = _nowMs();
+      notifyListeners();
+    });
+  }
+
+  bool get isConnected => transport.isConnected;
+  TelemPacket? get latestTelem => _latestTelem;
+  FsmTickOutput? get lastOutput => _lastOutput;
+  MotorPolarity get polarity => _polarity;
+  int get manualIntake => _manualIntake;
+  ImuAttitude get currentImu =>
+      _latestVision?.imu ?? const ImuAttitude(pitchDownDeg: 21.0);
+  bool get tiltWithinTolerance => currentImu.isWithinTolerance(fsm.geometry.pose);
+
+  int _nowMs() => DateTime.now().millisecondsSinceEpoch;
+
+  Future<void> toggleConnection() async {
+    if (transport.isConnected) {
+      _tickTimer?.cancel();
+      await transport.disconnect();
+    } else {
+      await transport.connect();
+      _startLoop();
+    }
+    notifyListeners();
+  }
+
+  void _startLoop() {
+    _tickTimer?.cancel();
+    _tickTimer = Timer.periodic(const Duration(milliseconds: 67), (_) {
+      tickNow();
+    });
+  }
+
+  /// Runs one FSM tick and transmits latest-wins CMD over BLE.
+  void tickNow({VisionFrame? visionOverride}) {
+    final now = _nowMs();
+    if (visionOverride != null) {
+      _latestVision = visionOverride;
+    } else if (fsm.state == BotState.scan || fsm.state == BotState.chase) {
+      // Until native Core ML vision plugin is connected (Gate 2), supply an
+      // empty heartbeat frame only in mock mode so bench UI stays interactive.
+      if (transport is MockBotTransport) {
+        _latestVision = VisionFrame(
+          seq: now ~/ 67,
+          timestampMs: now,
+          imu: currentImu,
+          detections: const [],
+        );
+      }
+    }
+
+    final input = FsmTickInput(
+      nowMs: now,
+      bleConnected: transport.isConnected,
+      latestTelem: _latestTelem,
+      latestTelemMs: _latestTelemMs,
+      latestVision: _latestVision,
+      thermalCritical: _thermalCritical,
+      manualLeftPct: _manualLeft,
+      manualRightPct: _manualRight,
+      manualIntakePct: _manualIntake,
+    );
+
+    final out = fsm.tick(input);
+    _lastOutput = out;
+    recorder.record(input, out);
+
+    final calibrated = _polarity.apply(out.command);
+    transport.sendLatestCommand(calibrated.encode());
+    notifyListeners();
+  }
+
+  void startAuto() {
+    fsm.startAutonomous(_nowMs());
+    tickNow();
+  }
+
+  void pauseAuto() {
+    fsm.pauseUser(_nowMs());
+    tickNow();
+  }
+
+  void enterManual() {
+    fsm.enterManual(_nowMs());
+    tickNow();
+  }
+
+  void setManualDrive(int left, int right) {
+    _manualLeft = left;
+    _manualRight = right;
+    if (fsm.state != BotState.manual) fsm.enterManual(_nowMs());
+    tickNow();
+  }
+
+  void setManualIntake(int pct) {
+    _manualIntake = pct;
+    notifyListeners();
+  }
+
+  void triggerEstop() {
+    _manualLeft = 0;
+    _manualRight = 0;
+    _manualIntake = 0;
+    fsm.triggerEstop(_nowMs());
+    tickNow();
+  }
+
+  void clearEstop() {
+    fsm.clearEstop(_nowMs());
+    tickNow();
+  }
+
+  void requestBallCountReset() {
+    fsm.requestBallCountReset();
+    tickNow();
+  }
+
+  void setPolarity({bool? invertLeft, bool? invertRight, bool? invertIntake}) {
+    _polarity = MotorPolarity(
+      invertLeft: invertLeft ?? _polarity.invertLeft,
+      invertRight: invertRight ?? _polarity.invertRight,
+      invertIntake: invertIntake ?? _polarity.invertIntake,
+    );
+    notifyListeners();
+  }
+
+  String exportFlightLogJsonl() => recorder.toJsonl();
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    _telemSub?.cancel();
+    transport.dispose();
+    super.dispose();
+  }
+}
