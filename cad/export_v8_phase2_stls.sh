@@ -6,13 +6,13 @@ SCAD="$SCRIPT_DIR/v8_chassis_full.scad"
 OUT_DIR="$SCRIPT_DIR/stl_v8_phase2"
 mkdir -p "$OUT_DIR"
 
-# Remove superseded folding/dolly/outrigger STLs for clean V8.6 MVP
 rm -f "$OUT_DIR"/*.stl
 
 PARTS=(
   left_pod_5000mah
   right_pod_electronics
-  basket_cradle_crossbar
+  rear_torque_bulkhead
+  front_torque_beam
   mvp_front_deck
   caster_arch_mount
   left_battery_latch_lid
@@ -23,7 +23,7 @@ PARTS=(
   phone_fan_hood_4010
 )
 
-echo "Exporting ${#PARTS[@]} Phase 2 V8.6 MVP STLs for Bambu Lab X1 Carbon..."
+echo "Exporting ${#PARTS[@]} Phase 2 V8.6-R Stress-Tested STLs for Bambu Lab X1 Carbon..."
 for part in "${PARTS[@]}"; do
   out="$OUT_DIR/${part}.stl"
   log="$(openscad -D "PART=\"${part}\"" -o "$out" "$SCAD" 2>&1)"
@@ -35,4 +35,4 @@ for part in "${PARTS[@]}"; do
     echo "$log" | tail -12
   fi
 done
-echo "Done! All Phase 2 V8.6 MVP STLs written to $OUT_DIR"
+echo "Done! All Phase 2 V8.6-R STLs written to $OUT_DIR"
