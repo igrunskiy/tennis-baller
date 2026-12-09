@@ -107,6 +107,31 @@ class TestTools(unittest.TestCase):
             self.assertFalse(hit(preset, (100, 150, 50)), f"{preset} matched sunlit grass")
             self.assertFalse(hit(preset, (195, 150, 115)), f"{preset} matched tan/skin/clay")
 
+    def test_edge_contact_physics_v83_vs_v84(self):
+        import sim_edge_physics as sep
+
+        g83 = sep.analyze_static_geometry(sep.V8_3_CURRENT)
+        g84 = sep.analyze_static_geometry(sep.V8_4_FIXED)
+        # V8.3 CAD shows real corner & wall dead-zone issues
+        self.assertGreater(g83["parallel_wall_miss_mm"], 0.0)
+        self.assertLess(g83["corner_margin_mm"], 0.0)
+        self.assertFalse(g83["kw11_triggers_on_wall"])
+        self.assertTrue(g83["net_wing_snag_risk"])
+        # V8.4 Edge-Hardened resolves all 4 geometric hazards
+        self.assertLess(g84["parallel_wall_miss_mm"], 0.0)
+        self.assertGreater(g84["corner_margin_mm"], 25.0)
+        self.assertTrue(g84["kw11_triggers_on_wall"])
+        self.assertFalse(g84["net_wing_snag_risk"])
+        self.assertFalse(g84["net_belt_swallow_risk"])
+
+        # Dynamic rollouts: V8.4 cleanly captures corner, parallel wall, and flexible net
+        self.assertTrue(sep.run_trial(sep.V8_4_FIXED, "corner_45", True).picked)
+        self.assertTrue(sep.run_trial(sep.V8_4_FIXED, "wall_parallel", True).picked)
+        net_res = sep.run_trial(sep.V8_4_FIXED, "net_headon", True)
+        self.assertTrue(net_res.picked)
+        self.assertFalse(net_res.net_snag)
+        self.assertFalse(net_res.net_swallow)
+
 
 if __name__ == "__main__":
     unittest.main()
