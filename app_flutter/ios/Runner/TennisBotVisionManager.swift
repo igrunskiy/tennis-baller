@@ -13,6 +13,7 @@ import Vision
 final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, FlutterStreamHandler {
   private let captureQueue = DispatchQueue(label: "com.tennisbot.vision.capture", qos: .userInitiated)
   private let motionManager = CMMotionManager()
+  private let speech = AVSpeechSynthesizer()
   private var session: AVCaptureSession?
   private var eventSink: FlutterEventSink?
 
@@ -58,6 +59,15 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         self?.stopPipeline()
         DispatchQueue.main.async { result(true) }
       }
+    case "speak":
+      if let text = call.arguments as? String, !text.isEmpty {
+        DispatchQueue.main.async { [weak self] in
+          let utt = AVSpeechUtterance(string: text)
+          utt.rate = AVSpeechUtteranceDefaultSpeechRate
+          self?.speech.speak(utt)
+        }
+      }
+      result(true)
     case "getIntrinsics":
       result([
         "hfovDeg": hfovDeg,

@@ -173,6 +173,16 @@ class _AutoHudTab extends StatelessWidget {
                   ),
                 ),
               ),
+            if (ctrl.protocolMismatch)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: Text(
+                    'FIRMWARE MISMATCH: bot v${ctrl.negotiatedProtocolVersion} != app v${BleSpec.protocolVersion}',
+                    style: const TextStyle(color: Color(0xFFFF3B30), fontSize: 14),
+                  ),
+                ),
+              ),
             const Spacer(),
             SizedBox(
               height: 64,
@@ -183,7 +193,7 @@ class _AutoHudTab extends StatelessWidget {
                       : const Color(0xFFCCFF00),
                   foregroundColor: Colors.black,
                 ),
-                onPressed: ctrl.isConnected
+                onPressed: ctrl.isConnected && !ctrl.protocolMismatch
                     ? (isRunning ? ctrl.pauseAuto : ctrl.startAuto)
                     : null,
                 child: Text(

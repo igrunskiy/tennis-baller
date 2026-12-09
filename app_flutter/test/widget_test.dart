@@ -3,10 +3,19 @@ import 'package:tennisbot_app/main.dart';
 import 'package:tennisbot_app/services/bot_controller.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
+class _MismatchTransport extends MockBotTransport {
+  @override
+  int? get negotiatedProtocolVersion => isConnected ? 99 : null;
+}
+
 void main() {
-  testWidgets('Auto HUD connects, latches/clears ESTOP, and switches to Manual',
+  testWidgets('Auto HUD connects, speaks ESTOP, clears, and switches to Manual',
       (WidgetTester tester) async {
-    final ctrl = BotController(transport: MockBotTransport());
+    final spoken = <String>[];
+    final ctrl = BotController(
+      transport: MockBotTransport(),
+      onSpeak: spoken.add,
+    );
     addTearDown(ctrl.dispose);
 
     await tester.pumpWidget(TennisBotApp(controller: ctrl));
@@ -18,11 +27,12 @@ void main() {
     await tester.pump();
     expect(ctrl.isConnected, isTrue);
 
-    // Trigger latched ESTOP
+    // Trigger latched ESTOP -> speaks "Emergency stop"
     await tester.tap(find.text('ESTOP'));
     await tester.pump();
     expect(ctrl.fsm.state, BotState.fault);
     expect(find.text('CLEAR ESTOP'), findsOneWidget);
+    expect(spoken, contains('Emergency stop'));
 
     // Clear ESTOP -> pausedUser
     await tester.tap(find.text('CLEAR ESTOP'));
@@ -37,5 +47,21 @@ void main() {
     // Flight log recorded ticks as valid JSONL
     final entries = FlightRecorder.parseJsonl(ctrl.exportFlightLogJsonl());
     expect(entries, isNotEmpty);
+  });
+
+  testWidgets('Protocol mismatch shows warning and blocks START AUTO',
+      (WidgetTester tester) async {
+    final ctrl = BotController(transport: _MismatchTransport());
+    addTearDown(ctrl.dispose);
+
+    await tester.pumpWidget(TennisBotApp(controller: ctrl));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+
+    expect(ctrl.protocolMismatch, isTrue);
+    expect(find.textContaining('FIRMWARE MISMATCH: bot v99'), findsOneWidget);
+
+    ctrl.startAuto();
+    expect(ctrl.fsm.state, BotState.idle);
   });
 }

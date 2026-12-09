@@ -95,6 +95,7 @@ class BotController extends ChangeNotifier {
   final IosVisionBridge? visionBridge;
   final BallChaseFsm fsm;
   final FlightRecorder recorder;
+  final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
   StreamSubscription<NativeVisionEvent>? _visionSub;
@@ -104,6 +105,7 @@ class BotController extends ChangeNotifier {
   int? _latestTelemMs;
   VisionFrame? _latestVision;
   FsmTickOutput? _lastOutput;
+  BotState _prevSpokenState = BotState.idle;
   MotorPolarity _polarity = const MotorPolarity();
 
   int _manualLeft = 0;
@@ -116,6 +118,7 @@ class BotController extends ChangeNotifier {
     IosVisionBridge? visionBridge,
     BallChaseFsm? fsm,
     FlightRecorder? recorder,
+    this.onSpeak,
   })  : transport = transport ??
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
         visionBridge = visionBridge ??
@@ -135,6 +138,10 @@ class BotController extends ChangeNotifier {
   }
 
   bool get isConnected => transport.isConnected;
+  int? get negotiatedProtocolVersion => transport.negotiatedProtocolVersion;
+  bool get protocolMismatch =>
+      negotiatedProtocolVersion != null &&
+      negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
   FsmTickOutput? get lastOutput => _lastOutput;
   MotorPolarity get polarity => _polarity;
@@ -198,13 +205,46 @@ class BotController extends ChangeNotifier {
     final out = fsm.tick(input);
     _lastOutput = out;
     recorder.record(input, out);
+    _announceIfNeeded(out);
 
     final calibrated = _polarity.apply(out.command);
     transport.sendLatestCommand(calibrated.encode());
     notifyListeners();
   }
 
+  void _announceIfNeeded(FsmTickOutput out) {
+    if (out.state == _prevSpokenState) return;
+    _prevSpokenState = out.state;
+    String? phrase;
+    switch (out.state) {
+      case BotState.basketFull:
+        phrase = 'Basket full';
+      case BotState.pausedPerson:
+        phrase = 'Person detected';
+      case BotState.fault:
+        switch (out.faultReason) {
+          case FaultReason.lowBattery:
+            phrase = 'Battery low';
+          case FaultReason.visionStale:
+            phrase = 'Camera stalled';
+          case FaultReason.thermalCritical:
+            phrase = 'Phone too hot';
+          case FaultReason.estopLatched:
+            phrase = 'Emergency stop';
+          default:
+            phrase = 'Robot fault';
+        }
+      default:
+        break;
+    }
+    if (phrase != null) {
+      onSpeak?.call(phrase);
+      visionBridge?.speak(phrase);
+    }
+  }
+
   void startAuto() {
+    if (protocolMismatch) return;
     fsm.startAutonomous(_nowMs());
     tickNow();
   }

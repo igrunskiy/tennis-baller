@@ -153,6 +153,9 @@ class IosVisionBridge {
 
   Future<bool> start() async => (await _method.invokeMethod<bool>('start')) ?? false;
   Future<bool> stop() async => (await _method.invokeMethod<bool>('stop')) ?? false;
+  Future<void> speak(String phrase) async {
+    await _method.invokeMethod<bool>('speak', phrase);
+  }
 
   Future<Map<String, dynamic>> getIntrinsics() async {
     final res = await _method.invokeMethod<Map<dynamic, dynamic>>('getIntrinsics');
