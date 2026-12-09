@@ -103,3 +103,16 @@ The only software allowed before Gate 2 is `tennisbot_core`: the FSM, tracker an
 - **D5. Mount:** allow raising the phone to ≥0.42 m and/or a flatter tilt if E1/E6 show it is needed. This affects the pickup CAD.
 - **D6. Electrical changes R11:** these go to the hardware conversation alongside the pickup lock.
 - **D7. Simulator:** cut Layer A (browser) from the MVP and keep `dart test` plus real-video replay.
+
+## 7. Decisions taken (2026-12-09)
+
+| # | Decision | Rationale |
+|---|---|---|
+| D1 | **Accept the gates, slimmed down.** Gate 0a = E1 (pixel budget/recall vs distance, mount height), E3 (on-device latency), E5 (sun soak). E2/E4/E6/E7 fold into the Gate 1 data collection | Simplicity |
+| D2 | **Permissive only (Apache/MIT/BSD code and weights)** — user | App Store safe |
+| D3 | **iOS first** — user. CI on free GitHub Actions macOS runners (public repo). A free Apple ID works for installing on a device; $99/yr only for TestFlight | |
+| D4 | **Skipped** — user. No dedicated E-stop or remote stop. Mitigations at no cost: a top-mounted main power switch, a latching software ESTOP, the vision-freshness watchdog, and the person-stop rules | $200 budget |
+| D5 | **Mast height parametric 0.30–0.45 m** plus a tilt detent and a keyed orientation; E1 picks the value | Printed part, $0 |
+| D6 | **Electrical fixes sent to the hardware thread** ([handoff](../memory/handoffs/2026-12-09-app-to-hardware.md)). Each is ≤$1 or firmware-only. A current sensor is replaced by a limit-switch timeout | $200 budget, simplicity |
+| D7 | **Layer A browser sim cut.** Keep `dart test` plus real-video replay | Simplicity |
+| — | **Resolution:** one CNN, near pass at 640×480 plus a full-res horizon-strip far pass ([ADR-0006](../memory/decisions/0006-vision-model-license-platform-hires.md)) | |

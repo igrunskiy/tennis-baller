@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:14 PST
+- **Last Updated:** 2026-12-09 00:18 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**App spec v1.0 REJECTED by 4-agent red team** ([`docs/design-review-adversarial.md`](../docs/design-review-adversarial.md)). Next: user sign-off on decisions D1–D7 there, then revise the spec to v1.1. Proposed gated plan: **Gate 0a** phone perception experiments E1–E7 on a tripod (pixel budget, mount height/tilt, model latency on device, thermal, legs-only person detection, net) **in parallel with Gate 0b** (lock the pickup + electrical fixes) → Gate 0c (lock mount, resolution, model; write `spec.json`) → Gate 1 (collect data) → Gate 2 (lean core + one OS + one Apache model) → Gate 3. Only `tennisbot_core` + `dart test` (thresholds in metres) is allowed before Gate 2.
+**Decisions D1–D7 taken (2026-12-09)** ([ADR-0006](decisions/0006-vision-model-license-platform-hires.md), [`docs/design-review-adversarial.md` §7](../docs/design-review-adversarial.md)). Next: revise `docs/app-requirements-and-design.md` to v1.1, reconcile `architecture.md`, write the slimmed Gate 0a experiment protocols (E1/E3/E5), and build `packages/tennisbot_core` (`dart test`, thresholds in metres) while waiting on the hardware thread's reply to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md).
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
@@ -47,29 +47,24 @@
 - [x] **Sensing & unloading:** Vision-only (NO ultrasonic, NO active side brushes) + `2×` passive TPU wall-wiper arms w/ `KW11-3Z` micro-switches + `1×` IR break-beam counter + 0-servo deep top lift-out basket (`32-ball` default / `50-ball` coach).
 
 ## Open Questions & Decisions Needed
-- [ ] **App design sign-off. Use D1–D7 in [`docs/design-review-adversarial.md` §6](../docs/design-review-adversarial.md); this replaces spec §7:**
-  - D1: gated re-sequence.
-  - D2: model license (Apache-only recommended).
-  - D3: first platform (Android APK first recommended).
-  - D4: mandatory hardware E-stop + which remote stop.
-  - D5: allow a higher or flatter phone mount.
-  - D6: electrical fixes go to the hardware conversation.
-  - D7: cut the Layer A browser sim from the MVP.
-- [ ] **Hardware conversation inputs (from red-team R4/R11/R3):**
-  - Latching NC E-stop on VM.
-  - MDD3A/DRV8871 for the intake + 15 A slow-blow fuse + current sense.
-  - Divider 47k/10k + 100 nF; 1 s sag dwell + 10.5 V latch; VBUS-sense bench mode.
-  - Throat IR.
-  - Phone mount: 21° detent, single keyed orientation, clear of the basket lift envelope, possibly ≥0.42 m high.
-  - Reflective screen hood; charging off by default.
+- [x] **App design decisions D1–D7 TAKEN (2026-12-09)**, see review §7 and [ADR-0006](decisions/0006-vision-model-license-platform-hires.md):
+  - Permissive license only.
+  - iOS first.
+  - D4 skipped (no dedicated E-stop; top-mounted main power switch instead).
+  - Mast height parametric 0.30–0.45 m.
+  - Layer A sim cut.
+  - Near pass + horizon-strip far pass.
+  - Candidate models: YOLOX-Tiny (default), YOLOv9-MIT with a P2 head, RTMDet-tiny.
+- [ ] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md). It needs: intake position relative to the camera, nose geometry, pickup choice, capacity.
+- [ ] **Which iPhone model(s)** the user will test on.
 - [ ] **Final pickup mechanism lock-in:** The review downgraded V7 Twin-Spin to a conditional lead (blocked exit, launch speed too low at 10–11 V, wrong bite-angle claim, driver overload). Choose between: Scoop-Flip (B) or the hybrid feeder + flip (C) per the alternatives study, fixing V7 (A) and passing a bench test (≥95% of 50 dry/worn/damp balls at 10.0 V), switch to the V6.1 belt elevator, or reduce the 150 mm lift. ADR-0005 must be revised accordingly.
 - [ ] **Repo code layout:** Migrate `/home/antigravity/tennis_bot_v1` firmware & CAD into `igrunskiy/tennis-baller`.
 
 ## Next Actions
-1. Get user sign-off on D1–D7. Then revise `docs/app-requirements-and-design.md` to v1.1, reconcile `architecture.md` and the ADRs, and add ADR-0006 (model + license + plugin).
-2. Gate 0a: write the E1–E7 phone experiment protocols and scripts (tripod at 0.30/0.45 m, 15°/21°; stock COCO; Xcode/LiteRT benchmarks). This needs the user's phone(s) and a court.
-3. Gate 0b (hardware conversation): lock the pickup with a bench test, apply the R11 electrical fixes, and migrate the firmware/CAD into the repo.
-4. Allowed now: `packages/tennisbot_core` (FSM, tracker, codec) with `dart test`, thresholds in metres, and the safety fixes R5/R9/R10/R14.
+1. Revise `docs/app-requirements-and-design.md` to v1.1 (incorporating D1–D7 + red-team fixes), reconcile `architecture.md`, and write `protocol/tennisbot_spec.json` draft.
+2. Gate 0a: write the slimmed E1/E3/E5 phone experiment protocols and scripts (tripod at 0.30/0.45 m, 15°/21°; YOLOX-Tiny / YOLOv9-MIT-P2 / RTMDet-tiny on target iPhone; sun soak).
+3. Gate 0b (hardware conversation): lock pickup (Scoop-Flip bench test), review [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md), and migrate firmware/CAD into the repo.
+4. Allowed now: build `packages/tennisbot_core` (lean 8-state FSM, tracker, BLE codec) with `dart test`, thresholds in metres, and safety fixes R5/R9/R10/R14.
 
 ## Recent Session Handoffs
 - [2026-12-09-adversarial-review.md](sessions/2026-12-09-adversarial-review.md) — 4-agent red-team review of app spec v1.0: rejected, 20 consolidated findings, fact corrections, gated plan (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
