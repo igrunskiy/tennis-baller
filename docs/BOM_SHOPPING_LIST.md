@@ -13,7 +13,7 @@
 | Item | Qty | Material / Color | Why | Direct Order Links |
 | :--- | :---: | :--- | :--- | :--- |
 | **Structural Filament** | 1–2 kg | **PETG HF** (Charcoal/Black + White for phone shade) *or* **ASA** (if stored in hot summer car trunk >55°C) | Zero-support chassis, slotted ramp, cheeks, pulleys, lift-out basket, screen shade | [Bambu Lab PETG HF](https://us.store.bambulab.com/products/petg-hf) · [Amazon PETG Search](https://www.amazon.com/s?k=PETG+1.75mm+filament+1kg) |
-| **Flexible Filament** | 1× (250g–1kg) | **TPU 95A** (or **TPU 95A HF**, Optic Lime/Black) — **rear external spool ONLY, NOT AMS!** | 5× belt flaps + 2× asymmetric singulator funnel wings | [Bambu Lab TPU 95A HF](https://us.store.bambulab.com/products/tpu-95a-hf) · [MatterHackers TPU 95A HF](https://www.matterhackers.com/store/l/bambu-lab-tpu-hf-filament-175mm-1kg/sk/MRXC3F21) · [Amazon TPU 95A Search](https://www.amazon.com/s?k=TPU+95A+1.75mm+filament) |
+| **Flexible Filament** | 1× (250g–1kg) | **TPU 95A** (or **TPU 95A HF**, **Matte Black / Charcoal ONLY** — *never yellow/lime near intake, avoids vision false positives!* **Rear external spool ONLY, NOT AMS!**) | 5× belt flaps + 2× ±150 mm singulator wings + 4× phone-arch damper washers | [Bambu Lab TPU 95A HF](https://us.store.bambulab.com/products/tpu-95a-hf) · [MatterHackers TPU 95A HF](https://www.matterhackers.com/store/l/bambu-lab-tpu-hf-filament-175mm-1kg/sk/MRXC3F21) · [Amazon Black TPU 95A Search](https://www.amazon.com/s?k=black+TPU+95A+1.75mm+filament) |
 
 ---
 

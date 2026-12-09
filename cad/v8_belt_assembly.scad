@@ -221,15 +221,17 @@ module motor_bracket() {
 }
 
 // ----------------------------------------------------------------------------
-// 7. Bolt-On TPU 95A Asymmetric Singulator Funnel Wings (+34 mm Left Stagger!)
+// 7. Bolt-On Matte-Black TPU 95A Asymmetric Singulator Wings (±150 mm flare!)
+//    IMPORTANT: Print in MATTE BLACK / CHARCOAL TPU (never yellow/lime near intake!)
 // ----------------------------------------------------------------------------
 module funnel_wing(is_left = true) {
     s = is_left ? 1 : -1;
     // Left narrows into Y=+43 throat at X=240 (+34 mm ahead of Right @ X=206!)
+    // Flared to Y = ±150 mm (Round 2 vision feedback: -25% blind-coast steering error!)
     pts = is_left
-        ? [[204, 43], [240, 43], [292, 134], [286, 138], [234, 49], [204, 49]]
-        : [[204, -43], [208, -43], [258, -134], [252, -138], [202, -49], [204, -49]];
-    color(is_left ? "#84cc16" : "#27272a")
+        ? [[204, 43], [240, 43], [296, 150], [290, 154], [234, 49], [204, 49]]
+        : [[204, -43], [208, -43], [262, -150], [256, -154], [202, -49], [204, -49]];
+    color("#18181b")
     difference() {
         translate([0, 0, 4])
         linear_extrude(height = 46)
@@ -237,6 +239,18 @@ module funnel_wing(is_left = true) {
         for (hz = [16, 36])
             translate([212, s * 46, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.3, h = 14, center = true);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 7b. TPU 95A Phone-Arch Vibration Damper Grommet (Print 4× on same TPU plate!)
+//     Isolates ~2 Hz belt-flap pulsing from the iPhone 0.5x far-strip camera!
+// ----------------------------------------------------------------------------
+module arch_damper_tpu() {
+    color("#18181b")
+    difference() {
+        cylinder(d = 14.0, h = 2.4, $fn = 32);
+        translate([0, 0, -1]) cylinder(d = 3.5, h = 5.0, $fn = 24);
     }
 }
 
@@ -342,5 +356,6 @@ else if (PART == "motor_bracket")      motor_bracket();
 else if (PART == "slotted_ramp")       slotted_ramp();
 else if (PART == "funnel_wing_left")   translate([0, 0, -4]) funnel_wing(true);
 else if (PART == "funnel_wing_right")  translate([0, 0, -4]) funnel_wing(false);
+else if (PART == "arch_damper_tpu")    arch_damper_tpu();
 else if (PART == "gantry_cheek_left")  rotate([90, 0, 0]) gantry_cheek(false);
 else if (PART == "gantry_cheek_right") rotate([-90, 0, 0]) gantry_cheek(true);

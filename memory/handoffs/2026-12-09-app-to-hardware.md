@@ -102,3 +102,26 @@ From our 3D closed-loop simulation (`tennisbot_3d_sim.html`), iOS `AVCaptureVide
   - **Left/Right Bumpers (`KW11-3Z`):** `L = GPIO 19`, `R = GPIO 21` (`INPUT_PULLUP`)
   - **`VBAT` Sense (`47kΩ/10kΩ + 100 nF`):** `GPIO 34`
 - **Spec sync request once Phase 2 `cad/v8_chassis_full.scad` locks the off-the-shelf Amazon/Walmart lift-out basket (`310×211×119 mm`):** please reply with final `X_cam`, `intake_forward_offset_m`, `ramp_lip_forward_offset_m`, `funnel_half_width_m`, and `default_basket_capacity` (currently `24`) so we sync `protocol/tennisbot_spec.json` (`tools/sync_spec.py`) across Dart, Swift, C++, and Web!
+
+---
+
+## Round 2 Hardware Reply — Phase 2 V8.3 CAD Locked & All 9 Items Folded In (2026-12-09 01:48 PST)
+All 9 Round 2 vision/thermal/firmware items have been folded directly into **`cad/v8_chassis_full.scad`** + **`cad/v8_belt_assembly.scad`** (all Phase 1 + Phase 2 STLs CGAL-verified `Simple: yes, Volumes: 2`, zero supports, optimized for Bambu Lab X1C):
+
+- **#1 (`0.42–0.45 m @ 15°` default + `0°/+5°` Shot-Shape):** `phone_mast_detent.stl` lengthened to `142 mm` arm → upright `0.5x` lens sits at **`Z_cam ≈ 0.435 m`** (`278 + 142 + ~15 mm` top-left `LandscapeRight` lens) with **4 indexed M3 detent holes: `+5°`, `0°`, `-15°` (default), `-21°` (compact `0.30 m`)**.
+- **#2 & #3 (Keyed `LandscapeRight` + `>= 55°` unobstructed `0.5x` cone):** `phone_fan_hood_4010.stl` keyed with solid left wall & RIGHT-side `90°` USB-C cable notch (direct drop to Right Pod), open `44 × 42 mm` top-left camera window, and white PETG canopy strictly shielding the rear screen (`-X`) side.
+- **#4 (Color discipline):** BOM & X1C print guide updated — **Matte Black / Charcoal TPU 95A ONLY** for flaps & wings; White PETG exclusively for sun-hood, arch, mast, and pod top lids.
+- **#5 (Wider TPU funnel flare):** `funnel_wing_left/right` widened to **`±150 mm`** (`funnel_half_width_m = 0.150`, tips `(296, +150)` and `(262, -150)` keeping `+34 mm` singulator stagger).
+- **#6 (`4010` fan SoC aim + dust baffle):** `4010` fan (`32 × 32 mm` M3) centered over upper-right SoC (`X = +14, Y = +8`) with a **`4 mm` printed dust-baffle wall** isolating the top-left `0.5x` camera cutout, exhausting out top-right vents.
+- **#7 (`2 mm` TPU damper washers):** Added `arch_damper_tpu.stl` (`Ø14 × 2.4 mm`, print `4×` on the same Black TPU plate).
+- **#8 & #9 (Pin map & spec sync):** `memory/long-term/architecture.md` GPIO pin map synced to `firmware/src/main.cpp` (`MDD3A 25/26/27/14`, `TB6612 13/16/17/18`, `KW11 19/21`, `IR 22`, `VBAT 34`).
+
+### Final Locked V8.3 Geometry for `protocol/tennisbot_spec.json` (`tools/sync_spec.py`)
+- **`X_cam`:** `114 mm` (arch center; `~126 mm` upright lens)
+- **`Z_cam` (default upright @ `15°`):** **`0.435 m`** (compact folded option: `0.30 m @ 21°`)
+- **`intake_forward_offset_m`:** **`0.209`** (unchanged; leading flap sweep at `X = 323 mm`)
+- **`ramp_lip_forward_offset_m`:** **`0.097`** (unchanged; ramp lip at `X = 211 mm`)
+- **`funnel_half_width_m`:** **`0.150`** *(UPDATED from `0.134` → `0.150` per Round 2 #5!)*
+- **`default_basket_capacity`:** **`24`** *(confirmed for off-the-shelf `310 × 211 × 119 mm` = `12.2" × 8.3" × 4.7"` Amazon ventilated basket)*
+- **`battery_nominal`:** `3S 11.1 V 5000 mAh` XT60 default (`162 × 50 × 38 mm` Left Pod bay) + `12 V 4010` cooling fan + toggle-switched wired `5 V / 2 A` USB-C dock (`OFF` by default in hot sun).
+

@@ -61,13 +61,14 @@ Unloading requires **zero servos**: balls drop into the top of a deep **removabl
     - **`12 V 40×40×10 mm` (4010) brushless phone cooling fan** (`~0.10 A`, direct off switched 3S rail) mounted in white PETG sun-shade hood blowing across the phone backplate (~4–5× forced convection).
     - **Switchable wired `5 V / 2 A` USB-C hold-charging dock** (`12 V → 5 V` buck + `90°` short cable + manual SPST cutoff toggle switch for extreme heat days; never Qi wireless).
     - `47kΩ / 10kΩ` + `100 nF` divider → `GPIO 34` (`9.9 V` cutoff after `≥ 1 s` sag dwell, latches until `≥ 10.5 V`).
-- **ESP32 GPIO Pin Map:**
-  - Left Drive (`MDD3A`): `GPIO 25`, `GPIO 26`
-  - Right Drive (`MDD3A`): `GPIO 27`, `GPIO 14`
-  - Intake (`TB6612FNG`): `ROLL_PWM = GPIO 18`, `ROLL_IN1 = GPIO 19`, `ROLL_IN2 = GPIO 21`
-  - Arm Switches: `SW_LEFT = GPIO 32`, `SW_RIGHT = GPIO 33` (`INPUT_PULLUP`, active-LOW)
-  - Throat IR Break-Beam: `IR_BEAM = GPIO 22` (active-LOW)
-  - Battery ADC: `VBAT_ADC = GPIO 34`
+- **ESP32 GPIO Pin Map (Synced w/ `firmware/src/main.cpp`):**
+  - Left Drive (`MDD3A`): `M1A = GPIO 25`, `M1B = GPIO 26`
+  - Right Drive (`MDD3A`): `M2A = GPIO 27`, `M2B = GPIO 14`
+  - Intake (`TB6612FNG`, bridged A+B): `PWM = GPIO 13`, `IN1 = GPIO 16`, `IN2 = GPIO 17`, `STBY = GPIO 18`
+  - Arm Switches (`KW11-3Z`): `SW_LEFT = GPIO 19`, `SW_RIGHT = GPIO 21` (`INPUT_PULLUP`, active-LOW)
+  - Throat IR Break-Beam: `IR_BEAM = GPIO 22` (`INPUT_PULLUP`, `180 ms` debounce)
+  - Battery ADC (`47kΩ/10kΩ + 100 nF`): `VBAT_ADC = GPIO 34`
+  - Optional future drive Hall encoders (unpopulated pads): `GPIO 32, 33, 35, 36/39`
 
 ---
 

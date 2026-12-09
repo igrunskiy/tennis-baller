@@ -59,21 +59,20 @@
   - Layer A sim cut.
   - Near pass + horizon-strip far pass.
   - Candidate models: YOLOX-Tiny (default), YOLOv9-MIT with a P2 head, RTMDet-tiny.
-- [x] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) (replied 2026-12-09 00:33 PST with V8.2 Low-Profile Overhead Flighted-Belt geometry, capture specs, and confirmation of all R11/BLE/mast/fuse requests).
+- [x] **Hardware thread replies** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) — Round 1 (00:33 PST) & **Round 2 (01:48 PST)**: folded all 9 vision/thermal/firmware items into V8.3 CAD (`Z_cam ≈ 0.435 m @ 15°` upright + `0°/+5°/-21°` detents, keyed `LandscapeRight` hood w/ `4 mm` dust baffle & `>=55°` lens cone, matte-black TPU, `±150 mm` funnel flare, `4×` TPU arch damper grommets, ESP32 pin map synced).
 - [ ] **Which iPhone model(s)** the user will test on.
-- [x] **Final pickup mechanism lock-in:** Locked in **V8.2 Low-Profile Twin-GT2 Overhead Flighted-Belt** ([ADR-0005](decisions/0005-pickup-mechanism-tradeoffs.md) Accepted; X1C-ready CAD in [`cad/v8_belt_assembly.scad`](../cad/v8_belt_assembly.scad), 10/10 verified STLs in `cad/stl_v8_phase1/`, BOM in [`docs/BOM_SHOPPING_LIST.md`](../docs/BOM_SHOPPING_LIST.md)). User owns **Bambu Lab X1 Carbon (`256 × 256 mm`)**.
-- [x] **Phase 2 Chassis options LOCKED IN (2026-12-09):** Default **`3S 11.1V 5000mAh` XT60** LiPo (`≤ 158 × 50 × 36 mm` bay in Left Pod), **`12 V 4010` phone cooling fan** in white PETG sun-hood, **switchable wired `5 V / 2 A` USB-C charging dock**, **parametric flatbed cradle for an off-the-shelf Amazon/Walmart ventilated basket** (`~12.2×8.3×4.7"` = `310×211×119 mm` default — saves ~450 g PETG & ~8 hrs X1C print time!), and a free **`0°` level tilt detent** (alongside `15° / 21°`) on the phone arch for future Shot-Shape Recording Mode.
+- [x] **Complete V8.3 CAD & Bambu Lab X1C STLs DONE (2026-12-09):** All **23 unique STLs** (`11` in `cad/stl_v8_phase1/` + `12` in `cad/stl_v8_phase2/`, **37 total printed parts**) exported & CGAL-verified (`Simple: yes, Volumes: 2`, `minZ = 0.0`, 0 supports) and **scanline-verified zero-overlap into 7 X1C build plates** (`5×` Dark PETG + `1×` White PETG + `1×` Black TPU — see [`cad/README_X1C_PRINTING.md`](../cad/README_X1C_PRINTING.md) & [`docs/BOM_SHOPPING_LIST.md`](../docs/BOM_SHOPPING_LIST.md)).
 
 ## Post-MVP Backlog (Optional Features)
 - **Sideline / Net-Post Shot-Shape Recording Mode** *(requested 2026-12-09)*:
   - Robot drives to a safe sideline (preferred) or behind-net-post vantage point, brakes/locks wheels, pivots to frame the player/baseline/net, and records `60–120 fps` video (1x or 0.5x) for shot-shape analysis (ball arc, net clearance, bounce depth, spin/pace proxy, and swing mechanics), then resumes ball pickup between drills.
-  - **Free Day-1 hardware readiness (Phase 2 CAD):** add a `0°` level (and `+5°` up) tilt detent hole alongside the `15° / 21°` downward pickup detents on the foldable phone arch so no reprint is needed later.
+  - **Day-1 hardware READY:** `phone_mast_detent.stl` already ships with **`0°` & `+5°`** indexed detent holes alongside `-15°` & `-21°`!
   - **Safety note:** avoid dead-center front-of-net placement where hard groundstrokes can strike the phone; prefer sideline or behind the net post (or an optional clear polycarbonate bumper shield).
 - **Return-to-Cart (`tennis_cart` class) & Android LiteRT port** (deferred post-MVP per ADR-0006).
 
 ## Next Actions
-1. Hardware conversation: build Phase 2 V8.2 full-chassis OpenSCAD (`cad/v8_chassis_full.scad` + X1C STLs) with `5000 mAh` Left Pod bay, Right Pod electronics, parametric off-the-shelf basket cradle (`310×211×119 mm` default), `4010` fan-cooled white phone sun-hood + `90°` USB-C dock channel + `15° / 21° / 0°` arch detents.
-2. User physical bring-up: order Phase 1 BOM (~$21), print Plate 1–3 on Bambu Lab X1C (`cad/README_X1C_PRINTING.md`), run 50-ball pickup test (`>= 95%` @ 10.0 V), and run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
+1. App/Firmware thread (`794875b5`): sync updated **`funnel_half_width_m = 0.150`** & default upright **`Z_cam = 0.435 m @ 15°`** from Round 2 reply into `protocol/tennisbot_spec.json` (`tools/sync_spec.py`) when ready.
+2. User physical bring-up: order Phase 1 BOM (~$21), print Stage 1 (Plates 1, 2, 4, 7 in `cad/README_X1C_PRINTING.md`) on Bambu Lab X1C, pass 50-ball pickup gate (`>= 95%` @ 10.0 V), then print Stage 2 (Plates 3, 5, 6) & run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
 
 ## Recent Session Handoffs
 - [2026-12-09-iterations-17-to-20.md](sessions/2026-12-09-iterations-17-to-20.md) — Iterations 17–20: standalone iPhone Court Vision Test (live preview, dual-landscape sync, 320×240 BT.601-calibrated YCbCr ball detector, universal raw YOLOX Core ML + NMS decoder, funnel corridor HUD, voice coaching, unsigned `.ipa` CI artifact) + Round 2 Hardware Feedback (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).

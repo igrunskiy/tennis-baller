@@ -16,6 +16,7 @@ PARTS=(
   "slotted_ramp"
   "funnel_wing_left"
   "funnel_wing_right"
+  "arch_damper_tpu"
   "gantry_cheek_left"
   "gantry_cheek_right"
 )
