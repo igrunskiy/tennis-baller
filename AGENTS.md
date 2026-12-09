@@ -3,7 +3,7 @@
 > **Tier 1 (Always-On Memory):** Keep this file concise (< 8 KB). Store active sprint state in `memory/working.md`, detailed specs in `memory/long-term/`, and decision rationale in `memory/decisions/`.
 
 ## Project Mission
-Build an **iPhone (iOS) app** for real-time **tennis ball image recognition** and **ball picker robot control**, along with any companion protocol/firmware specs needed to connect the iPhone to the ball picker.
+Build an under-$200, 3D-printable autonomous tennis ball pickup robot powered by the user's docked smartphone (**iOS & Android** Flutter app + CoreML/LiteRT NPU vision) bridged over BLE to an **ESP32** real-time motor/safety controller.
 
 ## Cross-Conversation Memory Protocol
 Conversations do not share chat history automatically. Use the git-backed tiered memory in `memory/` and the [`memory-sync`](.agents/skills/memory-sync/SKILL.md) skill to stay synchronized:

@@ -3,25 +3,104 @@
 > **Tier 3 (Long-Term Memory):** Store stable technical specs here. Update when designs or protocols are agreed upon, and record *why* major choices were made in `memory/decisions/`.
 
 ## 1. System Overview
-*(TBD — populate with end-to-end flow: iPhone camera → ball detection/tracking → control loop → ball picker hardware.)*
+**TennisBot** is a lightweight, **under-\$200 DIY, 3D-printable autonomous tennis ball pickup robot** that uses the customer's own docked smartphone (**iOS & Android**) as the camera, NPU vision brain, and autonomy controller, bridged over **BLE** to a cheap **ESP32** real-time motor/safety controller.
 
-## 2. iPhone App Stack & Modules
-- **Framework:** *(TBD — e.g., Swift / SwiftUI, iOS minimum version)*
-- **Camera Pipeline:** *(TBD — e.g., AVFoundation, target FPS & resolution)*
-- **Ball Recognition & Tracking:** *(TBD — e.g., Vision / CoreML model, color/geometry fallback, multi-frame tracker, distance/bearing estimation)*
-- **Control Loop / Autonomy Modes:** *(TBD — e.g., Manual joystick, Semi-auto target lock, Autonomous search & collect, Safety E-stop)*
+End-to-end loop (`15 Hz`):
+`Docked Smartphone (0.5x Ultra-Wide Camera, landscape, 20–22° down-tilt)` → `On-device NPU YOLOv11 (CoreML FP16 / LiteRT FP16)` → `4-State BallChaseFsm` → `4-byte BLE CMD (15 Hz)` → `ESP32-WROOM-32 (350 ms watchdog + 20 kHz silent PWM + local bump/IR reflexes)` → `Differential Drive + Intake Motors` → `6-byte BLE TELEM (4 Hz + instant switch/ball events)` → `Smartphone HUD`.
+
+Unloading requires **zero servos**: balls drop into the top of a deep **removable lift-out honeycomb basket** (`32-ball solo` default, `50-ball coach` option) that lifts straight up and pours directly into a standard tennis ball cart.
+
+---
+
+## 2. Mobile App Stack & Vision/ML Pipeline
+- **Framework:** **Flutter** (single codebase for **both iOS and Android**, required by user; see [ADR-0002](../decisions/0002-smartphone-brain-and-flutter-npu-stack.md)).
+  - BLE transport: `flutter_blue_plus` (no pairing PIN needed).
+  - Screen/thermal control: `wakelock_plus` + **pure-black OLED thermal-saver HUD** (only minimal telemetry text lit to prevent outdoor overheating).
+  - Companion browser bench tester: single-file Web Bluetooth manual joystick (`web_controller/index.html`, Chrome on Desktop/Android or Bluefy on iOS).
+- **Camera Pipeline:** Landscape orientation, `0.5x` ultra-wide rear lens tilted `20–22°` downward (mounted on a car-style telescoping arm with standard `17 mm` ball joint + \$4 spring phone clamp), capped at **15 FPS** to manage heat/battery.
+- **Ball Recognition (Mode 1.0 — MVP):**
+  - Model: Fine-tuned **`YOLOv11n` / `YOLOv11s`** (`imgsz = 640`) trained on ~300–500 labeled `0.5x` court frames with heavy outdoor HSV/shadow augmentation.
+  - Export targets:
+    - **iOS:** CoreML `.mlpackage` (`FP16`, built-in NMS) running on Apple Neural Engine (2nm A-series).
+    - **Android:** TFLite / LiteRT `.tflite` (`FP16`) running on GPU / QNN / NNAPI.
+  - 4 Detection Classes: `0: tennis_ball`, `1: person`, `2: tennis_net`, `3: tennis_cart`.
+- **Autonomy State Machine (`BallChaseFsm`, pure Dart for offline unit testing):**
+  - `PAUSED`: Immediate hard-stop (`0, 0, 0`) if `person` detected (`conf >= 0.45`, `bottom > 0.48`).
+  - `SCAN`: Slow counter-spin (`±38%`) with intake **OFF** (silent, saves battery) until a ball is spotted; if `ballCount > 0` and no ball seen for `15 s` → `RETURN_TO_CART`.
+  - `CHASE`: Closest/most-centered ball selected (`score = bottom - 0.25 * |cx - 0.5|`), proportional steering (`turn = (cx - 0.5) * kpTurn`, `kpTurn = 95`), slows to `72%` cruise when `bottom > 0.72` for clean throat centering, intake **ON**.
+  - `WALL_GLIDE` / `AVOID_BACKOFF`: Triggered by `tennis_net` vision proximity (`bottom > 0.72`) or `KW11-3Z` arm micro-switch contact. Net hit → immediate `0.6 s` reverse (intake OFF so net never winds up) + `0.8 s` counter-spin `~120°`. Wall/fence hit → `1.2 s` gentle forward wall-glide so passive TPU arm funnels wall ball into intake, then peel away.
+  - `RETURN_TO_CART` / `READY_AT_CART`: Triggered when IR `ballCount >= targetBallCapacity` (default `30`) or court clear `> 15 s`; spins to locate `tennis_cart` (or clip-on AprilTag), drives to `bottom > 0.82` / `area > 0.28`, stops and chimes *"Basket ready!"*.
+- **Mode 2.0 Upgrades (Post-MVP, exploiting 2nm NPUs):**
+  - Monocular depth (`Depth-Anything-V2-Small` FP16, ~7 ms on NPU) for 3D obstacle/fence distances without ultrasonic sensors.
+  - Visual-Inertial Odometry (`ARKit` / `ARCore`) for local 2D ball mapping & exact return-to-cart out of line-of-sight.
+  - Async small-VLM stuck recovery (single frame only if VIO stalls `> 4 s`).
+  - NFC (`NTAG215`) dock auto-launch + offline voice Stop / \$3 BLE pocket clicker / Apple Watch & WearOS pause.
+
+---
 
 ## 3. Ball Picker Hardware
-- **Controller / MCU:** *(TBD)*
-- **Drive & Steering:** *(TBD — differential drive, Ackermann, motor driver, encoders)*
-- **Ball Collection Mechanism:** *(TBD — roller, hopper, sensors)*
-- **Power & Safety:** *(TBD — battery, watchdog timeout, emergency stop)*
+- **Chassis & Fabrication:**
+  - Modular 3D-printable on a standard **`220 × 220 mm` bed** with **zero supports**; **PETG** (structural pods, chute, split M3-bolted lift-out basket) + **TPU 95A** (compliant rollers, passive wall-wiper arms).
+  - Target footprint (32-ball solo): ~`435 × 312 × 156 mm` (nose height `92 mm` in V7 Twin-Spin), ~`2.3 kg` empty / ~`4.2 kg` loaded (`~8.5–9.0 L` basket volume, `208 × 282 × 144 mm`; `COACH_50` extends basket length to `380 mm` for 50 balls).
+  - Electronics split cleanly into twin sculpted side pods (`48 mm` wide): **Left Pod** = `3S LiPo` + Left drive motor; **Right Pod** = `ESP32` + motor drivers + bucks + Right drive motor.
+- **Controller / MCU & Drivers:**
+  - MCU: `ESP32-WROOM-32 DevKit` (PlatformIO + `NimBLE-Arduino`, `20 kHz` silent LEDC PWM).
+  - Drive Driver: `Cytron MDD3A` (DIR + PWM per channel, 3A continuous / 5A peak).
+  - Intake Driver: `TB6612FNG` (IN1/IN2/PWM for bidirectional reverse-unjam; bridge channels A+B in parallel for ~2.4 A headroom if driving twin V7 intake motors, or upgrade to `DRV8871` / second `MDD3A`).
+- **Drive & Steering:**
+  - Differential counter-spin zero-turn (0 steering servos): `2×` 12V `JGB37-520` (`100–130 RPM`) + `2×` `86 mm` **non-marking** light-gray rubber/silicone wheels + `2×` front `30–35 mm` non-marking PU swivel casters (or PTFE skid domes).
+  - Drive axle positioned near loaded basket CG to prevent wheelies or front-caster overload.
+- **Sensing (Vision-Only — NO Ultrasonic, NO Active Side Brushes):**
+  - `2×` passive flexible TPU front wall-wiper arms backed by `KW11-3Z` lever micro-switches (`INPUT_PULLUP`, active-LOW).
+  - `1×` 5V IR break-beam pair across the top chute crest (`5.2 mm` bores, counts collected balls + triggers jam detection if blocked `> 2.0 s`).
+  - `1×` 3S LiPo voltage divider (`100kΩ` / `33kΩ` → `GPIO 34` ADC, ratio `4.0303`).
+  - Optional physical top N.O. E-stop button (`GPIO 23`).
+- **Ball Collection Mechanism (Under Final Evaluation — V7 Twin-Spin Leading Candidate):**
+  - **V7 "Twin-Spin" (Leading Candidate, physics-verified):** `2×` vertical counter-rotating `Ø 70–76 mm` compliant 10-spoke TPU 95A (or ribbed EVA foam) side rollers driven by `2×` `12V 800–1000 RPM JGA25-370` motors mounted vertically *above* the wheels (`Z = 74 mm`, away from floor grit), wired in parallel with opposite polarity to the single intake driver channel. Pinch gap `58.0 mm` (`4.5 mm` flex/side on `Ø 67.0 mm` ball) → bite angle `α = 21.0°` (`μ_min = 0.38`, dropping to `18°` / `μ_min = 0.32` at `Ø 76–80 mm` for wet balls). Launches balls at `2.5–3.1 m/s` up a smooth `150 mm` PETG quarter-pipe into the top of the deep basket. Asymmetric `+14 mm` left wall-wiper wing prevents symmetric double-ball wedging.
+  - See [ADR-0005](../decisions/0005-pickup-mechanism-tradeoffs.md) for full comparison against V6.1 overhead belt, single sweeper drum, passive rolling cage, and paddle wheel.
+- **Power Tree & Phone Charging:**
+  - `3S 11.1V 3300mAh LiPo` (XT60) → `10A` inline blade fuse → Main Rocker Switch →
+    - `Cytron MDD3A VIN` (drive motors)
+    - `TB6612FNG VM` (intake motor(s))
+    - `MP1584` 5V buck (tuned to `5.00V` w/ multimeter) → `ESP32 VIN` + `IR Break-Beam 5V` (`ESP32 3V3` → `TB6612 VCC/STBY`)
+    - `IP6505` `12V → 5V/2A` USB-C buck → `15 cm 90°` USB-C cable → Docked Smartphone (prefer `5V/1–2A` moderate charge + white PETG sun-shade visor to prevent outdoor thermal throttling)
+    - `100kΩ / 33kΩ` voltage divider → `GPIO 34` (3S low-battery cutoff at `9.9 V` = `3.3 V/cell`).
+- **ESP32 GPIO Pin Map:**
+  - Left Drive (`MDD3A`): `L_PWM = GPIO 25`, `L_DIR = GPIO 26`
+  - Right Drive (`MDD3A`): `R_PWM = GPIO 27`, `R_DIR = GPIO 14`
+  - Intake (`TB6612FNG`): `ROLL_PWM = GPIO 18`, `ROLL_IN1 = GPIO 19`, `ROLL_IN2 = GPIO 21`
+  - Arm Switches: `SW_LEFT = GPIO 32`, `SW_RIGHT = GPIO 33` (NO → GPIO, COM → GND)
+  - IR Break-Beam: `IR_BEAM = GPIO 22` (active-LOW)
+  - Optional E-Stop: `ESTOP_BTN = GPIO 23` (active-LOW)
+  - Battery ADC: `VBAT_ADC = GPIO 34`
 
-## 4. Communication Protocol (iPhone ↔ Ball Picker)
-- **Transport:** *(TBD — BLE GATT / Wi-Fi WebSocket / UDP / HTTP)*
-- **Discovery / Pairing:** *(TBD — service UUIDs, mDNS, static AP IP)*
-- **Command Schema (Phone → Picker):** *(TBD — e.g., linear/angular velocity, collector state, heartbeat/estop)*
-- **Telemetry Schema (Picker → Phone):** *(TBD — e.g., battery, state, fault codes, sensor readings)*
+---
+
+## 4. Communication Protocol (Smartphone ↔ ESP32)
+- **Transport:** **BLE GATT** (`NimBLE-Arduino`, `ESP_PWR_LVL_P9`, no pairing PIN).
+- **Advertising Name:** `TennisBot-V5` *(rename to `TennisBot` once repo firmware is committed)*.
+- **UUIDs:**
+  - Service: `4f540001-9c2d-4a12-8b3e-1f6c7d8e9a01`
+  - `CMD` Characteristic (`WRITE | WRITE_NR`): `4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01`
+  - `TELEM` Characteristic (`READ | NOTIFY`): `4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01`
+- **Command Packet (`CMD`, Phone → ESP32, 4 bytes @ 10–20 Hz, `withoutResponse`):**
+  - `[0] int8  left_pct` (`-100..+100`)
+  - `[1] int8  right_pct` (`-100..+100`)
+  - `[2] int8  roller_pct` (`-100..+100`; negative = reverse unjam)
+  - `[3] uint8 flags` (`bit0`: `ESTOP`, `bit1`: `RESET_BALL_COUNT`, `bit2`: `AUTO_UNJAM_EN`)
+- **Telemetry Packet (`TELEM`, ESP32 → Phone, 6 bytes @ 4 Hz + instant on switch/ball edge):**
+  - `[0..1] uint16_le vbat_mv` (filtered battery voltage in mV, e.g., `11420` = `11.42 V`)
+  - `[2]    uint8     switch_mask` (`bit0`: `LEFT_ARM`, `bit1`: `RIGHT_ARM`, `bit2`: `IR_BLOCKED`)
+  - `[3]    uint8     ball_count` (`0..255`, debounced `180 ms`)
+  - `[4]    uint8     status_flags` (`bit0`: `WATCHDOG_STOP`, `bit1`: `LOW_BATT`, `bit2`: `UNJAMMING`, `bit3`: `ESTOP`)
+  - `[5]    uint8     seq` (wrapping sequence counter)
+- **Safety Invariants (Firmware-Enforced):**
+  - **Dead-man Watchdog (`350 ms`):** If no `CMD` packet arrives for `> 350 ms` or BLE disconnects, all motors stop immediately.
+  - **Auto Reverse-Unjam:** If `AUTO_UNJAM_EN` is set and IR break-beam stays blocked `> 2000 ms`, ESP32 reverses intake roller for `550 ms`.
+  - **Low-Battery Cutoff:** Cuts motor outputs below `9900 mV` (`3.3 V/cell` on 3S LiPo; ignored `< 3000 mV` for USB bench testing).
+
+---
 
 ## 5. Repository Structure
-*(Update as directories like `ios/`, `firmware/`, `ml/`, `protocol/` are added.)*
+- Currently `igrunskiy/tennis-baller` holds the tiered memory system (`AGENTS.md`, `memory/`, `.agents/`).
+- Initial prototype code (ESP32 firmware, Flutter app scaffold, Web Bluetooth controller, YOLOv11 export script, and V1–V7 OpenSCAD models) currently exists in the devbox staging directory `/home/antigravity/tennis_bot_v1/` and is ready to be migrated into `firmware/`, `app_flutter/`, `web_controller/`, `ml/`, and `cad/` inside this repository once the final pickup mechanism is locked in.
