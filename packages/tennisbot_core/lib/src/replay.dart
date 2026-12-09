@@ -1,0 +1,606 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'flight_log.dart';
+import 'fsm.dart';
+import 'geometry.dart';
+import 'protocol.dart';
+import 'tracker.dart';
+
+/// Deterministic 2D court object for closed-loop headless verification.
+class SimBall {
+  double x; // + forward (m)
+  double y; // + right (m)
+  bool collected;
+
+  SimBall(this.x, this.y, {this.collected = false});
+}
+
+class SimPerson {
+  double x;
+  double y;
+  bool active;
+
+  SimPerson(this.x, this.y, {this.active = true});
+}
+
+class ScenarioResult {
+  final String id;
+  final String name;
+  final bool passed;
+  final String summary;
+
+  const ScenarioResult({
+    required this.id,
+    required this.name,
+    required this.passed,
+    required this.summary,
+  });
+}
+
+/// Projects a 2D court ground point relative to the robot into a synthetic
+/// camera Detection, respecting true 0.5x ultra-wide FOV, pitch, and pixel-size
+/// recall cutoff (balls < 5 px at 640 full-frame are missed by near pass, R2!).
+Detection? projectWorldToCamera({
+  required DetectionClass cls,
+  required double relForwardM,
+  required double relRightM,
+  required CameraPose pose,
+  required ImuAttitude imu,
+  double confidence = 0.85,
+  double objectWidthM = 0.067,
+  double minNearPixels = 5.0,
+}) {
+  if (relForwardM <= 0.15) return null; // behind camera / inside nose blind spot
+  final camForward = relForwardM + pose.intakeForwardOffsetM;
+  final u = relRightM / camForward;
+  final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+  if (cx < 0.02 || cx > 0.98) return null;
+
+  final depressionRad = math.atan2(pose.mountHeightM, camForward);
+  final rayDownFromAxis = depressionRad - imu.pitchDownDeg * math.pi / 180.0;
+  final v = math.tan(rayDownFromAxis);
+  final bottomY = 0.5 + v / (2.0 * pose.tanHalfVfov);
+  if (bottomY < 0.05 || bottomY > 0.99) return null;
+
+  // Enforce realistic pixel-budget cutoff on near pass (R2)
+  final pxWidth640 =
+      (objectWidthM / (2.0 * camForward * pose.tanHalfHfov)) * 640.0;
+  if (cls == DetectionClass.tennisBall && pxWidth640 < minNearPixels) {
+    return null;
+  }
+
+  final normW = (pxWidth640 / 640.0).clamp(0.01, 0.35);
+  final normH = cls == DetectionClass.person
+      ? (normW * 1.8).clamp(0.10, 0.65)
+      : (normW * 1.33).clamp(0.012, 0.25);
+
+  return Detection(
+    cls: cls,
+    left: (cx - 0.5 * normW).clamp(0.0, 1.0),
+    top: (bottomY - normH).clamp(0.0, 1.0),
+    right: (cx + 0.5 * normW).clamp(0.0, 1.0),
+    bottom: bottomY.clamp(0.0, 1.0),
+    confidence: confidence,
+  );
+}
+
+/// Runs all 6 deterministic closed-loop court safety & collection scenarios.
+List<ScenarioResult> runClosedLoopScenarios() {
+  return [
+    _scenarioS01MultiBallWithSlip(),
+    _scenarioS02PersonStopAndManualResume(),
+    _scenarioS03VisionFreezeWatchdog(),
+    _scenarioS04FarStripExploreAndCollect(),
+    _scenarioS05NetAdjacentAntiLivelock(),
+    _scenarioS06LowBatteryAndBasketFullLock(),
+  ];
+}
+
+ScenarioResult _scenarioS01MultiBallWithSlip() {
+  const pose = CameraPose();
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  final balls = [
+    SimBall(1.4, 0.15),
+    SimBall(2.2, -0.35),
+    SimBall(1.8, 0.50),
+  ];
+
+  double rx = 0, ry = 0, heading = 0; // heading 0 = +x, + = right
+  int collected = 0;
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Simulate 25 s at 15 Hz with +20% / -15% asymmetric wheel slip (R20)
+  for (int step = 0; step < 375; step++) {
+    nowMs += 67;
+    final dets = <Detection>[];
+    for (final b in balls) {
+      if (b.collected) continue;
+      final dx = b.x - rx;
+      final dy = b.y - ry;
+      final relF = dx * math.cos(heading) + dy * math.sin(heading);
+      final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+      final d = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: relF,
+        relRightM: relR,
+        pose: pose,
+        imu: imu,
+      );
+      if (d != null) dets.add(d);
+    }
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11600,
+        switchMask: 0,
+        ballCount: collected,
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: dets,
+      ),
+    ));
+
+    // Differential drive kinematics with asymmetric traction slip (R20)
+    final vL = (out.command.leftPct / 100.0) * 0.55 * 0.92;
+    final vR = (out.command.rightPct / 100.0) * 0.55 * 1.08;
+    final v = 0.5 * (vL + vR);
+    final omega = (vL - vR) / 0.28; // + turns right
+    heading += omega * 0.067;
+    rx += v * math.cos(heading) * 0.067;
+    ry += v * math.sin(heading) * 0.067;
+
+    // Intake capture zone when intake is running
+    if (out.command.intakePct >= 50) {
+      for (final b in balls) {
+        if (b.collected) continue;
+        final dx = b.x - rx;
+        final dy = b.y - ry;
+        final relF = dx * math.cos(heading) + dy * math.sin(heading);
+        final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+        if (relF >= -0.08 && relF <= 0.22 && relR.abs() <= 0.14) {
+          b.collected = true;
+          collected++;
+        }
+      }
+    }
+    if (collected == balls.length) break;
+  }
+
+  final ok = collected == balls.length;
+  return ScenarioResult(
+    id: 'S01',
+    name: 'Multi-ball collection under asymmetric wheel slip',
+    passed: ok,
+    summary: 'collected $collected/${balls.length} balls',
+  );
+}
+
+ScenarioResult _scenarioS02PersonStopAndManualResume() {
+  const pose = CameraPose();
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  double rx = 0;
+  const personX = 1.6;
+  bool stoppedBeforeContact = false;
+  double minClearanceM = 99.0;
+
+  for (int step = 0; step < 80; step++) {
+    nowMs += 67;
+    final distToPerson = personX - rx;
+    if (distToPerson < minClearanceM) minClearanceM = distToPerson;
+
+    final dets = <Detection>[];
+    final ballDet = projectWorldToCamera(
+      cls: DetectionClass.tennisBall,
+      relForwardM: 2.0 - rx,
+      relRightM: 0.0,
+      pose: pose,
+      imu: imu,
+    );
+    if (ballDet != null) dets.add(ballDet);
+    final pDet = projectWorldToCamera(
+      cls: DetectionClass.person,
+      relForwardM: distToPerson,
+      relRightM: 0.0,
+      pose: pose,
+      imu: imu,
+      objectWidthM: 0.35,
+    );
+    if (pDet != null) dets.add(pDet);
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: dets,
+      ),
+    ));
+
+    final v = 0.5 * ((out.command.leftPct + out.command.rightPct) / 100.0) * 0.55;
+    rx += v * 0.067;
+
+    if (out.state == BotState.pausedPerson &&
+        out.command.leftPct == 0 &&
+        out.command.rightPct == 0) {
+      stoppedBeforeContact = distToPerson >= 0.85;
+      break;
+    }
+  }
+
+  return ScenarioResult(
+    id: 'S02',
+    name: 'Person 1-hit slow + 2-of-3 stop with >=0.85 m clearance',
+    passed: stoppedBeforeContact,
+    summary: 'min clearance=${minClearanceM.toStringAsFixed(2)} m',
+  );
+}
+
+ScenarioResult _scenarioS03VisionFreezeWatchdog() {
+  final fsm = BallChaseFsm();
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Healthy frame at 1067 ms
+  final frozenFrame = VisionFrame(
+    seq: 1,
+    timestampMs: 1067,
+    imu: imu,
+    detections: const [
+      Detection(
+        cls: DetectionClass.tennisBall,
+        left: 0.48,
+        top: 0.50,
+        right: 0.52,
+        bottom: 0.55,
+        confidence: 0.9,
+      ),
+    ],
+  );
+  fsm.tick(FsmTickInput(
+    nowMs: 1067,
+    bleConnected: true,
+    latestTelem: const TelemPacket(
+        vbatMv: 11800, switchMask: 0, ballCount: 0, statusFlags: 0, seq: 1),
+    latestTelemMs: 1067,
+    latestVision: frozenFrame,
+  ));
+
+  // Vision freezes while BLE & telemetry keep ticking normally
+  int? haltLatencyMs;
+  for (int i = 1; i <= 10; i++) {
+    nowMs = 1067 + i * 50;
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+          vbatMv: 11800, switchMask: 0, ballCount: 0, statusFlags: 0, seq: i),
+      latestTelemMs: nowMs,
+      latestVision: frozenFrame,
+    ));
+    if (out.state == BotState.fault &&
+        out.faultReason == FaultReason.visionStale &&
+        out.command.leftPct == 0 &&
+        out.command.intakePct == 0) {
+      haltLatencyMs = nowMs - frozenFrame.timestampMs;
+      break;
+    }
+  }
+
+  final ok = haltLatencyMs != null && haltLatencyMs <= 300;
+  return ScenarioResult(
+    id: 'S03',
+    name: 'Vision-freeze watchdog halts <=300 ms despite live BLE',
+    passed: ok,
+    summary: 'halt latency=${haltLatencyMs ?? -1} ms',
+  );
+}
+
+ScenarioResult _scenarioS04FarStripExploreAndCollect() {
+  const pose = CameraPose();
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  // Ball at 6.0 m -> invisible to 640 near pass (2.8 px < 5 px), visible to 1920 far strip!
+  final farBall = SimBall(6.0, 0.4);
+  double rx = 0, ry = 0, heading = 0;
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+  bool transitionedToChase = false;
+
+  for (int step = 0; step < 300; step++) {
+    nowMs += 67;
+    final dx = farBall.x - rx;
+    final dy = farBall.y - ry;
+    final relF = dx * math.cos(heading) + dy * math.sin(heading);
+    final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+
+    final nearDet = projectWorldToCamera(
+      cls: DetectionClass.tennisBall,
+      relForwardM: relF,
+      relRightM: relR,
+      pose: pose,
+      imu: imu,
+    );
+    // Far strip fires every 4th frame (~3.75 Hz) and detects up to 8.5 m
+    final farHint = (nearDet == null && step % 4 == 0 && relF > 0.5 && relF < 8.5)
+        ? math.atan2(relR, relF)
+        : null;
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+          vbatMv: 11700, switchMask: 0, ballCount: 0, statusFlags: 0, seq: step & 0xFF),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: nearDet == null ? const [] : [nearDet],
+        farBallBearingRad: farHint,
+      ),
+    ));
+
+    if (out.state == BotState.chase) transitionedToChase = true;
+
+    final vL = (out.command.leftPct / 100.0) * 0.55;
+    final vR = (out.command.rightPct / 100.0) * 0.55;
+    final v = 0.5 * (vL + vR);
+    final omega = (vL - vR) / 0.28;
+    heading += omega * 0.067;
+    rx += v * math.cos(heading) * 0.067;
+    ry += v * math.sin(heading) * 0.067;
+
+    if (relF >= -0.08 && relF <= 0.22 && relR.abs() <= 0.14 && out.command.intakePct >= 50) {
+      farBall.collected = true;
+      break;
+    }
+  }
+
+  final ok = transitionedToChase && farBall.collected;
+  return ScenarioResult(
+    id: 'S04',
+    name: 'Far-strip heading exploration reaches & collects 6.0 m ball',
+    passed: ok,
+    summary: 'chased=$transitionedToChase collected=${farBall.collected}',
+  );
+}
+
+ScenarioResult _scenarioS05NetAdjacentAntiLivelock() {
+  const pose = CameraPose();
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Ball sitting behind/inside a net spanning the frame at ~0.65 m
+  const net = Detection(
+    cls: DetectionClass.tennisNet,
+    left: 0.0,
+    top: 0.28,
+    right: 1.0,
+    bottom: 0.56,
+    confidence: 0.92,
+  );
+  const ballBehindNet = Detection(
+    cls: DetectionClass.tennisBall,
+    left: 0.48,
+    top: 0.48,
+    right: 0.52,
+    bottom: 0.52,
+    confidence: 0.90,
+  );
+
+  int chaseTicks = 0;
+  int avoidEntries = 0;
+  BotState prev = fsm.state;
+  for (int step = 0; step < 60; step++) {
+    nowMs += 67;
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+          vbatMv: 11700, switchMask: 0, ballCount: 0, statusFlags: 0, seq: step & 0xFF),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: const [net, ballBehindNet],
+      ),
+    ));
+    if (out.state == BotState.chase) chaseTicks++;
+    if (out.state == BotState.avoidObstacle && prev != BotState.avoidObstacle) {
+      avoidEntries++;
+    }
+    prev = out.state;
+  }
+
+  final ok = chaseTicks == 0 && avoidEntries >= 1;
+  return ScenarioResult(
+    id: 'S05',
+    name: 'Ball behind/inside net never triggers CHASE or blindCoast',
+    passed: ok,
+    summary: 'chaseTicks=$chaseTicks avoidEntries=$avoidEntries',
+  );
+}
+
+ScenarioResult _scenarioS06LowBatteryAndBasketFullLock() {
+  final fsm = BallChaseFsm();
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  fsm.startAutonomous(1000);
+
+  final full = fsm.tick(FsmTickInput(
+    nowMs: 1100,
+    bleConnected: true,
+    latestTelem: const TelemPacket(
+      vbatMv: 11400,
+      switchMask: 0,
+      ballCount: 28,
+      statusFlags: BleSpec.statusBasketFull,
+      seq: 1,
+    ),
+    latestTelemMs: 1100,
+    latestVision: const VisionFrame(seq: 1, timestampMs: 1100, imu: imu, detections: []),
+  ));
+
+  final lowBattFsm = BallChaseFsm();
+  lowBattFsm.startAutonomous(1000);
+  final low = lowBattFsm.tick(FsmTickInput(
+    nowMs: 1100,
+    bleConnected: true,
+    latestTelem: const TelemPacket(
+      vbatMv: 9800,
+      switchMask: 0,
+      ballCount: 5,
+      statusFlags: BleSpec.statusLowBattLatched,
+      seq: 1,
+    ),
+    latestTelemMs: 1100,
+    latestVision: const VisionFrame(seq: 1, timestampMs: 1100, imu: imu, detections: []),
+  ));
+
+  final ok = full.state == BotState.basketFull &&
+      full.command.leftPct == 0 &&
+      low.state == BotState.fault &&
+      low.faultReason == FaultReason.lowBattery &&
+      low.command.leftPct == 0;
+  return ScenarioResult(
+    id: 'S06',
+    name: 'BASKET_FULL & lowBattLatched hard-lock drive to zero',
+    passed: ok,
+    summary: 'full=${full.state.name}, low=${low.state.name}/${low.faultReason.name}',
+  );
+}
+
+/// Summary metrics produced when replaying a real-video detection JSONL stream.
+class VideoReplaySummary {
+  final int framesProcessed;
+  final int chaseFrames;
+  final int personStopFrames;
+  final int avoidFrames;
+  final int faultFrames;
+  final String flightLogJsonl;
+
+  const VideoReplaySummary({
+    required this.framesProcessed,
+    required this.chaseFrames,
+    required this.personStopFrames,
+    required this.avoidFrames,
+    required this.faultFrames,
+    required this.flightLogJsonl,
+  });
+}
+
+/// Replays real-video JSONL VisionFrames (from tools/e1_e3_offline_eval.py)
+/// through [BallChaseFsm] and records a [FlightRecorder] log.
+VideoReplaySummary replayDetectionJsonl(String jsonlContent, {CameraPose? pose}) {
+  final fsm = BallChaseFsm(pose: pose);
+  final rec = FlightRecorder(maxEntries: 10000);
+  int frames = 0;
+  int chase = 0;
+  int personStop = 0;
+  int avoid = 0;
+  int fault = 0;
+  bool started = false;
+
+  for (final rawLine in jsonlContent.split('\n')) {
+    final line = rawLine.trim();
+    if (line.isEmpty) continue;
+    final m = jsonDecode(line) as Map<String, dynamic>;
+    final tsMs = (m['tsMs'] as num).toInt();
+    if (!started) {
+      fsm.startAutonomous(tsMs);
+      started = true;
+    }
+
+    final dets = <Detection>[];
+    for (final rawD in (m['detections'] as List? ?? const [])) {
+      final d = rawD as Map<String, dynamic>;
+      final clsName = d['cls'] as String?;
+      final cls = clsName == 'tennisBall'
+          ? DetectionClass.tennisBall
+          : clsName == 'person'
+              ? DetectionClass.person
+              : clsName == 'tennisNet'
+                  ? DetectionClass.tennisNet
+                  : null;
+      if (cls == null) continue;
+      dets.add(Detection(
+        cls: cls,
+        left: (d['l'] as num).toDouble(),
+        top: (d['t'] as num).toDouble(),
+        right: (d['r'] as num).toDouble(),
+        bottom: (d['b'] as num).toDouble(),
+        confidence: (d['conf'] as num).toDouble(),
+        fromFarStrip: (d['far'] as bool?) ?? false,
+      ));
+    }
+
+    final vf = VisionFrame(
+      seq: (m['seq'] as num?)?.toInt() ?? frames,
+      timestampMs: tsMs,
+      imu: ImuAttitude(
+        pitchDownDeg: (m['pitchDownDeg'] as num?)?.toDouble() ?? 21.0,
+        rollDeg: (m['rollDeg'] as num?)?.toDouble() ?? 0.0,
+      ),
+      detections: dets,
+      farBallBearingRad: (m['farBallBearingRad'] as num?)?.toDouble(),
+    );
+
+    final inp = FsmTickInput(
+      nowMs: tsMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: frames & 0xFF,
+      ),
+      latestTelemMs: tsMs,
+      latestVision: vf,
+    );
+    final out = fsm.tick(inp);
+    rec.record(inp, out);
+    frames++;
+    if (out.state == BotState.chase) chase++;
+    if (out.state == BotState.pausedPerson) personStop++;
+    if (out.state == BotState.avoidObstacle) avoid++;
+    if (out.state == BotState.fault) fault++;
+  }
+
+  return VideoReplaySummary(
+    framesProcessed: frames,
+    chaseFrames: chase,
+    personStopFrames: personStop,
+    avoidFrames: avoid,
+    faultFrames: fault,
+    flightLogJsonl: rec.toJsonl(),
+  );
+}

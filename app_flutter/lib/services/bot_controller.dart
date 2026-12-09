@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
+
+import 'ios_platform_bridge.dart';
 
 /// Abstract BLE transport seam so MockBotTransport runs offline/in tests and
 /// a native iOS CoreBluetooth / flutter_blue_plus adapter plugs in cleanly.
@@ -86,13 +89,15 @@ class MockBotTransport implements BotTransport {
   }
 }
 
-/// Top-level app controller bridging BotTransport, BallChaseFsm, and FlightRecorder.
+/// Top-level app controller bridging BotTransport, IosVisionBridge, BallChaseFsm, and FlightRecorder.
 class BotController extends ChangeNotifier {
   final BotTransport transport;
+  final IosVisionBridge? visionBridge;
   final BallChaseFsm fsm;
   final FlightRecorder recorder;
 
   StreamSubscription<TelemPacket>? _telemSub;
+  StreamSubscription<NativeVisionEvent>? _visionSub;
   Timer? _tickTimer;
 
   TelemPacket? _latestTelem;
@@ -108,15 +113,24 @@ class BotController extends ChangeNotifier {
 
   BotController({
     BotTransport? transport,
+    IosVisionBridge? visionBridge,
     BallChaseFsm? fsm,
     FlightRecorder? recorder,
-  })  : transport = transport ?? MockBotTransport(),
+  })  : transport = transport ??
+            (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
+        visionBridge = visionBridge ??
+            (!kIsWeb && Platform.isIOS ? IosVisionBridge() : null),
         fsm = fsm ?? BallChaseFsm(),
         recorder = recorder ?? FlightRecorder() {
     _telemSub = this.transport.telemetryStream.listen((t) {
       _latestTelem = t;
       _latestTelemMs = _nowMs();
       notifyListeners();
+    });
+    _visionSub = this.visionBridge?.frames().listen((ev) {
+      _thermalCritical = ev.thermalCritical;
+      // Synchronous FSM tick on every VisionFrame (eliminates 66.7 ms timer lag, R5)
+      tickNow(visionOverride: ev.frame);
     });
   }
 
@@ -134,9 +148,11 @@ class BotController extends ChangeNotifier {
   Future<void> toggleConnection() async {
     if (transport.isConnected) {
       _tickTimer?.cancel();
+      await visionBridge?.stop();
       await transport.disconnect();
     } else {
       await transport.connect();
+      await visionBridge?.start();
       _startLoop();
     }
     notifyListeners();
@@ -248,6 +264,7 @@ class BotController extends ChangeNotifier {
   void dispose() {
     _tickTimer?.cancel();
     _telemSub?.cancel();
+    _visionSub?.cancel();
     transport.dispose();
     super.dispose();
   }

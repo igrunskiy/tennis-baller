@@ -229,6 +229,7 @@ class BallChaseFsm {
   bool _scanPausing = false;
   int _scanPhaseStartMs = 0;
   double? _pendingFarBearingRad;
+  int _farHintExpiresMs = 0;
 
   BallChaseFsm({
     FsmConfig? config,
@@ -568,11 +569,15 @@ class BallChaseFsm {
 
       case BotState.scan:
         if (balls.isNotEmpty) {
+          _pendingFarBearingRad = null;
           _enterState(BotState.chase, nowMs);
           return _chaseBestBall(balls, speedCap, dtSec, buildFlags());
         }
         if (vf.farBallBearingRad != null) {
           _pendingFarBearingRad = vf.farBallBearingRad;
+          _farHintExpiresMs = nowMs + 900;
+        } else if (nowMs > _farHintExpiresMs) {
+          _pendingFarBearingRad = null;
         }
         return _runStopAndLookScan(nowMs, speedCap, dtSec, buildFlags());
 
@@ -605,19 +610,18 @@ class BallChaseFsm {
   }
 
   /// Stop-and-look scan (R13): turn briefly, pause 200 ms for blur-free frame,
-  /// or steer toward far-strip heading if available (R2).
+  /// or steer toward far-strip heading while its 900 ms TTL is active (R2).
   FsmTickOutput _runStopAndLookScan(
     int nowMs,
     int speedCap,
     double dtSec,
     int flags,
   ) {
-    // If far-strip spotted a distant ball, steer toward it gently to explore (R2)
-    if (_pendingFarBearingRad != null) {
+    // If far-strip spotted a distant ball, steer toward it steadily to explore (R2)
+    if (_pendingFarBearingRad != null && nowMs <= _farHintExpiresMs) {
       final bearing = _pendingFarBearingRad!;
-      _pendingFarBearingRad = null;
-      final steer = (bearing * 50.0).clamp(-35.0, 35.0);
-      final fwd = math.min(45, speedCap);
+      final steer = (bearing * 55.0).clamp(-35.0, 35.0);
+      final fwd = math.min(55, speedCap);
       return _drive(
         (fwd + steer).round(),
         (fwd - steer).round(),

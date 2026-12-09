@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:30 PST
+- **Last Updated:** 2026-12-09 00:36 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 2 complete:** Added `FlightRecorder` (JSONL) + `MotorPolarity` to [`packages/tennisbot_core`](../packages/tennisbot_core/) (9/9 tests, `dart analyze --fatal-infos` clean), scaffolded iOS-first [`app_flutter/`](../app_flutter/) (pure-black OLED Auto HUD + Manual/Bench deck + `MockBotTransport`, `flutter analyze` clean, widget test passing), and added [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). Next: Gate 0a E1/E3/E5 on iPhone + hardware thread reply to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md), then wire native CoreBluetooth + Core ML vision plugin (`packages/tennis_vision`).
+**Iterations 3 & 4 complete:** Added native iOS `CoreBluetooth` (`TennisBotBleManager.swift`) + headless `0.5x` `AVCaptureSession`/`CoreMotion`/Core ML `.scaleFill` near+far strip pipeline (`TennisBotVisionManager.swift`) wired into `app_flutter/` (`flutter analyze` clean, 3/3 tests); added 6/6 deterministic closed-loop court safety scenarios (`packages/tennisbot_core/bin/replay.dart` — caught & fixed far-hint TTL bug in S04) + real-video JSONL replay + `tools/audit_edge_ops.py` & `tools/e1_e3_offline_eval.py`. Next (Iteration 5): canonical spec sync script (`tools/sync_spec.py`), v1.1 ESP32 firmware matching `protocol/tennisbot_spec.json` + host C++ safety tests, and CI + `architecture.md` reconciliation.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
