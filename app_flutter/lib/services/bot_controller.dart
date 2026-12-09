@@ -111,7 +111,12 @@ class BotController extends ChangeNotifier {
   int _manualLeft = 0;
   int _manualRight = 0;
   int _manualIntake = 0;
+  int _thermalState = 0;
+  int? _batteryPct;
   bool _thermalCritical = false;
+  final List<String> _sunSoakSamples = <String>[];
+  int _lastSunSoakSampleMs = 0;
+  bool _sunSoakActive = false;
 
   BotController({
     BotTransport? transport,
@@ -131,7 +136,15 @@ class BotController extends ChangeNotifier {
       notifyListeners();
     });
     _visionSub = this.visionBridge?.frames().listen((ev) {
+      _thermalState = ev.thermalState;
+      _batteryPct = ev.batteryPct;
       _thermalCritical = ev.thermalCritical;
+      if (_sunSoakActive && (ev.frame.timestampMs - _lastSunSoakSampleMs) >= 60000) {
+        _lastSunSoakSampleMs = ev.frame.timestampMs;
+        _sunSoakSamples.add(
+          '{"t":${ev.frame.timestampMs},"thermal":$_thermalState,"batt":${_batteryPct ?? -1},"pitch":${ev.frame.imu.pitchDownDeg.toStringAsFixed(1)}}',
+        );
+      }
       // Synchronous FSM tick on every VisionFrame (eliminates 66.7 ms timer lag, R5)
       tickNow(visionOverride: ev.frame);
     });
@@ -146,6 +159,24 @@ class BotController extends ChangeNotifier {
   FsmTickOutput? get lastOutput => _lastOutput;
   MotorPolarity get polarity => _polarity;
   int get manualIntake => _manualIntake;
+  int get thermalState => _thermalState;
+  int? get batteryPct => _batteryPct;
+  bool get sunSoakActive => _sunSoakActive;
+  int get sunSoakSampleCount => _sunSoakSamples.length;
+  String exportSunSoakJsonl() => _sunSoakSamples.join('\n');
+
+  void toggleSunSoakLog() {
+    _sunSoakActive = !_sunSoakActive;
+    if (_sunSoakActive) {
+      _lastSunSoakSampleMs = 0; // record immediately on next frame
+    }
+    notifyListeners();
+  }
+
+  Future<String?> captureFullResSnapshot({String tag = 'e1_court'}) async {
+    return visionBridge?.captureSnapshot(tag);
+  }
+
   ImuAttitude get currentImu =>
       _latestVision?.imu ?? const ImuAttitude(pitchDownDeg: 21.0);
   bool get tiltWithinTolerance => currentImu.isWithinTolerance(fsm.geometry.pose);

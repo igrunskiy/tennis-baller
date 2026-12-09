@@ -359,6 +359,49 @@ class _ManualBenchTab extends StatelessWidget {
           value: pol.invertIntake,
           onChanged: (v) => ctrl.setPolarity(invertIntake: v),
         ),
+        const Divider(),
+        const Text('Gate 0a Field Tools (E1 Full-Res & E5 Sun Soak)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Snap 1920×1440'),
+              onPressed: () async {
+                final file = await ctrl.captureFullResSnapshot();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(file != null
+                        ? 'Saved Documents/captures/$file'
+                        : 'Requires live iOS camera session'),
+                  ),
+                );
+              },
+            ),
+            OutlinedButton.icon(
+              icon: Icon(ctrl.sunSoakActive ? Icons.stop : Icons.wb_sunny_outlined),
+              label: Text(ctrl.sunSoakActive
+                  ? 'Stop E5 Log (${ctrl.sunSoakSampleCount})'
+                  : 'Start E5 Sun Soak'),
+              onPressed: ctrl.toggleSunSoakLog,
+            ),
+            OutlinedButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: ctrl.exportSunSoakJsonl()));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text(
+                          'Copied ${ctrl.sunSoakSampleCount} E5 thermal samples')),
+                );
+              },
+              child: const Text('Copy E5 Log'),
+            ),
+          ],
+        ),
       ],
     );
   }

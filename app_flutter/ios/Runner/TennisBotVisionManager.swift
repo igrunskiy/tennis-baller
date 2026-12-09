@@ -1,8 +1,10 @@
 import AVFoundation
+import CoreImage
 import CoreML
 import CoreMotion
 import Flutter
 import Foundation
+import UIKit
 import Vision
 
 /// Native iOS headless 0.5x ultra-wide camera + CoreMotion IMU + Core ML ANE pipeline.
@@ -10,10 +12,12 @@ import Vision
 /// - Locks `.builtInUltraWideCamera` at 1920x1440 (4:3), landscape, <= 1/500 s exposure cap.
 /// - Uses `.scaleFill` (never `.centerCrop`) so 106 deg HFOV is preserved.
 /// - Runs near pass (full frame) @ ~15 Hz + rotating 3-tile IMU-horizon far strip @ ~3.75 Hz.
+/// - Supports full-res 1920x1440 snapshot capture + metadata JSONL for Gate 0a E1 & Gate 1.
 final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, FlutterStreamHandler {
   private let captureQueue = DispatchQueue(label: "com.tennisbot.vision.capture", qos: .userInitiated)
   private let motionManager = CMMotionManager()
   private let speech = AVSpeechSynthesizer()
+  private let ciContext = CIContext()
   private var session: AVCaptureSession?
   private var eventSink: FlutterEventSink?
 
@@ -22,6 +26,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var farTileIndex: Int = 0
   private var lastProcessedTime: CFTimeInterval = 0
   private var targetFps: Double = 15.0
+
+  // Pending full-res snapshot request (E1 / Gate 1 dataset capture, R18)
+  private var pendingSnapshotTag: String?
+  private var pendingSnapshotResult: FlutterResult?
 
   // Latest IMU attitude (degrees)
   private var latestPitchDownDeg: Double = 21.0
@@ -43,6 +51,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private func handleCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "start":
+      DispatchQueue.main.async {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+      }
       captureQueue.async { [weak self] in
         guard let self = self else { return }
         do {
@@ -68,12 +79,25 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         }
       }
       result(true)
+    case "captureSnapshot":
+      let tag = (call.arguments as? String) ?? "court"
+      captureQueue.async { [weak self] in
+        guard let self = self, self.session?.isRunning == true else {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "NOT_RUNNING", message: "Start vision pipeline first", details: nil))
+          }
+          return
+        }
+        self.pendingSnapshotTag = tag
+        self.pendingSnapshotResult = result
+      }
     case "getIntrinsics":
       result([
         "hfovDeg": hfovDeg,
         "vfovDeg": vfovDeg,
         "modelLoaded": vnModel != nil,
         "thermalState": ProcessInfo.processInfo.thermalState.rawValue,
+        "batteryPct": Int(round(UIDevice.current.batteryLevel * 100.0)),
       ])
     default:
       result(FlutterMethodNotImplemented)
@@ -199,9 +223,23 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     lastProcessedTime = now
 
     guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+    let thermalRaw = ProcessInfo.processInfo.thermalState.rawValue
     let thermalCritical = (ProcessInfo.processInfo.thermalState == .critical)
     let tsMs = Int(Date().timeIntervalSince1970 * 1000.0)
     seq += 1
+
+    if let snapTag = pendingSnapshotTag, let snapCallback = pendingSnapshotResult {
+      pendingSnapshotTag = nil
+      pendingSnapshotResult = nil
+      let saved = saveFullResSnapshot(pixelBuffer: pixelBuffer, tag: snapTag, tsMs: tsMs, thermalRaw: thermalRaw)
+      DispatchQueue.main.async {
+        if let filename = saved {
+          snapCallback(filename)
+        } else {
+          snapCallback(FlutterError(code: "SNAP_FAIL", message: "Could not encode full-res JPEG", details: nil))
+        }
+      }
+    }
 
     var detections: [[String: Any]] = []
     var farBearingRad: Double? = nil
@@ -242,6 +280,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       "tsMs": tsMs,
       "pitchDownDeg": latestPitchDownDeg,
       "rollDeg": latestRollDeg,
+      "thermalState": thermalRaw,
       "thermalCritical": thermalCritical,
       "detections": detections,
     ]
@@ -249,7 +288,60 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       payload["farBallBearingRad"] = fb
     }
     DispatchQueue.main.async { [weak self] in
+      payload["batteryPct"] = Int(round(UIDevice.current.batteryLevel * 100.0))
       self?.eventSink?(payload)
+    }
+  }
+
+  /// Saves full-resolution 1920x1440 JPEG (never downscaled, R18) + IMU/thermal metadata JSONL
+  /// into Documents/captures/ (accessible from iOS Files app).
+  private func saveFullResSnapshot(
+    pixelBuffer: CVPixelBuffer,
+    tag: String,
+    tsMs: Int,
+    thermalRaw: Int
+  ) -> String? {
+    let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+    guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent),
+          let jpeg = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.92),
+          let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+      return nil
+    }
+    let dir = docs.appendingPathComponent("captures", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let safeTag = tag.replacingOccurrences(of: " ", with: "_")
+    let filename = "\(tsMs)_\(safeTag).jpg"
+    let fileUrl = dir.appendingPathComponent(filename)
+    do {
+      try jpeg.write(to: fileUrl)
+      let meta: [String: Any] = [
+        "file": filename,
+        "tsMs": tsMs,
+        "width": Int(ciImage.extent.width),
+        "height": Int(ciImage.extent.height),
+        "pitchDownDeg": latestPitchDownDeg,
+        "rollDeg": latestRollDeg,
+        "hfovDeg": hfovDeg,
+        "vfovDeg": vfovDeg,
+        "thermalState": thermalRaw,
+        "tag": safeTag,
+      ]
+      if let jsonData = try? JSONSerialization.data(withJSONObject: meta),
+         var line = String(data: jsonData, encoding: .utf8) {
+        line += "\n"
+        let metaUrl = dir.appendingPathComponent("metadata.jsonl")
+        if FileManager.default.fileExists(atPath: metaUrl.path),
+           let fh = try? FileHandle(forWritingTo: metaUrl) {
+          fh.seekToEndOfFile()
+          if let d = line.data(using: .utf8) { fh.write(d) }
+          fh.closeFile()
+        } else {
+          try? line.write(to: metaUrl, atomically: true, encoding: .utf8)
+        }
+      }
+      return filename
+    } catch {
+      return nil
     }
   }
 

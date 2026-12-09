@@ -82,11 +82,15 @@ class IosBleTransport implements BotTransport {
 /// Snapshot emitted by native iOS Vision/IMU pipeline on each processed frame.
 class NativeVisionEvent {
   final VisionFrame frame;
+  final int thermalState; // 0=nominal, 1=fair, 2=serious, 3=critical
   final bool thermalCritical;
+  final int? batteryPct;
 
   const NativeVisionEvent({
     required this.frame,
+    this.thermalState = 0,
     required this.thermalCritical,
+    this.batteryPct,
   });
 
   static NativeVisionEvent? tryParse(dynamic raw) {
@@ -97,7 +101,9 @@ class NativeVisionEvent {
 
     final pitch = (raw['pitchDownDeg'] as num?)?.toDouble() ?? 21.0;
     final roll = (raw['rollDeg'] as num?)?.toDouble() ?? 0.0;
-    final thermal = (raw['thermalCritical'] as bool?) ?? false;
+    final thermalState = (raw['thermalState'] as num?)?.toInt() ?? 0;
+    final thermal = (raw['thermalCritical'] as bool?) ?? (thermalState >= 3);
+    final batteryPct = (raw['batteryPct'] as num?)?.toInt();
     final farBearing = (raw['farBallBearingRad'] as num?)?.toDouble();
 
     final dets = <Detection>[];
@@ -127,7 +133,9 @@ class NativeVisionEvent {
         detections: dets,
         farBallBearingRad: farBearing,
       ),
+      thermalState: thermalState,
       thermalCritical: thermal,
+      batteryPct: batteryPct,
     );
   }
 
@@ -156,6 +164,9 @@ class IosVisionBridge {
   Future<void> speak(String phrase) async {
     await _method.invokeMethod<bool>('speak', phrase);
   }
+
+  Future<String?> captureSnapshot(String tag) async =>
+      _method.invokeMethod<String>('captureSnapshot', tag);
 
   Future<Map<String, dynamic>> getIntrinsics() async {
     final res = await _method.invokeMethod<Map<dynamic, dynamic>>('getIntrinsics');

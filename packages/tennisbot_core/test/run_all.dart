@@ -369,6 +369,116 @@ void main() {
         'MotorPolarity flips only configured channels');
   });
 
+  test('MotionSmoother asymmetric accel (220) vs decel (450) & 1-tick bypass (R10)', () {
+    final sm = MotionSmoother(accelPctPerSec: 220, decelPctPerSec: 450);
+    // 0.1 s accel from 0 -> +100 caps at +22
+    final a = sm.step(targetLeft: 100, targetRight: 100, targetIntake: 0, dtSec: 0.1, flags: 0);
+    expect(a.leftPct == 22, 'accel capped at +22 (got ${a.leftPct})');
+    // Accelerate to ~88 over 0.3 s
+    sm.step(targetLeft: 100, targetRight: 100, targetIntake: 0, dtSec: 0.25, flags: 0);
+    // 0.1 s decel toward 0 drops by 45 (faster than accel)
+    final d = sm.step(targetLeft: 0, targetRight: 0, targetIntake: 0, dtSec: 0.1, flags: 0);
+    expect(d.leftPct < 40, 'decel faster than accel (got ${d.leftPct})');
+    // Instant safety bypass zeros in 1 tick
+    final z = sm.step(
+        targetLeft: 80, targetRight: 80, targetIntake: 100, dtSec: 0.05, flags: 1, instantZeroBypass: true);
+    expect(z.leftPct == 0 && z.rightPct == 0 && z.intakePct == 0, '1-tick bypass zeroes immediately');
+  });
+
+  test('Roll-compensated horizon rejects tilted adjacent-court balls (R1)', () {
+    final geom = CourtGeometry(const CameraPose());
+    final rolled = const ImuAttitude(pitchDownDeg: 21.0, rollDeg: 4.0);
+    final hLeft = geom.horizonY(rolled, x: 0.1);
+    final hRight = geom.horizonY(rolled, x: 0.9);
+    expect(hRight > hLeft + 0.04, 'positive roll tilts horizon downward on right ($hLeft vs $hRight)');
+  });
+
+  test('Telemetry stale >1000 ms faults both autonomous and manual modes', () {
+    final fsm = BallChaseFsm();
+    fsm.enterManual(1000);
+    final out = fsm.tick(FsmTickInput(
+      nowMs: 2500,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1000, // 1500 ms stale
+      manualLeftPct: 50,
+      manualRightPct: 50,
+    ));
+    expect(out.state == BotState.fault && out.faultReason == FaultReason.telemStale, 'faults on stale telem');
+    expect(out.command.leftPct == 0, 'zero drive on stale telem');
+  });
+
+  test('Person at 1.1m auto-resumes after 2.0s clear (outside <0.8m manual zone, R3)', () {
+    final fsm = BallChaseFsm();
+    fsm.startAutonomous(1000);
+    // bottom=0.45 -> ~0.95m from intake (inside 1.35m stop, outside 0.80m manual-only)
+    const midPerson = Detection(
+      cls: DetectionClass.person,
+      left: 0.4,
+      top: 0.25,
+      right: 0.6,
+      bottom: 0.45,
+      confidence: 0.9,
+    );
+    fsm.tick(FsmTickInput(
+      nowMs: 1067,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1067,
+      latestVision: _frame(1067, dets: [midPerson]),
+    ));
+    final stop = fsm.tick(FsmTickInput(
+      nowMs: 1134,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 1134,
+      latestVision: _frame(1134, dets: [midPerson]),
+    ));
+    expect(stop.state == BotState.pausedPerson && !stop.manualResumeRequired, 'stops without manual lock');
+
+    // Two clear frames exit the 2-of-3 PersonGuard window, then 2.0 s clear auto-resumes
+    for (final t in [1200, 1267]) {
+      fsm.tick(FsmTickInput(
+        nowMs: t,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: t,
+        latestVision: _frame(t),
+      ));
+    }
+    final resumed = fsm.tick(FsmTickInput(
+      nowMs: 3350,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: 3350,
+      latestVision: _frame(3350),
+    ));
+    expect(resumed.state == BotState.scan, 'auto-resumes after 2.0s clear (got ${resumed.state})');
+  });
+
+  test('Stop-and-look scan pauses only after >=2 full rotations (never 15s premature quit, R2)', () {
+    final fsm = BallChaseFsm(
+      config: const FsmConfig(scanStepsPerFullRotation: 4, scanFullRotationsBeforeEmpty: 2),
+    );
+    int now = 1000;
+    fsm.startAutonomous(now);
+    BotState last = fsm.state;
+    // Run 8 full turn+pause cycles (~4.4 s total with 4 steps/rot)
+    for (int i = 0; i < 120; i++) {
+      now += 67;
+      final out = fsm.tick(FsmTickInput(
+        nowMs: now,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: now,
+        latestVision: _frame(now),
+      ));
+      last = out.state;
+      if (last == BotState.pausedUser) break;
+    }
+    expect(last == BotState.pausedUser, 'pauses cleanly after completing 2 full rotations');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

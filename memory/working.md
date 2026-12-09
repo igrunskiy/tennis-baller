@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:44 PST
+- **Last Updated:** 2026-12-09 00:50 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iterations 1–9 complete:** V8 geometry (`+203 mm`, `24`-ball) synced 5 ways (JSON/Dart/Swift/C++/Web), native iOS `AVSpeechSynthesizer` voice alerts + protocol mismatch guard (4/4 Flutter tests), full-res `1920×1440` → `3× 640×192` horizon-strip tile slicer + real-video HSV replay (`tools/e1_e3_offline_eval.py`, 3/3 Python unit tests), Web Bluetooth bench deck (`web_controller/index.html`, JS syntax checked), and CI concurrency + macOS-15 Xcode build check. Watching macOS-15 iOS build now to verify zero Swift compile issues.
+**Iterations 1–11 complete (`ios-build-check` green on macOS-15!):** Added in-app Gate 0a/Gate 1 full-res `1920×1440` snapshot capture (`Documents/captures/` + `metadata.jsonl`, exposed via iOS Files app) + E5 45-min sun-soak thermal/battery logger in `app_flutter/`, expanded `packages/tennisbot_core` to 14/14 unit tests + 6/6 closed-loop scenarios, and added real PlatformIO ESP32 compile job (`esp32dev` + `esp32dev_usb_bench`) to `.github/workflows/ci.yml`. Watching 4-job CI run (macOS Xcode + PlatformIO ESP32) now.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

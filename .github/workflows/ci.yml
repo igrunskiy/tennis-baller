@@ -69,3 +69,16 @@ jobs:
         run: |
           flutter pub get
           flutter build ios --no-codesign --debug
+
+  esp32-firmware-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PlatformIO & compile ESP32 firmware (both prod & USB bench envs)
+        run: |
+          python3 -m pip install --quiet platformio
+          pio run -d firmware -e esp32dev
+          pio run -d firmware -e esp32dev_usb_bench
