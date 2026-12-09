@@ -19,6 +19,9 @@ PARTS=(
   phone_arch_u
   phone_mast_detent
   phone_fan_hood_4010
+  dolly_wheel_bracket
+  dolly_wheel_hub
+  dolly_handle_mount
 )
 
 echo "Exporting ${#PARTS[@]} Phase 2 V8.3 STLs for Bambu Lab X1 Carbon..."

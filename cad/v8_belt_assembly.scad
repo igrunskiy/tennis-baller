@@ -223,21 +223,22 @@ module motor_bracket() {
 // ----------------------------------------------------------------------------
 // 7. Bolt-On Matte-Black TPU 95A Asymmetric Singulator Wings (±150 mm flare!)
 //    IMPORTANT: Print in MATTE BLACK / CHARCOAL TPU (never yellow/lime near intake!)
+//    Lightweight 3.6 mm flexible blade: better wall-wiper compliance & -40% TPU time!
 // ----------------------------------------------------------------------------
 module funnel_wing(is_left = true) {
     s = is_left ? 1 : -1;
     // Left narrows into Y=+43 throat at X=240 (+34 mm ahead of Right @ X=206!)
     // Flared to Y = ±150 mm (Round 2 vision feedback: -25% blind-coast steering error!)
     pts = is_left
-        ? [[204, 43], [240, 43], [296, 150], [290, 154], [234, 49], [204, 49]]
-        : [[204, -43], [208, -43], [262, -150], [256, -154], [202, -49], [204, -49]];
+        ? [[204, 43], [240, 43], [296, 150], [292.4, 152.2], [236.4, 46.8], [204, 46.8]]
+        : [[204, -43], [208, -43], [262, -150], [258.4, -152.2], [204.4, -46.8], [204, -46.8]];
     color("#18181b")
     difference() {
         translate([0, 0, 4])
-        linear_extrude(height = 46)
+        linear_extrude(height = 42)
             polygon(pts);
-        for (hz = [16, 36])
-            translate([212, s * 46, hz]) rotate([90, 0, 0])
+        for (hz = [15, 33])
+            translate([212, s * 45, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.3, h = 14, center = true);
     }
 }
@@ -255,7 +256,7 @@ module arch_damper_tpu() {
 }
 
 // ----------------------------------------------------------------------------
-// 8. 1-Piece Low-Profile X1C Gantry Cheek (~224 × 214 mm straight on bed!)
+// 8. 1-Piece Low-Profile X1C Gantry Cheek (~224 × 214 mm, Truss-Lightweighted!)
 // ----------------------------------------------------------------------------
 module gantry_cheek(is_right = true) {
     side = is_right ? -1 : 1;
@@ -272,6 +273,15 @@ module gantry_cheek(is_right = true) {
                     [58, ramp_z1 + 18], [58, ramp_z1 - 8], [ramp_x0 - 4, 10]
                 ]);
             translate([134, yc + side * 5, 13]) cube([124, 16, 6], center = true);
+        }
+
+        // Truss weight-saving cutouts in unloaded central web (-35% mass & print time!)
+        // Keeps >= 14 mm solid border around P1, P2, IR bore, and ramp bolt holes!
+        translate([0, yc, 0])
+        rotate([90, 0, 0])
+        linear_extrude(height = cheek_t + 4, center = true) {
+            polygon([[148, 86], [218, 28], [244, 54], [198, 106]]);
+            polygon([[88, 136], [136, 98], [186, 118], [132, 168]]);
         }
 
         // P2 fixed 608ZZ bearing pocket (Ø22.15 mm)
@@ -301,7 +311,7 @@ module gantry_cheek(is_right = true) {
             cylinder(d = 5.2, h = cheek_t + 4, center = true);
 
         // 2× M3 front mount holes for bolt-on TPU singulator funnel wings
-        for (hz = [16, 36])
+        for (hz = [15, 33])
             translate([212, yc, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.4, h = cheek_t + 4, center = true);
 

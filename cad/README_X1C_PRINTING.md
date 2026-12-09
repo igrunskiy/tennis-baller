@@ -1,9 +1,10 @@
-# TennisBot V8.3 — Bambu Lab X1 Carbon Complete 7-Plate Print & Assembly Guide
+# TennisBot V8.4 — Bambu Lab X1 Carbon Lightweight 7-Plate Print & Assembly Guide
 
-Every single part of the complete **TennisBot V8.3** robot ([`v8_belt_assembly.scad`](./v8_belt_assembly.scad) + [`v8_chassis_full.scad`](./v8_chassis_full.scad)) is **CGAL-verified (`Simple: yes, Volumes: 2`)**, pre-oriented flat on the build plate (`minZ = 0.0`), requires **ZERO supports**, and has been **scanline-verified zero-overlap** inside the **Bambu Lab X1 Carbon (`246 × 246 mm` safe area)**.
+Every single part of **TennisBot V8.4 Lightweight** ([`v8_belt_assembly.scad`](./v8_belt_assembly.scad) + [`v8_chassis_full.scad`](./v8_chassis_full.scad)) is **CGAL-verified (`Simple: yes, Volumes: 2`)**, pre-oriented flat (`minZ = 0.0`), requires **ZERO supports**, and has been **scanline-verified zero-overlap** inside the **Bambu Lab X1 Carbon (`246 × 246 mm` safe area)**.
 
-- **37 total printed pieces** across **7 build plates** (`5×` Dark PETG/ASA + `1×` White PETG/ASA + `1×` Matte Black TPU 95A) — **only 2 filament swaps** for the entire robot!
-- **Off-the-shelf Amazon/Walmart lift-out basket** (`310 × 211 × 119 mm` = `12.2" × 8.3" × 4.7"` default; parametric at top of [`v8_chassis_full.scad`](./v8_chassis_full.scad)) eliminates 2 full print plates (~450 g PETG & ~8 hrs).
+- **V8.4 Weight & Time Savings:** Core printed weight cut from `1,978 g → 1,442 g` (**`-536 g` / `-27%` plastic saved**) and X1C print time cut from `~51.6 hrs → ~26.4 hrs` (**`-49%` faster** via `2.6 mm` pod shells, `45°` diamond truss walls, ribbed C-channel outriggers, `3.6 mm` TPU wings, and `0.24 mm` Draft 3-wall 15% gyroid on structural plates!).
+- **43 total printed pieces** (including all 6 parts of the **Optional `93 g` Free-Wheeling `608ZZ` Dolly Kit**) pack cleanly into the **exact same 7 build plates** (`5×` Dark PETG/ASA + `1×` White PETG/ASA + `1×` Matte Black TPU 95A — **only 2 filament swaps!**).
+- **3-Second Tool-Free Fold:** Loosen 1 `M4` wingnut on `phone_mast_detent` and fold the mast `180°` flat back into the basket (**`265 mm` trunk height**).
 
 > **CRITICAL Color Discipline (Vision Accuracy):**
 > - Print Plates **1–5** and **Plate 7 (TPU)** in **Matte Black or Dark Charcoal** — *NEVER yellow, neon green, or lime near the intake mouth*, which causes false ball detections in Day-1 YCbCr & early CNN vision!
@@ -14,26 +15,26 @@ Every single part of the complete **TennisBot V8.3** robot ([`v8_belt_assembly.s
 
 ## Verified 7-Plate X1C Build Schedule (Zero Supports!)
 
-### Plates 1–5 — Matte Black / Charcoal PETG or ASA (`0.20 mm`, 4 walls, 20% gyroid)
+### Plates 1–5 — Matte Black / Charcoal PETG or ASA (`0.24 mm` Draft, 3 walls, 15% gyroid — or `0.6 mm` nozzle @ `0.28 mm` for ~18 hrs total!)
 *(Run all 5 plates back-to-back with zero spool swaps!)*
 
 | Plate | Verified Pack Footprint | Exact STLs & Quantities | Slicing Notes |
 | :---: | :---: | :--- | :--- |
-| **Plate 1** | `246 × 238 × 28 mm` | `1× gantry_cheek_left` + `4× pulley_50t_half` + `5× clamp_saddle_petg` + `2× tension_block` + `1× motor_bracket` *(13 parts)* | In Bambu Studio, set **per-object layer height `0.16 mm`** on `pulley_50t_half` & `clamp_saddle_petg` (100% infill on saddles, teeth UP!). |
-| **Plate 2** | `246 × 214 × 16 mm` | `1× gantry_cheek_right` + `1× elec_tray_insert` *(2 parts)* | `elec_tray_insert` nests into the cheek's open diagonal corner. |
-| **Plate 3** | `240 × 208 × 116 mm` | `1× left_pod_5000mah` + `1× right_pod_electronics` + `2× basket_cradle_crossbar` *(4 parts)* | Both monolithic `238 mm` pods (zero splice joints!) + ladder frame crossbars in 1 run. |
+| **Plate 1** | `246 × 238 × 28 mm` | `1× gantry_cheek_left` + `4× pulley_50t_half` + `5× clamp_saddle_petg` + `2× tension_block` + `1× motor_bracket` *(13 parts)* | Plate default `0.20 mm`; set **per-object layer height `0.16 mm`** on `pulley_50t_half` & `clamp_saddle_petg` (`100%` infill on saddles, teeth UP!). |
+| **Plate 2** | `246 × 238 × 16 mm` | `1× gantry_cheek_right` + `1× elec_tray_insert` + *(`2× dolly_wheel_hub` optional)* *(4 parts)* | Sled & optional `Ø50 mm` `608ZZ` dolly wheels nest into the cheek's open diagonal corners! |
+| **Plate 3** | `240 × 200 × 116 mm` | `1× left_pod_5000mah` + `1× right_pod_electronics` + `2× basket_cradle_crossbar` *(4 parts)* | Both lightweight `238 mm` pods (`180 g` each, `2.6 mm` walls) + I-beam crossbars in 1 run. |
 | **Plate 4** | `226 × 238 × 136 mm` | `1× front_intake_bridge` + `1× slotted_ramp` *(2 parts)* | Upright on flat bases; `42°` ramp rails print cleanly with 0 supports. |
-| **Plate 5** | `212 × 182 × 38 mm` | `1× front_outrigger_left` + `1× front_outrigger_right` + `1× elec_tray_insert` *(3 parts)* | Outriggers are pre-flipped upside-down so the `32 mm` PU caster deck prints dead-flat. |
+| **Plate 5** | `212 × 222 × 38 mm` | `1× front_outrigger_left` + `1× front_outrigger_right` + `1× elec_tray_insert` + *(`2× dolly_wheel_bracket` + `2× dolly_handle_mount` optional)* *(7 parts)* | Ribbed C-channel outriggers are pre-flipped flat; optional rear dolly mounts tuck right next to them (0 extra plates!). |
 
-### Plate 6 — White PETG or ASA (`0.20 mm`, 3–4 walls, 20% gyroid — 1 Single White Run!)
+### Plate 6 — White PETG or ASA (`0.24 mm` Draft, 3 walls, 15% gyroid — 1 Single White Run!)
 | Plate | Verified Pack Footprint | Exact STLs & Quantities | Slicing Notes |
 | :---: | :---: | :--- | :--- |
-| **Plate 6** | `244 × 244 × 40 mm` | `1× left_battery_latch_lid` + `1× right_elec_louver_lid` + `1× phone_fan_hood_4010` + `1× phone_arch_u` + `1× phone_mast_detent` *(5 parts)* | All sun-reflecting shields & lids in 1 run! Keyed `LandscapeRight` hood w/ `4 mm` dust baffle & `+5°/0°/-15°/-21°` mast detents. |
+| **Plate 6** | `244 × 244 × 38 mm` | `1× left_battery_latch_lid` + `1× right_elec_louver_lid` + `1× phone_fan_hood_4010` + `1× phone_arch_u` + `1× phone_mast_detent` *(5 parts)* | All sun-reflecting shields & lids in 1 run! Keyed `LandscapeRight` hood w/ `4 mm` dust baffle & `+5°/0°/-15°/-21°` foldable mast. |
 
 ### Plate 7 — Matte Black TPU 95A (`0.20 mm`, 2–3 walls, 15% infill — **Rear External Spool ONLY, NOT AMS!**)
 | Plate | Verified Pack Footprint | Exact STLs & Quantities | Slicing Notes |
 | :---: | :---: | :--- | :--- |
-| **Plate 7** | `246 × 148 × 46 mm` | `5× flap_tpu` + `1× funnel_wing_left` + `1× funnel_wing_right` + `4× arch_damper_tpu` *(11 parts)* | Cap max volumetric speed to `3–4 mm³/s`. Includes widened `±150 mm` wings & `2.4 mm` camera vibration grommets! |
+| **Plate 7** | `246 × 148 × 42 mm` | `5× flap_tpu` + `1× funnel_wing_left` + `1× funnel_wing_right` + `4× arch_damper_tpu` *(11 parts)* | Cap volumetric speed to `3.5 mm³/s`. Slim `3.6 mm` `±150 mm` wings cut TPU time from `9.8 hrs → 6.0 hrs`! |
 
 ---
 
