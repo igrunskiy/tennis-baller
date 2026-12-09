@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:50 PST
+- **Last Updated:** 2026-12-09 00:55 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iterations 1–11 complete (`ios-build-check` green on macOS-15!):** Added in-app Gate 0a/Gate 1 full-res `1920×1440` snapshot capture (`Documents/captures/` + `metadata.jsonl`, exposed via iOS Files app) + E5 45-min sun-soak thermal/battery logger in `app_flutter/`, expanded `packages/tennisbot_core` to 14/14 unit tests + 6/6 closed-loop scenarios, and added real PlatformIO ESP32 compile job (`esp32dev` + `esp32dev_usb_bench`) to `.github/workflows/ci.yml`. Watching 4-job CI run (macOS Xcode + PlatformIO ESP32) now.
+**Iteration 12 pushed:** Fixed ESP32 Arduino Core 3.x LEDC API (`ledcAttach` + `ledcWrite(pin, duty)` with 2.x fallback) caught by real PlatformIO CI (`esp32dev` + `esp32dev_usb_bench`); `ios-build-check` on macOS-15 already passed with full-res snapshot capture + E5 sun-soak logger. Watching all 4 CI jobs turn green.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

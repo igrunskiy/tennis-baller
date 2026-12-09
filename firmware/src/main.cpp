@@ -36,17 +36,40 @@ static NimBLECharacteristic* g_telem_char = nullptr;
 static bool g_ble_connected = false;
 static uint32_t g_last_telem_ms = 0;
 
-static void write_mdd3a_channel(int ch_a, int ch_b, int8_t pct) {
+// Cross-compatible LEDC helpers for ESP32 Arduino Core 2.x and 3.x
+static void pwm_init(int pin, int ch) {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+  (void)ch;
+  ledcAttach(pin, 20000, 8);
+  ledcWrite(pin, 0);
+#else
+  ledcSetup(ch, 20000, 8);
+  ledcAttachPin(pin, ch);
+  ledcWrite(ch, 0);
+#endif
+}
+
+static void pwm_write(int pin, int ch, int duty) {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+  (void)ch;
+  ledcWrite(pin, duty);
+#else
+  (void)pin;
+  ledcWrite(ch, duty);
+#endif
+}
+
+static void write_mdd3a_channel(int pin_a, int ch_a, int pin_b, int ch_b, int8_t pct) {
   const int pwm = (abs(pct) * 255) / 100;
   if (pct > 0) {
-    ledcWrite(ch_a, pwm);
-    ledcWrite(ch_b, 0);
+    pwm_write(pin_a, ch_a, pwm);
+    pwm_write(pin_b, ch_b, 0);
   } else if (pct < 0) {
-    ledcWrite(ch_a, 0);
-    ledcWrite(ch_b, pwm);
+    pwm_write(pin_a, ch_a, 0);
+    pwm_write(pin_b, ch_b, pwm);
   } else {
-    ledcWrite(ch_a, 0);
-    ledcWrite(ch_b, 0);
+    pwm_write(pin_a, ch_a, 0);
+    pwm_write(pin_b, ch_b, 0);
   }
 }
 
@@ -55,15 +78,15 @@ static void write_intake_tb6612(int8_t pct) {
   if (pct > 0) {
     digitalWrite(kPinIntakeIn1, HIGH);
     digitalWrite(kPinIntakeIn2, LOW);
-    ledcWrite(4, pwm);
+    pwm_write(kPinIntakePwm, 4, pwm);
   } else if (pct < 0) {
     digitalWrite(kPinIntakeIn1, LOW);
     digitalWrite(kPinIntakeIn2, HIGH);
-    ledcWrite(4, pwm);
+    pwm_write(kPinIntakePwm, 4, pwm);
   } else {
     digitalWrite(kPinIntakeIn1, LOW);
     digitalWrite(kPinIntakeIn2, LOW);
-    ledcWrite(4, 0);
+    pwm_write(kPinIntakePwm, 4, 0);
   }
 }
 
@@ -107,12 +130,10 @@ void setup() {
   pinMode(kPinIntakeIn2, OUTPUT);
   analogSetPinAttenuation(kPinVbatAdc, ADC_11db);
 
-  // 20 kHz quiet PWM channels
+  // 20 kHz quiet PWM channels (Core 2.x and 3.x compatible)
   const int pins[5] = {kPinDriveL1, kPinDriveL2, kPinDriveR1, kPinDriveR2, kPinIntakePwm};
   for (int ch = 0; ch < 5; ch++) {
-    ledcSetup(ch, 20000, 8);
-    ledcAttachPin(pins[ch], ch);
-    ledcWrite(ch, 0);
+    pwm_init(pins[ch], ch);
   }
 
   NimBLEDevice::init(kDeviceName);
@@ -146,8 +167,8 @@ void loop() {
   const uint16_t vbat_mv = read_vbat_mv();
   const MotorOut out = g_safety.step(now, vbat_mv, sw);
 
-  write_mdd3a_channel(0, 1, out.left_pct);
-  write_mdd3a_channel(2, 3, out.right_pct);
+  write_mdd3a_channel(kPinDriveL1, 0, kPinDriveL2, 1, out.left_pct);
+  write_mdd3a_channel(kPinDriveR1, 2, kPinDriveR2, 3, out.right_pct);
   write_intake_tb6612(out.intake_pct);
 
   if (g_ble_connected && (now - g_last_telem_ms) >= kTelemPeriodMs) {
