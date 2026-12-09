@@ -5,8 +5,10 @@ SCAD="$SCRIPT_DIR/v8_belt_assembly.scad"
 OUT="$SCRIPT_DIR/stl_v8_phase1"
 mkdir -p "$OUT"
 
+rm -f "$OUT"/*.stl
+
 PARTS=(
-  "pulley_56t_half"
+  "pulley_50t_half"
   "flap_tpu"
   "clamp_saddle_petg"
   "tension_block"

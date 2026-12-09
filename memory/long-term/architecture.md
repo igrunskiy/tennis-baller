@@ -34,25 +34,25 @@ Unloading requires **zero servos**: balls drop into the top of a deep **removabl
 
 ## 3. Ball Picker Hardware & Firmware (`firmware/`)
 - **Chassis & Fabrication:**
-  - Modular 3D-printable on user's **Bambu Lab X1 Carbon (`256 × 256 × 256 mm` enclosed CoreXY)** with **zero supports**; **PETG / ASA** (structural pods, slotted ramp, 1-piece gantry cheeks, split M3-bolted lift-out basket, white sun visor) + **TPU 95A** via external spool (flexible belt flaps, passive wall-wiper arms).
-  - Target footprint (V8): ~`543 × 312 × 300 mm` (center phone arch at `X = 114 mm`, `Z = 300–450 mm` parametric, ahead of basket front wall `X = 56 mm` so bin lifts straight up cleanly), ~`2.4 kg` empty / ~`4.3 kg` loaded (`~8.5–9.0 L` slotted-floor basket `208 × 282 × 144 mm`; `targetBallCapacity = 24` default per honest repose estimate).
+  - Modular 3D-printable on user's **Bambu Lab X1 Carbon (`256 × 256 × 256 mm` enclosed CoreXY)** with **zero supports**; **PETG / ASA** (structural pods, slotted ramp, 1-piece `224 × 214 mm` gantry cheeks, split M3-bolted lift-out basket, white screen shade) + **TPU 95A** via external spool (flexible belt flaps, asymmetric singulator wings).
+  - Target footprint (V8.2 Low-Profile): ~`587 × 312 × 265 mm` gantry (`-32 mm` lower than V8.1; foldable center phone arch at `X = 114 mm, Z = 276 mm` with parametric `300–450 mm` camera mast ahead of basket front wall `X = 56 mm` so bin lifts straight up cleanly), ~`2.4 kg` empty / ~`4.2 kg` loaded (`7.85 L` slotted-floor basket `208 × 320 × 118 mm`; `targetBallCapacity = 24` default per honest repose estimate).
   - Electronics split cleanly into twin sculpted side pods (`48 mm` wide): **Left Pod** = `3S LiPo` + Left drive motor; **Right Pod** = `ESP32` + motor drivers + buck + Right drive motor.
 - **Controller / MCU & Drivers:**
   - MCU: `ESP32-WROOM-32 DevKit` (`firmware/platformio.ini` + `NimBLE-Arduino`, `20 kHz` silent LEDC PWM).
   - Drive Driver: `Cytron MDD3A` (`3 A` continuous / `5 A` peak per channel).
   - Intake Driver: `TB6612FNG` bridged A+B (`2.4 A` cont / `6.4 A` peak — massive headroom for single `1× JGA25-370 150 RPM` drawing `~0.3 A` running / `~1.2 A` stall, with full bidirectional reverse-unjam).
 - **Drive & Steering:**
-  - Differential counter-spin zero-turn (0 steering servos): `2×` 12V `JGB37-520` (`100–130 RPM`) + `2×` `86 mm` **non-marking** light-gray rubber/silicone wheels + `2×` front `32 mm` non-marking PU swivel casters; drive axle at `X = -82 mm` beneath loaded basket CG.
+  - Differential counter-spin zero-turn (0 steering servos): `2×` 12V `JGB37-520` (`100–130 RPM`) + `2×` `86 mm` **non-marking** light-gray rubber/silicone wheels + `2×` front `32 mm` non-marking PU swivel casters; drive axle at `X = -98 mm` beneath loaded `320 mm` basket CG.
 - **Sensing (Vision-Only — NO Ultrasonic, NO Active Side Brushes):**
-  - `2×` passive flexible TPU front wall-wiper arms backed by `KW11-3Z` lever micro-switches (`INPUT_PULLUP`, active-LOW).
-  - `1×` 5V IR break-beam pair across the top chute crest (`5.2 mm` bores at `X = 64, Z = 172`, unobstructed; counts collected balls + `BASKET_FULL` / chute-block detection).
+  - `2×` passive flexible TPU front wall-wiper/singulator arms backed by `KW11-3Z` lever micro-switches (`INPUT_PULLUP`, active-LOW).
+  - `1×` 5V IR break-beam pair across the top chute crest (`5.2 mm` bores at `X = 64, Z = 146`, unobstructed; counts collected balls + `BASKET_FULL` / chute-block detection).
   - `1×` 3S LiPo voltage divider (**`47kΩ / 10kΩ` + `100 nF` cap** → `GPIO 34`, `12.6 V → 2.21 V` inside ESP32 ADC1 linear band).
-- **Ball Collection Mechanism (Locked In — V8 Overhead Flighted-Belt; see [ADR-0005](../decisions/0005-pickup-mechanism-tradeoffs.md)):**
-  - `2×` off-the-shelf **`560-2GT-10`** closed-loop fiberglass timing belts (`280` teeth, `560 mm`, `Y = ±21.0 mm`) running **above** a `50.0°` slotted debris-shedding PETG rail ramp (`18 mm` open slots; stops flush at `X = 57 mm`, `1 mm` clear of `X = 56 mm` basket rim).
-  - `5×` soft **TPU 95A** swept flaps (`70 × 40 × 2.2 mm`, spaced every `56T = 112.0 mm`) clamped with `3× M3×10` bolts at `Y = [-32, 0, +32 mm]` (**zero holes punched in belts**) onto rigid 4-tooth PETG saddles (`clamp_saddle_petg`).
-  - `2×` `56T` indexed GT2 pulleys (`D_pitch = 35.65 mm`, printed as `4×` support-free `pulley_56t_half`, exact `C = 224.0 mm` w/ `220–232 mm` M4 jack-screw idler slot at `P1`).
-  - Driven at upper pulley `P2` by `1× JGA25-370 12V 150 RPM` (`0.23 m/s` @ `10.0 V`, `5.8×` torque margin w/ 2 balls + `2×` drag, 1 flap every `0.48 s`, continuous feed) via `4 → 8 mm` rigid aluminum coupler to `Ø 8 mm` steel shaft in `4× 608ZZ` bearings (**zero radial load on gearbox**).
-  - Printable CAD + Phase 1 STLs: [`cad/v8_belt_assembly.scad`](../../cad/v8_belt_assembly.scad), [`cad/README_X1C_PRINTING.md`](../../cad/README_X1C_PRINTING.md).
+- **Ball Collection Mechanism (Locked In — V8.2 Low-Profile Overhead Flighted-Belt; see [ADR-0005](../decisions/0005-pickup-mechanism-tradeoffs.md)):**
+  - `2×` off-the-shelf **`500-2GT-10`** closed-loop fiberglass timing belts (`250` teeth, `500 mm`, `Y = ±21.0 mm`) running **above** a `42.0°` slotted debris-shedding PETG rail ramp (`18 mm` open slots; stops flush at `X = 57 mm, Z = 136 mm`, `1 mm` clear of `X = 56, Z = 132` basket rim).
+  - `5×` soft **TPU 95A** swept flaps (`70 × 41 × 2.2 mm`, spaced every `50T = 100.0 mm`) clamped with `3× M3×10` bolts at `Y = [-32, 0, +32 mm]` (**zero holes punched in belts**) onto rigid 4-tooth PETG saddles (`clamp_saddle_petg`).
+  - `2×` `50T` indexed GT2 pulleys (`D_pitch = 31.83 mm`, printed as `4×` support-free `pulley_50t_half`, exact `C = 200.0 mm` w/ `196–208 mm` M4 jack-screw idler slot at `P1`); `77 mm` belt gap (`+4.5 mm` clear over `69.5 mm` wet balls) + `+34 mm` staggered TPU asymmetric singulator funnel wings (`funnel_wing_left` / `funnel_wing_right`).
+  - Driven at upper pulley `P2` by `1× JGA25-370 12V 150 RPM` (`0.21 m/s` @ `10.0 V`, **`6.9×` torque margin** w/ 2 balls + `2×` drag, 1 flap every `0.48 s`, continuous feed) via `4 → 8 mm` rigid aluminum coupler (`motor_bracket`) to `Ø 8 mm` steel shaft in `4× 608ZZ` bearings (**zero radial load on gearbox**).
+  - Printable CAD + all 10 verified X1C STLs: [`cad/v8_belt_assembly.scad`](../../cad/v8_belt_assembly.scad), [`cad/README_X1C_PRINTING.md`](../../cad/README_X1C_PRINTING.md).
 - **Power Tree & Phone Thermal:**
   - `3S 11.1V 3300mAh LiPo` (XT60) → **`15 A` slow-blow fuse** → **Top-Mounted Main Power Switch** (doubles as instant physical cutoff) →
     - `Cytron MDD3A VIN` (drive motors)

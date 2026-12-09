@@ -13,20 +13,22 @@
 4. **Scoop-Flip Kinematic Cup (Runner-Up):** 1 motor, `6×` torque margin, voltage/friction independent, cheapest (`~\$10–\$13`), but relies on **passive** dustpan capture (unverified open-court risk), pauses `~0.7 s` per ball, and adds 2 limit switches + cup IR + pause state.
 
 ## Decision
-Lock in **V8 Overhead Flighted-Belt** (`cad/v8_belt_assembly.scad`), placing a slow, positive-push flighted timing belt **above** a smooth `50.0°` slotted debris-shedding PETG ramp:
-- **Belts (`2×` off-the-shelf `560-2GT-10`, `280` teeth, `560.0 mm`, ~\$5/pair):** Fiberglass-reinforced closed-loop timing belts running in parallel at `Y = ±21.0 mm` (`±16..26 mm`). Zero belt stretch, zero splicing, zero tracking drift.
-- **Zero-Hole Flap Clamps & Self-Indexing `56T` Pulleys (`280 ÷ 5 = 56T` exact):**
-  - `5×` soft **TPU 95A** swept paddles (`70 × 40 × 2.2 mm`, spaced every `56` teeth = `112.0 mm`) clamped across both belts by `3× M3×10` bolts at `Y = [-32, 0, +32 mm]` (**zero holes punched in belts!**) onto a rigid PETG 4-tooth saddle (`clamp_saddle_petg`).
-  - `2×` `56T` GT2 pulleys (`D_pitch = 35.65 mm`, printed as `4×` support-free `pulley_56t_half` with `Ø 22 mm` recessed center hub clearing the center M3 nut by `+2.1 mm`). One single `12 × 3.2 mm` indexed pocket per pulley catches all 5 saddles automatically on every turn.
-  - Exact pulley center-to-center distance: **`224.0 mm`** (`220–232 mm` via M4 jack-screw slotted idler tensioner at `P1`).
-- **Drive & Bearings (Zero Gearbox Side-Load):** `1× JGA25-370 12V 150 RPM` (~`0.23 m/s` @ `10.0 V`, **`5.8×` torque margin** with 2 balls + `2×` drag) coupled via a `4 → 8 mm` rigid aluminum coupler to a `Ø 8 mm` steel shaft riding in `4× 608ZZ` bearings. Runs cleanly on a **single `TB6612FNG` channel** (`~0.3 A` running, `~1.2 A` stall).
-- **Debris Shedding & Clearances:**
-  - `P1` front idler sits `46.3 mm` off court (bearings stay out of grit); soft TPU flap tips clear the court by **`5.3 mm`** (passing over flat leaves/pine needles while raking `Ø 67 mm` balls).
-  - `50.0°` PETG ramp uses 4 longitudinal rails with **`18 mm` open slots** so curled leaves, sand, and twigs fall through before reaching the basket.
-  - Ramp stops flush at `X = 57 mm` (`1 mm` clear of `X = 56 mm` basket front rim), upper flap sweep clears basket rim by `38.9 mm`, and top phone arch sits at `X = 114, Z = 300 mm` — allowing **unobstructed straight-up basket lift-out**.
+Lock in **V8.2 Low-Profile Overhead Flighted-Belt** (`cad/v8_belt_assembly.scad`), placing a slow, positive-push flighted timing belt **above** a smooth `42.0°` slotted debris-shedding PETG ramp feeding a sleek `118 × 320 × 208 mm` (`7.85 L`) lift-out basket:
+- **Belts (`2×` off-the-shelf `500-2GT-10`, `250` teeth, `500.0 mm`, ~\$5/pair):** Fiberglass-reinforced closed-loop timing belts running in parallel at `Y = ±21.0 mm` (`±16..26 mm`). Zero belt stretch, zero splicing, zero tracking drift.
+- **Zero-Hole Flap Clamps & Self-Indexing `50T` Pulleys (`250 ÷ 5 = 50T` exact):**
+  - `5×` soft **TPU 95A** swept paddles (`70 × 41 × 2.2 mm`, spaced every `50` teeth = `100.0 mm`) clamped across both belts by `3× M3×10` bolts at `Y = [-32, 0, +32 mm]` (**zero holes punched in belts!**) onto a rigid PETG 4-tooth saddle (`clamp_saddle_petg`).
+  - `2×` `50T` GT2 pulleys (`D_pitch = 31.83 mm`, printed as `4×` support-free `pulley_50t_half` with `Ø 18.5 mm` recessed hub clearing the center M3 nut by `+2.01 mm`). One single `12 × 3.2 mm` indexed pocket per pulley catches all 5 saddles automatically on every turn.
+  - Exact pulley center-to-center distance: **`200.0 mm`** (`196–208 mm` via M4 jack-screw slotted idler tensioner at `P1`).
+- **Anti-Jam Upgrades:**
+  - `77.0 mm` belt-to-ramp perpendicular gap (`74.0 mm` under the `3 mm` TPU flap foot → **`+4.5 mm` clear** even for brand-new wet/fluffed `69.5 mm` balls).
+  - Bolt-on **asymmetric TPU 95A singulator funnel wings** (`funnel_wing_left` narrows into `Y = +43 mm` **`+34 mm` ahead** of `funnel_wing_right`) to rotate side-by-side double balls into single-file before the `86 mm` ramp throat.
+- **Drive & Bearings (Zero Gearbox Side-Load):** `1× JGA25-370 12V 150 RPM` (~`0.21 m/s` @ `10.0 V`, **`6.9×` torque margin** with 2 balls + `2×` drag) coupled via a `4 → 8 mm` rigid aluminum coupler to a `Ø 8 mm` steel shaft riding in `4× 608ZZ` bearings (`motor_bracket` bolt-on standoff). Runs cleanly on a **single/bridged `TB6612FNG`**.
+- **Low-Profile Clearances & X1C Fit:**
+  - Gantry max height drops to **`265.4 mm`** (`-32 mm` shorter than `50°` V8.1; foldable phone arch at `Z = 276 mm` with parametric `300–450 mm` camera mast).
+  - `P1` front idler sits `58.2 mm` off court; flap tips clear the court by **`16.2 mm`** (sails over leaves/twigs while grabbing `Ø 67 mm` balls `17 mm` below equator) and clear the `Z = 132 mm` basket rim by `39.0 mm`.
+  - Both 1-piece gantry cheeks measure **`224 × 214 mm`** — dropping straight onto the Bambu Lab X1 Carbon `256 × 256 mm` plate with zero rotation and zero supports.
 
 ## Consequences
-- **Active, continuous, multi-ball pickup** whose lift margin is completely independent of battery voltage (`10.0–12.6 V`), ball moisture, or felt wear.
-- **Trivial firmware:** 1 DC motor ON/OFF + 1 crest IR break-beam counter (no limit switches, no homing, no dual-channel driver bridging).
-- **Trade-offs accepted:** Permanent `~294 mm` front belt gantry (provides a high center vantage point for the `0.5x` camera with white PETG sun-shade visor) and ~20 minutes of pulley/belt/flap mechanical assembly (`~\$19` intake BOM).
-- **Phase 1 Exit Gate:** Print the X1C bench rig (`cad/v8_belt_assembly.scad`) and verify **`≥ 95%` capture-to-basket across 50 balls** (dry-new, worn, and damp) at `10.0 V` before printing Phase 2 chassis pods.
+- **Active, continuous, multi-ball pickup** whose lift margin (`6.9×`) is completely independent of battery voltage (`10.0–12.6 V`), ball moisture, or felt wear.
+- **Trivial firmware:** 1 DC motor ON/OFF + 1 crest IR break-beam counter (no limit switches, no homing).
+- **Phase 1 Exit Gate:** Print all 10 verified X1C STLs (`cad/stl_v8_phase1/`) and verify **`≥ 95%` capture-to-basket across 50 balls** (dry-new, worn, damp, and side-by-side double-ball pairs) at `10.0 V` before printing Phase 2 chassis pods.

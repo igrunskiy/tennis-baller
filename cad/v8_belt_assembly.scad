@@ -1,87 +1,96 @@
 // ============================================================================
-// TennisBot V8 — Overhead Flighted-Belt Assembly (Bambu Lab X1 Carbon Edition)
+// TennisBot V8.2 Low-Profile — Overhead Flighted-Belt (Bambu Lab X1 Carbon)
 // ============================================================================
-// Sized for Bambu Lab X1C (256 × 256 × 256 mm) — ALL parts print with ZERO supports!
-// Verified Twin-GT2 Zero-Hole Indexed Design (zero belt splicing, zero stretch!):
-//   • Belts:   2× off-the-shelf 560-2GT-10 closed-loop belts (280T, 560.0 mm)
+// Sleek 42° Low-Profile Edition (-32 mm shorter gantry, 6.9× torque margin!):
+//   • Belts:   2× off-the-shelf 500-2GT-10 closed-loop belts (250T, 500.0 mm)
 //              running parallel at Y = ±21.0 mm (span ±16..26 mm)
-//   • Flaps:   5× soft TPU 95A paddles (70 × 40 × 2.2 mm) spaced every 56T (112 mm)
+//   • Flaps:   5× soft TPU 95A paddles (70 × 41 × 2.2 mm) spaced every 50T (100 mm)
 //   • Clamps:  Zero holes punched in belts! 3× M3×10 bolts at Y = [-32, 0, +32]
 //              clamp a 4-tooth PETG saddle directly onto the GT2 teeth
-//   • Pulleys: 2× 56T GT2 pulleys (printed as 4× support-free `pulley_56t_half`!)
-//              D_pitch = 35.65 mm, D_od = 35.14 mm, ONE 12 × 3.2 mm indexed pocket
-//              per pulley -> because 280 / 5 = 56T exact, EVERY flap nests cleanly!
-//   • C-to-C:  EXACT 224.0 mm (front P1 idler rides in 220..232 mm M4 tension slot)
-//   • Ramp:    50.0° slotted PETG debris-shedding rail ramp (18 mm slots drop leaves)
+//   • Pulleys: 2× 50T GT2 pulleys (printed as 4× support-free `pulley_50t_half`!)
+//              D_pitch = 31.83 mm, D_od = 31.32 mm, D_hub = 18.5 mm (+2.0 mm clear
+//              of center M3 nut!), ONE 12 × 3.2 mm indexed pocket catches all 5 flaps!
+//   • C-to-C:  EXACT 200.0 mm (front P1 idler rides in 196..208 mm M4 tension slot)
+//   • Ramp:    42.0° slotted PETG debris-shedding rail ramp (18 mm slots drop leaves,
+//              flush crest at X=57, Z=136 for 118 mm × 320 mm sleek 7.85 L basket!)
+//   • Anti-Jam: 77.0 mm belt gap (+4.5 mm over 69.5 mm wet balls) + staggered TPU
+//               asymmetric singulator wings (Left leads +34 mm ahead of Right)
 //   • Drive:   1× JGA25-370 12V 150 RPM via 4->8 mm rigid coupler to Ø8 mm steel
-//              shaft riding in 4× 608ZZ bearings (ZERO radial load on gearbox!)
+//              shaft in 4× 608ZZ bearings (ZERO radial load on gearbox, 6.9× margin!)
 // ============================================================================
 
 PART = "assembly";
-// Printable STLs (Bambu Lab X1C 256×256 mm, ZERO supports!):
+// Printable STLs (ALL fit straight on Bambu Lab X1C 256×256 mm, ZERO supports!):
 //   "assembly"           - Full color assembly preview
-//   "pulley_56t_half"    - Print 4× PETG/ASA (0.16 mm, 4 walls; 2 halves = 1 pulley!)
+//   "pulley_50t_half"    - Print 4× PETG/ASA (0.16 mm, 4 walls; 2 halves = 1 pulley!)
 //   "flap_tpu"           - Print 5× TPU 95A (external spool, NOT AMS! 0.20 mm, 2 walls)
 //   "clamp_saddle_petg"  - Print 5× PETG/ASA (0.16 mm, 100% infill, teeth UP)
 //   "tension_block"      - Print 2× PETG/ASA (0.20 mm, 4 walls, holds P1 608ZZ)
+//   "motor_bracket"      - Print 1× PETG/ASA (bolt-on JGA25-370 standoff, 0 supports)
 //   "slotted_ramp"       - Print 1× PETG/ASA (0.20 mm, 3 walls, upright on base)
-//   "gantry_cheek_left"  - Print 1× PETG/ASA (1-piece X1C fit <=242×238 mm, 4 walls)
-//   "gantry_cheek_right" - Print 1× PETG/ASA (1-piece X1C fit + JGA25-370 motor mount)
+//   "funnel_wing_left"   - Print 1× TPU 95A (+34 mm staggered singulator wing)
+//   "funnel_wing_right"  - Print 1× TPU 95A (recessed catcher wing)
+//   "gantry_cheek_left"  - Print 1× PETG/ASA (1-piece 224×214 mm flat on X1C bed!)
+//   "gantry_cheek_right" - Print 1× PETG/ASA (1-piece 224×214 mm flat on X1C bed!)
 
 $fn = 64;
 
-// ---- Verified Mechanical Constants (mm) ----
+// ---- Verified V8.2 Low-Profile Constants (mm) ----
 chute_w     = 86.0;    // Inner chute width (Y = -43..+43; Ø67 ball + 9.5 mm/side)
 cheek_t     = 6.0;     // Side gantry plate thickness
 belt_yc     = 21.0;    // Left/Right belt center Y = ±21.0 mm (span ±16..26 mm)
-belt_w      = 10.0;    // 560-2GT-10 closed-loop belt
+belt_w      = 10.0;    // 500-2GT-10 closed-loop belt
 bolt_ys     = [-32.0, 0.0, 32.0]; // 3× M3 clamp bolts OUTSIDE both belts!
 
-pulley_t    = 56;
-d_pitch     = pulley_t * 2.0 / PI; // 35.651 mm
-d_od        = d_pitch - 0.508;     // 35.14 mm
-r_od        = d_od / 2.0;          // 17.57 mm
-d_flange    = d_od + 5.0;          // 40.14 mm
-d_hub       = 22.0;                // Recessed center hub (+2.1 mm clear of center M3!)
+pulley_t    = 50;
+d_pitch     = pulley_t * 2.0 / PI; // 31.831 mm
+d_od        = d_pitch - 0.508;     // 31.323 mm
+r_od        = d_od / 2.0;          // 15.661 mm
+d_flange    = d_od + 5.0;          // 36.32 mm
+d_hub       = 18.5;                // Recessed center hub (+2.01 mm clear of center M3!)
 notch_w     = 12.0;                // Single indexed pocket width (6 teeth)
-notch_d     = 3.2;                 // Pocket depth below pulley OD
+notch_d     = 3.2;                 // Pocket depth below pulley OD (8.46 mm wall over Ø8 shaft)
 
-c_nom       = 224.0;               // Exact C-to-C for 560-2GT + 56T pulleys
-perp_gap    = 77.0;                // +4.5 mm clear even under 3mm flap foot for 69.5mm wet/fluffed balls!
-flap_len    = 42.0;                // Tip clears court by 5.2 mm at P1 and basket rim by 39.9 mm at P2!
-ramp_x0     = 186.0; ramp_z0 = 8.0;
-ramp_x1     = 57.0;  ramp_z1 = 162.0; // Flush 1 mm ahead of X=56 basket front wall!
-ramp_ang    = atan2(ramp_z1 - ramp_z0, ramp_x0 - ramp_x1); // 50.05 deg
+c_nom       = 200.0;               // Exact C-to-C for 500-2GT + 50T pulleys
+perp_gap    = 77.0;                // +4.5 mm clear even under 3mm flap foot for 69.5mm wet balls!
+flap_len    = 41.0;                // Tip clears court by 16.2 mm at P1 & rim by 39.0 mm at P2!
+
+ramp_ang    = 42.0;                // Sleek 42° low-profile slope!
+rim_z       = 132.0;               // 118 mm deep × 320 mm long basket (7.85 L -> ~28-30 balls)
+ramp_x1     = 57.0;                // Flush 1 mm ahead of X=56 basket front wall!
+ramp_z1     = rim_z + 4.0;         // 136.0 mm crest
+ramp_z0     = 8.0;
+ramp_len    = (ramp_z1 - ramp_z0) / sin(ramp_ang); // 191.3 mm
+ramp_x0     = ramp_x1 + ramp_len * cos(ramp_ang);  // 199.2 mm
+
 tx = -cos(ramp_ang); tz = sin(ramp_ang);
 nx =  sin(ramp_ang); nz = cos(ramp_ang);
 off_p = perp_gap + d_pitch / 2.0;
 
-p1 = [ramp_x0 - 4*tx + off_p*nx, ramp_z0 - 4*tz + off_p*nz];
-p2 = [p1[0] + c_nom*tx,          p1[1] + c_nom*tz];
+s2 = ramp_len + 4.0;
+s1 = s2 - c_nom;
+p1 = [ramp_x0 + s1*tx + off_p*nx, ramp_z0 + s1*tz + off_p*nz]; // (264.8, 73.9)
+p2 = [ramp_x0 + s2*tx + off_p*nx, ramp_z0 + s2*tz + off_p*nz]; // (116.2, 207.7)
 
 // ----------------------------------------------------------------------------
-// 1. Support-Free Half of 56T Indexed Pulley (Print 4× flat on outer flange!)
-//    Pair 2 halves back-to-back on the Ø8 mm shaft (bolted via 2× M3×20 or set-screws)
+// 1. Support-Free Half of 50T Indexed Pulley (Print 4× flat on outer flange!)
 // ----------------------------------------------------------------------------
-module pulley_56t_half() {
-    // Z = 0 is the outer flange face (flat on X1C build plate!).
-    // Z = 28.5 is the Y=0 center mating plane of the full 57 mm wide pulley!
-    // Outer flange: Z = 0..1.5 | Track: Z = 1.5..13.5 | 45° inner flange: Z = 13.5..17.5 | Center hub: Z = 15..28.5
+module pulley_50t_half() {
     color("#e4e4e7")
     difference() {
         union() {
-            // Outer retaining flange (flat on bed!)
+            // Outer retaining flange (flat on X1C build plate!)
             cylinder(d = d_flange, h = 1.5);
-            // Main 12 mm wide 56T belt track
+            // Main 12 mm wide 50T belt track
             translate([0, 0, 1.5]) cylinder(d = d_od, h = 12.0);
-            // Support-free 45° self-supporting inner retaining flange!
+            // Support-free 45° self-supporting inner retaining flange
             translate([0, 0, 13.5]) cylinder(d1 = d_od, d2 = d_flange, h = 2.5);
             translate([0, 0, 16.0]) cylinder(d = d_flange, h = 1.2);
-            // Taper back into Ø22 mm recessed center hub (clears center M3 nut!)
+            // Ø18.5 mm recessed center hub (+2.01 mm clear under center M3 nut!)
             translate([0, 0, 17.2]) cylinder(d = d_hub, h = 11.3);
         }
 
-        // 56 GT2 tooth grooves along the 12 mm belt track
+        // 50 GT2 tooth grooves along the 12 mm belt track
         for (i = [0 : pulley_t - 1]) {
             rotate([0, 0, i * 360 / pulley_t])
             translate([r_od, 0, 7.5])
@@ -95,22 +104,21 @@ module pulley_56t_half() {
         // Ø8.15 mm steel shaft bore
         translate([0, 0, -1]) cylinder(d = 8.15, h = 31);
 
-        // 2× M3 cross-bolt holes at R=7.5 mm (aligns the two halves & indexes notches!)
+        // 2× M3 cross-bolt holes at R=6.6 mm (aligns two halves & locks notch phase!)
         for (ang_h = [90, 270])
             rotate([0, 0, ang_h])
-            translate([7.5, 0, -1])
-                cylinder(d = 3.3, h = 31);
+            translate([6.6, 0, -1])
+                cylinder(d = 3.2, h = 31);
 
-        // Radial M3 set-screw hole in recessed hub to lock onto Ø8 mm steel shaft
+        // Radial M3 set-screw hole in hub to lock onto Ø8 mm steel shaft
         translate([0, 0, 23.0]) rotate([0, 90, 0])
             cylinder(d = 2.9, h = d_hub + 2, center = true);
     }
 }
 
-module pulley_56t_full() {
-    // Two halves mated at Y=0 (total width = 57.0 mm; belt centers at Y = ±21.0 mm!)
-    translate([0, 0, -28.5]) pulley_56t_half();
-    mirror([0, 0, 1]) translate([0, 0, -28.5]) pulley_56t_half();
+module pulley_50t_full() {
+    translate([0, 0, -28.5]) pulley_50t_half();
+    mirror([0, 0, 1]) translate([0, 0, -28.5]) pulley_50t_half();
 }
 
 // ----------------------------------------------------------------------------
@@ -120,15 +128,12 @@ module flap_tpu() {
     color("#a3e635")
     difference() {
         union() {
-            // Clamping foot (8.5 mm along belt × 70 mm wide × 3.0 mm thick)
             translate([0, 0, 1.5]) cube([8.5, 70.0, 3.0], center = true);
-            // Swept flexible paddle blade (2.2 mm thick, tapers to 60 mm tip)
             hull() {
                 translate([0, 0, 3.0]) cube([2.6, 68.0, 1.0], center = true);
                 translate([-7.5, 0, flap_len]) cube([2.0, 60.0, 1.0], center = true);
             }
         }
-        // 3× M3 bolt holes at Y = -32, 0, +32 (completely outside both belts!)
         for (by = bolt_ys)
             translate([0, by, 0]) cylinder(d = 3.3, h = 14, center = true);
     }
@@ -141,14 +146,11 @@ module clamp_saddle_petg() {
     color("#0ea5e9")
     difference() {
         union() {
-            // Rigid saddle bar (8.0 × 70.0 × 2.8 mm)
             translate([0, 0, -1.4]) cube([8.0, 70.0, 2.8], center = true);
-            // 4× molded GT2 teeth on each belt track (0.75 mm tall, 2.0 mm pitch)
             for (s = [-1, 1], ti = [-1.5, -0.5, 0.5, 1.5])
                 translate([ti * 2.0, s * belt_yc, 0.35])
                     cube([1.05, belt_w, 0.75], center = true);
         }
-        // 3× M3 holes + hex nut pockets at Y = -32, 0, +32
         for (by = bolt_ys) {
             translate([0, by, 0]) cylinder(d = 3.3, h = 10, center = true);
             translate([0, by, -2.0]) cylinder(d = 6.2, h = 1.8, center = true, $fn = 6);
@@ -157,30 +159,27 @@ module clamp_saddle_petg() {
 }
 
 // ----------------------------------------------------------------------------
-// 4. Slotted Debris-Shedding 50° PETG Ramp (1 watertight solid, leaves fall out!)
+// 4. Slotted Debris-Shedding 42° PETG Ramp (1 watertight solid, leaves fall out!)
 // ----------------------------------------------------------------------------
 module slotted_ramp() {
     color("#3f3f46")
     difference() {
         union() {
-            // 4 longitudinal smooth PETG rails (7 mm wide, 18 mm open debris slots!)
             for (ry = [-34, -11.5, 11.5, 34]) {
                 translate([0, ry, 0])
                 rotate([90, 0, 0])
                 linear_extrude(height = 7.0, center = true)
                     polygon([
-                        [198, 1.5], [ramp_x0, ramp_z0], [ramp_x1, ramp_z1],
-                        [ramp_x1, ramp_z1 - 7], [ramp_x0 - 3, ramp_z0 - 6], [198, 0.5]
+                        [ramp_x0 + 12, 1.5], [ramp_x0, ramp_z0], [ramp_x1, ramp_z1],
+                        [ramp_x1, ramp_z1 - 7], [ramp_x0 - 3, ramp_z0 - 6], [ramp_x0 + 12, 0.5]
                     ]);
             }
-            // 3 underside cross-ties overlapping rails cleanly (1 single watertight solid!)
             for (frac = [0.14, 0.55, 0.94]) {
                 cx = ramp_x0 + frac * (ramp_x1 - ramp_x0);
                 cz = ramp_z0 + frac * (ramp_z1 - ramp_z0) - 3.0;
                 translate([cx, 0, cz]) cube([11.0, chute_w, 7.0], center = true);
             }
         }
-        // Drill 3× M3 side-cheek mounting holes cleanly through rails + cross-ties!
         for (frac = [0.14, 0.55, 0.94]) {
             cx = ramp_x0 + frac * (ramp_x1 - ramp_x0);
             cz = ramp_z0 + frac * (ramp_z1 - ramp_z0) - 3.0;
@@ -197,64 +196,52 @@ module tension_block() {
     color("#f59e0b")
     difference() {
         cube([28, 10, 28], center = true);
-        // 608ZZ bearing press-fit seat (Ø22.15 × 7.2 mm)
         rotate([90, 0, 0]) cylinder(d = 22.15, h = 7.4, center = true);
         rotate([90, 0, 0]) cylinder(d = 12.0, h = 14.0, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 6. Bolt-On JGA25-370 Motor Bracket (Prints upright on faceplate, ZERO supports!)
-//    Bolts onto right gantry cheek around P2 via 2× M3×10 screws (28 mm spacing)
+// 6. Bolt-On JGA25-370 Motor Bracket (Prints flat on faceplate, ZERO supports!)
 // ----------------------------------------------------------------------------
 module motor_bracket() {
-    // Z=0 is motor faceplate (flat on bed!), rises to Z=26 mm to mate against right cheek!
     color("#52525b")
     difference() {
         union() {
-            // Motor faceplate (32 × 42 × 4 mm)
             translate([0, 0, 2]) cube([32, 42, 4], center = true);
-            // Twin standoff legs (open sides give easy Allen-key access to 4->8 mm coupler!)
             for (sy = [-17, 17])
                 translate([0, sy, 14]) cube([30, 8, 24], center = true);
         }
-        // JGA25-370 Ø7.5 mm boss + 2× M3 mounting holes (17 mm pitch)
         cylinder(d = 7.6, h = 12, center = true);
         for (mx = [-8.5, 8.5])
             translate([mx, 0, 0]) cylinder(d = 3.3, h = 12, center = true);
-        // 2× M3 mounting holes in legs to bolt onto gantry_cheek_right
         for (sy = [-17, 17])
             translate([0, sy, 22]) cylinder(d = 3.3, h = 14, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 7. Bolt-On TPU 95A Asymmetric Singulator Funnel Wings (Print 1× Left, 1× Right!)
-//    Left wing narrows into Y=+43 throat at X=228 (+34 mm ahead of Right @ X=194)
-//    -> Side-by-side double balls rotate cleanly into single-file before the ramp!
+// 7. Bolt-On TPU 95A Asymmetric Singulator Funnel Wings (+34 mm Left Stagger!)
 // ----------------------------------------------------------------------------
 module funnel_wing(is_left = true) {
-    // Print flat on Z=0 base (height = 46 mm, 5 mm thick flexible TPU 95A, ZERO supports!)
     s = is_left ? 1 : -1;
-    // Left cheek mount: X=194..228 along Y=+43..49, then flares to (280, +134)
-    // Right cheek mount: X=194..216 along Y=-43..-49, starts flaring right at X=194 to (246, -134)!
+    // Left narrows into Y=+43 throat at X=240 (+34 mm ahead of Right @ X=206!)
     pts = is_left
-        ? [[192, 43], [228, 43], [280, 134], [274, 138], [222, 49], [192, 49]]
-        : [[192, -43], [196, -43], [246, -134], [240, -138], [190, -49], [192, -49]];
+        ? [[204, 43], [240, 43], [292, 134], [286, 138], [234, 49], [204, 49]]
+        : [[204, -43], [208, -43], [258, -134], [252, -138], [202, -49], [204, -49]];
     color(is_left ? "#84cc16" : "#27272a")
     difference() {
         translate([0, 0, 4])
         linear_extrude(height = 46)
             polygon(pts);
-        // 2× M3 bolt holes matching front of gantry_cheek (X = 200, Z = 16 & 36)
         for (hz = [16, 36])
-            translate([200, s * 46, hz]) rotate([90, 0, 0])
+            translate([212, s * 46, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.3, h = 14, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 8. 1-Piece X1C Gantry Side Cheek (<= 245 mm, 100% flat on bed, ZERO supports!)
+// 8. 1-Piece Low-Profile X1C Gantry Cheek (~224 × 214 mm straight on bed!)
 // ----------------------------------------------------------------------------
 module gantry_cheek(is_right = true) {
     side = is_right ? -1 : 1;
@@ -266,43 +253,42 @@ module gantry_cheek(is_right = true) {
             rotate([90, 0, 0])
             linear_extrude(height = cheek_t, center = true)
                 polygon([
-                    [194, 10], [p1[0] + 18, p1[1] - 12], [p1[0] + 13, p1[1] + 19],
-                    [p2[0] + 15, p2[1] + 16], [p2[0] - 17, p2[1] + 16],
-                    [58, 178], [58, 152], [ramp_x0 - 4, 10]
+                    [ramp_x0 + 18, 10], [p1[0] + 17, p1[1] - 12], [p1[0] + 13, p1[1] + 17],
+                    [p2[0] + 14, p2[1] + 16], [p2[0] - 16, p2[1] + 16],
+                    [58, ramp_z1 + 18], [58, ramp_z1 - 8], [ramp_x0 - 4, 10]
                 ]);
-            // Bench-test base foot tab (flush w/ cheek outer face so back stays 100% flat!)
-            translate([126, yc + side * 5, 13]) cube([116, 16, 6], center = true);
+            translate([134, yc + side * 5, 13]) cube([124, 16, 6], center = true);
         }
 
         // P2 fixed 608ZZ bearing pocket (Ø22.15 mm)
         translate([p2[0], yc, p2[1]]) rotate([90, 0, 0])
             cylinder(d = 22.15, h = cheek_t + 2, center = true);
 
-        // Right Cheek: 2× M3 bolt holes for bolt-on motor_bracket (±17 mm above/below P2)
+        // Right Cheek: 2× M3 holes for bolt-on motor_bracket
         if (is_right) {
             for (sz = [-17, 17])
                 translate([p2[0], yc, p2[1] + sz]) rotate([90, 0, 0])
                     cylinder(d = 3.3, h = cheek_t + 4, center = true);
         }
 
-        // P1 12 mm slotted tensioner cutout along belt axis (220..232 mm C-to-C)
+        // P1 12 mm slotted tensioner cutout along 42° belt axis (196..208 mm C-to-C)
         hull() {
             for (ds = [-4, 8])
                 translate([p1[0] - ds*tx, yc, p1[1] - ds*tz])
                     rotate([90, 0, 0]) cylinder(d = 14.0, h = cheek_t + 2, center = true);
         }
 
-        // M4 tensioner jack-screw pass-through at rear of P1 slot
+        // M4 tensioner jack-screw pass-through
         translate([p1[0] + 10*tx, yc, p1[1] + 10*tz])
             rotate([0, 90 - ramp_ang, 0]) cylinder(d = 4.2, h = 24, center = true);
 
         // Unobstructed IR break-beam ball counter bore at top crest (5.2 mm)
-        translate([64, yc, 172]) rotate([90, 0, 0])
+        translate([64, yc, ramp_z1 + 10]) rotate([90, 0, 0])
             cylinder(d = 5.2, h = cheek_t + 4, center = true);
 
-        // 2× M3 front mount holes for bolt-on TPU asymmetric singulator funnel wings
+        // 2× M3 front mount holes for bolt-on TPU singulator funnel wings
         for (hz = [16, 36])
-            translate([200, yc, hz]) rotate([90, 0, 0])
+            translate([212, yc, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.4, h = cheek_t + 4, center = true);
 
         // 3× M3 mounting holes matching slotted_ramp cross-ties
@@ -314,13 +300,13 @@ module gantry_cheek(is_right = true) {
         }
 
         // Bench-mount M4 screw holes in base foot
-        for (bx = [82, 170])
+        for (bx = [86, 182])
             translate([bx, yc + side * 8, 13]) cylinder(d = 4.3, h = 12, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// Part Dispatcher (All exported in ready-to-slice zero-support bed orientation!)
+// Part Dispatcher (ALL drop straight onto X1C 256×256 bed, ZERO rotation needed!)
 // ----------------------------------------------------------------------------
 if (PART == "assembly") {
     slotted_ramp();
@@ -331,14 +317,14 @@ if (PART == "assembly") {
     translate([p2[0], -(chute_w/2 + cheek_t + 26), p2[1]]) rotate([-90, 0, 0]) motor_bracket();
 
     for (P = [p1, p2]) {
-        translate([P[0], 0, P[1]]) rotate([90, 0, 0]) pulley_56t_full();
+        translate([P[0], 0, P[1]]) rotate([90, 0, 0]) pulley_50t_full();
         color("#d4d4d8")
         translate([P[0], 0, P[1]]) rotate([90, 0, 0]) cylinder(d = 8.0, h = 120, center = true);
     }
     for (s = [-1, 1])
         translate([p1[0], s * (chute_w/2 + cheek_t/2), p1[1]]) tension_block();
 
-    for (s_pos = [30, 142]) {
+    for (s_pos = [28, 128]) {
         fx = p1[0] + s_pos*tx - (d_pitch/2)*nx;
         fz = p1[1] + s_pos*tz - (d_pitch/2)*nz;
         translate([fx, 0, fz])
@@ -348,7 +334,7 @@ if (PART == "assembly") {
         }
     }
 }
-else if (PART == "pulley_56t_half")    pulley_56t_half();
+else if (PART == "pulley_50t_half")    pulley_50t_half();
 else if (PART == "flap_tpu")           rotate([0, 90, 0]) flap_tpu();
 else if (PART == "clamp_saddle_petg")  translate([0, 0, 2.8]) clamp_saddle_petg();
 else if (PART == "tension_block")      tension_block();
@@ -356,5 +342,5 @@ else if (PART == "motor_bracket")      motor_bracket();
 else if (PART == "slotted_ramp")       slotted_ramp();
 else if (PART == "funnel_wing_left")   translate([0, 0, -4]) funnel_wing(true);
 else if (PART == "funnel_wing_right")  translate([0, 0, -4]) funnel_wing(false);
-else if (PART == "gantry_cheek_left")  rotate([0, 0, -7]) rotate([90, 0, 0]) gantry_cheek(false);
-else if (PART == "gantry_cheek_right") rotate([0, 0,  7]) rotate([-90, 0, 0]) gantry_cheek(true);
+else if (PART == "gantry_cheek_left")  rotate([90, 0, 0]) gantry_cheek(false);
+else if (PART == "gantry_cheek_right") rotate([-90, 0, 0]) gantry_cheek(true);
