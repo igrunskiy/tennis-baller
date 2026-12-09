@@ -40,24 +40,27 @@ Unloading requires **zero servos**: balls drop into the top of a deep **removabl
 
 ## 3. Ball Picker Hardware
 - **Chassis & Fabrication:**
-  - Modular 3D-printable on a standard **`220 × 220 mm` bed** with **zero supports**; **PETG** (structural pods, chute, split M3-bolted lift-out basket) + **TPU 95A** (compliant rollers, passive wall-wiper arms).
-  - Target footprint (32-ball solo): ~`435 × 312 × 156 mm` (nose height `92 mm` in V7 Twin-Spin), ~`2.3 kg` empty / ~`4.2 kg` loaded (`~8.5–9.0 L` basket volume, `208 × 282 × 144 mm`; `COACH_50` extends basket length to `380 mm` for 50 balls).
+  - Modular 3D-printable on user's **Bambu Lab X1 Carbon (`256 × 256 × 256 mm` enclosed CoreXY)** with **zero supports**; **PETG / ASA** (structural pods, slotted ramp, 1-piece gantry cheeks, split M3-bolted lift-out basket, white sun visor) + **TPU 95A** via external spool (flexible belt flaps, passive wall-wiper arms).
+  - Target footprint (32-ball solo, V8): ~`531 × 312 × 300 mm` (center phone arch at `Z = 300 mm` ahead of basket so basket lifts straight up cleanly), ~`2.4 kg` empty / ~`4.3 kg` loaded (`~8.5–9.0 L` slotted-floor basket `208 × 282 × 144 mm`; `COACH_50` extends basket to `380 mm` for 50 balls).
   - Electronics split cleanly into twin sculpted side pods (`48 mm` wide): **Left Pod** = `3S LiPo` + Left drive motor; **Right Pod** = `ESP32` + motor drivers + bucks + Right drive motor.
 - **Controller / MCU & Drivers:**
   - MCU: `ESP32-WROOM-32 DevKit` (PlatformIO + `NimBLE-Arduino`, `20 kHz` silent LEDC PWM).
   - Drive Driver: `Cytron MDD3A` (DIR + PWM per channel, 3A continuous / 5A peak).
-  - Intake Driver: `TB6612FNG` (IN1/IN2/PWM for bidirectional reverse-unjam; bridge channels A+B in parallel for ~2.4 A headroom if driving twin V7 intake motors, or upgrade to `DRV8871` / second `MDD3A`).
+  - Intake Driver: `TB6612FNG` single channel (`1.2 A` continuous / `3.2 A` peak — ample headroom for `1× JGA25-370 150 RPM` drawing `~0.3 A` running, with full bidirectional reverse-unjam).
 - **Drive & Steering:**
-  - Differential counter-spin zero-turn (0 steering servos): `2×` 12V `JGB37-520` (`100–130 RPM`) + `2×` `86 mm` **non-marking** light-gray rubber/silicone wheels + `2×` front `30–35 mm` non-marking PU swivel casters (or PTFE skid domes).
-  - Drive axle positioned near loaded basket CG to prevent wheelies or front-caster overload.
+  - Differential counter-spin zero-turn (0 steering servos): `2×` 12V `JGB37-520` (`100–130 RPM`) + `2×` `86 mm` **non-marking** light-gray rubber/silicone wheels + `2×` front `32 mm` non-marking PU swivel casters.
+  - Drive axle positioned at `X = -82 mm` (directly beneath loaded basket CG to prevent wheelies or front-caster overload).
 - **Sensing (Vision-Only — NO Ultrasonic, NO Active Side Brushes):**
   - `2×` passive flexible TPU front wall-wiper arms backed by `KW11-3Z` lever micro-switches (`INPUT_PULLUP`, active-LOW).
-  - `1×` 5V IR break-beam pair across the top chute crest (`5.2 mm` bores, counts collected balls + triggers jam detection if blocked `> 2.0 s`).
+  - `1×` 5V IR break-beam pair across the top chute crest (`5.2 mm` bores at `X = 64, Z = 172`, completely unobstructed; counts collected balls + triggers jam detection if blocked `> 2.0 s`).
   - `1×` 3S LiPo voltage divider (`100kΩ` / `33kΩ` → `GPIO 34` ADC, ratio `4.0303`).
   - Optional physical top N.O. E-stop button (`GPIO 23`).
-- **Ball Collection Mechanism (Under Final Evaluation — V7 Twin-Spin Leading Candidate):**
-  - **V7 "Twin-Spin" (Leading Candidate, physics-verified):** `2×` vertical counter-rotating `Ø 70–76 mm` compliant 10-spoke TPU 95A (or ribbed EVA foam) side rollers driven by `2×` `12V 800–1000 RPM JGA25-370` motors mounted vertically *above* the wheels (`Z = 74 mm`, away from floor grit), wired in parallel with opposite polarity to the single intake driver channel. Pinch gap `58.0 mm` (`4.5 mm` flex/side on `Ø 67.0 mm` ball) → bite angle `α = 21.0°` (`μ_min = 0.38`, dropping to `18°` / `μ_min = 0.32` at `Ø 76–80 mm` for wet balls). Launches balls at `2.5–3.1 m/s` up a smooth `150 mm` PETG quarter-pipe into the top of the deep basket. Asymmetric `+14 mm` left wall-wiper wing prevents symmetric double-ball wedging.
-  - See [ADR-0005](../decisions/0005-pickup-mechanism-tradeoffs.md) for full comparison against V6.1 overhead belt, single sweeper drum, passive rolling cage, and paddle wheel.
+- **Ball Collection Mechanism (Locked In — V8 Overhead Flighted-Belt; see [ADR-0005](../decisions/0005-pickup-mechanism-tradeoffs.md)):**
+  - `2×` off-the-shelf **`560-2GT-10`** closed-loop fiberglass timing belts (`280` teeth, `560 mm`, `Y = ±21.0 mm`) running **above** a `50.0°` slotted debris-shedding PETG rail ramp (`18 mm` open slots drop leaves/sand/twigs; stops flush at `X = 57 mm`, `1 mm` clear of `X = 56 mm` basket rim).
+  - `5×` soft **TPU 95A** swept flaps (`70 × 40 × 2.2 mm`, spaced every `56T = 112.0 mm`) clamped with `3× M3×10` bolts at `Y = [-32, 0, +32 mm]` (**zero holes punched in belts**) onto rigid 4-tooth PETG saddles (`clamp_saddle_petg`).
+  - `2×` `56T` indexed GT2 pulleys (`D_pitch = 35.65 mm`, printed as `4×` support-free `pulley_56t_half`, exact `C = 224.0 mm` w/ `220–232 mm` M4 jack-screw idler slot at `P1`) — a single `12 × 3.2 mm` pocket catches all 5 saddles cleanly on every turn.
+  - Driven at upper pulley `P2` by `1× JGA25-370 12V 150 RPM` (`0.23 m/s` @ `10.0 V`, `5.8×` torque margin w/ 2 balls + `2×` drag) via a `4 → 8 mm` rigid aluminum coupler to a `Ø 8 mm` steel shaft in `4× 608ZZ` bearings (**zero radial load on gearbox**). Flap tips clear court by `5.3 mm` at `P1` and basket rim by `38.9 mm` at `P2`.
+  - Printable CAD: [`cad/v8_belt_assembly.scad`](../../cad/v8_belt_assembly.scad).
 - **Power Tree & Phone Charging:**
   - `3S 11.1V 3300mAh LiPo` (XT60) → `10A` inline blade fuse → Main Rocker Switch →
     - `Cytron MDD3A VIN` (drive motors)

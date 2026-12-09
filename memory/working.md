@@ -1,7 +1,7 @@
 # Working Memory (Short-Term)
 
 - **Last Updated:** 2026-12-09 00:36 PST
-- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
+- **Last Updated By:** Conversation `34d8a94a-6772-4e21-a7c3-e8ca2e0e185a` (merged with `794875b5` Iter 3–4)
 
 ## Active Objective
 **Iterations 3 & 4 complete:** Added native iOS `CoreBluetooth` (`TennisBotBleManager.swift`) + headless `0.5x` `AVCaptureSession`/`CoreMotion`/Core ML `.scaleFill` near+far strip pipeline (`TennisBotVisionManager.swift`) wired into `app_flutter/` (`flutter analyze` clean, 3/3 tests); added 6/6 deterministic closed-loop court safety scenarios (`packages/tennisbot_core/bin/replay.dart` — caught & fixed far-hint TTL bug in S04) + real-video JSONL replay + `tools/audit_edge_ops.py` & `tools/e1_e3_offline_eval.py`. Next (Iteration 5): canonical spec sync script (`tools/sync_spec.py`), v1.1 ESP32 firmware matching `protocol/tennisbot_spec.json` + host C++ safety tests, and CI + `architecture.md` reconciliation.
@@ -57,10 +57,10 @@
   - Layer A sim cut.
   - Near pass + horizon-strip far pass.
   - Candidate models: YOLOX-Tiny (default), YOLOv9-MIT with a P2 head, RTMDet-tiny.
-- [ ] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md). It needs: intake position relative to the camera, nose geometry, pickup choice, capacity.
+- [x] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) (replied 2026-12-09 00:33 PST with V8 Overhead Flighted-Belt geometry, capture specs, and confirmation of all R11/BLE/mast/fuse requests).
 - [ ] **Which iPhone model(s)** the user will test on.
-- [ ] **Final pickup mechanism lock-in:** The review downgraded V7 Twin-Spin to a conditional lead (blocked exit, launch speed too low at 10–11 V, wrong bite-angle claim, driver overload). Choose between: Scoop-Flip (B) or the hybrid feeder + flip (C) per the alternatives study, fixing V7 (A) and passing a bench test (≥95% of 50 dry/worn/damp balls at 10.0 V), switch to the V6.1 belt elevator, or reduce the 150 mm lift. ADR-0005 must be revised accordingly.
-- [ ] **Repo code layout:** Migrate `/home/antigravity/tennis_bot_v1` firmware & CAD into `igrunskiy/tennis-baller`.
+- [x] **Final pickup mechanism lock-in:** Locked in **V8 Twin-GT2 Overhead Flighted-Belt** ([ADR-0005](decisions/0005-pickup-mechanism-tradeoffs.md) Accepted; X1C-ready CAD in [`cad/v8_belt_assembly.scad`](../cad/v8_belt_assembly.scad) + [`cad/export_v8_stls.sh`](../cad/export_v8_stls.sh)). User owns **Bambu Lab X1 Carbon (`256 × 256 mm`)**.
+- [ ] **Repo code layout:** Migrate `/home/antigravity/tennis_bot_v1` firmware into `igrunskiy/tennis-baller/firmware/` aligned with `protocol/tennisbot_spec.json` and R11 electrical fixes.
 
 ## Next Actions
 1. Revise `docs/app-requirements-and-design.md` to v1.1 (incorporating D1–D7 + red-team fixes), reconcile `architecture.md`, and write `protocol/tennisbot_spec.json` draft.

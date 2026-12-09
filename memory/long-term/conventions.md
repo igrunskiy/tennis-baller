@@ -4,7 +4,7 @@
 
 ## Product & User Constraints (Non-Negotiable)
 - **Budget:** Must stay **under \$200 DIY** (targeting ~\$90–\$120 hybrid sourcing: buy 3S LiPo + charger locally to avoid hazmat shipping delays; order motors, drivers, ESP32, switches via AliExpress Choice; or ~\$155 all-local Amazon/Pololu).
-- **3D-Printable Simplicity:** User owns a standard **`220 × 220 mm` bed** 3D printer. All parts must be modular, **zero supports**, lightweight (hollow/honeycomb relief), printed in **PETG + TPU 95A**, and have a sleek, non-boxy industrial design.
+- **3D-Printable Simplicity (Bambu Lab X1 Carbon):** User owns a **Bambu Lab X1 Carbon (`256 × 256 × 256 mm` enclosed CoreXY + AMS)**. Design all parts for **zero supports**, keeping 1-piece structural plates `≤ 245 mm` to clear the front-left filament-cutter exclusion zone. Print structural parts in **PETG** (or **ASA / PETG-CF** for hot summer car trunks) and flexible parts in **TPU 95A via the rear external spool** (never through the AMS).
 - **Cross-Platform Mobile (Both iOS & Android Required):** Customer mounts their own smartphone on a car-style expandable arm (`17 mm` ball head + \$4 spring clamp), charging continuously via `90°` USB-C while docked. Push modern 2nm mobile NPUs (CoreML on iOS, LiteRT/TFLite on Android) while balancing complexity via Flutter.
 - **No Ultrasonic Sensors:** Vision-only obstacle/net/person awareness, supplemented only by cheap mechanical switches (`2× KW11-3Z` arm micro-switches) and `1×` IR break-beam ball counter.
 - **No Active Rotating Side Brushes:** Use passive flexible TPU wall-wiper arms only.

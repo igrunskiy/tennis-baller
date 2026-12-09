@@ -1,32 +1,32 @@
-# ADR-0005: Ball Pickup Mechanism Tradeoff Analysis & V7 Twin-Spin Candidate
+# ADR-0005: Ball Pickup Mechanism Selection — V8 Twin-GT2 Overhead Flighted-Belt
 
-- **Date:** 2026-12-08
-- **Status:** Proposed (Awaiting Final User Lock-In)
+- **Date:** 2026-12-08 (Revised & Accepted 2026-12-09)
+- **Status:** Accepted
 
 ## Context
-[ADR-0004](./0004-top-lift-out-deep-basket-unloading.md) requires lifting `Ø 67.0 mm` (`58 g`) stationary tennis balls vertically by **`~150 mm`** into the top of the deep basket, reliably across open hard courts, fence/wall edges, and varying ball conditions (worn `65 mm` to fresh `69.5 mm`, dry or damp) while staying cheap, 3D-printable, and jam-resistant.
+[ADR-0004](./0004-top-lift-out-deep-basket-unloading.md) requires lifting stationary `Ø 67.0 mm` (`58 g`) tennis balls vertically by **`~150 mm`** into the top of the deep lift-out basket reliably across dry/damp/worn balls and fence edges, while staying under the \$200 DIY budget and 3D-printable on the user's **Bambu Lab X1 Carbon (`256 × 256 × 256 mm`)**.
 
-Exact Python vector-physics checks ruled out the early **V5 slow single overhead roller** (clipped chute by `-12.6 mm`, lip hit before pinch, lost contact `27.5 mm` below crest; slow single CCW roller rejects stationary balls at court level).
+### Design History & Independent Review Findings
+1. **V5 Single Slow Overhead Roller (Rejected):** Python vector checks proved clearance clipping, lip bounce, and inability to reach the `150 mm` crest.
+2. **V6.1 Overhead Friction-Cord Belt + Swing-Arm (Superseded):** Continuous contact worked mathematically, but relied on rubber-on-felt friction and had 15+ moving parts (springs, swing-arm).
+3. **V7 "Twin-Spin" Vertical Side Rollers (Rejected after Independent Review):** An independent skeptical review (`pickup_analysis_review.md`) proved V7 as drawn was blocked by `top_bridge`, failed launch-energy margin on 3S (`1.8–2.5 m/s` vs `2.4–3.1 m/s` needed after zero-spin rolling-onset loss), overloaded a single `TB6612FNG` channel, and was **grip-limited** even with faster motors unless squeezed to `~14 N` (noisy, finger/net hazard, grip-sensitive).
+4. **Scoop-Flip Kinematic Cup (Runner-Up):** 1 motor, `6×` torque margin, voltage/friction independent, cheapest (`~\$10–\$13`), but relies on **passive** dustpan capture (unverified open-court risk), pauses `~0.7 s` per ball, and adds 2 limit switches + cup IR + pause state.
 
-## Options Evaluated
-
-| Mechanism | Intake BOM Cost | Moving Parts | Open-Court Reliability | Wet / Bald Ball Margin | Wall/Fence Pickup | Key Failure Mode & Mitigation |
-| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **1. V7 Twin Vertical Compliant Side Rollers + Quarter-Pipe** *(Leading)* | **\$12–\$16** (`2× JGA25-370` 800–1000 RPM + TPU spoked wheels) | **2** (direct drive; 0 belts/bearings/springs) | **High (8.5/10)** | **Med-High** (upgrade to `Ø 76–80 mm` ribbed TPU/EVA → `α = 18°`, `μ_min = 0.32`) | **High** (low `92 mm` nose + asymmetric TPU wings) | Double-ball wedging → staggered `+14 mm` left wing + 2s IR auto-reverse; `~55 dB` whirr → idle during `SCAN` |
-| **2. V6.1 Overhead 3-Cord / Ribbed Belt Elevator + Coaxial Swing-Arm** | **\$14–\$22** (`1×` 200 RPM motor + 4 bearings + 2 rods + cords + springs) | **15+** | **High when tuned (9/10); DIY build (6.5/10)** | **Very High** (long contact, positive carry) | **Medium** (`225 mm` tall nose blocks close view) | Belt derail/stretch, grit in `608ZZ` bearings, tedious alignment |
-| **3. High-RPM Single Horizontal Sweeper Drum / Paddle (Tennibot-style)** | **\$10–\$15** (`1×` 500–700 RPM motor + shaft + 2 bearings + paddle drum) | **4** | **Med-High (7–7.5/10)** | **High** (flexible paddles kick even wet balls) | **High** (wide `160–200 mm` mouth forgives alignment) | Throws leaves/grit into bin; bounce-back if shroud curve isn't tuned |
-| **4. Passive Spring-Wire Rolling Cage (Kollectaball-style)** | **\$5–\$10** (0–1 motor + wire/TPU cage) | **1** | **High if heavy (9/10); Poor on `2.3 kg` bot** | **Very High** | **Poor** (drum radius can't reach flush to fences) | `8–15 N` push resistance skids lightweight drive wheels; awkward unloading |
-| **5. Low-RPM Flexible Star-Wheel Scooper** | **\$11–\$15** (`1×` 80–100 RPM high-torque motor + `Ø 190 mm` TPU star wheel) | **4** | **High (8/10)** | **Very High** | **Medium** (bulky front wheel) | Snowplowing if floor lip `> 2 mm`; huge front diameter |
-| **6. Vacuum / Blower Suction** | **\$40–\$80+** | **1** | **Low** | **Low** | **Medium** | `> 200 W` draw, `~80 dB` noise, <10 min battery, sucks gravel/leaves |
-
-## Decision (Proposed)
-Favor **Option 1 — V7 "Twin-Spin" Vertical Compliant Side Rollers** for Phase 1 bench prototyping (with Option 3 High-RPM Flexible-Paddle Sweeper as the clean backup if wet-court testing reveals traction issues):
-- `2×` vertical `12V 800–1000 RPM JGA25-370` motors top-mounted at `Z = 74 mm` (shielded from court grit).
-- `2×` 10-spoke compliant TPU 95A wheels (`Ø 70 mm` in initial V7 CAD; recommend bumping to **`Ø 76–80 mm` w/ shallow grip ribs** for wet-ball `μ_min = 0.32` margin while keeping `58 mm` gap).
-- Launches balls at `2.5–3.1 m/s` up a smooth `150 mm` PETG quarter-pipe (`206–322 mm` climb even with 35% curve friction loss).
-- Zero firmware changes: both motors wire in parallel (opposite polarity) to the existing single intake channel (`TB6612FNG` A+B bridged in parallel or `DRV8871`).
+## Decision
+Lock in **V8 Overhead Flighted-Belt** (`cad/v8_belt_assembly.scad`), placing a slow, positive-push flighted timing belt **above** a smooth `50.0°` slotted debris-shedding PETG ramp:
+- **Belts (`2×` off-the-shelf `560-2GT-10`, `280` teeth, `560.0 mm`, ~\$5/pair):** Fiberglass-reinforced closed-loop timing belts running in parallel at `Y = ±21.0 mm` (`±16..26 mm`). Zero belt stretch, zero splicing, zero tracking drift.
+- **Zero-Hole Flap Clamps & Self-Indexing `56T` Pulleys (`280 ÷ 5 = 56T` exact):**
+  - `5×` soft **TPU 95A** swept paddles (`70 × 40 × 2.2 mm`, spaced every `56` teeth = `112.0 mm`) clamped across both belts by `3× M3×10` bolts at `Y = [-32, 0, +32 mm]` (**zero holes punched in belts!**) onto a rigid PETG 4-tooth saddle (`clamp_saddle_petg`).
+  - `2×` `56T` GT2 pulleys (`D_pitch = 35.65 mm`, printed as `4×` support-free `pulley_56t_half` with `Ø 22 mm` recessed center hub clearing the center M3 nut by `+2.1 mm`). One single `12 × 3.2 mm` indexed pocket per pulley catches all 5 saddles automatically on every turn.
+  - Exact pulley center-to-center distance: **`224.0 mm`** (`220–232 mm` via M4 jack-screw slotted idler tensioner at `P1`).
+- **Drive & Bearings (Zero Gearbox Side-Load):** `1× JGA25-370 12V 150 RPM` (~`0.23 m/s` @ `10.0 V`, **`5.8×` torque margin** with 2 balls + `2×` drag) coupled via a `4 → 8 mm` rigid aluminum coupler to a `Ø 8 mm` steel shaft riding in `4× 608ZZ` bearings. Runs cleanly on a **single `TB6612FNG` channel** (`~0.3 A` running, `~1.2 A` stall).
+- **Debris Shedding & Clearances:**
+  - `P1` front idler sits `46.3 mm` off court (bearings stay out of grit); soft TPU flap tips clear the court by **`5.3 mm`** (passing over flat leaves/pine needles while raking `Ø 67 mm` balls).
+  - `50.0°` PETG ramp uses 4 longitudinal rails with **`18 mm` open slots** so curled leaves, sand, and twigs fall through before reaching the basket.
+  - Ramp stops flush at `X = 57 mm` (`1 mm` clear of `X = 56 mm` basket front rim), upper flap sweep clears basket rim by `38.9 mm`, and top phone arch sits at `X = 114, Z = 300 mm` — allowing **unobstructed straight-up basket lift-out**.
 
 ## Consequences
-- Lowest part count, zero belts/pulleys/bearings, sleekest `92 mm` nose profile, unobstructed `0.5x` camera view.
-- Requires Phase 1 bench rig validation with dry, worn, AND damp balls before printing the full chassis.
-- Once confirmed by user, update `project_plan.md`, `WIRING.md`, and `export_stls.sh` from V5/V6 to V7 (and migrate code into `igrunskiy/tennis-baller`).
+- **Active, continuous, multi-ball pickup** whose lift margin is completely independent of battery voltage (`10.0–12.6 V`), ball moisture, or felt wear.
+- **Trivial firmware:** 1 DC motor ON/OFF + 1 crest IR break-beam counter (no limit switches, no homing, no dual-channel driver bridging).
+- **Trade-offs accepted:** Permanent `~294 mm` front belt gantry (provides a high center vantage point for the `0.5x` camera with white PETG sun-shade visor) and ~20 minutes of pulley/belt/flap mechanical assembly (`~\$19` intake BOM).
+- **Phase 1 Exit Gate:** Print the X1C bench rig (`cad/v8_belt_assembly.scad`) and verify **`≥ 95%` capture-to-basket across 50 balls** (dry-new, worn, and damp) at `10.0 V` before printing Phase 2 chassis pods.
