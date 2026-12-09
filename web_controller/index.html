@@ -40,13 +40,22 @@
   </div>
 
   <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <span>Drive Speed: <b id="speedVal">85%</b></span>
+      <div class="row">
+        <button id="btnSpd50" style="padding:4px 10px">50%</button>
+        <button id="btnSpd80" style="padding:4px 10px">80%</button>
+        <button id="btnSpd100" style="padding:4px 10px">100%</button>
+      </div>
+    </div>
+    <input id="speedSlider" type="range" min="30" max="100" step="5" value="85" style="margin-bottom:10px">
     <div style="font-size:13px;margin-bottom:4px">Drive (Hold button or WASD / Space=Stop)</div>
     <div class="pad">
-      <div></div><button data-drive="60,60">FWD (W)</button><div></div>
-      <button data-drive="-45,45">LEFT (A)</button>
+      <div></div><button data-drive="1,1">FWD (W)</button><div></div>
+      <button data-drive="-0.75,0.75">LEFT (A)</button>
       <button class="danger" data-drive="0,0">STOP</button>
-      <button data-drive="45,-45">RIGHT (D)</button>
-      <div></div><button data-drive="-45,-45">REV (S)</button><div></div>
+      <button data-drive="0.75,-0.75">RIGHT (D)</button>
+      <div></div><button data-drive="-0.85,-0.85">REV (S)</button><div></div>
     </div>
     <div style="margin-top:12px">
       <div class="row" style="justify-content:space-between">
@@ -151,23 +160,34 @@ $('btnEstop').onclick = () => { estopLatched = true; driveL = driveR = intake = 
 $('btnClear').onclick = () => { estopLatched = false; estopClearOnce = true; };
 $('btnReset').onclick = () => { resetEpochBit = !resetEpochBit; };
 
+let speedPct = 85;
+function setSpeed(v) {
+  speedPct = Math.max(30, Math.min(100, Math.round(v)));
+  $('speedSlider').value = speedPct;
+  $('speedVal').textContent = speedPct + '%';
+}
+$('speedSlider').oninput = e => setSpeed(+e.target.value);
+$('btnSpd50').onclick = () => setSpeed(50);
+$('btnSpd80').onclick = () => setSpeed(80);
+$('btnSpd100').onclick = () => setSpeed(100);
+
 $('intakeSlider').oninput = e => { intake = +e.target.value; $('intakeVal').textContent = intake + '%'; };
 $('btnIntake0').onclick = () => { intake = 0; $('intakeSlider').value = 0; $('intakeVal').textContent = '0%'; };
 $('btnIntake100').onclick = () => { intake = 100; $('intakeSlider').value = 100; $('intakeVal').textContent = '100%'; };
 $('btnIntakeRev').onclick = () => { intake = -80; $('intakeSlider').value = -80; $('intakeVal').textContent = '-80%'; };
 
 document.querySelectorAll('[data-drive]').forEach(btn => {
-  const [l, r] = btn.dataset.drive.split(',').map(Number);
-  const start = e => { e.preventDefault(); driveL = l; driveR = r; };
-  const stop = () => { if (l !== 0 || r !== 0) { driveL = 0; driveR = 0; } };
+  const [dl, dr] = btn.dataset.drive.split(',').map(Number);
+  const start = e => { e.preventDefault(); driveL = Math.round(dl * speedPct); driveR = Math.round(dr * speedPct); };
+  const stop = () => { if (dl !== 0 || dr !== 0) { driveL = 0; driveR = 0; } };
   btn.addEventListener('pointerdown', start);
   btn.addEventListener('pointerup', stop);
   btn.addEventListener('pointerleave', stop);
   btn.addEventListener('pointercancel', stop);
 });
 
-const keys = { w:[60,60], s:[-45,-45], a:[-45,45], d:[45,-45], ' ':[0,0] };
-window.addEventListener('keydown', e => { const k = keys[e.key.toLowerCase()]; if (k) { [driveL, driveR] = k; } });
+const keys = { w:[1,1], s:[-0.85,-0.85], a:[-0.75,0.75], d:[0.75,-0.75], ' ':[0,0] };
+window.addEventListener('keydown', e => { const k = keys[e.key.toLowerCase()]; if (k) { driveL = Math.round(k[0] * speedPct); driveR = Math.round(k[1] * speedPct); } });
 window.addEventListener('keyup', e => { if (e.key.toLowerCase() in keys) { driveL = driveR = 0; } });
 </script>
 </body>

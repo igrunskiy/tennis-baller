@@ -224,7 +224,7 @@ class BallChaseFsm {
   GroundPoint? _lastChasedBall;
   int _avoidDirSign = 1; // +1 turn right, -1 turn left
 
-  // Stop-and-look scan state
+  int _driveMaxSpeedPct;
   int _scanStepCount = 0;
   bool _scanPausing = false;
   int _scanPhaseStartMs = 0;
@@ -235,6 +235,7 @@ class BallChaseFsm {
     FsmConfig? config,
     CameraPose? pose,
   })  : config = config ?? const FsmConfig(),
+        _driveMaxSpeedPct = (config ?? const FsmConfig()).driveMaxSpeedPct.clamp(30, 100),
         geometry = CourtGeometry(pose ?? const CameraPose()),
         smoother = MotionSmoother(
           accelPctPerSec: (config ?? const FsmConfig()).slewAccelPctPerSec,
@@ -248,6 +249,13 @@ class BallChaseFsm {
         resetEpoch = ResetEpochController();
 
   BotState get state => _state;
+  int get driveMaxSpeedPct => _driveMaxSpeedPct;
+
+  /// Adjusts runtime autonomous drive speed cap (30..100%).
+  /// Never overrides PersonGuard 30% slow-zone or 0% stop safety limits.
+  void setDriveMaxSpeedPct(int pct) {
+    _driveMaxSpeedPct = pct.clamp(30, 100);
+  }
   FaultReason get faultReason => _faultReason;
   bool get manualResumeRequired => _manualResumeRequired;
 
@@ -524,7 +532,8 @@ class BallChaseFsm {
     // 9. State execution
     final speedCap = personStatus.shouldSlow
         ? config.driveSlowSpeedPct
-        : config.driveMaxSpeedPct;
+        : _driveMaxSpeedPct;
+    final approachSpd = math.min((_driveMaxSpeedPct * 0.72).round(), speedCap);
 
     switch (_state) {
       case BotState.avoidObstacle:
@@ -545,8 +554,7 @@ class BallChaseFsm {
           _enterState(BotState.scan, nowMs);
           return zeroOutput(note: 'blind_coast_done');
         }
-        final coastSpd = math.min(55, speedCap);
-        return _drive(coastSpd, coastSpd, 100, dtSec, buildFlags(),
+        return _drive(approachSpd, approachSpd, 100, dtSec, buildFlags(),
             note: 'blind_coast');
 
       case BotState.chase:
@@ -557,21 +565,20 @@ class BallChaseFsm {
               _lastChasedBall!.forwardFromIntakeM <= config.blindCoastTriggerM &&
               !netRecent) {
             _enterState(BotState.blindCoast, nowMs);
-            final coastSpd = math.min(55, speedCap);
-            return _drive(coastSpd, coastSpd, 100, dtSec, buildFlags(),
+            return _drive(approachSpd, approachSpd, 100, dtSec, buildFlags(),
                 note: 'blind_coast_start');
           }
           _lastChasedBall = null;
           _enterState(BotState.scan, nowMs);
           return zeroOutput(note: 'ball_lost');
         }
-        return _chaseBestBall(balls, speedCap, dtSec, buildFlags());
+        return _chaseBestBall(balls, speedCap, approachSpd, dtSec, buildFlags());
 
       case BotState.scan:
         if (balls.isNotEmpty) {
           _pendingFarBearingRad = null;
           _enterState(BotState.chase, nowMs);
-          return _chaseBestBall(balls, speedCap, dtSec, buildFlags());
+          return _chaseBestBall(balls, speedCap, approachSpd, dtSec, buildFlags());
         }
         if (vf.farBallBearingRad != null) {
           _pendingFarBearingRad = vf.farBallBearingRad;
@@ -589,6 +596,7 @@ class BallChaseFsm {
   FsmTickOutput _chaseBestBall(
     List<ProjectedBall> balls,
     int speedCap,
+    int approachSpd,
     double dtSec,
     int flags,
   ) {
@@ -599,9 +607,7 @@ class BallChaseFsm {
 
     // Proportional steering from horizontal bearing (rad)
     final steer = (best.ground.bearingRad * 65.0).clamp(-45.0, 45.0);
-    final base = best.ground.forwardFromIntakeM < 0.70
-        ? math.min(55, speedCap)
-        : speedCap;
+    final base = best.ground.forwardFromIntakeM < 0.70 ? approachSpd : speedCap;
     final left = (base + steer).round().clamp(-speedCap, speedCap);
     final right = (base - steer).round().clamp(-speedCap, speedCap);
     final intake = best.ground.forwardFromIntakeM < 1.2 ? 100 : 0;
@@ -621,10 +627,10 @@ class BallChaseFsm {
     if (_pendingFarBearingRad != null && nowMs <= _farHintExpiresMs) {
       final bearing = _pendingFarBearingRad!;
       final steer = (bearing * 55.0).clamp(-35.0, 35.0);
-      final fwd = math.min(55, speedCap);
+      final fwd = math.min((_driveMaxSpeedPct * 0.85).round(), speedCap);
       return _drive(
-        (fwd + steer).round(),
-        (fwd - steer).round(),
+        (fwd + steer).round().clamp(-speedCap, speedCap),
+        (fwd - steer).round().clamp(-speedCap, speedCap),
         0,
         dtSec,
         flags,
@@ -653,7 +659,9 @@ class BallChaseFsm {
         _scanPhaseStartMs = nowMs;
         return _drive(0, 0, 0, dtSec, flags, note: 'scan_pause_look');
       }
-      final turn = math.min(config.scanTurnPct, speedCap);
+      final turn = math.min(
+          math.max(config.scanTurnPct, (_driveMaxSpeedPct * 0.48).round()),
+          speedCap);
       return _drive(turn, -turn, 0, dtSec, flags, note: 'scan_step_turn');
     }
   }

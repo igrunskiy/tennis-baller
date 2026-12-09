@@ -145,6 +145,11 @@ void main() {
     await tester.pump();
     expect(find.text('Det: Auto'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Spd: 85%'));
+    await tester.tap(find.text('Spd: 85%'));
+    await tester.pump();
+    expect(find.text('Spd: 100%'), findsOneWidget);
+
     await tester.ensureVisible(find.text('Voice'));
     await tester.tap(find.text('Voice'));
     await tester.pump();

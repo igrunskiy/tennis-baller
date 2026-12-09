@@ -15,7 +15,8 @@ void main() {
       settingsStore: store,
     );
     ctrl1.setPolarity(invertLeft: true, invertIntake: true);
-    ctrl1.setMountPreset(heightM: 0.42, pitchDownDeg: 15.0);
+    ctrl1.setMountPreset(heightM: 0.435, pitchDownDeg: 15.0);
+    ctrl1.setDriveMaxSpeedPct(100);
     ctrl1.dispose();
 
     // New controller instance loads persisted settings from disk
@@ -27,7 +28,9 @@ void main() {
     expect(ctrl2.polarity.invertLeft, isTrue);
     expect(ctrl2.polarity.invertRight, isFalse);
     expect(ctrl2.polarity.invertIntake, isTrue);
-    expect(ctrl2.fsm.geometry.pose.mountHeightM, 0.42);
+    expect(ctrl2.fsm.geometry.pose.mountHeightM, 0.435);
     expect(ctrl2.fsm.geometry.pose.nominalPitchDownDeg, 15.0);
+    expect(ctrl2.driveMaxSpeedPct, 100);
+    expect(ctrl2.fsm.driveMaxSpeedPct, 100);
   });
 }

@@ -479,6 +479,57 @@ void main() {
     expect(last == BotState.pausedUser, 'pauses cleanly after completing 2 full rotations');
   });
 
+  test('Runtime speed control scales CHASE up to 100% while preserving PersonGuard 30% slow cap', () {
+    final fsm = BallChaseFsm();
+    fsm.setDriveMaxSpeedPct(100);
+    expect(fsm.driveMaxSpeedPct == 100, 'speed cap updated to 100');
+    fsm.startAutonomous(1000);
+
+    const farBall = Detection(
+      cls: DetectionClass.tennisBall,
+      left: 0.48,
+      top: 0.42,
+      right: 0.52,
+      bottom: 0.46,
+      confidence: 0.92,
+    );
+    FsmTickOutput? lastOut;
+    for (int i = 1; i <= 15; i++) {
+      final t = 1000 + i * 67;
+      lastOut = fsm.tick(FsmTickInput(
+        nowMs: t,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: t,
+        latestVision: _frame(t, dets: [farBall]),
+      ));
+    }
+    expect(lastOut!.command.leftPct >= 95 && lastOut.command.rightPct >= 95,
+        'reaches ~100% chase speed (got L=${lastOut.command.leftPct})');
+
+    // Person enters slow zone (~1.8 m, bottom=0.40) -> MUST still cap to <= 30%!
+    const slowPerson = Detection(
+      cls: DetectionClass.person,
+      left: 0.42,
+      top: 0.18,
+      right: 0.58,
+      bottom: 0.40,
+      confidence: 0.9,
+    );
+    for (int i = 16; i <= 25; i++) {
+      final t = 1000 + i * 67;
+      lastOut = fsm.tick(FsmTickInput(
+        nowMs: t,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: t,
+        latestVision: _frame(t, dets: [farBall, slowPerson]),
+      ));
+    }
+    expect(lastOut!.command.leftPct <= 30 && lastOut.command.rightPct <= 30,
+        'PersonGuard slow zone overrides 100% cap to <=30% (got L=${lastOut.command.leftPct})');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

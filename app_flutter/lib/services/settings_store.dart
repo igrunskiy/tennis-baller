@@ -9,12 +9,14 @@ class AppSettings {
   final double mountHeightM;
   final double nominalPitchDownDeg;
   final int basketCapacity;
+  final int driveMaxSpeedPct;
 
   const AppSettings({
     this.polarity = const MotorPolarity(),
     this.mountHeightM = 0.435,
     this.nominalPitchDownDeg = 15.0,
     this.basketCapacity = 24,
+    this.driveMaxSpeedPct = 85,
   });
 
   CameraPose toCameraPose() => CameraPose(
@@ -27,12 +29,15 @@ class AppSettings {
     double? mountHeightM,
     double? nominalPitchDownDeg,
     int? basketCapacity,
+    int? driveMaxSpeedPct,
   }) =>
       AppSettings(
         polarity: polarity ?? this.polarity,
         mountHeightM: mountHeightM ?? this.mountHeightM,
         nominalPitchDownDeg: nominalPitchDownDeg ?? this.nominalPitchDownDeg,
         basketCapacity: basketCapacity ?? this.basketCapacity,
+        driveMaxSpeedPct:
+            (driveMaxSpeedPct ?? this.driveMaxSpeedPct).clamp(30, 100),
       );
 
   Map<String, Object?> toJson() => {
@@ -42,6 +47,7 @@ class AppSettings {
         'mountHeightM': mountHeightM,
         'nominalPitchDownDeg': nominalPitchDownDeg,
         'basketCapacity': basketCapacity,
+        'driveMaxSpeedPct': driveMaxSpeedPct,
       };
 
   static AppSettings fromJson(Map<String, dynamic> m) => AppSettings(
@@ -54,6 +60,8 @@ class AppSettings {
         nominalPitchDownDeg:
             (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 15.0,
         basketCapacity: (m['basketCapacity'] as num?)?.toInt() ?? 24,
+        driveMaxSpeedPct:
+            ((m['driveMaxSpeedPct'] as num?)?.toInt() ?? 85).clamp(30, 100),
       );
 }
 

@@ -195,6 +195,47 @@ class _AutoHudTab extends StatelessWidget {
                 ),
               ),
             const Spacer(),
+            Row(
+              children: [
+                Text(
+                  'SPEED ${ctrl.driveMaxSpeedPct}%',
+                  style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFCCFF00)),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: ctrl.driveMaxSpeedPct.toDouble(),
+                    min: 30,
+                    max: 100,
+                    divisions: 14,
+                    activeColor: const Color(0xFFCCFF00),
+                    onChanged: (v) => ctrl.setDriveMaxSpeedPct(v.round()),
+                  ),
+                ),
+                for (final spd in [50, 85, 100])
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(44, 32),
+                        side: BorderSide(
+                          color: ctrl.driveMaxSpeedPct == spd
+                              ? const Color(0xFFCCFF00)
+                              : Colors.white24,
+                        ),
+                      ),
+                      onPressed: () => ctrl.setDriveMaxSpeedPct(spd),
+                      child: Text('$spd%',
+                          style: const TextStyle(fontSize: 11)),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               height: 64,
               child: FilledButton(
@@ -308,40 +349,60 @@ class _ManualBenchTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        Row(
+          children: [
+            Text('Drive Speed: ${ctrl.driveMaxSpeedPct}%',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            Expanded(
+              child: Slider(
+                value: ctrl.driveMaxSpeedPct.toDouble(),
+                min: 30,
+                max: 100,
+                divisions: 14,
+                onChanged: (v) => ctrl.setDriveMaxSpeedPct(v.round()),
+              ),
+            ),
+          ],
+        ),
         Center(
-          child: Column(
-            children: [
-              ElevatedButton(
-                onPressed: () => ctrl.setManualDrive(50, 50),
-                child: const Text('FWD'),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ElevatedButton(
-                    onPressed: () => ctrl.setManualDrive(-40, 40),
-                    child: const Text('LEFT'),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF3B30)),
-                    onPressed: () => ctrl.setManualDrive(0, 0),
-                    child: const Text('STOP'),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton(
-                    onPressed: () => ctrl.setManualDrive(40, -40),
-                    child: const Text('RIGHT'),
-                  ),
-                ],
-              ),
-              ElevatedButton(
-                onPressed: () => ctrl.setManualDrive(-40, -40),
-                child: const Text('REV'),
-              ),
-            ],
-          ),
+          child: Builder(builder: (_) {
+            final fwd = ctrl.driveMaxSpeedPct;
+            final turn = (fwd * 0.75).round();
+            final rev = (fwd * 0.85).round();
+            return Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () => ctrl.setManualDrive(fwd, fwd),
+                  child: Text('FWD ($fwd%)'),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => ctrl.setManualDrive(-turn, turn),
+                      child: const Text('LEFT'),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFFF3B30)),
+                      onPressed: () => ctrl.setManualDrive(0, 0),
+                      child: const Text('STOP'),
+                    ),
+                    const SizedBox(width: 12),
+                    ElevatedButton(
+                      onPressed: () => ctrl.setManualDrive(turn, -turn),
+                      child: const Text('RIGHT'),
+                    ),
+                  ],
+                ),
+                ElevatedButton(
+                  onPressed: () => ctrl.setManualDrive(-rev, -rev),
+                  child: const Text('REV'),
+                ),
+              ],
+            );
+          }),
         ),
         const SizedBox(height: 12),
         Text('Intake: ${ctrl.manualIntake}%'),

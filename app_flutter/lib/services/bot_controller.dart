@@ -151,6 +151,9 @@ class BotController extends ChangeNotifier {
                 basketCapacity:
                     (settingsStore?.loadSync() ?? const AppSettings())
                         .basketCapacity,
+                driveMaxSpeedPct:
+                    (settingsStore?.loadSync() ?? const AppSettings())
+                        .driveMaxSpeedPct,
               ),
             ),
         recorder = recorder ?? FlightRecorder() {
@@ -190,6 +193,7 @@ class BotController extends ChangeNotifier {
   FsmTickOutput? get lastOutput => _lastOutput;
   AppSettings get settings => _settings;
   MotorPolarity get polarity => _settings.polarity;
+  int get driveMaxSpeedPct => _settings.driveMaxSpeedPct;
   int get manualIntake => _manualIntake;
   int get thermalState => _thermalState;
   int? get batteryPct => _batteryPct;
@@ -434,7 +438,22 @@ class BotController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switches E1 camera mount preset (e.g. V8.2 Arch 0.30m/21deg vs Tall Mast 0.42m/15deg).
+  /// Adjusts runtime drive speed cap (30..100%), persisted across restarts.
+  void setDriveMaxSpeedPct(int pct) {
+    final clamped = pct.clamp(30, 100);
+    _settings = _settings.copyWith(driveMaxSpeedPct: clamped);
+    fsm.setDriveMaxSpeedPct(clamped);
+    settingsStore?.saveSync(_settings);
+    notifyListeners();
+  }
+
+  void cycleDriveSpeed() {
+    final cur = _settings.driveMaxSpeedPct;
+    final next = cur < 75 ? 85 : (cur < 95 ? 100 : 50);
+    setDriveMaxSpeedPct(next);
+  }
+
+  /// Switches E1 camera mount preset (e.g. V8.3 Upright 0.435m/15deg vs Compact 0.30m/21deg).
   void setMountPreset({required double heightM, required double pitchDownDeg}) {
     _settings = _settings.copyWith(
       mountHeightM: heightM,
@@ -442,7 +461,10 @@ class BotController extends ChangeNotifier {
     );
     fsm = BallChaseFsm(
       pose: _settings.toCameraPose(),
-      config: FsmConfig(basketCapacity: _settings.basketCapacity),
+      config: FsmConfig(
+        basketCapacity: _settings.basketCapacity,
+        driveMaxSpeedPct: _settings.driveMaxSpeedPct,
+      ),
     );
     settingsStore?.saveSync(_settings);
     notifyListeners();

@@ -1,13 +1,13 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:53 PST
+- **Last Updated:** 2026-12-09 07:08 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 21 complete — V8.3 Phase 2 Hardware ↔ App/Spec 100% Synced:**
-- Hardware thread (`73ec7de`) folded **all 9 Round 2 items** into V8.3 Phase 2 full chassis (`cad/v8_chassis_full.scad`, 23 CGAL-verified X1C STLs across 7 plates).
-- Synced `protocol/tennisbot_spec.json`, `packages/tennisbot_core`, `app_flutter`, and `TennisBotVisionManager.swift` to locked **V8.3 geometry**: `orientation = landscape_right_keyed`, `mount_height_m = 0.435` @ `15.0°` upright default (compact `0.30 m @ 21.0°` toggle), widened `funnel_half_width_m = 0.150` (`300 mm` projected intake corridor), and `default_basket_capacity = 24`.
-- All local tests passing: 5-way spec sync, `5/5` Python (incl. BT.601 YCbCr calibration), `5/5` C++17 ESP32 safety, `14/14` Dart core, `8/8` closed-loop scenarios, `7/7` Flutter tests.
+**Iteration 22 complete — Full Runtime Speed Control (3D Sim + Core FSM + iOS App + Web Bench):**
+- **3D Simulator (`tennisbot_3d_sim.html`):** Added **Robot Drive Cap (`30–100%`, default `90%`)**, **Top Wheel Speed (`0.65–1.80 m/s`, default `1.20 m/s`)**, and **Sim Time (`0.5×–8.0×`, default `2.0×`)** with `1× / 2× / 4× / 8×` quick buttons.
+- **Core FSM (`packages/tennisbot_core`):** Added runtime `BallChaseFsm.setDriveMaxSpeedPct(30..100)` scaling chase, approach, blind-coast, far-strip explore, and scan speeds while **always preserving `PersonGuard` `30%` slow-zone and `0%` stop caps** (`15/15` unit tests + `8/8` scenarios).
+- **iOS/Flutter App & Web Bench:** Persisted `driveMaxSpeedPct` (`default 85%`) in `SettingsStore`, added Speed sliders + `50%/85%/100%` presets in **Auto HUD**, **Manual / Bench** (scaling FWD/REV/LEFT/RIGHT), **Vision Test** (`Spd:` quick cycle), and **`web_controller/index.html`**.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

@@ -36,6 +36,7 @@ class SteeringAdvice {
 SteeringAdvice computeSteeringAdvice({
   required VisionFrame? frame,
   required CameraPose pose,
+  int maxSpeedPct = 85,
 }) {
   final geom = CourtGeometry(pose);
   if (frame == null) {
@@ -91,13 +92,15 @@ SteeringAdvice computeSteeringAdvice({
     );
   }
 
+  final clampedMax = maxSpeedPct.clamp(30, 100);
   if (balls.isEmpty) {
     if (frame.farBallBearingRad != null) {
       final b = frame.farBallBearingRad!;
       final deg = CourtGeometry.radToDeg(b);
       final steer = (b * 55.0).clamp(-35.0, 35.0);
-      final l = (55 + steer).round();
-      final r = (55 - steer).round();
+      final fwd = (clampedMax * 0.85).round();
+      final l = (fwd + steer).round().clamp(-clampedMax, clampedMax);
+      final r = (fwd - steer).round().clamp(-clampedMax, clampedMax);
       final dir = deg.abs() < 6
           ? '↑ FAR BALL AHEAD'
           : (deg < 0
@@ -114,14 +117,15 @@ SteeringAdvice computeSteeringAdvice({
         allValidBalls: const [],
       );
     }
-    return const SteeringAdvice(
+    final scanTurn = math.max(35, (clampedMax * 0.48).round());
+    return SteeringAdvice(
       headline: '↻ SCAN (NO BALL)',
-      detail: 'L:+35%  R:-35%  Belt:OFF',
-      accent: Color(0xFF38BDF8),
-      leftPct: 35,
-      rightPct: -35,
+      detail: 'L:+$scanTurn%  R:-$scanTurn%  Belt:OFF',
+      accent: const Color(0xFF38BDF8),
+      leftPct: scanTurn,
+      rightPct: -scanTurn,
       intakePct: 0,
-      allValidBalls: [],
+      allValidBalls: const [],
     );
   }
 
@@ -129,10 +133,11 @@ SteeringAdvice computeSteeringAdvice({
   final bearing = best.ground.bearingRad;
   final deg = CourtGeometry.radToDeg(bearing);
   final distM = best.ground.distanceFromIntakeM;
-  final speedCap = (closestPersonM != null && closestPersonM <= 2.2) ? 30 : 80;
+  final speedCap = (closestPersonM != null && closestPersonM <= 2.2) ? 30 : clampedMax;
   final steer = (bearing * 65.0).clamp(-45.0, 45.0);
+  final approachSpd = math.min((clampedMax * 0.72).round(), speedCap);
   final base =
-      best.ground.forwardFromIntakeM < 0.70 ? math.min(55, speedCap) : speedCap;
+      best.ground.forwardFromIntakeM < 0.70 ? approachSpd : speedCap;
   final l = (base + steer).round().clamp(-speedCap, speedCap);
   final r = (base - steer).round().clamp(-speedCap, speedCap);
   final intake = best.ground.forwardFromIntakeM < 1.2 ? 100 : 0;
@@ -170,7 +175,11 @@ class CourtVisionTestTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final pose = ctrl.activeCameraPose;
     final frame = ctrl.latestVision;
-    final advice = computeSteeringAdvice(frame: frame, pose: pose);
+    final advice = computeSteeringAdvice(
+      frame: frame,
+      pose: pose,
+      maxSpeedPct: ctrl.driveMaxSpeedPct,
+    );
     final isIosDevice = !kIsWeb && Platform.isIOS;
 
     if (ctrl.voiceCoaching && frame != null) {
@@ -366,6 +375,13 @@ class CourtVisionTestTab extends StatelessWidget {
                     },
                     child: Text(
                         'Det: ${ctrl.activeDetector == "optic_yellow" ? "Yellow" : "Auto"}'),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    onPressed: ctrl.cycleDriveSpeed,
+                    child: Text('Spd: ${ctrl.driveMaxSpeedPct}%'),
                   ),
                   const SizedBox(width: 6),
                   OutlinedButton.icon(
