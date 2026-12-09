@@ -436,10 +436,30 @@ class CourtOverlayPainter extends CustomPainter {
       );
     }
 
+    // 2b. Projected Intake Funnel Corridor (backup-camera guide for 268mm V8.2 funnel)
+    final corridorPaint = Paint()
+      ..color = const Color(0x55CCFF00)
+      ..strokeWidth = 1.6;
+    const halfFunnelM = 0.134;
+    for (final side in [-1.0, 1.0]) {
+      final near = _projectGroundToImage(
+          geom, imu, side * halfFunnelM, pose.intakeForwardOffsetM + 0.15);
+      final far = _projectGroundToImage(geom, imu, side * halfFunnelM, 3.0);
+      if (near != null && far != null) {
+        canvas.drawLine(
+          Offset(near.dx * size.width, near.dy * size.height),
+          Offset(far.dx * size.width, far.dy * size.height),
+          corridorPaint,
+        );
+      }
+    }
+
     // 3. Draw Bounding Boxes on All Detections
     final dets = frame?.detections ?? const [];
     for (final d in dets) {
       final isTarget = identical(d, advice.targetBall?.detection);
+      final aboveHorizon = d.cls == DetectionClass.tennisBall &&
+          geom.isAboveHorizon(d.cx, d.bottom, imu);
       final rect = Rect.fromLTRB(
         d.left * size.width,
         d.top * size.height,
@@ -450,9 +470,11 @@ class CourtOverlayPainter extends CustomPainter {
           ? const Color(0xFFFF3B30)
           : (d.cls == DetectionClass.tennisNet
               ? const Color(0xFF94A3B8)
-              : (isTarget
-                  ? const Color(0xFFCCFF00)
-                  : const Color(0xFF22C55E)));
+              : (aboveHorizon
+                  ? const Color(0x8894A3B8)
+                  : (isTarget
+                      ? const Color(0xFFCCFF00)
+                      : const Color(0xFF22C55E))));
       canvas.drawRect(
         rect,
         Paint()
@@ -461,11 +483,13 @@ class CourtOverlayPainter extends CustomPainter {
           ..strokeWidth = isTarget ? 3.0 : 1.8,
       );
 
-      final gp = geom.projectToGround(d.cx, d.bottom, imu);
+      final gp = aboveHorizon ? null : geom.projectToGround(d.cx, d.bottom, imu);
       final px640 = d.width * 640.0;
-      final label = gp != null
-          ? '${gp.distanceFromIntakeM.toStringAsFixed(1)}m (${px640.toStringAsFixed(0)}px)'
-          : d.cls.name;
+      final label = aboveHorizon
+          ? 'SKY (ignored)'
+          : (gp != null
+              ? '${gp.distanceFromIntakeM.toStringAsFixed(1)}m (${px640.toStringAsFixed(0)}px)'
+              : d.cls.name);
       final tp = TextPainter(
         text: TextSpan(
           text: label,
@@ -521,6 +545,30 @@ class CourtOverlayPainter extends CustomPainter {
       canvas.drawLine(arrowTip, p1, vecPaint);
       canvas.drawLine(arrowTip, p2, vecPaint);
     }
+  }
+
+  static Offset? _projectGroundToImage(
+    CourtGeometry geom,
+    ImuAttitude imu,
+    double lateralM,
+    double forwardCamM,
+  ) {
+    if (forwardCamM <= 0.05) return null;
+    final pose = geom.pose;
+    final depressionRad = math.atan2(pose.mountHeightM, forwardCamM);
+    final rayDown = depressionRad - imu.pitchDownDeg * math.pi / 180.0;
+    if (rayDown.abs() >= math.pi * 0.45) return null;
+    final vUnrolled = math.tan(rayDown);
+    final uUnrolled = (lateralM + pose.intakeLateralOffsetM) / forwardCamM;
+    final rollRad = imu.rollDeg * math.pi / 180.0;
+    final cosR = math.cos(rollRad);
+    final sinR = math.sin(rollRad);
+    final u = uUnrolled * cosR - vUnrolled * sinR;
+    final v = uUnrolled * sinR + vUnrolled * cosR;
+    final nx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+    final ny = 0.5 + v / (2.0 * pose.tanHalfVfov);
+    if (nx.isNaN || ny.isNaN || ny < 0.0 || ny > 1.05) return null;
+    return Offset(nx.clamp(0.0, 1.0), ny.clamp(0.0, 1.0));
   }
 
   @override

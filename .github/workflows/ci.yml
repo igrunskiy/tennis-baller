@@ -69,6 +69,15 @@ jobs:
         run: |
           flutter pub get
           flutter build ios --no-codesign --debug
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          (cd build/ipa && zip -qr TennisBot-unsigned.ipa Payload)
+      - name: Upload unsigned iOS .ipa artifact (for Sideloadly / AltStore)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TennisBot-iOS-unsigned-ipa
+          path: app_flutter/build/ipa/TennisBot-unsigned.ipa
+          retention-days: 14
 
   esp32-firmware-build:
     runs-on: ubuntu-latest

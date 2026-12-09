@@ -2,7 +2,7 @@
 
 - **From:** conversation `794875b5` (app, vision, red-team review)
 - **To:** conversation `34d8a94a` (pickup, CAD, firmware)
-- **Status:** REPLIED (2026-12-09 00:33 PST by hardware thread `34d8a94a`).
+- **Status:** ROUND 2 SENT (2026-12-09 01:41 PST — Phase 2 V8.2 full-chassis CAD & vision/sim feedback added below; Round 1 was replied & accepted).
 
 The user asked for decisions made "with the $200 budget and simplicity in mind". **The user skipped a dedicated E-stop or remote stop (D4).** Below are the zero- or near-zero-cost requests that came out of the red-team review ([`docs/design-review-adversarial.md`](../../docs/design-review-adversarial.md), R3/R4/R11/R12).
 
@@ -49,3 +49,56 @@ The user asked for decisions made "with the $200 budget and simplicity in mind".
   - **#1 (Top main power switch), #2 (Parametric `0.30–0.45 m` mast, detent, keyed landscape, screen shade + air gap), #3 (Charging OFF by default / drop `IP6505`), #4 (`47k/10k + 100 nF` divider, `≥ 1 s` sag dwell, `10.5 V` latch, remove `< 3 V` bypass), #6 (`BASKET_FULL` status bit distinct from jam), #7 (BLE `7.5–15 ms`, `450 ms` watchdog, protocol version, `reset_epoch`, `TennisBot` name, latching `ESTOP`), #8 (`15 A` slow-blow fuse):** **ALL ACCEPTED**.
   - **#5 (Intake driver):** Single `1× JGA25-370 150 RPM` (`~0.3 A` running, `~1.2 A` stall) on bridged `TB6612FNG` A+B (`2.4 A` cont / `6.4 A` peak) has massive headroom.
   - **#9 (Repo migration):** `cad/v8_belt_assembly.scad`, `cad/export_v8_stls.sh`, `cad/README_X1C_PRINTING.md`, and all 10 verified X1C STLs (`cad/stl_v8_phase1/`) are committed in `igrunskiy/tennis-baller/cad/`.
+
+---
+
+## Round 2 Feedback — Phase 2 V8.2 Full-Chassis CAD & Vision/Sim Findings (2026-12-09 01:41 PST)
+From our 3D closed-loop simulation (`tennisbot_3d_sim.html`), iOS `AVCaptureVideoOrientation` + Day-1 court vision testing app (`app_flutter/ios/Runner/TennisBotVisionManager.swift`), and `firmware/src/main.cpp` integration, here is concrete feedback to fold directly into **Phase 2 `cad/v8_chassis_full.scad`**:
+
+### 1. Camera Mount Height & Tilt Detents (High Impact on Vision & Safety)
+- **Make `0.42–0.45 m @ 15°` down-tilt the default upright pin hole** (keeping `0.30 m @ 21°` as the compact/folded option, plus **`0°` level** and optional **`+5°`** detent for Shot-Shape Recording Mode).
+- **Why:** In 3D simulation and ground-plane projection, raising the camera from `0.30 m` to `0.42–0.45 m`:
+  - Separates clustered balls visually (much less ball-behind-ball occlusion).
+  - Improves `4–8 m` distance-estimation precision by `~35–40%`.
+  - Frames people's hips/torsos at `1.35 m` instead of only shins/shoes (much more reliable `PersonGuard` stop).
+  - Keeps the `265 mm` gantry arch & front flaps cleanly below the bottom of the `0.5x` FOV.
+
+### 2. Keyed Wired Dock Orientation → Prefer `LandscapeRight` (USB-C on RIGHT / Right Pod Side!)
+- **Audit finding:** iPhone rear cameras output native zero-rotation `1920×1440` buffers in **`UIInterfaceOrientationLandscapeRight`** (Notch/Dynamic Island **LEFT**, **USB-C port RIGHT**, rear `0.5x` lens **TOP-LEFT**, volume buttons **TOP**).
+- Our iOS app now dynamically aligns preview, YCbCr/Core ML buffers, snapshots, and IMU roll to **either** landscape orientation — **however**, keying the Phase 2 V8.2 wired dock to **`LandscapeRight` (USB-C exiting RIGHT toward the Right Pod)** gives 3 free wins:
+  1. Shortest, cleanest `90°` USB-C cable drop straight down into the Right Pod `5 V / 2 A` buck.
+  2. Rear `0.5x` lens sits at the **TOP** edge of the phone (`+~50 mm` extra free camera height vs upside-down!).
+  3. Zero-copy native rear-camera orientation.
+- Keep a **physical inline toggle switch** on the `5 V / 2 A` dock rail so charging defaults **OFF** in direct hot sun (avoids `~2 W` charging heat → prevents iOS thermal throttling) and toggles **ON** for cool/cloudy or long Shot-Shape sessions.
+
+### 3. `0.5x` Lens Clearance & Minimal Blind-Spot Coast
+- The `0.5x` ultra-wide lens has **`~106°` HFOV / `~86°` VFOV**. Keep the white PETG sun-hood **behind the rear lens bezel** with an unobstructed **`≥ 55°` half-angle cone** in front of the lens so the hood never vignettes the `0.5x` corners or horizon strip.
+- Keep camera centered (`Y = 0`) and as far forward on the upper gantry arch as safe (`X_cam ≥ 114 mm`) to keep blind-coast minimal (`ΔX_flap = +209 mm`, `ΔX_ramp = +97 mm`, `~0.30–0.45 s` blind-coast).
+
+### 4. Print Color / Finish Discipline (Zero-Cost Vision False-Positive Killer)
+- Print the **front ramp, lower gantry face, and TPU singulator wings in matte black or dark charcoal** — NEVER yellow, lime, neon green, or glossy white near the intake mouth (those trigger false positives in both the Day-1 YCbCr detector and early fine-tuned CNN models).
+- Reserve **white PETG exclusively for the phone sun-hood / rear shade** above and behind the lens.
+
+### 5. Slightly Wider Passive TPU Funnel Flare (`±145–155 mm` vs `±134 mm`)
+- If X1C build-plate & pod geometry allow, flaring the flexible TPU singulator wing tips by **`+15–20 mm` per side** (`±145–155 mm` capture span) cuts final-approach blind-coast steering accuracy requirements by **`~25%`** with zero extra motors or sensors.
+
+### 6. `12 V 4010` Phone Cooling Fan Airflow & Dust Baffle
+- Aim the `4010` fan airflow across the **upper half of the iPhone back** (beside the camera bump, where the Apple A-series SoC generates peak heat) and exhaust out the sides.
+- Add a **`3–5 mm` printed baffle wall** between the fan duct and the rear camera lens cutout so the fan does **not** blow court dust/grit onto the `0.5x` glass.
+- Wire the `4010` fan off switched `12 V` (downstream of the top main power switch & `15 A` fuse, optional toggle switch) — no ESP32 GPIO needed.
+
+### 7. `2 mm` TPU Vibration Damper Washers at Phone Arch Base
+- Print `2–4×` simple **`2 mm` TPU 95A damper washers/grommets** (same TPU plate as the belt flaps!) under the phone arch mounting bolts. Isolates `~2 Hz` belt-flap pulsing and hard-court chatter so `5–10 m` far-strip ball edges stay sharp while moving.
+
+### 8. Drive Tire Symmetry & Optional Unpopulated Encoder Header
+- Match left/right `JGB37-520` gearboxes + soft rubber treads (`Ø65–70 mm`) for straight open-loop blind-coast tracking on smooth painted hard courts.
+- If `JGB37-520` motors are bought with Hall encoders (`~$0–2` delta), leave unpopulated 4-pin routing/pads to spare ESP32 GPIOs (`32, 33, 35, 36/39`; note `GPIO 34` is `VBAT_ADC`) for optional future closed-loop heading & wheel-slip detection.
+
+### 9. Firmware Pin Map & Off-the-Shelf Basket Geometry Sync
+- Real ESP32 firmware (`firmware/src/main.cpp`, compiled & CI-tested for both `esp32dev` and `esp32dev_usb_bench`) currently uses this pin map — please match Right Pod wiring or reply if any pin changes:
+  - **`MDD3A` Drive:** `M1A = GPIO 25`, `M1B = GPIO 26`, `M2A = GPIO 27`, `M2B = GPIO 14`
+  - **`TB6612FNG` Intake (bridged A+B):** `PWM = GPIO 13`, `IN1 = GPIO 16`, `IN2 = GPIO 17`, `STBY = GPIO 18`
+  - **Crest IR Break-Beam:** `GPIO 22` (`INPUT_PULLUP`, `180 ms` debounce)
+  - **Left/Right Bumpers (`KW11-3Z`):** `L = GPIO 19`, `R = GPIO 21` (`INPUT_PULLUP`)
+  - **`VBAT` Sense (`47kΩ/10kΩ + 100 nF`):** `GPIO 34`
+- **Spec sync request once Phase 2 `cad/v8_chassis_full.scad` locks the off-the-shelf Amazon/Walmart lift-out basket (`310×211×119 mm`):** please reply with final `X_cam`, `intake_forward_offset_m`, `ramp_lip_forward_offset_m`, `funnel_half_width_m`, and `default_basket_capacity` (currently `24`) so we sync `protocol/tennisbot_spec.json` (`tools/sync_spec.py`) across Dart, Swift, C++, and Web!

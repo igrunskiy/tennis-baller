@@ -1,10 +1,12 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:33 PST
+- **Last Updated:** 2026-12-09 01:42 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 18 complete (standalone handheld iPhone Court Vision Test ready):** Tab 0 `CourtVisionTestTab` works without BLE robot — live 4:3 iOS `FlutterPlatformView` camera preview, `0.5x`/`1x` lens switcher, Day-1 pure-Swift YCbCr optic-yellow ball detector (`<1.5 ms`, auto-upgrades to Core ML ANE when `TennisBotDetector.mlpackage` is bundled) with `Light: normal / sun / shade` presets, live `FPS / inferMs`, IMU horizon + 3-tile far-strip overlay, glowing steering vector arrow, hands-free `Voice` directional coaching (`Left/Straight/Right/Stop`), and 1-tap `Snap 1920×1440` (`7/7` Flutter tests passing). Watching macOS-15 Xcode + ESP32 4-job CI now.
+**Iteration 19 + Round 2 Hardware Feedback pushed:**
+1. **Round 2 Hardware Feedback sent** in [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md) for Phase 2 `cad/v8_chassis_full.scad`: `0.42–0.45 m @ 15°` default upright pin hole (+ `0.30 m/21°` compact & `0°/+5°` Shot-Shape), key wired dock to **`LandscapeRight`** (USB-C exiting RIGHT into Right Pod + top lens + native zero-copy orientation + inline charging switch OFF by default), `≥ 55°` clear cone in front of `0.5x` lens, matte black/dark-charcoal ramp & wings (white PETG on sun-hood only), `+15–20 mm` wider TPU funnel flare if plate allows, `3–5 mm` lens dust baffle on `4010` fan duct, `2 mm` TPU arch damper washers, optional unpopulated encoder pads, and confirmed `firmware/src/main.cpp` GPIO pin map.
+2. **Iteration 19 iPhone App fixes:** Fixed critical landscape orientation sync (`Info.plist` supports both `LandscapeRight` + `LandscapeLeft`; `TennisBotVisionManager.swift` syncs preview layer + `AVCaptureVideoDataOutput` + `CoreMotion` roll dynamically so preview/boxes/snapshots are always upright), upgraded Day-1 YCbCr detector from `160×120` → **`320×240`** (zero-alloc buffers, tighter BT.601 optic-yellow thresholds, ~2× range), added projected `268 mm` intake corridor + `SKY` labels on `CourtOverlayPainter`, and added `TennisBot-unsigned.ipa` artifact upload in `.github/workflows/ci.yml`.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

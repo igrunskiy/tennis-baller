@@ -21,8 +21,16 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private let speech = AVSpeechSynthesizer()
   private let ciContext = CIContext()
   private var session: AVCaptureSession?
+  private var videoOutput: AVCaptureVideoDataOutput?
   private var eventSink: FlutterEventSink?
   fileprivate weak var activePreviewView: CameraPreviewContainerView?
+  private var isLandscapeLeft: Bool = false
+
+  // Reusable buffers for 320x240 YCbCr optic-yellow detector (zero per-frame heap allocs)
+  private let ycbcrGridW = 320
+  private let ycbcrGridH = 240
+  private var ycbcrMask = [Bool](repeating: false, count: 320 * 240)
+  private var ycbcrVisited = [Bool](repeating: false, count: 320 * 240)
 
   private var vnModel: VNCoreMLModel?
   private var useUltraWide: Bool = true
@@ -54,10 +62,38 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   fileprivate func attachPreview(_ view: CameraPreviewContainerView) {
     activePreviewView = view
     captureQueue.async { [weak self] in
-      guard let sess = self?.session else { return }
+      guard let self = self, let sess = self.session else { return }
       DispatchQueue.main.async {
         view.attach(session: sess)
+        self.syncOrientation()
       }
+    }
+  }
+
+  /// Synchronizes preview layer, video data output buffer, and CoreMotion roll sign
+  /// to the live UIInterfaceOrientation so camera preview, boxes, and snapshots are
+  /// always 100% upright and pixel-aligned in either landscape orientation.
+  fileprivate func syncOrientation() {
+    let applyOnMain = { [weak self] in
+      guard let self = self else { return }
+      let sceneOrientation = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first?.interfaceOrientation
+      let videoOrientation: AVCaptureVideoOrientation =
+        (sceneOrientation == .landscapeLeft) ? .landscapeLeft : .landscapeRight
+      let leftFlag = (videoOrientation == .landscapeLeft)
+      self.activePreviewView?.updateOrientation(videoOrientation)
+      self.captureQueue.async {
+        self.isLandscapeLeft = leftFlag
+        if let conn = self.videoOutput?.connection(with: .video), conn.isVideoOrientationSupported {
+          conn.videoOrientation = videoOrientation
+        }
+      }
+    }
+    if Thread.isMainThread {
+      applyOnMain()
+    } else {
+      DispatchQueue.main.async(execute: applyOnMain)
     }
   }
 
@@ -170,9 +206,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
     motionManager.startDeviceMotionUpdates(to: OperationQueue()) { [weak self] motion, _ in
       guard let self = self, let g = motion?.gravity else { return }
-      // Keyed landscape-left: camera faces -Z; downward tilt puts gravity on +Z.
+      // Camera faces -Z; tilting camera downward gives negative g.z in any landscape orientation.
       let pitchRad = atan2(-g.z, max(0.01, sqrt(g.x * g.x + g.y * g.y)))
-      let rollRad = atan2(g.y, max(0.01, -g.x))
+      let rollRad = self.isLandscapeLeft
+        ? atan2(g.y, max(0.01, -g.x))
+        : atan2(-g.y, max(0.01, g.x))
       self.latestPitchDownDeg = pitchRad * 180.0 / .pi
       self.latestRollDeg = rollRad * 180.0 / .pi
     }
@@ -239,13 +277,18 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       throw NSError(domain: "TennisBotVision", code: 3, userInfo: [NSLocalizedDescriptionKey: "Cannot add video output"])
     }
     captureSession.addOutput(output)
+    if let conn = output.connection(with: .video), conn.isVideoOrientationSupported {
+      conn.videoOrientation = isLandscapeLeft ? .landscapeLeft : .landscapeRight
+    }
 
     captureSession.commitConfiguration()
     captureSession.startRunning()
     session = captureSession
+    videoOutput = output
 
     DispatchQueue.main.async { [weak self] in
       self?.activePreviewView?.attach(session: captureSession)
+      self?.syncOrientation()
     }
   }
 
@@ -268,6 +311,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private func stopPipeline() {
     session?.stopRunning()
     session = nil
+    videoOutput = nil
     motionManager.stopDeviceMotionUpdates()
   }
 
@@ -372,9 +416,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
   }
 
-  /// Fast (<1.5 ms) pure-Swift YCbCr optic-yellow tennis ball detector for Day-1 court testing
+  /// Fast (<2 ms) pure-Swift 320x240 YCbCr optic-yellow tennis ball detector for Day-1 court testing
   /// before a fine-tuned Core ML `.mlpackage` is bundled. Reads bi-planar Y + CbCr directly with
-  /// zero RGB conversion.
+  /// zero RGB conversion and pre-allocated buffers.
   private func detectOpticYellowBalls(pixelBuffer: CVPixelBuffer) -> [[String: Any]] {
     CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
     defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
@@ -388,53 +432,54 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
     let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
 
-    let gridW = 160
-    let gridH = 120
+    let gridW = ycbcrGridW
+    let gridH = ycbcrGridH
+    let totalCells = gridW * gridH
     let stepX = max(1, yWidth / gridW)
     let stepY = max(1, yHeight / gridH)
 
     let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
     let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
 
-    // Lighting presets for real courts (bright noon sun vs normal vs tree shade)
+    // Calibrated full-range BT.601 YCbCr presets: catches sunlit/weathered/shaded optic-yellow
+    // while rejecting green grass (Cr<=111), blue/green court, white lines (Cb~128), & skin/clay (Cr>=149).
     let minY: UInt8
     let maxCb: UInt8
     let minCr: UInt8
     let maxCr: UInt8
     switch yellowPreset {
     case "sun":
-      minY = 155; maxCb = 100; minCr = 114; maxCr = 152
+      minY = 150; maxCb = 94; minCr = 115; maxCr = 142
     case "shade":
-      minY = 85; maxCb = 110; minCr = 108; maxCr = 162
+      minY = 82; maxCb = 106; minCr = 111; maxCr = 148
     default:
-      minY = 120; maxCb = 104; minCr = 112; maxCr = 156
+      minY = 115; maxCb = 100; minCr = 113; maxCr = 145
     }
 
-    var mask = [Bool](repeating: false, count: gridW * gridH)
     for gy in 0..<gridH {
       let py = min(yHeight - 1, gy * stepY)
       let uvRow = (py >> 1) * uvStride
       let yRow = py * yStride
+      let rowOffset = gy * gridW
       for gx in 0..<gridW {
         let px = min(yWidth - 1, gx * stepX)
         let yVal = yPtr[yRow + px]
         let uvIdx = uvRow + ((px >> 1) << 1)
         let cb = uvPtr[uvIdx]
         let cr = uvPtr[uvIdx + 1]
-        if yVal >= minY && cb <= maxCb && cr >= minCr && cr <= maxCr {
-          mask[gy * gridW + gx] = true
-        }
+        let idx = rowOffset + gx
+        ycbcrMask[idx] = (yVal >= minY && cb <= maxCb && cr >= minCr && cr <= maxCr)
+        ycbcrVisited[idx] = false
       }
     }
 
-    var visited = [Bool](repeating: false, count: gridW * gridH)
     var results: [[String: Any]] = []
     var queue = [Int]()
-    queue.reserveCapacity(64)
+    queue.reserveCapacity(128)
 
-    for idx in 0..<(gridW * gridH) {
-      if !mask[idx] || visited[idx] { continue }
-      visited[idx] = true
+    for idx in 0..<totalCells {
+      if !ycbcrMask[idx] || ycbcrVisited[idx] { continue }
+      ycbcrVisited[idx] = true
       queue.removeAll(keepingCapacity: true)
       queue.append(idx)
 
@@ -456,24 +501,28 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         if cy < minY { minY = cy }
         if cy > maxY { maxY = cy }
 
-        let neighbors = [
-          cx > 0 ? cur - 1 : -1,
-          cx + 1 < gridW ? cur + 1 : -1,
-          cy > 0 ? cur - gridW : -1,
-          cy + 1 < gridH ? cur + gridW : -1,
-        ]
-        for n in neighbors where n >= 0 {
-          if mask[n] && !visited[n] {
-            visited[n] = true
-            queue.append(n)
-          }
+        if cx > 0 {
+          let n = cur - 1
+          if ycbcrMask[n] && !ycbcrVisited[n] { ycbcrVisited[n] = true; queue.append(n) }
+        }
+        if cx + 1 < gridW {
+          let n = cur + 1
+          if ycbcrMask[n] && !ycbcrVisited[n] { ycbcrVisited[n] = true; queue.append(n) }
+        }
+        if cy > 0 {
+          let n = cur - gridW
+          if ycbcrMask[n] && !ycbcrVisited[n] { ycbcrVisited[n] = true; queue.append(n) }
+        }
+        if cy + 1 < gridH {
+          let n = cur + gridW
+          if ycbcrMask[n] && !ycbcrVisited[n] { ycbcrVisited[n] = true; queue.append(n) }
         }
       }
 
       let bw = maxX - minX + 1
       let bh = maxY - minY + 1
-      // Filter noise (too tiny) & giant walls/shirts (>35% width) & non-circular streaks
-      if count < 2 || bw > 48 || bh > 48 { continue }
+      // Filter 1-cell noise, giant walls/shirts (>30% width), & elongated streaks
+      if count < 2 || bw > 96 || bh > 96 { continue }
       let aspect = Double(bw) / Double(max(1, bh))
       if aspect < 0.45 || aspect > 2.2 { continue }
       let fillRatio = Double(count) / Double(bw * bh)
@@ -491,10 +540,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       ])
     }
 
-    // Keep top 12 largest/most confident candidates
+    // Keep top 16 most confident candidates
     results.sort { (($0["conf"] as? Double) ?? 0) > (($1["conf"] as? Double) ?? 0) }
-    if results.count > 12 {
-      results.removeSubrange(12..<results.count)
+    if results.count > 16 {
+      results.removeSubrange(16..<results.count)
     }
     return results
   }
@@ -635,6 +684,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
 final class CameraPreviewContainerView: UIView {
   private var previewLayer: AVCaptureVideoPreviewLayer?
+  var onLayoutSync: (() -> Void)?
 
   func attach(session: AVCaptureSession) {
     if previewLayer?.session === session { return }
@@ -642,16 +692,21 @@ final class CameraPreviewContainerView: UIView {
     let layer = AVCaptureVideoPreviewLayer(session: session)
     layer.videoGravity = .resize
     layer.frame = bounds
-    if let conn = layer.connection, conn.isVideoOrientationSupported {
-      conn.videoOrientation = .landscapeRight
-    }
     self.layer.insertSublayer(layer, at: 0)
     previewLayer = layer
+    onLayoutSync?()
+  }
+
+  func updateOrientation(_ orientation: AVCaptureVideoOrientation) {
+    if let conn = previewLayer?.connection, conn.isVideoOrientationSupported {
+      conn.videoOrientation = orientation
+    }
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
     previewLayer?.frame = bounds
+    onLayoutSync?()
   }
 }
 
@@ -662,6 +717,9 @@ final class TennisBotCameraPreviewView: NSObject, FlutterPlatformView {
     container = CameraPreviewContainerView(frame: frame)
     container.backgroundColor = .black
     super.init()
+    container.onLayoutSync = { [weak manager] in
+      manager?.syncOrientation()
+    }
     manager.attachPreview(container)
   }
 
