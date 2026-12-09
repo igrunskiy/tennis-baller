@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import analyze_flight_log  # noqa: E402
 import audit_edge_ops  # noqa: E402
 import e1_e3_offline_eval  # noqa: E402
 import sync_spec  # noqa: E402
@@ -40,6 +41,27 @@ class TestTools(unittest.TestCase):
             for t in tiles:
                 with Image.open(t) as im:
                     self.assertEqual(im.size, (640, 192))
+
+    def test_flight_log_and_sun_soak_analyzers(self):
+        flight_rows = [
+            {"t": 1000, "s": "scan", "f": "none", "l": 35, "r": -35, "i": 0, "cf": 4, "vb": 11800, "bc": 0},
+            {"t": 1067, "s": "chase", "f": "none", "l": 60, "r": 60, "i": 100, "cf": 4, "vb": 11650, "bc": 1},
+            {"t": 1134, "s": "fault", "f": "visionStale", "l": 0, "r": 0, "i": 0, "cf": 4, "vb": 11700, "bc": 1},
+        ]
+        fs = analyze_flight_log.summarize_flight_log(flight_rows)
+        self.assertEqual(fs["entries"], 3)
+        self.assertEqual(fs["balls_gained"], 1)
+        self.assertEqual(fs["vbat_min_mv"], 11650)
+        self.assertEqual(fs["faults"]["visionStale"], 1)
+
+        soak_rows = [
+            {"t": 0, "thermal": 0, "batt": 95, "pitch": 21.0},
+            {"t": 2700000, "thermal": 1, "batt": 70, "pitch": 21.1},
+        ]
+        ss = analyze_flight_log.summarize_sun_soak(soak_rows)
+        self.assertTrue(ss["pass_e5"])
+        self.assertEqual(ss["max_thermal"], "fair")
+        self.assertEqual(ss["battery_drop_pct"], 25)
 
 
 if __name__ == "__main__":

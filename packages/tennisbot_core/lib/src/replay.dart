@@ -85,7 +85,7 @@ Detection? projectWorldToCamera({
   );
 }
 
-/// Runs all 6 deterministic closed-loop court safety & collection scenarios.
+/// Runs all 8 deterministic closed-loop court safety & collection scenarios.
 List<ScenarioResult> runClosedLoopScenarios() {
   return [
     _scenarioS01MultiBallWithSlip(),
@@ -94,6 +94,8 @@ List<ScenarioResult> runClosedLoopScenarios() {
     _scenarioS04FarStripExploreAndCollect(),
     _scenarioS05NetAdjacentAntiLivelock(),
     _scenarioS06LowBatteryAndBasketFullLock(),
+    _scenarioS07WallArmBumpEscape(),
+    _scenarioS08FalsePositivePersonJitterResilience(),
   ];
 }
 
@@ -495,6 +497,133 @@ ScenarioResult _scenarioS06LowBatteryAndBasketFullLock() {
     name: 'BASKET_FULL & lowBattLatched hard-lock drive to zero',
     passed: ok,
     summary: 'full=${full.state.name}, low=${low.state.name}/${low.faultReason.name}',
+  );
+}
+
+ScenarioResult _scenarioS07WallArmBumpEscape() {
+  final fsm = BallChaseFsm();
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Left wall-arm micro-switch triggers -> 1-tick zero, then reverse <=0.35s, then right turn
+  bool sawInstantZero = false;
+  bool sawReverse = false;
+  bool sawRightTurn = false;
+  bool returnedToScan = false;
+
+  for (int step = 0; step < 30; step++) {
+    nowMs += 67;
+    final sw = step == 0 ? BleSpec.swLeftArm : 0;
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11700,
+        switchMask: sw,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: step,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(seq: step, timestampMs: nowMs, imu: imu, detections: const []),
+    ));
+    if (step == 0 && out.state == BotState.avoidObstacle && out.command.leftPct == 0) {
+      sawInstantZero = true;
+    }
+    if (out.note == 'avoid_reverse' && out.command.leftPct < 0 && out.command.rightPct < 0) {
+      sawReverse = true;
+    }
+    if (out.note == 'avoid_turn' && out.command.leftPct > out.command.rightPct) {
+      sawRightTurn = true;
+    }
+    if (step > 5 && out.state == BotState.scan) {
+      returnedToScan = true;
+      break;
+    }
+  }
+
+  final ok = sawInstantZero && sawReverse && sawRightTurn && returnedToScan;
+  return ScenarioResult(
+    id: 'S07',
+    name: 'Left wall-arm bump: 1-tick zero -> <=0.35s reverse -> right turn -> scan',
+    passed: ok,
+    summary: 'zero=$sawInstantZero rev=$sawReverse right=$sawRightTurn scan=$returnedToScan',
+  );
+}
+
+ScenarioResult _scenarioS08FalsePositivePersonJitterResilience() {
+  const pose = CameraPose();
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 21.0);
+  final ball = SimBall(1.6, 0.05);
+  double rx = 0, ry = 0, heading = 0;
+  int nowMs = 1000;
+  int falseStops = 0;
+  fsm.startAutonomous(nowMs);
+
+  // Inject single-frame false person hit every 6 frames (~16% isolated FP rate)
+  for (int step = 0; step < 180; step++) {
+    nowMs += 67;
+    final dx = ball.x - rx;
+    final dy = ball.y - ry;
+    final relF = dx * math.cos(heading) + dy * math.sin(heading);
+    final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+    final dets = <Detection>[];
+    final bDet = projectWorldToCamera(
+      cls: DetectionClass.tennisBall,
+      relForwardM: relF,
+      relRightM: relR,
+      pose: pose,
+      imu: imu,
+    );
+    if (bDet != null) dets.add(bDet);
+    if (step % 6 == 3) {
+      dets.add(const Detection(
+        cls: DetectionClass.person,
+        left: 0.4,
+        top: 0.3,
+        right: 0.6,
+        bottom: 0.60,
+        confidence: 0.55,
+      ));
+    }
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11700,
+        switchMask: 0,
+        ballCount: ball.collected ? 1 : 0,
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(seq: step, timestampMs: nowMs, imu: imu, detections: dets),
+    ));
+    if (out.state == BotState.pausedPerson) falseStops++;
+
+    final vL = (out.command.leftPct / 100.0) * 0.55;
+    final vR = (out.command.rightPct / 100.0) * 0.55;
+    final v = 0.5 * (vL + vR);
+    final omega = (vL - vR) / 0.28;
+    heading += omega * 0.067;
+    rx += v * math.cos(heading) * 0.067;
+    ry += v * math.sin(heading) * 0.067;
+
+    if (relF >= -0.08 && relF <= 0.22 && relR.abs() <= 0.14 && out.command.intakePct >= 50) {
+      ball.collected = true;
+      break;
+    }
+  }
+
+  final ok = falseStops == 0 && ball.collected;
+  return ScenarioResult(
+    id: 'S08',
+    name: 'Isolated single-frame person FPs incur 0 false stops (2-of-3 guard, V-4)',
+    passed: ok,
+    summary: 'falseStops=$falseStops collected=${ball.collected}',
   );
 }
 

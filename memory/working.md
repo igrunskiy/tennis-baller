@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:04 PST
+- **Last Updated:** 2026-12-09 01:09 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iterations 1–14 complete (`4/4` GitHub Actions CI green on V8.2 — Linux spec/Py/C++, Dart+Flutter, macOS-15 Xcode iOS, PlatformIO ESP32 `esp32dev` + `esp32dev_usb_bench`):** Iteration 14 added hardware `<= 1/500 s` shutter cap in `TennisBotVisionManager.swift` (kills scan blur, R13), `180 ms` IR ball-count debounce + instant 25 ms-throttled BLE event notify on arm/ball/fault edges in `firmware/` (5/5 C++17 suites), and `--attach-nms` metadata support in `tools/export_yolox_coreml.py`. Ready for physical V8.2 print/bench bring-up (`docs/bringup-checklist.md`) and Gate 0a E1/E3/E5 on iPhone.
+**Iterations 1–15 complete (`4/4` GitHub Actions CI green):** Full V8.2 end-to-end software stack built & verified across Linux, macOS-15 Xcode, and PlatformIO ESP32 — `protocol/tennisbot_spec.json` (5-way sync), `packages/tennisbot_core` (14/14 unit + 8/8 closed-loop S01–S08 scenarios + video replay), `app_flutter` (iOS OLED HUD, native Swift CoreBluetooth + headless `0.5x`/IMU/Core ML `.scaleFill`/`<=1/500s` shutter/voice/full-res E1 capture/E5 sun-soak logger, 4/4 tests), `firmware/` (V8.2 NimBLE + 180 ms IR debounce + instant event notify, 5/5 C++17 suites, Core 2.x/3.x clean), `web_controller/index.html`, `tools/` (`sync_spec`, `audit_edge_ops`, `e1_e3_offline_eval`, `export_yolox_coreml`, `analyze_flight_log`, 4/4 Python tests), and `docs/bringup-checklist.md` + `docs/gate1-yolox-training-recipe.md`. Ready for physical print, ESP32 flash, and iPhone court testing!
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

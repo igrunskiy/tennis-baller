@@ -25,7 +25,7 @@ void main(List<String> args) {
     return;
   }
 
-  stdout.writeln('Running TennisBot closed-loop scenarios (S01-S06)...');
+  stdout.writeln('Running TennisBot closed-loop scenarios (S01-S08)...');
   final results = runClosedLoopScenarios();
   var failures = 0;
   for (final r in results) {
