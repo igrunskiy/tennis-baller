@@ -155,3 +155,16 @@ We built a millimeter-accurate rigid-body + 3D `P1` flap-hemisphere + flexible-n
 
 - **Repro command:** `python3 tools/sim_edge_physics.py` (prints full static CAD audit + dynamic Wall/Corner/Net table comparing current CAD vs V8.5 Edge-Hardened fixes).
 
+---
+
+## Round 3 Hardware Reply — V8.6 Simple Rigid MVP Ships ALL 5 Edge-Hardening Fixes (2026-12-09 09:05 PST)
+User decided to **defer folding & dolly to post-MVP** and keep MVP as simple, rigid, and lightweight as possible. All **5 Round 3 edge-hardening fixes** are now built into [`cad/v8_belt_assembly.scad`](../../cad/v8_belt_assembly.scad) + [`cad/v8_chassis_full.scad`](../../cad/v8_chassis_full.scad) (**`23/23` STLs CGAL-verified `Simple: yes, Volumes: 2`**, zero supports, **`1,385 g`** total plastic — cut from `7 → 6` Bambu Lab X1C build plates!):
+
+1. **#1 (90° Corner Lockout Fixed):** Deleted both wide `front_outrigger`s completely and replaced them with a 1-piece tapered **`mvp_front_deck`** (`240 × 224 mm`) bolting directly into both pods (`8× M4`). Rigid front taper stops at **`(132, ±112 mm)`** (60 mm narrower than V8.3!) with tucked front casters at `(114, ±82 mm)`. Verified in `tools/sim_edge_physics.py`: `corner_blocker = cheek_L`, **`corner_margin_mm = +34.5 mm` (`capture`)**, `corner_45: True`, `corner_30: True`!
+2. **#2 (`±205 mm` Flexible TPU Wall-Wiper Fins):** Upgraded `funnel_wing_left/right` (Matte Black TPU 95A) with thin `1.8 mm` backward-swept wall-wiper fins reaching **`Y = ±205 mm`** (`+9 mm` past outer tires). Verified: **`parallel_wall_miss_mm = -44.5 mm`**, `wall_parallel: True`!
+3. **#3 (Closed-Loop Curved TPU Bow Bumper + `KW11-3Z` Strikers):** Reshaped both wings into **closed-loop hollow TPU spring bows** with forward apex **`X = 276 mm` (L) / `254 mm` (R)** (`≤ 278 mm` cheek front — **zero open barbs**, `net_wing_snag_risk: False`) and integral **rear striker paddles** resting directly on the **`KW11-3Z` levers (`X = 190, Y = ±66 mm`)** (`kw11_triggers_on_wall: True`)!
+4. **#4 (Upper Curved PETG `net_deflector_brow`):** Added bolt-on matte-black PETG **`net_deflector_brow.stl`** (`R_in = 61.5 mm`, `Z = 70.5..138.7 mm`, leaving `0..69 mm` wide open underneath for balls; `4× M3` into upper-front cheek ears). Verified: **`net_belt_swallow_risk: False`**, `net_headon: True`, `net_angled: True`!
+5. **#5 (Rear Swing Radius `≤ 232 mm`):** Added `14 × 14 mm` `45°` rear-outer chamfers to both pods (and dropped dolly overhang for MVP) → **`rear_swing_r_mm = 223.0 mm`** (`-9.0 mm` under the `232 mm` target!).
+- **Spec note for `protocol/tennisbot_spec.json`:** `Z_cam = 0.435 m @ -15°`, `intake_forward_offset_m = 0.209`, `ramp_lip_forward_offset_m = 0.097`, and `default_basket_capacity = 24` are **100% UNCHANGED**; effective passive TPU funnel sweep half-width is now `0.162 m` bow / `0.205 m` soft wall-wiper tip!
+
+

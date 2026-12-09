@@ -222,21 +222,44 @@ module motor_bracket() {
 
 // ----------------------------------------------------------------------------
 // 7. Bolt-On Matte-Black TPU 95A Asymmetric Singulator Wings (±150 mm flare!)
-//    IMPORTANT: Print in MATTE BLACK / CHARCOAL TPU (never yellow/lime near intake!)
-//    Lightweight 3.6 mm flexible blade: better wall-wiper compliance & -40% TPU time!
+// ----------------------------------------------------------------------------
+// 7. V8.6 Edge-Hardened Matte-Black TPU 95A Closed-Loop Bow Bumper + ±205 mm
+//    Flexible Wall-Wiper Fin + Integral KW11-3Z Striker (Round 3 #2 & #3!)
+//    • Zero open forward barb (X_max <= 276 mm flush w/ cheek -> never snags net!)
+//    • Soft 1.8 mm backward-swept wiper fin reaches Y = ±205 mm (+9 mm past tires!)
+//    • Closed-loop return arm presses KW11-3Z lever at (190, ±66) on any wall hit!
+//    IMPORTANT: Print in MATTE BLACK / CHARCOAL TPU (rear external spool ONLY!)
 // ----------------------------------------------------------------------------
 module funnel_wing(is_left = true) {
     s = is_left ? 1 : -1;
-    // Left narrows into Y=+43 throat at X=240 (+34 mm ahead of Right @ X=206!)
-    // Flared to Y = ±150 mm (Round 2 vision feedback: -25% blind-coast steering error!)
-    pts = is_left
-        ? [[204, 43], [240, 43], [296, 150], [292.4, 152.2], [236.4, 46.8], [204, 46.8]]
-        : [[204, -43], [208, -43], [262, -150], [258.4, -152.2], [204.4, -46.8], [204, -46.8]];
+    // Closed-loop hollow bow (built from thin flexible 3.4 mm front + 2.4 mm return)
+    // + 1.8 mm soft backward-swept wall-wiper tail out to Y = ±205 mm!
+    // Left maintains +22 mm asymmetric double-ball singulator lead over Right!
+    dx = is_left ? 22.0 : 0.0;
     color("#18181b")
     difference() {
-        translate([0, 0, 4])
-        linear_extrude(height = 42)
-            polygon(pts);
+        union() {
+            translate([0, 0, 4])
+            linear_extrude(height = 40)
+                union() {
+                    // 1) Cheek mounting flange (X=204..222, Y=43..47)
+                    polygon([[204, s*43], [222, s*43], [222, s*47], [204, s*47]]);
+                    // 2) Front singulator flare -> rounded outer bow (NO open forward barb!)
+                    hull() { translate([214 + dx, s*44.8]) circle(d = 3.6, $fn = 16); translate([252 + dx, s*150]) circle(d = 3.6, $fn = 16); }
+                    hull() { translate([252 + dx, s*150]) circle(d = 3.6, $fn = 16); translate([254 + dx, s*162]) circle(d = 3.6, $fn = 16); }
+                    hull() { translate([254 + dx, s*162]) circle(d = 3.6, $fn = 16); translate([242 + dx, s*168]) circle(d = 3.6, $fn = 16); }
+                    // 3) Closed-loop bow return arm back to KW11-3Z striker @ (190, ±66)
+                    hull() { translate([242 + dx, s*168]) circle(d = 2.8, $fn = 16); translate([204, s*112]) circle(d = 2.8, $fn = 16); }
+                    hull() { translate([204, s*112]) circle(d = 2.8, $fn = 16); translate([192, s*74]) circle(d = 3.2, $fn = 16); }
+                    // 4) Integral KW11-3Z striker paddle (presses switch lever at X=188..194, Y=±62..±72!)
+                    hull() { translate([192, s*74]) circle(d = 4.0, $fn = 16); translate([190, s*60]) circle(d = 4.0, $fn = 16); }
+                    // 5) Thin compliant spring tie back to cheek root (1.8 mm flex hinge!)
+                    hull() { translate([192, s*74]) circle(d = 2.0, $fn = 12); translate([204, s*46.5]) circle(d = 2.0, $fn = 12); }
+                    // 6) Soft 1.8 mm backward-swept flexible TPU wall-wiper fin -> Y = ±205 mm!
+                    hull() { translate([248 + dx, s*162]) circle(d = 2.2, $fn = 14); translate([214 + dx, s*204]) circle(d = 1.8, $fn = 14); }
+                }
+        }
+        // 2× M3 mounting holes to cheek front
         for (hz = [15, 33])
             translate([212, s * 45, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.3, h = 14, center = true);
@@ -256,7 +279,60 @@ module arch_damper_tpu() {
 }
 
 // ----------------------------------------------------------------------------
-// 8. 1-Piece Low-Profile X1C Gantry Cheek (~224 × 214 mm, Truss-Lightweighted!)
+// 7c. V8.6 Upper Curved PETG Net-Deflector Brow (Round 3 #4 — ~18 g, 0 supports!)
+//     Shrouds upper front arc of P1 (Z = 70..140 mm, R = 63 mm = +6 mm ahead of
+//     flaps) while leaving Z = 0..69 mm 100% open for Ø67 mm tennis balls!
+//     Slack tennis net mesh glides smoothly OVER the brow instead of winding in.
+//     Prints ON ITS SIDE (flat on Y = -53) -> ZERO overhangs, ZERO supports!
+// ----------------------------------------------------------------------------
+module net_deflector_brow() {
+    r_in  = 61.5;   // +4.6 mm clear of 56.9 mm P1 flap tip arc!
+    r_out = 64.8;   // 3.3 mm stiff matte-black PETG shell
+    span_y = chute_w + 2*cheek_t; // 98.0 mm outer cheek-to-cheek span
+    ear_t  = 4.0;
+
+    // 2D curved brow profile in (X, Z) relative to P1 (264.8, 73.9)
+    // Angles from -3° (Z=70.5 mm -> +3.5 mm above 67 mm ball!) to +90° (Z=138.7 mm)
+    n_seg = 20;
+    outer_pts = [for (i = [0 : n_seg]) let(a = -3 + i * (93 / n_seg)) [r_out*cos(a), r_out*sin(a)]];
+    inner_pts = [for (i = [n_seg : -1 : 0]) let(a = -3 + i * (93 / n_seg)) [r_in*cos(a), r_in*sin(a)]];
+    brow_poly = concat(outer_pts, inner_pts);
+
+    color("#27272a")
+    difference() {
+        union() {
+            // Curved upper brow bridging both cheeks (Y = -49 .. +49)
+            translate([p1[0], 0, p1[1]])
+            rotate([90, 0, 0])
+            linear_extrude(height = span_y + 2*ear_t, center = true)
+                polygon(brow_poly);
+
+            // Twin side mounting ears overlapping outer cheeks for 2× M3 bolts per side!
+            for (s = [-1, 1]) {
+                translate([p1[0], s * (span_y/2 + ear_t/2), p1[1]])
+                rotate([90, 0, 0])
+                linear_extrude(height = ear_t, center = true)
+                    polygon([
+                        [r_in*cos(-3), r_in*sin(-3)],
+                        [r_out*cos(-3), r_out*sin(-3)],
+                        [r_out*cos(45), r_out*sin(45)],
+                        [r_out*cos(90), r_out*sin(90)],
+                        [-18, 42], [-18, 22], [12, 6]
+                    ]);
+            }
+        }
+        // 2× M3 bolt holes per side matching gantry_cheek upper-front brow holes!
+        for (s = [-1, 1]) {
+            translate([p1[0] + 6, s * (span_y/2 + ear_t/2), p1[1] + 12]) rotate([90, 0, 0])
+                cylinder(d = 3.3, h = ear_t + 4, center = true);
+            translate([p1[0] - 10, s * (span_y/2 + ear_t/2), p1[1] + 30]) rotate([90, 0, 0])
+                cylinder(d = 3.3, h = ear_t + 4, center = true);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 8. 1-Piece Low-Profile X1C Gantry Cheek (~220 × 214 mm, Truss-Lightweighted!)
 // ----------------------------------------------------------------------------
 module gantry_cheek(is_right = true) {
     side = is_right ? -1 : 1;
@@ -268,7 +344,7 @@ module gantry_cheek(is_right = true) {
             rotate([90, 0, 0])
             linear_extrude(height = cheek_t, center = true)
                 polygon([
-                    [ramp_x0 + 18, 10], [p1[0] + 17, p1[1] - 12], [p1[0] + 13, p1[1] + 17],
+                    [ramp_x0 + 18, 10], [p1[0] + 13.2, p1[1] - 12], [p1[0] + 13.0, p1[1] + 17],
                     [p2[0] + 14, p2[1] + 16], [p2[0] - 16, p2[1] + 16],
                     [58, ramp_z1 + 18], [58, ramp_z1 - 8], [ramp_x0 - 4, 10]
                 ]);
@@ -276,7 +352,6 @@ module gantry_cheek(is_right = true) {
         }
 
         // Truss weight-saving cutouts in unloaded central web (-35% mass & print time!)
-        // Keeps >= 14 mm solid border around P1, P2, IR bore, and ramp bolt holes!
         translate([0, yc, 0])
         rotate([90, 0, 0])
         linear_extrude(height = cheek_t + 4, center = true) {
@@ -306,11 +381,17 @@ module gantry_cheek(is_right = true) {
         translate([p1[0] + 10*tx, yc, p1[1] + 10*tz])
             rotate([0, 90 - ramp_ang, 0]) cylinder(d = 4.2, h = 24, center = true);
 
+        // 2× M3 upper-front mounting holes for bolt-on PETG net_deflector_brow! (Round 3 #4)
+        translate([p1[0] + 6, yc, p1[1] + 12]) rotate([90, 0, 0])
+            cylinder(d = 3.3, h = cheek_t + 4, center = true);
+        translate([p1[0] - 10, yc, p1[1] + 30]) rotate([90, 0, 0])
+            cylinder(d = 3.3, h = cheek_t + 4, center = true);
+
         // Unobstructed IR break-beam ball counter bore at top crest (5.2 mm)
         translate([64, yc, ramp_z1 + 10]) rotate([90, 0, 0])
             cylinder(d = 5.2, h = cheek_t + 4, center = true);
 
-        // 2× M3 front mount holes for bolt-on TPU singulator funnel wings
+        // 2× M3 front mount holes for bolt-on TPU singulator bow wings
         for (hz = [15, 33])
             translate([212, yc, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.4, h = cheek_t + 4, center = true);
@@ -338,6 +419,7 @@ if (PART == "assembly") {
     gantry_cheek(true);
     funnel_wing(true);
     funnel_wing(false);
+    net_deflector_brow();
     translate([p2[0], -(chute_w/2 + cheek_t + 26), p2[1]]) rotate([-90, 0, 0]) motor_bracket();
 
     for (P = [p1, p2]) {
@@ -367,5 +449,6 @@ else if (PART == "slotted_ramp")       slotted_ramp();
 else if (PART == "funnel_wing_left")   translate([0, 0, -4]) funnel_wing(true);
 else if (PART == "funnel_wing_right")  translate([0, 0, -4]) funnel_wing(false);
 else if (PART == "arch_damper_tpu")    arch_damper_tpu();
+else if (PART == "net_deflector_brow") translate([0, 0, (chute_w/2 + cheek_t + 4)]) rotate([90, 0, 0]) translate([-p1[0], 0, -p1[1]]) net_deflector_brow();
 else if (PART == "gantry_cheek_left")  rotate([90, 0, 0]) gantry_cheek(false);
 else if (PART == "gantry_cheek_right") rotate([-90, 0, 0]) gantry_cheek(true);

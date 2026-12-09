@@ -17,13 +17,19 @@ PARTS=(
   "funnel_wing_left"
   "funnel_wing_right"
   "arch_damper_tpu"
+  "net_deflector_brow"
   "gantry_cheek_left"
   "gantry_cheek_right"
 )
 
+echo "Exporting ${#PARTS[@]} Phase 1 V8.6 Edge-Hardened STLs..."
 for p in "${PARTS[@]}"; do
-  echo "Exporting $p.stl..."
-  openscad -D "PART=\"$p\"" -o "$OUT/$p.stl" "$SCAD"
+  log="$(openscad -D "PART=\"$p\"" -o "$OUT/$p.stl" "$SCAD" 2>&1)"
+  simple="$(echo "$log" | grep -o 'Simple:[[:space:]]*[a-z]*' | tail -1 || true)"
+  vols="$(echo "$log" | grep -o 'Volumes:[[:space:]]*[0-9]*' | tail -1 || true)"
+  echo "  ✓ ${p}.stl | ${simple:-?} | ${vols:-?}"
+  if [[ "$simple" != *"yes"* ]] || [[ "$vols" != *"2"* ]]; then
+    echo "    [WARN] Manifold check needs inspection for ${p}:"
+    echo "$log" | tail -10
+  fi
 done
-
-ls -lh "$OUT"
