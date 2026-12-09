@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:30 PST
-- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56` (merged with `16aecaf4` Hardware/CAD)
+- **Last Updated:** 2026-12-09 01:33 PST
+- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 17 complete (handheld iPhone Court Vision Test mode ready for Xcode install):** Added Tab 0 `CourtVisionTestTab` (works standalone without BLE robot!) backed by native iOS `FlutterPlatformView` (`com.tennisbot/camera_preview` live 4:3 viewfinder), `0.5x` / `1x` lens switcher, built-in Day-1 pure-Swift YCbCr optic-yellow tennis ball detector (<1.5 ms, auto-upgrades to Core ML ANE when `TennisBotDetector.mlpackage` is bundled), IMU horizon + 3-tile far-strip overlay, glowing steering vector arrow (`← TURN LEFT / ↑ MOVE STRAIGHT / → TURN RIGHT` + `L/R/Belt %`), and 1-tap `Snap 1920×1440` (`7/7` Flutter tests passing). Watching macOS-15 Xcode CI build now.
+**Iteration 18 complete (standalone handheld iPhone Court Vision Test ready):** Tab 0 `CourtVisionTestTab` works without BLE robot — live 4:3 iOS `FlutterPlatformView` camera preview, `0.5x`/`1x` lens switcher, Day-1 pure-Swift YCbCr optic-yellow ball detector (`<1.5 ms`, auto-upgrades to Core ML ANE when `TennisBotDetector.mlpackage` is bundled) with `Light: normal / sun / shade` presets, live `FPS / inferMs`, IMU horizon + 3-tile far-strip overlay, glowing steering vector arrow, hands-free `Voice` directional coaching (`Left/Straight/Right/Stop`), and 1-tap `Snap 1920×1440` (`7/7` Flutter tests passing). Watching macOS-15 Xcode + ESP32 4-job CI now.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

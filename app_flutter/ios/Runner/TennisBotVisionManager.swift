@@ -27,10 +27,12 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var vnModel: VNCoreMLModel?
   private var useUltraWide: Bool = true
   private var forceOpticYellow: Bool = false
+  private var yellowPreset: String = "normal" // "sun" | "normal" | "shade"
 
   private var seq: Int = 0
   private var farTileIndex: Int = 0
   private var lastProcessedTime: CFTimeInterval = 0
+  private var prevEmitTime: CFTimeInterval = 0
   private var targetFps: Double = 15.0
 
   // Pending full-res snapshot request (E1 / Gate 1 dataset capture, R18)
@@ -106,6 +108,12 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       let mode = (call.arguments as? String) ?? "auto"
       captureQueue.async { [weak self] in
         self?.forceOpticYellow = (mode == "optic_yellow")
+        DispatchQueue.main.async { result(true) }
+      }
+    case "setYellowPreset":
+      let preset = (call.arguments as? String) ?? "normal"
+      captureQueue.async { [weak self] in
+        self?.yellowPreset = preset
         DispatchQueue.main.async { result(true) }
       }
     case "speak":
@@ -297,6 +305,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     var detections: [[String: Any]] = []
     var farBearingRad: Double? = nil
     let usingCoreMl = (vnModel != nil && !forceOpticYellow)
+    let t0 = CACurrentMediaTime()
 
     if !thermalCritical {
       if let model = vnModel, usingCoreMl {
@@ -334,6 +343,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       }
     }
 
+    let t1 = CACurrentMediaTime()
+    let inferMs = (t1 - t0) * 1000.0
+    let fps = prevEmitTime > 0 ? min(60.0, 1.0 / max(0.001, t1 - prevEmitTime)) : targetFps
+    prevEmitTime = t1
+
     var payload: [String: Any] = [
       "seq": seq,
       "tsMs": tsMs,
@@ -343,6 +357,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       "hfovDeg": hfovDeg,
       "vfovDeg": vfovDeg,
       "detector": usingCoreMl ? "coreml" : "optic_yellow",
+      "inferMs": inferMs,
+      "fps": fps,
       "thermalState": thermalRaw,
       "thermalCritical": thermalCritical,
       "detections": detections,
@@ -380,6 +396,20 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
     let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
 
+    // Lighting presets for real courts (bright noon sun vs normal vs tree shade)
+    let minY: UInt8
+    let maxCb: UInt8
+    let minCr: UInt8
+    let maxCr: UInt8
+    switch yellowPreset {
+    case "sun":
+      minY = 155; maxCb = 100; minCr = 114; maxCr = 152
+    case "shade":
+      minY = 85; maxCb = 110; minCr = 108; maxCr = 162
+    default:
+      minY = 120; maxCb = 104; minCr = 112; maxCr = 156
+    }
+
     var mask = [Bool](repeating: false, count: gridW * gridH)
     for gy in 0..<gridH {
       let py = min(yHeight - 1, gy * stepY)
@@ -391,9 +421,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         let uvIdx = uvRow + ((px >> 1) << 1)
         let cb = uvPtr[uvIdx]
         let cr = uvPtr[uvIdx + 1]
-        // Optic-yellow tennis ball signature in full-range YCbCr:
-        // bright (Y >= 120), strongly anti-blue (Cb <= 104), green-yellow Cr (112..156)
-        if yVal >= 120 && cb <= 104 && cr >= 112 && cr <= 156 {
+        if yVal >= minY && cb <= maxCb && cr >= minCr && cr <= maxCr {
           mask[gy * gridW + gx] = true
         }
       }

@@ -97,20 +97,34 @@ void main() {
     expect(stopAdv.leftPct, 0);
   });
 
-  testWidgets('Vision Test tab opens by default, switches 0.5x/1x, and shows vector on ball',
+  testWidgets(
+      'Vision Test tab opens by default, switches 0.5x/1x & Light presets, and speaks vector cues',
       (WidgetTester tester) async {
-    final ctrl = BotController(transport: MockBotTransport());
+    final spoken = <String>[];
+    final ctrl = BotController(
+      transport: MockBotTransport(),
+      onSpeak: spoken.add,
+    );
     addTearDown(ctrl.dispose);
 
     await tester.pumpWidget(TennisBotApp(controller: ctrl));
     expect(find.text('TAP START CAMERA'), findsOneWidget);
     expect(find.text('Lens: 0.5x'), findsOneWidget);
+    expect(find.text('Light: normal'), findsOneWidget);
 
     await tester.tap(find.text('Lens: 0.5x'));
     await tester.pump();
     expect(find.text('Lens: 1x'), findsOneWidget);
 
-    // Inject a ball on the right -> steering banner updates live
+    await tester.tap(find.text('Light: normal'));
+    await tester.pump();
+    expect(find.text('Light: sun'), findsOneWidget);
+
+    await tester.tap(find.text('Voice'));
+    await tester.pump();
+    expect(find.text('Voice ON'), findsOneWidget);
+
+    // Inject a ball on the right -> steering banner updates & speaks "Right"
     ctrl.injectTestVisionFrame(const VisionFrame(
       seq: 1,
       timestampMs: 1000,
@@ -128,5 +142,6 @@ void main() {
     ));
     await tester.pump();
     expect(find.textContaining('TURN RIGHT'), findsOneWidget);
+    expect(spoken, contains('Right'));
   });
 }

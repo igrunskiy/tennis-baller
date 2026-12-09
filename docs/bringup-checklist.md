@@ -1,5 +1,18 @@
 # TennisBot V8.2 — End-to-End Hardware, Firmware & iPhone Bring-Up Checklist
 
+## 0. Test Ball Detection & Steering Vectors on iPhone Today (No Robot Needed)
+1. On macOS with Xcode installed, plug in your iPhone (`iOS 16+`):
+   ```bash
+   cd app_flutter && flutter pub get && open ios/Runner.xcworkspace
+   ```
+2. Select your Apple ID under **Runner → Signing & Capabilities** (free Apple ID works for 7-day local installs) and hit **Run (▶)**.
+3. Walk onto a tennis court and open **Tab 1: Vision Test** (opens by default):
+   - Tap **Start Cam** — the built-in Day-1 optic-yellow detector runs immediately at `< 1.5 ms` (no trained model required yet; automatically upgrades to Core ML ANE once `TennisBotDetector.mlpackage` is bundled).
+   - Hold the iPhone in **landscape** at `~0.30 m` or `~0.42 m` height tilted `~15–21°` down.
+   - Watch the live **cyan IMU horizon**, **bounding boxes with distance (m) & pixel width**, and the **glowing steering vector arrow** (`← TURN LEFT / ↑ MOVE STRAIGHT / → TURN RIGHT` + `L/R/Belt %`).
+   - Tap **Voice** to hear hands-free `"Left / Straight / Right"` cues while holding the phone near ground level.
+   - Tap **Lens: 0.5x / 1x** and **Light: normal / sun / shade** to compare lenses and lighting live, and **Snap 1920** to save full-res frames into the iOS **Files** app (`On My iPhone → TennisBot → captures/`).
+
 ## 1. Flash & Bench-Test the ESP32 (Zero Xcode Needed)
 1. Install PlatformIO CLI (`pip install platformio` or VS Code PlatformIO extension).
 2. **USB-only bench test (no LiPo connected):**

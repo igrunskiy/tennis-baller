@@ -119,8 +119,13 @@ class BotController extends ChangeNotifier {
   bool _visionRunning = false;
   bool _useUltraWide = true;
   String _activeDetector = 'optic_yellow';
+  String _yellowPreset = 'normal';
   double _liveHfovDeg = 106.0;
   double _liveVfovDeg = 86.0;
+  double _liveInferMs = 0.0;
+  double _liveFps = 0.0;
+  bool _voiceCoaching = false;
+  int _lastCoachSpokenMs = 0;
   final List<String> _sunSoakSamples = <String>[];
   int _lastSunSoakSampleMs = 0;
   bool _sunSoakActive = false;
@@ -162,6 +167,8 @@ class BotController extends ChangeNotifier {
       _activeDetector = ev.detector;
       _liveHfovDeg = ev.hfovDeg;
       _liveVfovDeg = ev.vfovDeg;
+      _liveInferMs = ev.inferMs;
+      _liveFps = ev.fps;
       if (_sunSoakActive && (ev.frame.timestampMs - _lastSunSoakSampleMs) >= 60000) {
         _lastSunSoakSampleMs = ev.frame.timestampMs;
         _sunSoakSamples.add(
@@ -189,8 +196,12 @@ class BotController extends ChangeNotifier {
   bool get visionRunning => _visionRunning;
   bool get useUltraWide => _useUltraWide;
   String get activeDetector => _activeDetector;
+  String get yellowPreset => _yellowPreset;
   double get liveHfovDeg => _liveHfovDeg;
   double get liveVfovDeg => _liveVfovDeg;
+  double get liveInferMs => _liveInferMs;
+  double get liveFps => _liveFps;
+  bool get voiceCoaching => _voiceCoaching;
   bool get sunSoakActive => _sunSoakActive;
   int get sunSoakSampleCount => _sunSoakSamples.length;
   String exportSunSoakJsonl() => _sunSoakSamples.join('\n');
@@ -219,6 +230,28 @@ class BotController extends ChangeNotifier {
     _liveVfovDeg = _useUltraWide ? 86.0 : 54.0;
     await visionBridge?.setLens(ultraWide: _useUltraWide);
     notifyListeners();
+  }
+
+  Future<void> cycleYellowPreset() async {
+    const order = ['normal', 'sun', 'shade'];
+    _yellowPreset = order[(order.indexOf(_yellowPreset) + 1) % order.length];
+    await visionBridge?.setYellowPreset(_yellowPreset);
+    notifyListeners();
+  }
+
+  void toggleVoiceCoaching() {
+    _voiceCoaching = !_voiceCoaching;
+    notifyListeners();
+  }
+
+  /// Speaks hands-free directional coaching when holding phone at 0.30 m robot height.
+  void maybeSpeakCoaching(String cue) {
+    if (!_voiceCoaching) return;
+    final now = _nowMs();
+    if (now - _lastCoachSpokenMs < 1600) return;
+    _lastCoachSpokenMs = now;
+    onSpeak?.call(cue);
+    visionBridge?.speak(cue);
   }
 
   Future<void> setDetectorMode(String mode) async {

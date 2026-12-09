@@ -86,6 +86,8 @@ class NativeVisionEvent {
   final double hfovDeg;
   final double vfovDeg;
   final String detector; // 'coreml' or 'optic_yellow'
+  final double inferMs;
+  final double fps;
   final int thermalState; // 0=nominal, 1=fair, 2=serious, 3=critical
   final bool thermalCritical;
   final int? batteryPct;
@@ -96,6 +98,8 @@ class NativeVisionEvent {
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
     this.detector = 'optic_yellow',
+    this.inferMs = 0.0,
+    this.fps = 15.0,
     this.thermalState = 0,
     required this.thermalCritical,
     this.batteryPct,
@@ -113,6 +117,8 @@ class NativeVisionEvent {
     final hfov = (raw['hfovDeg'] as num?)?.toDouble() ?? 106.0;
     final vfov = (raw['vfovDeg'] as num?)?.toDouble() ?? 86.0;
     final detector = (raw['detector'] as String?) ?? 'optic_yellow';
+    final inferMs = (raw['inferMs'] as num?)?.toDouble() ?? 0.0;
+    final fps = (raw['fps'] as num?)?.toDouble() ?? 15.0;
     final thermalState = (raw['thermalState'] as num?)?.toInt() ?? 0;
     final thermal = (raw['thermalCritical'] as bool?) ?? (thermalState >= 3);
     final batteryPct = (raw['batteryPct'] as num?)?.toInt();
@@ -149,6 +155,8 @@ class NativeVisionEvent {
       hfovDeg: hfov,
       vfovDeg: vfov,
       detector: detector,
+      inferMs: inferMs,
+      fps: fps,
       thermalState: thermalState,
       thermalCritical: thermal,
       batteryPct: batteryPct,
@@ -181,6 +189,8 @@ class IosVisionBridge {
       (await _method.invokeMethod<bool>('setLens', ultraWide)) ?? false;
   Future<bool> setDetectorMode(String mode) async =>
       (await _method.invokeMethod<bool>('setDetectorMode', mode)) ?? false;
+  Future<bool> setYellowPreset(String preset) async =>
+      (await _method.invokeMethod<bool>('setYellowPreset', preset)) ?? false;
   Future<void> speak(String phrase) async {
     await _method.invokeMethod<bool>('speak', phrase);
   }

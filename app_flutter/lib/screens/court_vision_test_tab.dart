@@ -173,6 +173,19 @@ class CourtVisionTestTab extends StatelessWidget {
     final advice = computeSteeringAdvice(frame: frame, pose: pose);
     final isIosDevice = !kIsWeb && Platform.isIOS;
 
+    if (ctrl.voiceCoaching && frame != null) {
+      final cue = advice.headline.contains('PERSON')
+          ? 'Stop'
+          : (advice.headline.contains('LEFT')
+              ? 'Left'
+              : (advice.headline.contains('RIGHT')
+                  ? 'Right'
+                  : (advice.headline.contains('STRAIGHT')
+                      ? 'Straight'
+                      : 'No ball')));
+      ctrl.maybeSpeakCoaching(cue);
+    }
+
     return SafeArea(
       child: Column(
         children: [
@@ -196,7 +209,8 @@ class CourtVisionTestTab extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${advice.detail} · ${ctrl.activeDetector} · ${ctrl.useUltraWide ? "0.5x" : "1x"} (${pose.hfovDeg.toStringAsFixed(0)}°)',
+                        '${advice.detail} · ${ctrl.activeDetector} · ${ctrl.useUltraWide ? "0.5x" : "1x"} (${pose.hfovDeg.toStringAsFixed(0)}°)'
+                        '${ctrl.liveFps > 0 ? " · ${ctrl.liveFps.toStringAsFixed(0)}fps/${ctrl.liveInferMs.toStringAsFixed(1)}ms" : ""}',
                         style: const TextStyle(
                           fontSize: 11,
                           fontFamily: 'monospace',
@@ -206,15 +220,28 @@ class CourtVisionTestTab extends StatelessWidget {
                     ],
                   ),
                 ),
-                Text(
-                  'IMU ${ctrl.currentImu.pitchDownDeg.toStringAsFixed(0)}°',
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                    color: ctrl.tiltWithinTolerance
-                        ? const Color(0xFFCCFF00)
-                        : const Color(0xFFF59E0B),
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'IMU ${ctrl.currentImu.pitchDownDeg.toStringAsFixed(0)}°',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        color: ctrl.tiltWithinTolerance
+                            ? const Color(0xFFCCFF00)
+                            : const Color(0xFFF59E0B),
+                      ),
+                    ),
+                    if (ctrl.currentImu.rollDeg.abs() > 20)
+                      const Text(
+                        'HOLD LANDSCAPE',
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFFF3B30)),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -314,6 +341,19 @@ class CourtVisionTestTab extends StatelessWidget {
                   OutlinedButton(
                     onPressed: ctrl.toggleLens,
                     child: Text('Lens: ${ctrl.useUltraWide ? "0.5x" : "1x"}'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: ctrl.cycleYellowPreset,
+                    child: Text('Light: ${ctrl.yellowPreset}'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    icon: Icon(
+                        ctrl.voiceCoaching ? Icons.volume_up : Icons.volume_off,
+                        size: 16),
+                    label: Text(ctrl.voiceCoaching ? 'Voice ON' : 'Voice'),
+                    onPressed: ctrl.toggleVoiceCoaching,
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton(
