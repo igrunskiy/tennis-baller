@@ -29,6 +29,7 @@
 ## Tooling & Build Notes
 - Remote Antigravity cloud VMs run Linux (Ubuntu 24.04): ESP32 PlatformIO firmware, Python ML/physics scripts, OpenSCAD CAD, Web Bluetooth controller, and Dart/Flutter logic unit tests run directly here; iOS `.ipa` builds, Xcode code signing, and physical iPhone deployment require macOS.
 - Keep `AGENTS.md` under 8 KB and follow the 5-minute git sync rule (`git pull --rebase origin main` before edits, commit & push memory updates promptly).
+- **Subagent Model & Quota Tiering (User Preference):** Match subagent models to task complexity to stretch quota cleanly — use `flash` / `flash_lite` for scaffolding, unit tests, fixture/trace generation, UI wiring, and quick lookups; reserve `pro` / `inherit` for deep architecture, native Swift/Kotlin CoreML/LiteRT glue, safety-critical FSM invariants, and complex debugging. Reuse idle subagents via `send_message` when continuing their track.
 
 ## Learned Lessons
 1. **ITF Tennis Ball Real Physics (`Ø 67.0 mm`, `65.4–68.6 mm` tol, `58 g`, `~80 N` @ 6–7 mm compression):**
