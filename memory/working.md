@@ -1,7 +1,7 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:15 PST
-- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
+- **Last Updated:** 2026-12-09 01:28 PST
+- **Last Updated By:** Conversation `16aecaf4-76d1-4b79-b376-2900d7b4fac1` (Hardware/CAD)
 
 ## Active Objective
 **Iterations 1–16 complete (`4/4` GitHub Actions CI green):** Full V8.2 end-to-end software stack built & verified across Linux, macOS-15 Xcode, and PlatformIO ESP32 — `protocol/tennisbot_spec.json` (5-way sync), `packages/tennisbot_core` (14/14 unit + 8/8 closed-loop S01–S08 scenarios + video replay), `app_flutter` (iOS OLED HUD, zero-dependency `SettingsStore` persisting DIY polarity & E1 mount presets, native Swift CoreBluetooth + headless `0.5x`/IMU/Core ML `.scaleFill`/`<=1/500s` shutter/voice/full-res E1 capture/E5 sun-soak logger, 5/5 tests), `firmware/` (V8.2 NimBLE + 180 ms IR debounce + instant event notify, 5/5 C++17 suites, Core 2.x/3.x clean), `web_controller/index.html`, `tools/` (`sync_spec`, `audit_edge_ops`, `e1_e3_offline_eval`, `export_yolox_coreml`, `analyze_flight_log`, 4/4 Python tests), and `docs/bringup-checklist.md` + `docs/gate1-yolox-training-recipe.md`. Ready for physical V8.2 print, ESP32 flash, and iPhone court testing!
@@ -57,16 +57,21 @@
   - Layer A sim cut.
   - Near pass + horizon-strip far pass.
   - Candidate models: YOLOX-Tiny (default), YOLOv9-MIT with a P2 head, RTMDet-tiny.
-- [x] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) (replied 2026-12-09 00:33 PST with V8 Overhead Flighted-Belt geometry, capture specs, and confirmation of all R11/BLE/mast/fuse requests).
+- [x] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) (replied 2026-12-09 00:33 PST with V8.2 Low-Profile Overhead Flighted-Belt geometry, capture specs, and confirmation of all R11/BLE/mast/fuse requests).
 - [ ] **Which iPhone model(s)** the user will test on.
-- [x] **Final pickup mechanism lock-in:** Locked in **V8 Twin-GT2 Overhead Flighted-Belt** ([ADR-0005](decisions/0005-pickup-mechanism-tradeoffs.md) Accepted; X1C-ready CAD in [`cad/v8_belt_assembly.scad`](../cad/v8_belt_assembly.scad) + [`cad/export_v8_stls.sh`](../cad/export_v8_stls.sh)). User owns **Bambu Lab X1 Carbon (`256 × 256 mm`)**.
-- [ ] **Repo code layout:** Migrate `/home/antigravity/tennis_bot_v1` firmware into `igrunskiy/tennis-baller/firmware/` aligned with `protocol/tennisbot_spec.json` and R11 electrical fixes.
+- [x] **Final pickup mechanism lock-in:** Locked in **V8.2 Low-Profile Twin-GT2 Overhead Flighted-Belt** ([ADR-0005](decisions/0005-pickup-mechanism-tradeoffs.md) Accepted; X1C-ready CAD in [`cad/v8_belt_assembly.scad`](../cad/v8_belt_assembly.scad), 10/10 verified STLs in `cad/stl_v8_phase1/`, BOM in [`docs/BOM_SHOPPING_LIST.md`](../docs/BOM_SHOPPING_LIST.md)). User owns **Bambu Lab X1 Carbon (`256 × 256 mm`)**.
+- [x] **Phase 2 Chassis options LOCKED IN (2026-12-09):** Default **`3S 11.1V 5000mAh` XT60** LiPo (`≤ 158 × 50 × 36 mm` bay in Left Pod), **`12 V 4010` phone cooling fan** in white PETG sun-hood, **switchable wired `5 V / 2 A` USB-C charging dock**, and a free **`0°` level tilt detent** (alongside `15° / 21°`) on the phone arch for future Shot-Shape Recording Mode.
+
+## Post-MVP Backlog (Optional Features)
+- **Sideline / Net-Post Shot-Shape Recording Mode** *(requested 2026-12-09)*:
+  - Robot drives to a safe sideline (preferred) or behind-net-post vantage point, brakes/locks wheels, pivots to frame the player/baseline/net, and records `60–120 fps` video (1x or 0.5x) for shot-shape analysis (ball arc, net clearance, bounce depth, spin/pace proxy, and swing mechanics), then resumes ball pickup between drills.
+  - **Free Day-1 hardware readiness (Phase 2 CAD):** add a `0°` level (and `+5°` up) tilt detent hole alongside the `15° / 21°` downward pickup detents on the foldable phone arch so no reprint is needed later.
+  - **Safety note:** avoid dead-center front-of-net placement where hard groundstrokes can strike the phone; prefer sideline or behind the net post (or an optional clear polycarbonate bumper shield).
+- **Return-to-Cart (`tennis_cart` class) & Android LiteRT port** (deferred post-MVP per ADR-0006).
 
 ## Next Actions
-1. Revise `docs/app-requirements-and-design.md` to v1.1 (incorporating D1–D7 + red-team fixes), reconcile `architecture.md`, and write `protocol/tennisbot_spec.json` draft.
-2. Gate 0a: write the slimmed E1/E3/E5 phone experiment protocols and scripts (tripod at 0.30/0.45 m, 15°/21°; YOLOX-Tiny / YOLOv9-MIT-P2 / RTMDet-tiny on target iPhone; sun soak).
-3. Gate 0b (hardware conversation): lock pickup (Scoop-Flip bench test), review [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md), and migrate firmware/CAD into the repo.
-4. Allowed now: build `packages/tennisbot_core` (lean 8-state FSM, tracker, BLE codec) with `dart test`, thresholds in metres, and safety fixes R5/R9/R10/R14.
+1. Hardware conversation: build Phase 2 V8.2 full-chassis OpenSCAD (`cad/v8_chassis_full.scad` + X1C STLs) with `5000 mAh` Left Pod bay, Right Pod electronics, split lift-out basket, `4010` fan-cooled white phone sun-hood + `90°` USB-C dock channel + `15° / 21° / 0°` arch detents.
+2. User physical bring-up: order Phase 1 BOM (~$21), print Plate 1–3 on Bambu Lab X1C (`cad/README_X1C_PRINTING.md`), run 50-ball pickup test (`>= 95%` @ 10.0 V), and run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
 
 ## Recent Session Handoffs
 - [2026-12-09-iterations-7-to-16.md](sessions/2026-12-09-iterations-7-to-16.md) — Iterations 7–16: V8.2 geometry sync, iOS `<=1/500s` shutter/voice/E1 full-res capture/E5 sun-soak/`SettingsStore`, ESP32 Core 3.x + IR debounce + instant notify, `8/8` scenarios, `4/4` CI green (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).

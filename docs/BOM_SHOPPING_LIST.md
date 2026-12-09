@@ -2,7 +2,7 @@
 
 > **Aligned with:** `cad/v8_belt_assembly.scad` (V8.2 Low-Profile `42°` ramp, `500-2GT-10` belts, `50T` pulleys), `firmware/src/main.cpp` (Iteration 12 ESP32 Core 3.x + R11 electrical fixes), and `protocol/tennisbot_spec.json`.
 >
-> **Total DIY Cost:** **~$125–$165** (all-fast US shipping) or **~$95–$115** (hybrid AliExpress Choice + local battery) — comfortably under the **$200** target!
+> **Total DIY Cost:** **~$145–$185** (all-fast US shipping, incl. 5000mAh battery + phone cooling fan + wired charging dock) or **~$110–$135** (hybrid AliExpress Choice + local battery) — still comfortably under the **$200** target!
 >
 > **Order Strategy:** Buy **Phase 1 (~$21)** + filament first so you can print and pass the 50-ball pickup test on your **Bambu Lab X1 Carbon** before ordering the Phase 2 drive & battery parts.
 
@@ -30,9 +30,9 @@
 
 ---
 
-## 3. Phase 2 — Drive, Electronics, Sensors & Power (~$95–$130)
+## 3. Phase 2 — Drive, Electronics, Cooling, Sensors & Power (~$115–$155)
 
-*Updated to match sibling app/firmware thread (`firmware/src/main.cpp` Iteration 12 & R11 electrical fixes): `47k/10k + 100nF` divider, `15 A` fuse, top main power switch, **phone charging buck (`IP6505`) omitted by default** to avoid sun overheating!*
+*Updated to match sibling app/firmware thread (`firmware/src/main.cpp` Iteration 12+ & R11 electrical fixes) + user Phase 2 upgrades: `3S 5000mAh` XT60 default battery, `12 V` 4010 phone cooling fan inside the white PETG shade hood, switchable wired `5 V / 2 A` USB-C hold-charging dock, `47k/10k + 100nF` divider, `15 A` fuse, and top main power switch.*
 
 ### Drive & Rolling Hardware
 | Item | Qty | Exact Spec | Est. Cost | Where to Order |
@@ -50,13 +50,15 @@
 | **Throat IR Counter** | 1× | **`5 mm` IR Break-Beam Sensor Pair** (`3.3–5.5 V`, open-collector NPN, fits our `5.2 mm` crest bores!) | $4–$6 | [Adafruit 5mm IR Break Beam (#2168)](https://www.adafruit.com/product/2168) · [Amazon 5mm IR Break Beam (`B0DX1FVDF2`)](https://www.amazon.com/dp/B0DX1FVDF2) |
 | **Wall-Arm Switches** | 2× *(buy 5–10pk)* | **`KW11-3Z` SPDT Micro-Switch** with long hinge/roller lever | $3–$6 | [Amazon `KW11-3Z` Long Lever Search](https://www.amazon.com/s?k=KW11-3Z+micro+limit+switch+long+lever) |
 
-### Power, Safety & Phone Clamp
+### Power, Cooling, Charging Dock & Safety
 | Item | Qty | Exact Spec | Est. Cost | Where to Order |
 | :--- | :---: | :--- | :---: | :--- |
-| **Battery (3S LiPo, XT60)** | 1× | **`3S 11.1V 3000–3300mAh`** LiPo w/ **native XT60 plug** (`≤ 140 × 45 × 26 mm` to fit Left Pod bay; ~45–60 min runtime) | $19–$32 | [CNHL 3300mAh 3S 40C XT60 (`136×44×24 mm`)](https://chinahobbyline.com/products/cnhl-3300mah-11-1v-3s-40c-lipo-battery-with-xt60-plug) · [Powerhobby 3000mAh 3S 50C XT60 (`101×35×26 mm`)](https://www.powerhobby.com/products/powerhobby-3s-11-1v-3000mah-50c-lipo-battery-w-xt60-connector-plug) · [Turnigy 3300mAh 3S Shorty XT60 (HobbyKing, `~110 mm`)](https://hobbyking.com/en_us/turnigy-3300mah-3s-11-1v-30c-shorty.html) · [Amazon `3S 11.1V 3300mAh XT60` Search](https://www.amazon.com/s?k=3S+11.1V+3300mAh+LiPo+XT60) |
-| **LiPo Balance Charger** | 1× | **AC Balance Charger w/ XT60** (plugs straight into wall; skip if you already own an RC charger) + optional LiPo fire-safe bag | $16–$25 | [ToolKitRC M4AC 30W AC XT60 (GetFPV, ~$16)](https://www.getfpv.com/batteries/battery-chargers/toolkitrc-m4ac-30w-2-5a-compact-ac-balance-charger-xt60.html) · [SkyRC B6 Neo USB-C PD XT60 (RaceDayQuads)](https://www.racedayquads.com/products/skyrc-b6-neo-200w-10a-1-6s-dc-smart-charger-xt60) · [Amazon 3S LiPo Charger Search](https://www.amazon.com/s?k=3S+LiPo+balance+charger+XT60) |
+| **Battery (3S LiPo, XT60)** | 1× | **`3S 11.1V 5000mAh`** *(default)* soft-case LiPo w/ **native XT60 plug** (`≤ 158 × 50 × 36 mm` to fit Phase 2 Left Pod; **~70–145 min** runtime, ~70–95 min with phone charging ON). *Lighter `3000–3300mAh` XT60 also fits w/ foam spacer.* | $28–$40 | [Turnigy Rapid 5000mAh 3S XT60 (`136×44×33.5 mm`, HobbyKing)](https://hobbyking.com/turnigy-rapid-5000mah-3s-11-1v-100c-lipo-battery-pack-w-xt60-connector.html) · [Gens Ace 5000mAh 3S XT60 (`154×43×25 mm`)](https://www.rcfox.de/en/GACE-GEA503S60X6GT-Gens-Ace-G-Tech-Smart-LiPo-Battery-5000-mAh-3S1P-111-V-60C-Softcase-XT60-Plug-JST-XH-Balance-Plug) · [Rhino 5000mAh 3S XT60 (`156×49×27 mm`, HobbyKing)](https://hobbyking.com/rhino-5000mah-3s-20c-lipo-battery-pack-w-xt60.html) · [Amazon `3S 11.1V 5000mAh XT60` Search](https://www.amazon.com/s?k=3S+11.1V+5000mAh+LiPo+XT60) |
+| **LiPo Balance Charger** | 1× | **AC Balance Charger w/ XT60** *(plugs straight into wall; skip if you already own an RC charger; optional \$10 LiPo safe bag)* | $16–$48 | [ToolKitRC M4AC 30W AC XT60 (GetFPV, ~$16)](https://www.getfpv.com/batteries/battery-chargers/toolkitrc-m4ac-30w-2-5a-compact-ac-balance-charger-xt60.html) · [SkyRC B6 Neo USB-C PD XT60 (RaceDayQuads)](https://www.racedayquads.com/products/skyrc-b6-neo-200w-10a-1-6s-dc-smart-charger-xt60) · [Amazon 3S LiPo Charger Search](https://www.amazon.com/s?k=3S+LiPo+balance+charger+XT60) |
+| **Phone Cooling Fan** | 1× | **`12 V 40×40×10 mm` (4010)** brushless cooling fan, 2-pin (`~0.10 A`, wires directly to switched 3S rail — no extra regulator; blows across phone back inside white PETG sun-hood) | $3–$5 | [Amazon `4010 12V` Brushless Cooling Fan Search](https://www.amazon.com/s?k=4010+12V+brushless+cooling+fan+2+pin) · [AliExpress `4010 12V` Fan Search](https://www.aliexpress.com/w/wholesale-4010-12v-fan.html) |
+| **Phone Charging Dock** | 1 set | **`12 V → 5 V 2–3 A` USB-C buck** (`IP6505` / `SW3518` or fixed 5 V USB-C) + **short `90°` USB-C/Lightning cable** (`20–30 cm`) + **mini SPST toggle switch** *(wired only — never Qi wireless; flip OFF on extreme heat days)* | $7–$11 | [Amazon 12V to USB-C Buck Module Search](https://www.amazon.com/s?k=12V+to+5V+USB-C+buck+converter+module+IP6505) · [Amazon Short 90-Degree USB-C Cable Search](https://www.amazon.com/s?k=short+90+degree+USB-C+cable+1ft) |
 | **5V Logic Buck** | 1× | **`MP1584EN` 5V Fixed (or Adjustable) 3A Buck** *(tune to `5.00 V` w/ multimeter if adjustable!)* | $2–$6 | [Amazon `MP1584` Fixed 5V Buck Search](https://www.amazon.com/s?k=MP1584EN+5V+fixed+buck+converter) |
 | **Fuse + Main Switch** | 1 each | **`15 A` slow-blow inline blade fuse holder** + **20 A top-mounted main rocker/toggle switch** *(doubles as physical E-stop)* + **XT60 male pigtail** | $6–$8 | [Amazon 15A Inline Fuse + 20A Rocker + XT60 Search](https://www.amazon.com/s?k=XT60+pigtail+15A+inline+blade+fuse+20A+rocker+switch) |
 | **Battery Sense Passives** | 1 set | **`47 kΩ`** resistor + **`10 kΩ`** resistor (`1/4 W` 1%) + **`100 nF` (0.1 µF)** ceramic capacitor *(exact match to `firmware/src/main.cpp` R11 fix!)* | $1–$3 | [Amazon Resistor + 100nF Cap Kit Search](https://www.amazon.com/s?k=47k+10k+resistor+100nF+capacitor+kit) |
-| **Phone Clamp** | 1× | **Spring car phone clamp** with standard **`17 mm` ball socket** *(fits our printed `17 mm` ball head)* | $4–$7 | [Amazon 17mm Ball Socket Phone Clamp Search](https://www.amazon.com/s?k=17mm+ball+phone+mount+clamp+replacement) |
+| **Phone Clamp** | 1× | **Spring car phone clamp** with standard **`17 mm` ball socket** *(fits our printed `17 mm` ball head w/ `15° / 21° / 0°` detents)* | $4–$7 | [Amazon 17mm Ball Socket Phone Clamp Search](https://www.amazon.com/s?k=17mm+ball+phone+mount+clamp+replacement) |
 | **Wiring & Misc** | 1 lot | 16 AWG silicone wire (power), 22 AWG hookup wire (signals), Dupont jumpers, heat-shrink tubing | $8 | [Amazon 16AWG + 22AWG Silicone Wire Search](https://www.amazon.com/s?k=16AWG+22AWG+silicone+wire+kit) |

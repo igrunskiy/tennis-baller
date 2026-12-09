@@ -21,7 +21,7 @@ Unloading requires **zero servos**: balls drop into the top of a deep **removabl
 - **Vision Model (Permissive Apache/MIT/BSD Code & Weights Only — ADR-0006):**
   - Pure CNNs only (100% Apple Neural Engine; AGPL YOLO26/YOLOE and deformable-attention RF-DETR/D-FINE rejected by `tools/audit_edge_ops.py`).
   - Gate 0a E3 shortlist: **YOLOX-Tiny** (Apache-2.0, default), **YOLOv9-t P2** (MIT stride-4 head, self-trained weights), **RTMDet-tiny** (Apache-2.0).
-  - 3 MVP classes: `tennisBall`, `person` (including close-range legs/shoes), `tennisNet`. (`tennis_cart` / return-to-cart deferred post-MVP.)
+  - 3 MVP classes: `tennisBall`, `person` (including close-range legs/shoes), `tennisNet`. (`tennis_cart` / return-to-cart and optional **Sideline / Net-Post Shot-Shape Recording Mode** for ball-arc/net-clearance/bounce-depth analysis deferred post-MVP.)
 - **Mode-Scoped Autonomy & Safety (`BallChaseFsm`):**
   - States: `idle`, `manual`, `pausedUser`, `pausedPerson`, `scan`, `chase`, `blindCoast`, `avoidObstacle`, `basketFull`, `fault`.
   - **Mode scoping:** `manual` enforces only ESTOP, BLE link, and low battery (bench testing never hijacked by `person`). `idle`, `pausedUser`, `basketFull`, and `fault` hard-lock `(0, 0, 0)` with no auto-resume.
@@ -54,11 +54,12 @@ Unloading requires **zero servos**: balls drop into the top of a deep **removabl
   - Driven at upper pulley `P2` by `1× JGA25-370 12V 150 RPM` (`0.21 m/s` @ `10.0 V`, **`6.9×` torque margin** w/ 2 balls + `2×` drag, 1 flap every `0.48 s`, continuous feed) via `4 → 8 mm` rigid aluminum coupler (`motor_bracket`) to `Ø 8 mm` steel shaft in `4× 608ZZ` bearings (**zero radial load on gearbox**).
   - Printable CAD + all 10 verified X1C STLs: [`cad/v8_belt_assembly.scad`](../../cad/v8_belt_assembly.scad), [`cad/README_X1C_PRINTING.md`](../../cad/README_X1C_PRINTING.md).
 - **Power Tree & Phone Thermal:**
-  - `3S 11.1V 3300mAh LiPo` (XT60) → **`15 A` slow-blow fuse** → **Top-Mounted Main Power Switch** (doubles as instant physical cutoff) →
+  - `3S 11.1V 5000mAh LiPo` *(default, XT60, `≤ 158 × 50 × 36 mm` in Left Pod; ~70–145 min runtime)* → **`15 A` slow-blow fuse** → **Top-Mounted Main Power Switch** (doubles as instant physical cutoff) →
     - `Cytron MDD3A VIN` (drive motors)
     - `TB6612FNG VM` (intake motor)
     - `MP1584` 5V buck (tuned to `5.00 V` w/ multimeter) → `ESP32 VIN` + `IR Break-Beam 5V` (`ESP32 3V3` → `TB6612 VCC/STBY`)
-    - **Phone charging OFF by default** (`IP6505` dropped to save cost and `~2 W` charging heat in sun; white PETG shade hood over screen + rear air gap).
+    - **`12 V 40×40×10 mm` (4010) brushless phone cooling fan** (`~0.10 A`, direct off switched 3S rail) mounted in white PETG sun-shade hood blowing across the phone backplate (~4–5× forced convection).
+    - **Switchable wired `5 V / 2 A` USB-C hold-charging dock** (`12 V → 5 V` buck + `90°` short cable + manual SPST cutoff toggle switch for extreme heat days; never Qi wireless).
     - `47kΩ / 10kΩ` + `100 nF` divider → `GPIO 34` (`9.9 V` cutoff after `≥ 1 s` sag dwell, latches until `≥ 10.5 V`).
 - **ESP32 GPIO Pin Map:**
   - Left Drive (`MDD3A`): `GPIO 25`, `GPIO 26`
