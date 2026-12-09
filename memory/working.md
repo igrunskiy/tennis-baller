@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:55 PST
+- **Last Updated:** 2026-12-09 00:59 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 12 pushed:** Fixed ESP32 Arduino Core 3.x LEDC API (`ledcAttach` + `ledcWrite(pin, duty)` with 2.x fallback) caught by real PlatformIO CI (`esp32dev` + `esp32dev_usb_bench`); `ios-build-check` on macOS-15 already passed with full-res snapshot capture + E5 sun-soak logger. Watching all 4 CI jobs turn green.
+**Iteration 13 complete:** Synced `protocol/tennisbot_spec.json` and `packages/tennisbot_core` (`CameraPose`) to the hardware thread's brand-new **V8.2 Low-Profile** dimensions (`+209 mm` flap edge, `+97 mm` ramp lip, `±134 mm` singulator wings, `24`-ball default) and added end-to-end [`docs/bringup-checklist.md`](../docs/bringup-checklist.md). Watching full 4-job CI (Linux spec/Py/C++, Dart+Flutter, macOS-15 Xcode iOS, and PlatformIO ESP32) turn 4/4 green.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

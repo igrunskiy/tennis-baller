@@ -51,11 +51,11 @@
     "mount_height_range_m": [0.30, 0.45],
     "pitch_down_deg": 21.0,
     "pitch_tolerance_deg": 3.0,
-    "intake_forward_offset_m": 0.203,
-    "ramp_lip_forward_offset_m": 0.084,
-    "funnel_half_width_m": 0.150,
+    "intake_forward_offset_m": 0.209,
+    "ramp_lip_forward_offset_m": 0.097,
+    "funnel_half_width_m": 0.134,
     "intake_lateral_offset_m": 0.0,
-    "status": "v8_belt_locked_awaiting_e1_height"
+    "status": "v8_2_low_profile_locked_awaiting_e1_height"
   },
   "safety_and_fsm": {
     "vision_freshness_ms_normal": 250,
