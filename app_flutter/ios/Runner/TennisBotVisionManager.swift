@@ -163,9 +163,18 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         vfovDeg = 2.0 * atan(tan(0.5 * fovH * .pi / 180.0) * aspect) * 180.0 / .pi
       }
     }
-    // Cap shutter <= 1/500 s when bright enough to kill scan motion blur (R13)
+    // Cap shutter <= 1/500 s (clamped to format limits) to kill scan motion blur (R13)
     if device.isExposureModeSupported(.continuousAutoExposure) {
       device.exposureMode = .continuousAutoExposure
+      let desired = CMTime(value: 1, timescale: 500)
+      let clamped = CMTimeClampToRange(
+        desired,
+        range: CMTimeRangeFromTimeToTime(
+          start: device.activeFormat.minExposureDuration,
+          end: device.activeFormat.maxExposureDuration
+        )
+      )
+      device.activeMaxExposureDuration = clamped
     }
     if device.isLockingFocusWithCustomLensPositionSupported {
       device.setFocusModeLocked(lensPosition: 0.88, completionHandler: nil)

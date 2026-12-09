@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:59 PST
+- **Last Updated:** 2026-12-09 01:04 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 13 complete:** Synced `protocol/tennisbot_spec.json` and `packages/tennisbot_core` (`CameraPose`) to the hardware thread's brand-new **V8.2 Low-Profile** dimensions (`+209 mm` flap edge, `+97 mm` ramp lip, `±134 mm` singulator wings, `24`-ball default) and added end-to-end [`docs/bringup-checklist.md`](../docs/bringup-checklist.md). Watching full 4-job CI (Linux spec/Py/C++, Dart+Flutter, macOS-15 Xcode iOS, and PlatformIO ESP32) turn 4/4 green.
+**Iterations 1–14 complete (`4/4` GitHub Actions CI green on V8.2 — Linux spec/Py/C++, Dart+Flutter, macOS-15 Xcode iOS, PlatformIO ESP32 `esp32dev` + `esp32dev_usb_bench`):** Iteration 14 added hardware `<= 1/500 s` shutter cap in `TennisBotVisionManager.swift` (kills scan blur, R13), `180 ms` IR ball-count debounce + instant 25 ms-throttled BLE event notify on arm/ball/fault edges in `firmware/` (5/5 C++17 suites), and `--attach-nms` metadata support in `tools/export_yolox_coreml.py`. Ready for physical V8.2 print/bench bring-up (`docs/bringup-checklist.md`) and Gate 0a E1/E3/E5 on iPhone.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

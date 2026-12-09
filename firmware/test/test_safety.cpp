@@ -90,6 +90,36 @@ int main() {
     assert(t2.ball_count == 0 && (t2.status_flags & kStatusResetEpochAck) != 0);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 4 SUITES PASSED\n");
+  // 5. 180 ms IR ball-count debounce & instant urgent telemetry flagging
+  {
+    SafetyController sc;
+    send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, 1000);
+    sc.step(1000, 11800, 0);
+    sc.build_telemetry();
+    assert(!sc.has_urgent_telem());
+
+    // First real ball at t=1050 -> increments count to 1 & flags urgent telem
+    sc.step(1050, 11800, kSwThroatIr);
+    assert(sc.has_urgent_telem());
+    assert(sc.build_telemetry().ball_count == 1);
+    assert(!sc.has_urgent_telem());
+
+    // Flutter/bounce 40 ms later (t=1090) must NOT double-count!
+    sc.step(1070, 11800, 0);
+    sc.step(1090, 11800, kSwThroatIr);
+    assert(sc.build_telemetry().ball_count == 1);
+
+    // Second real ball >180 ms later (t=1300) increments to 2
+    sc.step(1200, 11800, 0);
+    send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, 1300);
+    sc.step(1300, 11800, kSwThroatIr);
+    assert(sc.build_telemetry().ball_count == 2);
+
+    // Arm switch hit immediately sets urgent telem flag for low-latency bump reflex
+    sc.step(1320, 11800, kSwLeftArm);
+    assert(sc.has_urgent_telem());
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 5 SUITES PASSED\n");
   return 0;
 }

@@ -101,12 +101,16 @@ class SafetyController {
       }
     }
 
-    // 2. Throat IR ball counting & jam / basket-full disambiguation (R11)
+    // 2. Throat IR ball counting (180 ms debounce against flap/ball bounce) & jam/full check (R11)
     const bool ir_blocked = (switch_mask & kSwThroatIr) != 0;
     if (ir_blocked && !prev_ir_blocked_) {
       ir_block_start_ms_ = now_ms;
-      if (ball_count_ < 255) ball_count_++;
-      if (ball_count_ >= basket_capacity_) basket_full_ = true;
+      if (!has_counted_ball_ || (now_ms - last_ball_count_ms_) >= 180) {
+        has_counted_ball_ = true;
+        last_ball_count_ms_ = now_ms;
+        if (ball_count_ < 255) ball_count_++;
+        if (ball_count_ >= basket_capacity_) basket_full_ = true;
+      }
     } else if (!ir_blocked) {
       ir_block_start_ms_ = 0;
     }
@@ -136,7 +140,14 @@ class SafetyController {
     // 3. Watchdog check (450 ms)
     watchdog_stop_ = !has_received_cmd_ || ((now_ms - last_cmd_ms_) > kWatchdogMs);
 
-    // 4. Hard safety cutoffs
+    // 4. Track urgent state change (arm switch hit, ball count, fault flags) for instant notify
+    const uint8_t cur_sf = compute_status_flags();
+    if (switch_mask != last_notified_sw_ || ball_count_ != last_notified_balls_ ||
+        cur_sf != last_notified_sf_) {
+      urgent_telem_pending_ = true;
+    }
+
+    // 5. Hard safety cutoffs
     if (estop_latched_ || watchdog_stop_ || low_batt_latched_ || chute_jam_latched_) {
       return MotorOut{0, 0, 0};
     }
@@ -148,14 +159,14 @@ class SafetyController {
     return MotorOut{last_cmd_.left_pct, last_cmd_.right_pct, last_cmd_.intake_pct};
   }
 
+  bool has_urgent_telem() const { return urgent_telem_pending_; }
+
   TelemState build_telemetry() {
-    uint8_t sf = 0;
-    if (estop_latched_) sf |= kStatusEstopLatched;
-    if (watchdog_stop_) sf |= kStatusWatchdogStop;
-    if (low_batt_latched_) sf |= kStatusLowBattLatched;
-    if (chute_jam_latched_) sf |= kStatusChuteJam;
-    if (basket_full_) sf |= kStatusBasketFull;
-    if (reset_epoch_ack_) sf |= kStatusResetEpochAck;
+    const uint8_t sf = compute_status_flags();
+    last_notified_sw_ = last_switch_mask_;
+    last_notified_balls_ = ball_count_;
+    last_notified_sf_ = sf;
+    urgent_telem_pending_ = false;
     return TelemState{
         last_vbat_mv_,
         last_switch_mask_,
@@ -175,6 +186,17 @@ class SafetyController {
   }
 
  private:
+  uint8_t compute_status_flags() const {
+    uint8_t sf = 0;
+    if (estop_latched_) sf |= kStatusEstopLatched;
+    if (watchdog_stop_) sf |= kStatusWatchdogStop;
+    if (low_batt_latched_) sf |= kStatusLowBattLatched;
+    if (chute_jam_latched_) sf |= kStatusChuteJam;
+    if (basket_full_) sf |= kStatusBasketFull;
+    if (reset_epoch_ack_) sf |= kStatusResetEpochAck;
+    return sf;
+  }
+
   bool usb_bench_mode_;
   uint8_t basket_capacity_;
 
@@ -190,6 +212,8 @@ class SafetyController {
 
   bool prev_ir_blocked_ = false;
   uint32_t ir_block_start_ms_ = 0;
+  bool has_counted_ball_ = false;
+  uint32_t last_ball_count_ms_ = 0;
   bool unjam_reversing_ = false;
   uint32_t unjam_start_ms_ = 0;
   uint8_t unjam_attempts_ = 0;
@@ -201,6 +225,10 @@ class SafetyController {
 
   uint16_t last_vbat_mv_ = 0;
   uint8_t last_switch_mask_ = 0;
+  uint8_t last_notified_sw_ = 0;
+  uint8_t last_notified_balls_ = 0;
+  uint8_t last_notified_sf_ = 0;
+  bool urgent_telem_pending_ = false;
   uint8_t seq_ = 0;
 };
 

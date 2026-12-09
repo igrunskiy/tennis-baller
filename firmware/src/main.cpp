@@ -171,7 +171,10 @@ void loop() {
   write_mdd3a_channel(kPinDriveR1, 2, kPinDriveR2, 3, out.right_pct);
   write_intake_tb6612(out.intake_pct);
 
-  if (g_ble_connected && (now - g_last_telem_ms) >= kTelemPeriodMs) {
+  const uint32_t since_telem = now - g_last_telem_ms;
+  const bool send_periodic = since_telem >= kTelemPeriodMs;
+  const bool send_urgent = g_safety.has_urgent_telem() && since_telem >= 25;
+  if (g_ble_connected && (send_periodic || send_urgent)) {
     g_last_telem_ms = now;
     uint8_t buf[6];
     SafetyController::encode_telemetry(g_safety.build_telemetry(), buf);
