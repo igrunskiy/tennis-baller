@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
 import 'ios_platform_bridge.dart';
+import 'settings_store.dart';
 
 /// Abstract BLE transport seam so MockBotTransport runs offline/in tests and
 /// a native iOS CoreBluetooth / flutter_blue_plus adapter plugs in cleanly.
@@ -93,7 +94,8 @@ class MockBotTransport implements BotTransport {
 class BotController extends ChangeNotifier {
   final BotTransport transport;
   final IosVisionBridge? visionBridge;
-  final BallChaseFsm fsm;
+  final SettingsStore? settingsStore;
+  BallChaseFsm fsm;
   final FlightRecorder recorder;
   final void Function(String phrase)? onSpeak;
 
@@ -106,7 +108,7 @@ class BotController extends ChangeNotifier {
   VisionFrame? _latestVision;
   FsmTickOutput? _lastOutput;
   BotState _prevSpokenState = BotState.idle;
-  MotorPolarity _polarity = const MotorPolarity();
+  AppSettings _settings;
 
   int _manualLeft = 0;
   int _manualRight = 0;
@@ -121,6 +123,7 @@ class BotController extends ChangeNotifier {
   BotController({
     BotTransport? transport,
     IosVisionBridge? visionBridge,
+    SettingsStore? settingsStore,
     BallChaseFsm? fsm,
     FlightRecorder? recorder,
     this.onSpeak,
@@ -128,7 +131,18 @@ class BotController extends ChangeNotifier {
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
         visionBridge = visionBridge ??
             (!kIsWeb && Platform.isIOS ? IosVisionBridge() : null),
-        fsm = fsm ?? BallChaseFsm(),
+        settingsStore = settingsStore,
+        _settings = settingsStore?.loadSync() ?? const AppSettings(),
+        fsm = fsm ??
+            BallChaseFsm(
+              pose: (settingsStore?.loadSync() ?? const AppSettings())
+                  .toCameraPose(),
+              config: FsmConfig(
+                basketCapacity:
+                    (settingsStore?.loadSync() ?? const AppSettings())
+                        .basketCapacity,
+              ),
+            ),
         recorder = recorder ?? FlightRecorder() {
     _telemSub = this.transport.telemetryStream.listen((t) {
       _latestTelem = t;
@@ -157,7 +171,8 @@ class BotController extends ChangeNotifier {
       negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
   FsmTickOutput? get lastOutput => _lastOutput;
-  MotorPolarity get polarity => _polarity;
+  AppSettings get settings => _settings;
+  MotorPolarity get polarity => _settings.polarity;
   int get manualIntake => _manualIntake;
   int get thermalState => _thermalState;
   int? get batteryPct => _batteryPct;
@@ -238,7 +253,7 @@ class BotController extends ChangeNotifier {
     recorder.record(input, out);
     _announceIfNeeded(out);
 
-    final calibrated = _polarity.apply(out.command);
+    final calibrated = _settings.polarity.apply(out.command);
     transport.sendLatestCommand(calibrated.encode());
     notifyListeners();
   }
@@ -321,11 +336,28 @@ class BotController extends ChangeNotifier {
   }
 
   void setPolarity({bool? invertLeft, bool? invertRight, bool? invertIntake}) {
-    _polarity = MotorPolarity(
-      invertLeft: invertLeft ?? _polarity.invertLeft,
-      invertRight: invertRight ?? _polarity.invertRight,
-      invertIntake: invertIntake ?? _polarity.invertIntake,
+    _settings = _settings.copyWith(
+      polarity: MotorPolarity(
+        invertLeft: invertLeft ?? _settings.polarity.invertLeft,
+        invertRight: invertRight ?? _settings.polarity.invertRight,
+        invertIntake: invertIntake ?? _settings.polarity.invertIntake,
+      ),
     );
+    settingsStore?.saveSync(_settings);
+    notifyListeners();
+  }
+
+  /// Switches E1 camera mount preset (e.g. V8.2 Arch 0.30m/21deg vs Tall Mast 0.42m/15deg).
+  void setMountPreset({required double heightM, required double pitchDownDeg}) {
+    _settings = _settings.copyWith(
+      mountHeightM: heightM,
+      nominalPitchDownDeg: pitchDownDeg,
+    );
+    fsm = BallChaseFsm(
+      pose: _settings.toCameraPose(),
+      config: FsmConfig(basketCapacity: _settings.basketCapacity),
+    );
+    settingsStore?.saveSync(_settings);
     notifyListeners();
   }
 

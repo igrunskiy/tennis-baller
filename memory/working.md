@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 01:09 PST
+- **Last Updated:** 2026-12-09 01:15 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iterations 1–15 complete (`4/4` GitHub Actions CI green):** Full V8.2 end-to-end software stack built & verified across Linux, macOS-15 Xcode, and PlatformIO ESP32 — `protocol/tennisbot_spec.json` (5-way sync), `packages/tennisbot_core` (14/14 unit + 8/8 closed-loop S01–S08 scenarios + video replay), `app_flutter` (iOS OLED HUD, native Swift CoreBluetooth + headless `0.5x`/IMU/Core ML `.scaleFill`/`<=1/500s` shutter/voice/full-res E1 capture/E5 sun-soak logger, 4/4 tests), `firmware/` (V8.2 NimBLE + 180 ms IR debounce + instant event notify, 5/5 C++17 suites, Core 2.x/3.x clean), `web_controller/index.html`, `tools/` (`sync_spec`, `audit_edge_ops`, `e1_e3_offline_eval`, `export_yolox_coreml`, `analyze_flight_log`, 4/4 Python tests), and `docs/bringup-checklist.md` + `docs/gate1-yolox-training-recipe.md`. Ready for physical print, ESP32 flash, and iPhone court testing!
+**Iterations 1–16 complete (`4/4` GitHub Actions CI green):** Full V8.2 end-to-end software stack built & verified across Linux, macOS-15 Xcode, and PlatformIO ESP32 — `protocol/tennisbot_spec.json` (5-way sync), `packages/tennisbot_core` (14/14 unit + 8/8 closed-loop S01–S08 scenarios + video replay), `app_flutter` (iOS OLED HUD, zero-dependency `SettingsStore` persisting DIY polarity & E1 mount presets, native Swift CoreBluetooth + headless `0.5x`/IMU/Core ML `.scaleFill`/`<=1/500s` shutter/voice/full-res E1 capture/E5 sun-soak logger, 5/5 tests), `firmware/` (V8.2 NimBLE + 180 ms IR debounce + instant event notify, 5/5 C++17 suites, Core 2.x/3.x clean), `web_controller/index.html`, `tools/` (`sync_spec`, `audit_edge_ops`, `e1_e3_offline_eval`, `export_yolox_coreml`, `analyze_flight_log`, 4/4 Python tests), and `docs/bringup-checklist.md` + `docs/gate1-yolox-training-recipe.md`. Ready for physical V8.2 print, ESP32 flash, and iPhone court testing!
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
@@ -69,6 +69,7 @@
 4. Allowed now: build `packages/tennisbot_core` (lean 8-state FSM, tracker, BLE codec) with `dart test`, thresholds in metres, and safety fixes R5/R9/R10/R14.
 
 ## Recent Session Handoffs
+- [2026-12-09-iterations-7-to-16.md](sessions/2026-12-09-iterations-7-to-16.md) — Iterations 7–16: V8.2 geometry sync, iOS `<=1/500s` shutter/voice/E1 full-res capture/E5 sun-soak/`SettingsStore`, ESP32 Core 3.x + IR debounce + instant notify, `8/8` scenarios, `4/4` CI green (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-09-iterations-1-to-6.md](sessions/2026-12-09-iterations-1-to-6.md) — Iterations 1–6: canonical spec sync, pure-Dart core + S01–S06 replay, iOS-first Flutter + native Swift BLE/Vision/IMU, ESP32 v1.1 firmware + C++ tests, CI (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-09-adversarial-review.md](sessions/2026-12-09-adversarial-review.md) — 4-agent red-team review of app spec v1.0: rejected, 20 consolidated findings, fact corrections, gated plan (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-08-app-requirements-design.md](sessions/2026-12-08-app-requirements-design.md) — 4-agent App & Simulation Sandbox Requirements & Design spec + 2026 visual model trade-study (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).

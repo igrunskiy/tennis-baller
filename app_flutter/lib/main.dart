@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
 import 'services/bot_controller.dart';
+import 'services/settings_store.dart';
 
 void main() {
   runApp(const TennisBotApp());
@@ -26,7 +27,8 @@ class _TennisBotAppState extends State<TennisBotApp> {
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
-    _ctrl = widget.controller ?? BotController();
+    _ctrl = widget.controller ??
+        BotController(settingsStore: SettingsStore.defaultSandbox());
   }
 
   @override
@@ -362,6 +364,25 @@ class _ManualBenchTab extends StatelessWidget {
         const Divider(),
         const Text('Gate 0a Field Tools (E1 Full-Res & E5 Sun Soak)',
             style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('V8.2 Arch 0.30m / 21°'),
+              selected: ctrl.settings.mountHeightM < 0.36,
+              onSelected: (_) =>
+                  ctrl.setMountPreset(heightM: 0.30, pitchDownDeg: 21.0),
+            ),
+            ChoiceChip(
+              label: const Text('Tall Mast 0.42m / 15°'),
+              selected: ctrl.settings.mountHeightM >= 0.36,
+              onSelected: (_) =>
+                  ctrl.setMountPreset(heightM: 0.42, pitchDownDeg: 15.0),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
