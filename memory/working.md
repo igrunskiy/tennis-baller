@@ -1,6 +1,6 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:08 PST
+- **Last Updated:** 2026-12-09 00:14 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
@@ -37,6 +37,7 @@
   - Proposed path: bench-test B. If capture is below 95%, add low-speed V7 rollers as a feeder (option C). If that still fails, fall back to the V6.1 belt.
   - New gotcha (estimate, needs a test): front-top entry may fill only ~17–18 of 30 balls because of the angle of repose. Dropping a third of the way back gives ~22–23.
   - 3D preview rendered (VM artifact `scoop_flip_3d.html`). Clearance check at 0–190°: no collisions. The cup stays at Z ≥ 165 mm over the basket (rim 158). The phone mast moved to the left pod (Y=132), outside the arm's sweep band |Y| ≤ 45.
+  - User asked how this compares with a flighted belt (belt with flaps). Unlike V6.1's friction cord pinch, the flaps push the ball, so lift does not depend on friction or voltage. Capture is active (a flexible flap sweeps the ball in), it runs continuously and handles back-to-back balls. Costs: a permanent ~230 mm front tower, ~2× the parts (2 shafts, 4 bearings, belt + 4–5 flaps, tensioner), ~$15–22. Verdict: the flighted belt is likely the better final product; Scoop-Flip is the cheaper and quicker one to test. Awaiting the user's choice.
 
 ## Resolved Questions
 - [x] **Ball picker controller & drive:** ESP32-WROOM-32 + `Cytron MDD3A` differential counter-spin drive (`2× 12V JGB37-520` 100–130 RPM) + `TB6612FNG` intake driver (bridged A+B or `DRV8871` for twin motors).
