@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:36 PST
-- **Last Updated By:** Conversation `34d8a94a-6772-4e21-a7c3-e8ca2e0e185a` (merged with `794875b5` Iter 3–4)
+- **Last Updated:** 2026-12-09 00:39 PST
+- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56` (merged with `34d8a94a` V8 CAD lock)
 
 ## Active Objective
-**Iterations 3 & 4 complete:** Added native iOS `CoreBluetooth` (`TennisBotBleManager.swift`) + headless `0.5x` `AVCaptureSession`/`CoreMotion`/Core ML `.scaleFill` near+far strip pipeline (`TennisBotVisionManager.swift`) wired into `app_flutter/` (`flutter analyze` clean, 3/3 tests); added 6/6 deterministic closed-loop court safety scenarios (`packages/tennisbot_core/bin/replay.dart` — caught & fixed far-hint TTL bug in S04) + real-video JSONL replay + `tools/audit_edge_ops.py` & `tools/e1_e3_offline_eval.py`. Next (Iteration 5): canonical spec sync script (`tools/sync_spec.py`), v1.1 ESP32 firmware matching `protocol/tennisbot_spec.json` + host C++ safety tests, and CI + `architecture.md` reconciliation.
+**Iterations 1–6 complete & CI-wired:** `protocol/tennisbot_spec.json` + `tools/sync_spec.py` (JSON==Dart==Swift==C++), `packages/tennisbot_core/` (9/9 unit + 6/6 closed-loop scenarios + video JSONL replay), `app_flutter/` (iOS-first OLED HUD + Manual/Bench + native Swift `CoreBluetooth` & headless `0.5x`/IMU/Core ML `.scaleFill` managers, 3/3 tests), `firmware/` (v1.1 ESP32 NimBLE + V8 belt pin map + 4/4 C++17 safety tests), `tools/audit_edge_ops.py` + `tools/e1_e3_offline_eval.py`, reconciled `memory/long-term/architecture.md` to v1.1, and `.github/workflows/ci.yml` (incl. macOS-15 iOS build check). Next: verify macOS CI Swift compile, run Gate 0a E1/E3/E5 on iPhone, and plug in V8 chassis dimensions from hardware thread.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
@@ -69,6 +69,7 @@
 4. Allowed now: build `packages/tennisbot_core` (lean 8-state FSM, tracker, BLE codec) with `dart test`, thresholds in metres, and safety fixes R5/R9/R10/R14.
 
 ## Recent Session Handoffs
+- [2026-12-09-iterations-1-to-6.md](sessions/2026-12-09-iterations-1-to-6.md) — Iterations 1–6: canonical spec sync, pure-Dart core + S01–S06 replay, iOS-first Flutter + native Swift BLE/Vision/IMU, ESP32 v1.1 firmware + C++ tests, CI (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-09-adversarial-review.md](sessions/2026-12-09-adversarial-review.md) — 4-agent red-team review of app spec v1.0: rejected, 20 consolidated findings, fact corrections, gated plan (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-08-app-requirements-design.md](sessions/2026-12-08-app-requirements-design.md) — 4-agent App & Simulation Sandbox Requirements & Design spec + 2026 visual model trade-study (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).
 - [2026-12-08-initial-context.md](sessions/2026-12-08-initial-context.md) — Full initial design, competitor/patent check, V1→V7 physics & CAD iterations, pickup mechanism tradeoff analysis, and ESP32/Flutter/YOLO scaffolds (`34d8a94a-6772-4e21-a7c3-e8ca2e0e185a`).

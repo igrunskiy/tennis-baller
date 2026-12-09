@@ -6,6 +6,26 @@ on:
   pull_request:
 
 jobs:
+  spec-python-firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify canonical spec sync (JSON == Dart == Swift == C++)
+        run: python3 tools/sync_spec.py --check
+      - name: Verify edge model license & ANE op auditor
+        run: |
+          python3 -c 'import json; open("/tmp/good.json","w").write(json.dumps({"ops":["Conv","Relu","MaxPool","Concat"]})); open("/tmp/bad.json","w").write(json.dumps({"ops":["Conv","GridSample"]}))'
+          python3 tools/audit_edge_ops.py --model /tmp/good.json --code-license Apache-2.0 --weights-license Apache-2.0
+          ! python3 tools/audit_edge_ops.py --model /tmp/bad.json --code-license Apache-2.0 --weights-license Apache-2.0
+          ! python3 tools/audit_edge_ops.py --model /tmp/good.json --code-license AGPL-3.0 --weights-license AGPL-3.0
+      - name: Run ESP32 SafetyController C++17 host tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/include firmware/test/test_safety.cpp -o /tmp/test_safety
+          /tmp/test_safety
+
   core-and-flutter:
     runs-on: ubuntu-latest
     steps:
@@ -14,14 +34,33 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Analyze & test packages/tennisbot_core
+      - name: Analyze, unit-test & run S01-S06 closed-loop scenarios (packages/tennisbot_core)
         working-directory: packages/tennisbot_core
         run: |
           dart analyze --fatal-infos
           dart run test/run_all.dart
+          dart run bin/replay.dart
+      - name: End-to-end Python E1 JSONL -> Dart replay check
+        run: |
+          python3 tools/e1_e3_offline_eval.py --synthetic --out /tmp/e1_ci.jsonl
+          dart run packages/tennisbot_core/bin/replay.dart --jsonl /tmp/e1_ci.jsonl
       - name: Analyze & test app_flutter
         working-directory: app_flutter
         run: |
           flutter pub get
           flutter analyze
           flutter test
+
+  ios-build-check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build iOS Runner (no-codesign) on macOS
+        working-directory: app_flutter
+        run: |
+          flutter pub get
+          flutter build ios --no-codesign --debug
