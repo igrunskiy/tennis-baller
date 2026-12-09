@@ -53,9 +53,10 @@
     "pitch_tolerance_deg": 3.0,
     "intake_forward_offset_m": 0.209,
     "ramp_lip_forward_offset_m": 0.097,
-    "funnel_half_width_m": 0.150,
+    "funnel_half_width_m": 0.162,
+    "wall_wiper_half_width_m": 0.205,
     "intake_lateral_offset_m": 0.0,
-    "status": "v8_3_phase2_locked"
+    "status": "v8_6_r_mvp_edge_hardened_locked"
   },
   "safety_and_fsm": {
     "vision_freshness_ms_normal": 250,

@@ -190,6 +190,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
   private var modelInputW: Double = 640.0
   private var modelInputH: Double = 480.0
+  private var modelUsesYoloxRawGrids: Bool = false
+  private var yoloxGrids: [(gx: Double, gy: Double, stride: Double)] = []
 
   private func loadOptionalCoreMlModel() {
     if vnModel != nil { return }
@@ -205,8 +207,40 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         modelInputW = Double(imgConstraint.pixelsWide)
         modelInputH = Double(imgConstraint.pixelsHigh)
       }
+      if let meta = mlModel.modelDescription.metadata[.creatorDefinedKey] as? [String: String],
+         meta["yolox_raw_grids"] == "true" {
+        modelUsesYoloxRawGrids = true
+        let strides = (meta["strides"] ?? "8,16,32")
+          .split(separator: ",")
+          .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        yoloxGrids = Self.buildYoloxGrids(
+          width: Int(modelInputW),
+          height: Int(modelInputH),
+          strides: strides.isEmpty ? [8, 16, 32] : strides
+        )
+      }
       vnModel = wrapped
     }
+  }
+
+  private static func buildYoloxGrids(
+    width: Int,
+    height: Int,
+    strides: [Int]
+  ) -> [(gx: Double, gy: Double, stride: Double)] {
+    var out: [(gx: Double, gy: Double, stride: Double)] = []
+    for s in strides where s > 0 {
+      let gw = width / s
+      let gh = height / s
+      let sd = Double(s)
+      for gy in 0..<gh {
+        let gyd = Double(gy)
+        for gx in 0..<gw {
+          out.append((gx: Double(gx), gy: gyd, stride: sd))
+        }
+      }
+    }
+    return out
   }
 
   private func startMotion() {
@@ -735,7 +769,13 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       var cy = arr[base + 1 * colStride].doubleValue
       var bw = arr[base + 2 * colStride].doubleValue
       var bh = arr[base + 3 * colStride].doubleValue
-      if cx > 1.5 || cy > 1.5 || bw > 1.5 || bh > 1.5 {
+      if modelUsesYoloxRawGrids && yoloxGrids.count == rows {
+        let g = yoloxGrids[r]
+        cx = (cx + g.gx) * g.stride / max(1.0, modelInputW)
+        cy = (cy + g.gy) * g.stride / max(1.0, modelInputH)
+        bw = exp(min(6.0, bw)) * g.stride / max(1.0, modelInputW)
+        bh = exp(min(6.0, bh)) * g.stride / max(1.0, modelInputH)
+      } else if cx > 1.5 || cy > 1.5 || bw > 1.5 || bh > 1.5 {
         cx /= max(1.0, modelInputW)
         cy /= max(1.0, modelInputH)
         bw /= max(1.0, modelInputW)

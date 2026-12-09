@@ -117,20 +117,35 @@ class TestTools(unittest.TestCase):
         self.assertLess(g83["corner_margin_mm"], 0.0)
         self.assertFalse(g83["kw11_triggers_on_wall"])
         self.assertTrue(g83["net_wing_snag_risk"])
-        # V8.4 Edge-Hardened resolves all 4 geometric hazards
+        # V8.6-R Locked CAD resolves all 5 geometric hazards
         self.assertLess(g84["parallel_wall_miss_mm"], 0.0)
         self.assertGreater(g84["corner_margin_mm"], 25.0)
+        self.assertLessEqual(g84["rear_swing_r_mm"], 225.0)
         self.assertTrue(g84["kw11_triggers_on_wall"])
         self.assertFalse(g84["net_wing_snag_risk"])
         self.assertFalse(g84["net_belt_swallow_risk"])
 
-        # Dynamic rollouts: V8.4 cleanly captures corner, parallel wall, and flexible net
-        self.assertTrue(sep.run_trial(sep.V8_4_FIXED, "corner_45", True).picked)
-        self.assertTrue(sep.run_trial(sep.V8_4_FIXED, "wall_parallel", True).picked)
-        net_res = sep.run_trial(sep.V8_4_FIXED, "net_headon", True)
+        # Dynamic rollouts: V8.6-R cleanly captures corner, parallel wall, and flexible net
+        self.assertTrue(sep.run_trial(sep.V8_6_R_LOCKED, "corner_45", True).picked)
+        self.assertTrue(sep.run_trial(sep.V8_6_R_LOCKED, "wall_parallel", True).picked)
+        net_res = sep.run_trial(sep.V8_6_R_LOCKED, "net_headon", True)
         self.assertTrue(net_res.picked)
         self.assertFalse(net_res.net_snag)
         self.assertFalse(net_res.net_swallow)
+
+    def test_day1_yolox_coreml_grid_decode(self):
+        import fetch_day1_coreml_model as fd
+
+        grids_416 = fd.build_yolox_grids(416, 416)
+        grids_640 = fd.build_yolox_grids(640, 480)
+        self.assertEqual(len(grids_416), 3549)
+        self.assertEqual(len(grids_640), 6300)
+
+        # Center cell of stride-16 grid on 416x416: (gx=13, gy=13, stride=16) -> cx=0.5, cy=0.5
+        l, t, r, b = fd.decode_yolox_row(0.0, 0.0, 0.0, 0.0, (13, 13, 16), 416, 416)
+        self.assertAlmostEqual(0.5 * (l + r), 0.5, places=3)
+        self.assertAlmostEqual(0.5 * (t + b), 0.5, places=3)
+        self.assertAlmostEqual(r - l, 16.0 / 416.0, places=3)
 
 
 if __name__ == "__main__":

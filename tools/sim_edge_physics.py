@@ -63,23 +63,50 @@ class HardwareVariant:
     closed_bow_bumper: bool = False
     net_deflector_brow: bool = False
     edge_wiper_extension: float = 0.0
+    rear_chamfer_m: float = 0.0
+    rear_bulkhead_x: float = 0.0  # Optional closed-box rear bulkhead X (CAD m, negative)
+    deck_taper_pts: Tuple[Tuple[float, float], ...] = ()  # Optional exact CAD front-deck corners
 
     def rigid_points_axle(self) -> List[Tuple[float, float, str]]:
         ox = AXLE_CAD_X
-        pts = [
-            (self.pod_rear_x - ox, self.pod_half_y, "rear_pod_L"),
-            (self.pod_rear_x - ox, -self.pod_half_y, "rear_pod_R"),
+        pts: List[Tuple[float, float, str]] = []
+        if self.rear_chamfer_m > 0:
+            # 14x14 mm 45-deg chamfered rear outer pod corners (V8.6-R!)
+            pts.extend([
+                (self.pod_rear_x - ox, self.pod_half_y - self.rear_chamfer_m, "rear_pod_L_ch1"),
+                (self.pod_rear_x + self.rear_chamfer_m - ox, self.pod_half_y, "rear_pod_L_ch2"),
+                (self.pod_rear_x - ox, -(self.pod_half_y - self.rear_chamfer_m), "rear_pod_R_ch1"),
+                (self.pod_rear_x + self.rear_chamfer_m - ox, -self.pod_half_y, "rear_pod_R_ch2"),
+            ])
+        else:
+            pts.extend([
+                (self.pod_rear_x - ox, self.pod_half_y, "rear_pod_L"),
+                (self.pod_rear_x - ox, -self.pod_half_y, "rear_pod_R"),
+            ])
+        if self.rear_bulkhead_x < 0:
+            pts.extend([
+                (self.rear_bulkhead_x - ox, 0.112, "rear_bulkhead_L"),
+                (self.rear_bulkhead_x - ox, -0.112, "rear_bulkhead_R"),
+            ])
+        pts.extend([
             (0.043, self.wheel_half_y, "wheel_L_f"),
             (-0.043, self.wheel_half_y, "wheel_L_r"),
             (0.043, -self.wheel_half_y, "wheel_R_f"),
             (-0.043, -self.wheel_half_y, "wheel_R_r"),
-            (self.outrigger_front_x - ox, self.outrigger_half_y, "outrigger_L"),
-            (self.outrigger_front_x - ox, -self.outrigger_half_y, "outrigger_R"),
             (self.cheek_front_x - ox, self.cheek_half_y, "cheek_L"),
             (self.cheek_front_x - ox, -self.cheek_half_y, "cheek_R"),
-        ]
+        ])
+        if self.deck_taper_pts:
+            for dx, dy in self.deck_taper_pts:
+                pts.append((dx - ox, dy, "mvp_deck_L"))
+                pts.append((dx - ox, -dy, "mvp_deck_R"))
+        else:
+            pts.extend([
+                (self.outrigger_front_x - ox, self.outrigger_half_y, "outrigger_L"),
+                (self.outrigger_front_x - ox, -self.outrigger_half_y, "outrigger_R"),
+            ])
         if self.closed_bow_bumper:
-            # Hinged low-friction rounded bow linked to KW11-3Z switches
+            # Closed-loop TPU bow bumper mechanically linked to KW11-3Z switches
             pts.extend([
                 (self.outrigger_front_x - ox + 0.018, self.outrigger_half_y - 0.018, "bow_L"),
                 (self.outrigger_front_x - ox + 0.018, -(self.outrigger_half_y - 0.018), "bow_R"),
@@ -128,7 +155,7 @@ class HardwareVariant:
 
 
 V8_3_CURRENT = HardwareVariant(
-    name="V8.3 Current CAD",
+    name="V8.3 Legacy CAD",
     outrigger_front_x=0.194,
     outrigger_half_y=0.172,
     wheel_half_y=0.196,
@@ -150,28 +177,38 @@ V8_3_CURRENT = HardwareVariant(
     edge_wiper_extension=0.0,
 )
 
-V8_4_FIXED = HardwareVariant(
-    name="V8.4 Edge-Hardened",
-    outrigger_front_x=0.135,   # Pulled back 59 mm & tapered inward -> +39 mm deeper 90° corner reach!
-    outrigger_half_y=0.148,
-    wheel_half_y=0.184,        # Recessed wheel standoff
-    pod_rear_x=-0.240,         # Chamfered rear pod corners
-    pod_half_y=0.165,
-    cheek_front_x=0.278,
+# Exact V8.6-R Locked CAD from cad/v8_chassis_full.scad & cad/v8_belt_assembly.scad (commit d7c492a):
+#   - 1-piece tapered mvp_front_deck: (132, ±112) -> (196, ±68) mm (wide outriggers deleted!)
+#   - 14x14 mm 45-deg rear pod chamfers + closed-box rear_torque_bulkhead at X=-270, Y=±112 (R=205.3 mm)
+#   - Closed-loop Matte-Black TPU bow bumper (apex X=276 L / 254 R, Y=±162) + integral KW11-3Z striker @ (190, ±66)
+#   - Thin 1.8 mm flexible TPU wall-wiper fin reaching Y=±205 mm (+9 mm past Ø86 tires!)
+#   - Bolt-on PETG net_deflector_brow (R_in=61.5, Z=70.5..138.7 mm)
+V8_6_R_LOCKED = HardwareVariant(
+    name="V8.6-R Locked CAD",
+    outrigger_front_x=0.132,
+    outrigger_half_y=0.112,
+    wheel_half_y=0.196,
+    pod_rear_x=-0.254,
+    pod_half_y=0.172,
+    cheek_front_x=0.2818,
     cheek_half_y=0.049,
     p1_x=0.2648,
     p1_z=0.0739,
     flap_r=0.0569,
     ramp_lip_x=0.2112,
-    wing_left_tip=(0.278, 0.165),  # Flush with cheek X (never pokes past into net!)
-    wing_right_tip=(0.256, -0.165),
+    wing_left_tip=(0.276, 0.162),
+    wing_right_tip=(0.254, -0.162),
     wing_root_x=0.204,
-    kw11_x=0.210,              # Mechanically actuated by hinged bow bumper!
-    kw11_half_y=0.085,
+    kw11_x=0.190,
+    kw11_half_y=0.066,
     closed_bow_bumper=True,
     net_deflector_brow=True,
-    edge_wiper_extension=0.040,  # Flexible 40 mm TPU wall-wiper fin reaches Y=±205 mm (past tires!)
+    edge_wiper_extension=0.043,  # Reaches exact Y = ±205 mm (+9 mm past ±196 mm outer tires!)
+    rear_chamfer_m=0.014,
+    rear_bulkhead_x=-0.270,
+    deck_taper_pts=((0.132, 0.112), (0.196, 0.068)),
 )
+V8_4_FIXED = V8_6_R_LOCKED  # Backwards-compatible alias for existing tests
 
 
 def _local_to_world(rx: float, ry: float, th: float, lx: float, ly: float) -> Tuple[float, float]:
@@ -207,7 +244,8 @@ def analyze_static_geometry(hw: HardwareVariant) -> dict:
     corner_reach_margin_mm = (flap_reach_mid - ball_corner_x) * 1000.0
     corner_interaction = hw.evaluate_3d_flap_interaction(ball_corner_x, 0.0)
 
-    rear_swing_r = math.hypot(hw.pod_rear_x - ox, hw.pod_half_y)
+    rear_pts = [p for p in rigid_pts if p[2].startswith("rear_")]
+    rear_swing_r = max(math.hypot(p[0], p[1]) for p in rear_pts)
     front_nose_r = math.hypot(hw.cheek_front_x - ox, hw.cheek_half_y)
 
     # Exact minimum reverse distance from 90° corner rigid stop so turning 90° clears both walls:

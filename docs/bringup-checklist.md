@@ -10,12 +10,19 @@
 - **Option B — Windows/macOS without Xcode (Sideloadly / AltStore):**
   1. Open the latest green **CI** run on GitHub Actions → download **`TennisBot-iOS-unsigned-ipa`** (`TennisBot-unsigned.ipa`).
   2. Drag `TennisBot-unsigned.ipa` into **Sideloadly** or **AltStore** with your free Apple ID to install on your iPhone.
+- **Optional Day-1 Neural Network (Ball + Person Detection, 100% Apache-2.0):**
+  Want real neural-network detection of BOTH **`sports ball`** AND **`person`** on Day 1 (before fine-tuning)? Run one command on your Mac/Linux box before opening Xcode:
+  ```bash
+  pip install onnx coremltools
+  python3 tools/fetch_day1_coreml_model.py --out app_flutter/ios/Runner/TennisBotDetector.mlpackage
+  ```
+  Then add `TennisBotDetector.mlpackage` to the **Runner** target in Xcode (`Copy Bundle Resources`) and hit **Run (▶)**. Tab 1 automatically upgrades to **`coreml` (ANE)** — tap **`Det: Auto / Yellow`** on court to A/B compare live!
 - **On the court (Tab 1: Vision Test opens by default):**
-  - Tap **Start Cam** — the built-in Day-1 `320×240` optic-yellow detector runs immediately at `< 2 ms` (no trained model required yet; automatically upgrades to Core ML ANE once `TennisBotDetector.mlpackage` is bundled).
-  - Hold the iPhone in **either landscape orientation** (both `LandscapeRight` and `LandscapeLeft` auto-align preview, boxes, and IMU roll!) at `~0.30 m` or `~0.42 m` height tilted `~15–21°` down.
-  - Watch the live **cyan IMU horizon**, **green intake funnel corridor**, **bounding boxes with distance (m) & pixel width**, and the **glowing steering vector arrow** (`← TURN LEFT / ↑ MOVE STRAIGHT / → TURN RIGHT` + `L/R/Belt %`).
+  - Tap **Start Cam** — the built-in Day-1 `320×240` optic-yellow detector runs immediately at `< 2 ms` (or Core ML ANE if `TennisBotDetector.mlpackage` is bundled).
+  - Hold the iPhone in **either landscape orientation** (both `LandscapeRight` and `LandscapeLeft` auto-align preview, boxes, and IMU roll!) at `~0.44 m / 15°` (V8.6-R upright default) or `~0.30 m / 21°` compact.
+  - Watch the live **cyan IMU horizon**, **green `324 mm` V8.6-R intake funnel corridor**, **bounding boxes with distance (m) & pixel width**, and the **glowing steering vector arrow** (`← TURN LEFT / ↑ MOVE STRAIGHT / → TURN RIGHT` + `L/R/Belt %`).
   - Tap **Voice** to hear hands-free `"Left / Straight / Right"` cues while holding the phone near ground level.
-  - Tap **Lens: 0.5x / 1x** and **Light: normal / sun / shade** to compare lenses and lighting live, and **Snap 1920** to save full-res frames into the iOS **Files** app (`On My iPhone → TennisBot → captures/`).
+  - Tap **Lens: 0.5x / 1x**, **Light: normal / sun / shade**, **Det: Yellow / Auto**, and **Spd: 85%** live, and **Snap 1920** to save full-res frames into the iOS **Files** app (`On My iPhone → TennisBot → captures/`).
 
 ## 1. Flash & Bench-Test the ESP32 (Zero Xcode Needed)
 1. Install PlatformIO CLI (`pip install platformio` or VS Code PlatformIO extension).

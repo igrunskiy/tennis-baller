@@ -22,7 +22,7 @@ class CameraPose {
     this.vfovDeg = 86.0,
     this.intakeForwardOffsetM = 0.209,
     this.intakeLateralOffsetM = 0.0,
-    this.funnelHalfWidthM = 0.150,
+    this.funnelHalfWidthM = 0.162,
   });
 
   double get tanHalfHfov => math.tan(0.5 * hfovDeg * _deg2Rad);

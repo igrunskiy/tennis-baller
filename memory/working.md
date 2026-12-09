@@ -1,12 +1,12 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 08:24 PST
+- **Last Updated:** 2026-12-09 13:40 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 24 + Round 3 Hardware Feedback (V8.5 Edge-Hardening + EdgeFSM `S09–S10`):**
-1. **Round 3 Hardware Feedback sent** in [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md) (backed by exact mm contact-physics simulator [`tools/sim_edge_physics.py`](../tools/sim_edge_physics.py)): pull front outriggers back `~59 mm` & taper to `Y=±148 mm` (fixes `-4.5 mm` 90° corner lockout → `+34.5 mm` hook margin), extend flexible TPU wall-wiper fins to `Y=±205 mm` past outer tires (kills `+12.5 mm` parallel-wall dead zone), add hinged smooth curved bow bumper mechanically actuating `KW11-3Z` (fixes dead switches & barbed net-wing snags), add upper curved PETG net-deflector brow (`Z=68–140 mm`) shielding `P1` flaps from swallowing flexible net mesh, and check rear dolly corner-swing clearance.
-2. **EdgeFSM implemented in `packages/tennisbot_core`:** Added `BotState.netStealth` (belt-OFF slow creep for our-side net balls → `0.65 s` `-5%`/belt-100% draw → `0.65 s` straight escape reverse) and wall/corner `bumper_funnel_dwell` (`0.55 s` drive-0/belt-100% dwell when bumper hits with close ball in funnel → `0.65 s` straight escape reverse), verified by **10/10 closed-loop scenarios (`S01`–`S10`)**.
+**Iteration 25 complete — V8.6-R Locked CAD Sync + Day-1 Apache-2.0 YOLOX-Tiny Core ML Exporter:**
+1. **V8.6-R CAD ↔ Spec & Physics Sim 100% Synced:** Audited exact `V8.6-R` (`d7c492a`) coordinates in `tools/sim_edge_physics.py` (`mvp_front_deck` `(132, ±112)→(196, ±68)`, `14 mm` chamfered rear pods `R=223.0 mm`, `rear_torque_bulkhead` `R=205.3 mm`, closed-loop TPU bow `(276,+162)/(254,-162)` + `KW11-3Z` striker `(190,±66)`, `±205 mm` soft wall-wiper fin, `net_deflector_brow`): verified **all 5 hazards fixed** (`parallel_wall_miss=-42.5 mm`, `corner_margin=+30.7 mm`, `rear_swing_r=223.0 mm`, `kw11=True`, `net_snag/swallow=False`). Synced `protocol/tennisbot_spec.json` (`funnel_half_width_m=0.162`, `wall_wiper_half_width_m=0.205`, `v8_6_r_mvp_edge_hardened_locked`) & `CameraPose`.
+2. **One-Command Day-1 Pre-Trained Neural Net (`tools/fetch_day1_coreml_model.py`):** Downloads official Megvii Apache-2.0 `yolox_tiny.onnx` (COCO `sports ball` + `person`), passes ADR-0006 license + ANE op gate, exports iOS 16+ FP16 Core ML `.mlpackage` with native BGR `[0..255]` `ImageType` + `yolox_raw_grids=true` metadata, paired with native Swift `[8,16,32]` grid decoder + IoU NMS in `TennisBotVisionManager.swift`.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

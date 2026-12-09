@@ -38,4 +38,9 @@ python3 tools/export_yolox_coreml.py \
 ```
 Verify in Xcode **Performance** tab on iPhone 13+: `>= 95%` ops on Neural Engine, `<= 12 ms` median latency at `640×480`, and zero wrong-box FP16 drift.
 
-> **Zero-boilerplate Core ML loading:** `TennisBotVisionManager.swift` automatically handles **both** NMS-wrapped `VNRecognizedObjectObservation` pipelines AND raw YOLOX `MLMultiArray` outputs (`[1, N, 8]` 3-class custom or `[1, N, 85]` COCO-80 where `0=person`, `32=sports ball`) with built-in Swift per-class IoU NMS. You can test a stock Apache-2.0 `yolox_tiny.onnx` (COCO-80) on Day 1 for both ball + person detection, then swap in the fine-tuned 3-class model without changing a line of Swift!
+> **Zero-boilerplate Core ML loading:** `TennisBotVisionManager.swift` automatically handles **both** NMS-wrapped `VNRecognizedObjectObservation` pipelines AND raw YOLOX `MLMultiArray` outputs (`[1, N, 8]` 3-class custom or `[1, N, 85]` COCO-80 where `0=person`, `32=sports ball`, including raw `[8, 16, 32]` stride grid decoding when `yolox_raw_grids=true`) with built-in Swift per-class IoU NMS.
+>
+> **Want to test neural ball + person detection on Day 1 (before collecting court data)?** Run:
+> ```bash
+> python3 tools/fetch_day1_coreml_model.py --out app_flutter/ios/Runner/TennisBotDetector.mlpackage
+> ```
