@@ -15,8 +15,10 @@ All Phase 1 intake parts in [`v8_belt_assembly.scad`](./v8_belt_assembly.scad) a
 - `4× pulley_56t_half.stl` (makes `2×` `56T` indexed pulleys; print flat on outer flange)
 - `5× clamp_saddle_petg.stl` (print teeth facing UP)
 
-### Plate 3 — Flexible Flaps TPU 95A (`0.20 mm`, 2 walls, 15% infill, **Rear External Spool — DO NOT USE AMS!**)
-- `5× flap_tpu.stl` (print lying flat on side edge; slow volumetric flow to `3–4 mm³/s`)
+### Plate 3 — Flexible Flaps & Singulator Wings TPU 95A (`0.20 mm`, 2–3 walls, 15% infill, **Rear External Spool — DO NOT USE AMS!**)
+- `5× flap_tpu.stl` (42 mm tall; print lying flat on side edge; slow volumetric flow to `3–4 mm³/s`)
+- `1× funnel_wing_left.stl` (+34 mm staggered anti-jam singulator wing; flat on base)
+- `1× funnel_wing_right.stl` (recessed catcher wing; flat on base)
 
 > **Filament tip for summer car trunks:** Regular **PETG** works great for bench testing; if you leave the robot in a hot summer trunk (`> 55°C`), print Plates 1 & 2 in **ASA** or **PETG-CF** inside the X1C enclosure!
 

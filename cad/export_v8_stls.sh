@@ -12,6 +12,8 @@ PARTS=(
   "tension_block"
   "motor_bracket"
   "slotted_ramp"
+  "funnel_wing_left"
+  "funnel_wing_right"
   "gantry_cheek_left"
   "gantry_cheek_right"
 )

@@ -47,12 +47,14 @@ notch_w     = 12.0;                // Single indexed pocket width (6 teeth)
 notch_d     = 3.2;                 // Pocket depth below pulley OD
 
 c_nom       = 224.0;               // Exact C-to-C for 560-2GT + 56T pulleys
+perp_gap    = 77.0;                // +4.5 mm clear even under 3mm flap foot for 69.5mm wet/fluffed balls!
+flap_len    = 42.0;                // Tip clears court by 5.2 mm at P1 and basket rim by 39.9 mm at P2!
 ramp_x0     = 186.0; ramp_z0 = 8.0;
 ramp_x1     = 57.0;  ramp_z1 = 162.0; // Flush 1 mm ahead of X=56 basket front wall!
 ramp_ang    = atan2(ramp_z1 - ramp_z0, ramp_x0 - ramp_x1); // 50.05 deg
 tx = -cos(ramp_ang); tz = sin(ramp_ang);
 nx =  sin(ramp_ang); nz = cos(ramp_ang);
-off_p = 74.0 + d_pitch / 2.0;
+off_p = perp_gap + d_pitch / 2.0;
 
 p1 = [ramp_x0 - 4*tx + off_p*nx, ramp_z0 - 4*tz + off_p*nz];
 p2 = [p1[0] + c_nom*tx,          p1[1] + c_nom*tz];
@@ -123,7 +125,7 @@ module flap_tpu() {
             // Swept flexible paddle blade (2.2 mm thick, tapers to 60 mm tip)
             hull() {
                 translate([0, 0, 3.0]) cube([2.6, 68.0, 1.0], center = true);
-                translate([-7.0, 0, 40.0]) cube([2.0, 60.0, 1.0], center = true);
+                translate([-7.5, 0, flap_len]) cube([2.0, 60.0, 1.0], center = true);
             }
         }
         // 3× M3 bolt holes at Y = -32, 0, +32 (completely outside both belts!)
@@ -227,7 +229,32 @@ module motor_bracket() {
 }
 
 // ----------------------------------------------------------------------------
-// 7. 1-Piece X1C Gantry Side Cheek (<= 242 mm, 100% flat on bed, ZERO supports!)
+// 7. Bolt-On TPU 95A Asymmetric Singulator Funnel Wings (Print 1× Left, 1× Right!)
+//    Left wing narrows into Y=+43 throat at X=228 (+34 mm ahead of Right @ X=194)
+//    -> Side-by-side double balls rotate cleanly into single-file before the ramp!
+// ----------------------------------------------------------------------------
+module funnel_wing(is_left = true) {
+    // Print flat on Z=0 base (height = 46 mm, 5 mm thick flexible TPU 95A, ZERO supports!)
+    s = is_left ? 1 : -1;
+    // Left cheek mount: X=194..228 along Y=+43..49, then flares to (280, +134)
+    // Right cheek mount: X=194..216 along Y=-43..-49, starts flaring right at X=194 to (246, -134)!
+    pts = is_left
+        ? [[192, 43], [228, 43], [280, 134], [274, 138], [222, 49], [192, 49]]
+        : [[192, -43], [196, -43], [246, -134], [240, -138], [190, -49], [192, -49]];
+    color(is_left ? "#84cc16" : "#27272a")
+    difference() {
+        translate([0, 0, 4])
+        linear_extrude(height = 46)
+            polygon(pts);
+        // 2× M3 bolt holes matching front of gantry_cheek (X = 200, Z = 16 & 36)
+        for (hz = [16, 36])
+            translate([200, s * 46, hz]) rotate([90, 0, 0])
+                cylinder(d = 3.3, h = 14, center = true);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 8. 1-Piece X1C Gantry Side Cheek (<= 245 mm, 100% flat on bed, ZERO supports!)
 // ----------------------------------------------------------------------------
 module gantry_cheek(is_right = true) {
     side = is_right ? -1 : 1;
@@ -239,12 +266,12 @@ module gantry_cheek(is_right = true) {
             rotate([90, 0, 0])
             linear_extrude(height = cheek_t, center = true)
                 polygon([
-                    [194, 8], [p1[0] + 19, p1[1] - 12], [p1[0] + 14, p1[1] + 20],
-                    [p2[0] + 16, p2[1] + 17], [p2[0] - 18, p2[1] + 17],
-                    [58, 178], [58, 152], [ramp_x0 - 4, 8]
+                    [194, 10], [p1[0] + 18, p1[1] - 12], [p1[0] + 13, p1[1] + 19],
+                    [p2[0] + 15, p2[1] + 16], [p2[0] - 17, p2[1] + 16],
+                    [58, 178], [58, 152], [ramp_x0 - 4, 10]
                 ]);
             // Bench-test base foot tab (flush w/ cheek outer face so back stays 100% flat!)
-            translate([126, yc + side * 5, 11]) cube([116, 16, 6], center = true);
+            translate([126, yc + side * 5, 13]) cube([116, 16, 6], center = true);
         }
 
         // P2 fixed 608ZZ bearing pocket (Ø22.15 mm)
@@ -273,6 +300,11 @@ module gantry_cheek(is_right = true) {
         translate([64, yc, 172]) rotate([90, 0, 0])
             cylinder(d = 5.2, h = cheek_t + 4, center = true);
 
+        // 2× M3 front mount holes for bolt-on TPU asymmetric singulator funnel wings
+        for (hz = [16, 36])
+            translate([200, yc, hz]) rotate([90, 0, 0])
+                cylinder(d = 3.4, h = cheek_t + 4, center = true);
+
         // 3× M3 mounting holes matching slotted_ramp cross-ties
         for (frac = [0.14, 0.55, 0.94]) {
             cx = ramp_x0 + frac * (ramp_x1 - ramp_x0);
@@ -283,7 +315,7 @@ module gantry_cheek(is_right = true) {
 
         // Bench-mount M4 screw holes in base foot
         for (bx = [82, 170])
-            translate([bx, yc + side * 8, 11]) cylinder(d = 4.3, h = 12, center = true);
+            translate([bx, yc + side * 8, 13]) cylinder(d = 4.3, h = 12, center = true);
     }
 }
 
@@ -294,6 +326,8 @@ if (PART == "assembly") {
     slotted_ramp();
     gantry_cheek(false);
     gantry_cheek(true);
+    funnel_wing(true);
+    funnel_wing(false);
     translate([p2[0], -(chute_w/2 + cheek_t + 26), p2[1]]) rotate([-90, 0, 0]) motor_bracket();
 
     for (P = [p1, p2]) {
@@ -320,5 +354,7 @@ else if (PART == "clamp_saddle_petg")  translate([0, 0, 2.8]) clamp_saddle_petg(
 else if (PART == "tension_block")      tension_block();
 else if (PART == "motor_bracket")      motor_bracket();
 else if (PART == "slotted_ramp")       slotted_ramp();
-else if (PART == "gantry_cheek_left")  rotate([0, 0, -8]) rotate([90, 0, 0]) gantry_cheek(false);
-else if (PART == "gantry_cheek_right") rotate([0, 0,  8]) rotate([-90, 0, 0]) gantry_cheek(true);
+else if (PART == "funnel_wing_left")   translate([0, 0, -4]) funnel_wing(true);
+else if (PART == "funnel_wing_right")  translate([0, 0, -4]) funnel_wing(false);
+else if (PART == "gantry_cheek_left")  rotate([0, 0, -7]) rotate([90, 0, 0]) gantry_cheek(false);
+else if (PART == "gantry_cheek_right") rotate([0, 0,  7]) rotate([-90, 0, 0]) gantry_cheek(true);
