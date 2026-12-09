@@ -1,7 +1,7 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-08 23:49 PST
-- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
+- **Last Updated:** 2026-12-08 23:53 PST
+- **Last Updated By:** Conversation `34d8a94a-6772-4e21-a7c3-e8ca2e0e185a` (merged on top of `794875b5-...` 23:49 update)
 
 ## Active Objective
 Finalize user sign-off on the **Mobile App & Simulation Sandbox Requirements & Design Specification** ([`docs/app-requirements-and-design.md`](../docs/app-requirements-and-design.md)), alongside locking the mechanical pickup mechanism (V7 Twin-Spin leading), then build Phase 1A (`packages/tennisbot_core` + 2-layer simulation sandbox + pluggable 2026 vision model benchmark) and Phase 1B (`app_flutter` + `packages/tennis_vision`).
@@ -13,6 +13,14 @@ Finalize user sign-off on the **Mobile App & Simulation Sandbox Requirements & D
 - **Hardware & Software Prototype Ready in Staging (`/home/antigravity/tennis_bot_v1/` in conversation `34d8a94a-...`):**
   - ESP32 BLE bridge firmware, Web Bluetooth controller, initial Flutter/YOLO scaffolds, and V7 Twin-Spin OpenSCAD CAD pending migration into `igrunskiy/tennis-baller`.
 - **Memory & Quota Conventions:** 5-minute sync rule + hook active; subagent model tiering (`flash`/`flash_lite` vs `pro`/`inherit`) recorded in `memory/long-term/conventions.md`.
+- **Independent review (2026-12-08 23:52) found that V7 as currently drawn would not work** (full report: VM artifact `pickup_analysis_review.md`; ADR-0005 not yet revised, waiting for the user's decision):
+  1. In the CAD, `top_bridge` (X56–124, Z154–186, full width) sits over the chute exit and blocks the ball. The IR counter bore is buried inside it.
+  2. Launch speed is too low on 3S (10–11.1 V): about 1.8–2.5 m/s, against the 2.4–3.1 m/s needed to clear the chute lip. The ball leaves the rollers with no spin and loses 35–40% of its energy as it starts rolling. The chute is drawn as straight segments and ends at 75°.
+  3. Ø76–80 mm wheels at a 58 mm gap only reach a bite angle of ~20.2–20.4°, not 18°. Getting to 18° needs the gap opened to about 60 mm.
+  4. Two motors on one TB6612 channel overload it. Bridge channels A and B, or use an MDD3A. "Zero firmware changes" is false: soft-start, stall sensing and a throat IR beam are all needed.
+  5. The motor mounts are not attached to anything, and each wheel hangs on a 4 mm shaft with no lower bearing. The nose is really ~134 mm tall. The wall arms push balls into the pod nose, not the nip.
+  6. The reliability scores, dB figure, thermal timing and wet-ball μ are unsourced estimates. The patent claims are not a freedom-to-operate opinion.
+  - Reviewer recommendation: keep V7 only as a conditional lead, after fixes. The fallback should be the V6.1 belt elevator, not the paddle sweeper, because the paddle has the same 150 mm lift problem. Also check whether the 150 mm lift can be reduced.
 
 ## Resolved Questions
 - [x] **Ball picker controller & drive:** ESP32-WROOM-32 + `Cytron MDD3A` differential counter-spin drive (`2× 12V JGB37-520` 100–130 RPM) + `TB6612FNG` intake driver (bridged A+B or `DRV8871` for twin motors).
@@ -27,7 +35,7 @@ Finalize user sign-off on the **Mobile App & Simulation Sandbox Requirements & D
   - Approve `packages/tennis_vision` native plugin (iOS 16+ / Android 11+) & confirm primary iPhone test device(s).
   - Safety UX defaults: `person` auto-resume (`1.5–2 s`) vs manual resume; cart-not-found stop-in-place (`20 s`); pocket BLE button in MVP vs Mode 2.0.
   - Firmware protocol alignment (`TennisBot` name, rising-edge `RESET_BALL_COUNT`, auto-clear software `ESTOP`).
-- [ ] **Final pickup mechanism lock-in:** Confirm **V7 Twin-Spin** (`Ø 76–80 mm` ribbed compliant TPU/EVA side rollers) vs. Sweeper vs. V6.1 Belt ([ADR-0005](decisions/0005-pickup-mechanism-tradeoffs.md)) + intake driver sizing.
+- [ ] **Final pickup mechanism lock-in:** The review downgraded V7 Twin-Spin to a conditional lead (blocked exit, launch speed too low at 10–11 V, wrong bite-angle claim, driver overload). Choose between: fix V7 and pass a bench test (≥95% of 50 dry/worn/damp balls at 10.0 V), switch to the V6.1 belt elevator, or reduce the 150 mm lift. ADR-0005 must be revised accordingly.
 - [ ] **Repo code layout:** Migrate `/home/antigravity/tennis_bot_v1` firmware & CAD into `igrunskiy/tennis-baller`.
 
 ## Next Actions
