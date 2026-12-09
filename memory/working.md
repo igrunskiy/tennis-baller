@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:42 PST
+- **Last Updated:** 2026-12-09 00:44 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iterations 1–7 complete & V8-synced:** Locked exact V8 flighted-belt geometry (`intake_forward_offset_m = 0.203`, `default_basket_capacity = 24`) into `protocol/tennisbot_spec.json`, `packages/tennisbot_core` (9/9 unit + 6/6 scenarios), and `firmware/include/tennisbot_protocol.h` (4/4 C++17 safety tests); added zero-Xcode `web_controller/index.html` (verified by 5-way `tools/sync_spec.py --check`: JSON == Dart == Swift == C++ == Web) and `tools/export_yolox_coreml.py`. Checking GitHub Actions macOS-15 iOS Xcode compile next.
+**Iterations 1–9 complete:** V8 geometry (`+203 mm`, `24`-ball) synced 5 ways (JSON/Dart/Swift/C++/Web), native iOS `AVSpeechSynthesizer` voice alerts + protocol mismatch guard (4/4 Flutter tests), full-res `1920×1440` → `3× 640×192` horizon-strip tile slicer + real-video HSV replay (`tools/e1_e3_offline_eval.py`, 3/3 Python unit tests), Web Bluetooth bench deck (`web_controller/index.html`, JS syntax checked), and CI concurrency + macOS-15 Xcode build check. Watching macOS-15 iOS build now to verify zero Swift compile issues.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
