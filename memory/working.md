@@ -60,7 +60,7 @@
 - [x] **Hardware thread reply** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) (replied 2026-12-09 00:33 PST with V8.2 Low-Profile Overhead Flighted-Belt geometry, capture specs, and confirmation of all R11/BLE/mast/fuse requests).
 - [ ] **Which iPhone model(s)** the user will test on.
 - [x] **Final pickup mechanism lock-in:** Locked in **V8.2 Low-Profile Twin-GT2 Overhead Flighted-Belt** ([ADR-0005](decisions/0005-pickup-mechanism-tradeoffs.md) Accepted; X1C-ready CAD in [`cad/v8_belt_assembly.scad`](../cad/v8_belt_assembly.scad), 10/10 verified STLs in `cad/stl_v8_phase1/`, BOM in [`docs/BOM_SHOPPING_LIST.md`](../docs/BOM_SHOPPING_LIST.md)). User owns **Bambu Lab X1 Carbon (`256 × 256 mm`)**.
-- [x] **Phase 2 Chassis options LOCKED IN (2026-12-09):** Default **`3S 11.1V 5000mAh` XT60** LiPo (`≤ 158 × 50 × 36 mm` bay in Left Pod), **`12 V 4010` phone cooling fan** in white PETG sun-hood, **switchable wired `5 V / 2 A` USB-C charging dock**, and a free **`0°` level tilt detent** (alongside `15° / 21°`) on the phone arch for future Shot-Shape Recording Mode.
+- [x] **Phase 2 Chassis options LOCKED IN (2026-12-09):** Default **`3S 11.1V 5000mAh` XT60** LiPo (`≤ 158 × 50 × 36 mm` bay in Left Pod), **`12 V 4010` phone cooling fan** in white PETG sun-hood, **switchable wired `5 V / 2 A` USB-C charging dock**, **parametric flatbed cradle for an off-the-shelf Amazon/Walmart ventilated basket** (`~12.2×8.3×4.7"` = `310×211×119 mm` default — saves ~450 g PETG & ~8 hrs X1C print time!), and a free **`0°` level tilt detent** (alongside `15° / 21°`) on the phone arch for future Shot-Shape Recording Mode.
 
 ## Post-MVP Backlog (Optional Features)
 - **Sideline / Net-Post Shot-Shape Recording Mode** *(requested 2026-12-09)*:
@@ -70,7 +70,7 @@
 - **Return-to-Cart (`tennis_cart` class) & Android LiteRT port** (deferred post-MVP per ADR-0006).
 
 ## Next Actions
-1. Hardware conversation: build Phase 2 V8.2 full-chassis OpenSCAD (`cad/v8_chassis_full.scad` + X1C STLs) with `5000 mAh` Left Pod bay, Right Pod electronics, split lift-out basket, `4010` fan-cooled white phone sun-hood + `90°` USB-C dock channel + `15° / 21° / 0°` arch detents.
+1. Hardware conversation: build Phase 2 V8.2 full-chassis OpenSCAD (`cad/v8_chassis_full.scad` + X1C STLs) with `5000 mAh` Left Pod bay, Right Pod electronics, parametric off-the-shelf basket cradle (`310×211×119 mm` default), `4010` fan-cooled white phone sun-hood + `90°` USB-C dock channel + `15° / 21° / 0°` arch detents.
 2. User physical bring-up: order Phase 1 BOM (~$21), print Plate 1–3 on Bambu Lab X1C (`cad/README_X1C_PRINTING.md`), run 50-ball pickup test (`>= 95%` @ 10.0 V), and run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
 
 ## Recent Session Handoffs
