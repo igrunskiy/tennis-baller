@@ -21,6 +21,7 @@ SPEC_PATH = ROOT / "protocol" / "tennisbot_spec.json"
 CPP_HEADER = ROOT / "firmware" / "include" / "tennisbot_protocol.h"
 DART_PROTO = ROOT / "packages" / "tennisbot_core" / "lib" / "src" / "protocol.dart"
 SWIFT_BLE = ROOT / "app_flutter" / "ios" / "Runner" / "TennisBotBleManager.swift"
+WEB_BENCH = ROOT / "web_controller" / "index.html"
 
 
 def render_cpp_header(spec: dict) -> str:
@@ -86,7 +87,7 @@ def check_sync(spec: dict) -> list[str]:
     if not CPP_HEADER.exists() or CPP_HEADER.read_text() != expected_cpp:
         errors.append(f"{CPP_HEADER.relative_to(ROOT)} is out of sync with protocol/tennisbot_spec.json (run tools/sync_spec.py --generate)")
 
-    for path in (DART_PROTO, SWIFT_BLE):
+    for path in (DART_PROTO, SWIFT_BLE, WEB_BENCH):
         txt = path.read_text()
         for key in ("service_uuid", "cmd_uuid", "telem_uuid", "proto_ver_uuid"):
             if ble[key] not in txt:
@@ -100,7 +101,7 @@ def check_sync(spec: dict) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Generate & verify canonical protocol artifacts.")
     ap.add_argument("--generate", action="store_true", help="Write firmware/include/tennisbot_protocol.h")
-    ap.add_argument("--check", action="store_true", help="Verify Dart, Swift, and C++ match tennisbot_spec.json")
+    ap.add_argument("--check", action="store_true", help="Verify Dart, Swift, C++, and Web match tennisbot_spec.json")
     args = ap.parse_args()
 
     spec = json.loads(SPEC_PATH.read_text())
@@ -116,7 +117,7 @@ def main() -> int:
             for e in errs:
                 print(f"  - {e}")
             return 1
-        print("SPEC SYNC PASSED (JSON == Dart == Swift == C++)")
+        print("SPEC SYNC PASSED (JSON == Dart == Swift == C++ == Web)")
     return 0
 
 

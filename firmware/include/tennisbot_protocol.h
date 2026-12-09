@@ -41,6 +41,6 @@ constexpr uint8_t kStatusResetEpochAck = 32;
 constexpr uint16_t kBatteryCutoffMv = 9900;
 constexpr uint16_t kBatteryRecoverMv = 10500;
 constexpr uint32_t kBatterySagDwellMs = 1000;
-constexpr uint8_t kDefaultBasketCapacity = 28;
+constexpr uint8_t kDefaultBasketCapacity = 24;
 
 } // namespace tennisbot

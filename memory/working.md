@@ -1,10 +1,10 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 00:39 PST
-- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56` (merged with `34d8a94a` V8 CAD lock)
+- **Last Updated:** 2026-12-09 00:42 PST
+- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iterations 1–6 complete & CI-wired:** `protocol/tennisbot_spec.json` + `tools/sync_spec.py` (JSON==Dart==Swift==C++), `packages/tennisbot_core/` (9/9 unit + 6/6 closed-loop scenarios + video JSONL replay), `app_flutter/` (iOS-first OLED HUD + Manual/Bench + native Swift `CoreBluetooth` & headless `0.5x`/IMU/Core ML `.scaleFill` managers, 3/3 tests), `firmware/` (v1.1 ESP32 NimBLE + V8 belt pin map + 4/4 C++17 safety tests), `tools/audit_edge_ops.py` + `tools/e1_e3_offline_eval.py`, reconciled `memory/long-term/architecture.md` to v1.1, and `.github/workflows/ci.yml` (incl. macOS-15 iOS build check). Next: verify macOS CI Swift compile, run Gate 0a E1/E3/E5 on iPhone, and plug in V8 chassis dimensions from hardware thread.
+**Iterations 1–7 complete & V8-synced:** Locked exact V8 flighted-belt geometry (`intake_forward_offset_m = 0.203`, `default_basket_capacity = 24`) into `protocol/tennisbot_spec.json`, `packages/tennisbot_core` (9/9 unit + 6/6 scenarios), and `firmware/include/tennisbot_protocol.h` (4/4 C++17 safety tests); added zero-Xcode `web_controller/index.html` (verified by 5-way `tools/sync_spec.py --check`: JSON == Dart == Swift == C++ == Web) and `tools/export_yolox_coreml.py`. Checking GitHub Actions macOS-15 iOS Xcode compile next.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

@@ -79,7 +79,7 @@ class FsmConfig {
     this.slewAccelPctPerSec = 220.0,
     this.slewDecelPctPerSec = 450.0,
     this.rollerSlewPctPerSec = 300.0,
-    this.basketCapacity = 28,
+    this.basketCapacity = 24,
     this.minBallConf = 0.35,
     this.minPersonConf = 0.35,
     this.minNetConf = 0.40,

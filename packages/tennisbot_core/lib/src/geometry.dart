@@ -19,7 +19,7 @@ class CameraPose {
     this.pitchToleranceDeg = 3.0,
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
-    this.intakeForwardOffsetM = 0.16,
+    this.intakeForwardOffsetM = 0.203,
     this.intakeLateralOffsetM = 0.0,
   });
 

@@ -48,11 +48,14 @@
   },
   "camera_pose_default": {
     "mount_height_m": 0.30,
+    "mount_height_range_m": [0.30, 0.45],
     "pitch_down_deg": 21.0,
     "pitch_tolerance_deg": 3.0,
-    "intake_forward_offset_m": 0.16,
+    "intake_forward_offset_m": 0.203,
+    "ramp_lip_forward_offset_m": 0.084,
+    "funnel_half_width_m": 0.150,
     "intake_lateral_offset_m": 0.0,
-    "status": "provisional_until_hardware_lock"
+    "status": "v8_belt_locked_awaiting_e1_height"
   },
   "safety_and_fsm": {
     "vision_freshness_ms_normal": 250,
@@ -77,7 +80,7 @@
     "slew_accel_pct_per_sec": 220,
     "slew_decel_pct_per_sec": 450,
     "roller_slew_pct_per_sec": 300,
-    "default_basket_capacity": 28,
+    "default_basket_capacity": 24,
     "battery_cutoff_mv": 9900,
     "battery_recover_mv": 10500,
     "battery_sag_dwell_ms": 1000
