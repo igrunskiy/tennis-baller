@@ -53,7 +53,7 @@ Detection? projectWorldToCamera({
 }) {
   if (relForwardM <= 0.15) return null; // behind camera / inside nose blind spot
   final camForward = relForwardM + pose.intakeForwardOffsetM;
-  final u = relRightM / camForward;
+  final u = (relRightM + pose.intakeLateralOffsetM) / camForward;
   final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
   if (cx < 0.02 || cx > 0.98) return null;
 
@@ -85,7 +85,7 @@ Detection? projectWorldToCamera({
   );
 }
 
-/// Runs all 8 deterministic closed-loop court safety & collection scenarios.
+/// Runs all 15 deterministic closed-loop court safety & collection scenarios (S01-S15).
 List<ScenarioResult> runClosedLoopScenarios() {
   return [
     _scenarioS01MultiBallWithSlip(),
@@ -102,6 +102,7 @@ List<ScenarioResult> runClosedLoopScenarios() {
     _scenarioS12CornerBowCreepAndSelfUnstick(),
     _scenarioS13TofOutsideFenceAndSoftBrake(),
     _scenarioS14SweepPrioritizedMultiBall(),
+    _scenarioS15V88CornerAndStepout(),
   ];
 }
 
@@ -634,7 +635,7 @@ ScenarioResult _scenarioS08FalsePositivePersonJitterResilience() {
 }
 
 ScenarioResult _scenarioS09NetStealthPickup() {
-  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  const pose = CameraPose.v88();
   final fsm = BallChaseFsm(pose: pose);
   const imu = ImuAttitude(pitchDownDeg: 15.0);
   const netX = 0.80; // Flexible net at x = 0.80 m from intake (inside 0.85m avoid band)
@@ -735,7 +736,7 @@ ScenarioResult _scenarioS09NetStealthPickup() {
 }
 
 ScenarioResult _scenarioS10BumperFunnelDwellAndEscape() {
-  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  const pose = CameraPose.v88();
   final fsm = BallChaseFsm(pose: pose);
   const imu = ImuAttitude(pitchDownDeg: 15.0);
   int nowMs = 1000;
@@ -801,7 +802,7 @@ ScenarioResult _scenarioS10BumperFunnelDwellAndEscape() {
 }
 
 ScenarioResult _scenarioS11FenceBehindBallAntiRam() {
-  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  const pose = CameraPose.v88();
   final fsm = BallChaseFsm(pose: pose);
   const imu = ImuAttitude(pitchDownDeg: 15.0);
   int nowMs = 1000;
@@ -862,7 +863,7 @@ ScenarioResult _scenarioS11FenceBehindBallAntiRam() {
 }
 
 ScenarioResult _scenarioS12CornerBowCreepAndSelfUnstick() {
-  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  const pose = CameraPose.v88();
   final fsm = BallChaseFsm(pose: pose);
   const imu = ImuAttitude(pitchDownDeg: 15.0);
   int nowMs = 1000;
@@ -948,7 +949,7 @@ ScenarioResult _scenarioS12CornerBowCreepAndSelfUnstick() {
 }
 
 ScenarioResult _scenarioS13TofOutsideFenceAndSoftBrake() {
-  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  const pose = CameraPose.v88();
   final fsm = BallChaseFsm(pose: pose);
   const imu = ImuAttitude(pitchDownDeg: 15.0);
   int nowMs = 1000;
@@ -1040,13 +1041,13 @@ ScenarioResult _scenarioS13TofOutsideFenceAndSoftBrake() {
 }
 
 ScenarioResult _scenarioS14SweepPrioritizedMultiBall() {
-  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  const pose = CameraPose.v88();
   final fsm = BallChaseFsm(pose: pose);
   const imu = ImuAttitude(pitchDownDeg: 15.0);
   int nowMs = 1000;
   fsm.startAutonomous(nowMs);
 
-  // Pair of balls 18 cm apart laterally (both fit inside V8.6-R's 324 mm scoop funnel!)
+  // Pair of balls 18 cm apart laterally (both fit easily inside V8.8's 412 mm wide scoop funnel!)
   // plus a closer isolated distraction ball off to the far left (-0.55 m).
   // Sweep-prioritized aiming MUST aim down the midpoint of the 2-ball pair & collect both in 1 pass!
   final balls = [
@@ -1136,6 +1137,198 @@ ScenarioResult _scenarioS14SweepPrioritizedMultiBall() {
   );
 }
 
+ScenarioResult _scenarioS15V88CornerAndStepout() {
+  const pose = CameraPose.v88();
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Part A: 90-deg corner deep-apex non-rejection + fast multi-ball pickup.
+  // Two balls tucked deep into a 90-deg corner apex while asymmetric ±6° ToF beams
+  // (X_cad=238, Y=±58, Z=105 mm) read the two angled corner walls (|tofL - tofR| > 7 cm,
+  // then nose < 15 cm at apex). V8.8 flat-fence ToF symmetry MUST NOT falsely reject them!
+  final cornerBalls = [
+    SimBall(0.80, -0.05),
+    SimBall(0.96, 0.05),
+  ];
+
+  double rx = 0.0, ry = 0.0, heading = 0.0;
+  bool cornerChasedImmediately = false;
+  int cornerTicks = 0;
+
+  for (int step = 0; step < 90; step++) {
+    nowMs += 67;
+    final dets = <Detection>[];
+    for (final b in cornerBalls) {
+      if (b.collected) continue;
+      final dx = b.x - rx;
+      final dy = b.y - ry;
+      final relF = dx * math.cos(heading) + dy * math.sin(heading);
+      final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+      final d = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: relF,
+        relRightM: relR,
+        pose: pose,
+        imu: imu,
+      );
+      if (d != null) dets.add(d);
+    }
+
+    // Asymmetric 90-deg corner ToF walls closing with rx (diff = 12 cm > 7 cm),
+    // transitioning to < 15 cm right at the apex.
+    final tofLCm = rx < 0.55 ? (32 - (rx * 30).round()).clamp(14, 40) : 12;
+    final tofRCm = rx < 0.55 ? (44 - (rx * 30).round()).clamp(26, 52) : 12;
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: 0,
+        ballCount: cornerBalls.where((b) => b.collected).length,
+        statusFlags: 0,
+        seq: step & 0xFF,
+        tofLeftCm: tofLCm,
+        tofRightCm: tofRCm,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: dets,
+      ),
+    ));
+
+    if (step == 0 && out.state == BotState.chase) {
+      cornerChasedImmediately = true;
+    }
+
+    final vL = (out.command.leftPct / 100.0) * 0.70;
+    final vR = (out.command.rightPct / 100.0) * 0.70;
+    final v = 0.5 * (vL + vR);
+    final omega = (vL - vR) / 0.34;
+    heading += omega * 0.067;
+    rx += v * math.cos(heading) * 0.067;
+    ry += v * math.sin(heading) * 0.067;
+    cornerTicks = step + 1;
+
+    for (final b in cornerBalls) {
+      if (b.collected) continue;
+      final dx = b.x - rx;
+      final dy = b.y - ry;
+      final relF = dx * math.cos(heading) + dy * math.sin(heading);
+      final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+      if (relF >= -0.05 &&
+          relF <= 0.25 &&
+          relR.abs() <= pose.funnelHalfWidthM &&
+          out.command.intakePct >= 50) {
+        b.collected = true;
+      }
+    }
+    if (cornerBalls.every((b) => b.collected)) break;
+  }
+
+  final cornerPicked = cornerBalls.every((b) => b.collected);
+
+  // Part B: Shallow-angle side-wall scrape while target ball is still > 0.45 m ahead
+  // -> MUST trigger avoid_stepout_fwd into open court, then recover & collect ball!
+  final fsmB = BallChaseFsm(pose: pose);
+  int nowB = 5000;
+  fsmB.startAutonomous(nowB);
+  final wallBall = SimBall(0.92, 0.04);
+  double bx = 0.0, by = 0.0, bh = 0.0;
+  bool injectedScrape = false;
+  bool sawStepoutFwd = false;
+
+  for (int step = 0; step < 240; step++) {
+    nowB += 67;
+    final dets = <Detection>[];
+    if (!wallBall.collected) {
+      final dx = wallBall.x - bx;
+      final dy = wallBall.y - by;
+      final relF = dx * math.cos(bh) + dy * math.sin(bh);
+      final relR = -dx * math.sin(bh) + dy * math.cos(bh);
+      final d = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: relF,
+        relRightM: relR,
+        pose: pose,
+        imu: imu,
+      );
+      if (d != null) dets.add(d);
+    }
+
+    int sw = 0;
+    if (!injectedScrape && step == 2) {
+      // Single left-bumper graze while target ball is still ~0.85 m ahead (> 0.45 m)
+      sw = BleSpec.swLeftArm;
+      injectedScrape = true;
+    }
+
+    final out = fsmB.tick(FsmTickInput(
+      nowMs: nowB,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: sw,
+        ballCount: wallBall.collected ? 1 : 0,
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowB,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowB,
+        imu: imu,
+        detections: dets,
+      ),
+    ));
+
+    if (out.note == 'avoid_stepout_fwd' &&
+        out.command.leftPct > 0 &&
+        out.command.rightPct > 0) {
+      sawStepoutFwd = true;
+    }
+
+    final vL = (out.command.leftPct / 100.0) * 0.70;
+    final vR = (out.command.rightPct / 100.0) * 0.70;
+    final v = 0.5 * (vL + vR);
+    final omega = (vL - vR) / 0.34;
+    bh += omega * 0.067;
+    bx += v * math.cos(bh) * 0.067;
+    by += v * math.sin(bh) * 0.067;
+
+    if (!wallBall.collected) {
+      final dx = wallBall.x - bx;
+      final dy = wallBall.y - by;
+      final relF = dx * math.cos(bh) + dy * math.sin(bh);
+      final relR = -dx * math.sin(bh) + dy * math.cos(bh);
+      if (relF >= -0.05 &&
+          relF <= 0.25 &&
+          relR.abs() <= pose.funnelHalfWidthM &&
+          out.command.intakePct >= 50) {
+        wallBall.collected = true;
+        break;
+      }
+    }
+  }
+
+  final ok = cornerChasedImmediately &&
+      cornerPicked &&
+      sawStepoutFwd &&
+      wallBall.collected;
+  return ScenarioResult(
+    id: 'S15',
+    name: 'V8.8 90-deg corner apex non-rejection, multi-ball pickup & shallow-angle step-out recovery',
+    passed: ok,
+    summary:
+        'cornerChase=$cornerChasedImmediately cornerPicked=$cornerPicked(${cornerTicks}t) stepout=$sawStepoutFwd wallPicked=${wallBall.collected}',
+  );
+}
+
 /// Summary metrics produced when replaying a real-video detection JSONL stream.
 class VideoReplaySummary {
   final int framesProcessed;
@@ -1204,7 +1397,7 @@ VideoReplaySummary replayDetectionJsonl(String jsonlContent, {CameraPose? pose})
       seq: (m['seq'] as num?)?.toInt() ?? frames,
       timestampMs: tsMs,
       imu: ImuAttitude(
-        pitchDownDeg: (m['pitchDownDeg'] as num?)?.toDouble() ?? 21.0,
+        pitchDownDeg: (m['pitchDownDeg'] as num?)?.toDouble() ?? 15.0,
         rollDeg: (m['rollDeg'] as num?)?.toDouble() ?? 0.0,
       ),
       detections: dets,

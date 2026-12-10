@@ -441,10 +441,10 @@ class _ManualBenchTab extends StatelessWidget {
           runSpacing: 8,
           children: [
             ChoiceChip(
-              label: const Text('V8.3 Upright 0.435m / 15°'),
+              label: const Text('V8.8 Upright 0.439m / 15°'),
               selected: ctrl.settings.mountHeightM >= 0.36,
               onSelected: (_) =>
-                  ctrl.setMountPreset(heightM: 0.435, pitchDownDeg: 15.0),
+                  ctrl.setMountPreset(heightM: 0.439, pitchDownDeg: 15.0),
             ),
             ChoiceChip(
               label: const Text('Compact 0.30m / 21°'),

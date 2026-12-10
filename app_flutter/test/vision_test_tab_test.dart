@@ -128,6 +128,9 @@ void main() {
     addTearDown(ctrl.dispose);
 
     await tester.pumpWidget(TennisBotApp(controller: ctrl));
+    expect(ctrl.activeCameraPose.mountHeightM, 0.439);
+    expect(ctrl.activeCameraPose.nominalPitchDownDeg, 15.0);
+    expect(ctrl.activeCameraPose.funnelHalfWidthM, 0.206);
     expect(find.text('TAP START CAMERA'), findsOneWidget);
     expect(find.text('Lens: 0.5x'), findsOneWidget);
     expect(find.text('Light: normal'), findsOneWidget);
@@ -145,8 +148,8 @@ void main() {
     await tester.pump();
     expect(find.text('Det: Auto'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Spd: 85%'));
-    await tester.tap(find.text('Spd: 85%'));
+    await tester.ensureVisible(find.text('Spd: 80%'));
+    await tester.tap(find.text('Spd: 80%'));
     await tester.pump();
     expect(find.text('Spd: 100%'), findsOneWidget);
 

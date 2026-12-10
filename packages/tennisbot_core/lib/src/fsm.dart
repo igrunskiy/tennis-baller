@@ -110,7 +110,7 @@ class FsmConfig {
     this.slewAccelPctPerSec = 220.0,
     this.slewDecelPctPerSec = 450.0,
     this.rollerSlewPctPerSec = 300.0,
-    this.basketCapacity = 24,
+    this.basketCapacity = 20,
     this.minBallConf = 0.35,
     this.minPersonConf = 0.35,
     this.minNetConf = 0.40,
@@ -259,6 +259,7 @@ class BallChaseFsm {
   double _avoidTurnSec = 0.65;
   int _avoidReversePct = 35;
   int _avoidTurnRetries = 0;
+  bool _avoidStepoutEnabled = false;
   int? _avoidEnterBallCount;
   GroundPoint? _avoidTargetBall;
   GroundPoint? _lastFailedFenceBall;
@@ -505,7 +506,18 @@ class BallChaseFsm {
       _lastNetSeenMs = nowMs;
     }
 
+    final tofLCm = telem?.tofLeftCm;
+    final tofRCm = telem?.tofRightCm;
     final tofBothMaxM = telem?.tofBothMaxM;
+    // Close-range flat-fence ToF symmetry (2× VL53L1X @ X_cad=238, Y=±58, Z=105 mm, +X ±6° yaw):
+    // |tofL - tofR| <= 7 cm and 15 <= max <= 44 cm distinguishes a continuous flat fence from a
+    // 90° corner apex or distant wall so deep corner balls are NEVER falsely rejected.
+    final flatFenceTof = tofBothMaxM != null &&
+        tofLCm != null &&
+        tofRCm != null &&
+        (tofLCm - tofRCm).abs() <= 7 &&
+        math.max(tofLCm, tofRCm) >= 15 &&
+        math.max(tofLCm, tofRCm) <= 44;
     for (final d in vf.detections) {
       if (d.cls != DetectionClass.tennisBall ||
           d.confidence < config.minBallConf ||
@@ -517,10 +529,9 @@ class BallChaseFsm {
       final gp = geometry.projectToGround(d.cx, d.bottom, vf.imu);
       if (gp == null || gp.forwardFromIntakeM < -0.10) continue;
       // Optional 2× VL53L1X zero-bump outside-fence rejection:
-      // Only reject if BOTH nearly-forward (±6°, 15° ROI) beams agree a continuous fence/wall
-      // sits <= 0.65 m ahead AND the ball projects >= 18 cm beyond the farther beam.
-      if (tofBothMaxM != null &&
-          tofBothMaxM <= 0.65 &&
+      // Only reject if BOTH ±6° beams satisfy close-range flat-fence symmetry AND
+      // the ball projects >= 18 cm beyond the farther beam.
+      if (flatFenceTof &&
           gp.lateralM.abs() <= 0.18 &&
           gp.forwardFromIntakeM > (tofBothMaxM + 0.18)) {
         continue;
@@ -565,7 +576,7 @@ class BallChaseFsm {
       }
     }
 
-    // 8. Net or physical arm-switch obstacle avoidance (R10 + EdgeFSM V8.5)
+    // 8. Net or physical arm-switch obstacle avoidance (R10 + V8.8 EdgeFSM)
     final netInAvoidBand =
         closestNetM != null && closestNetM <= config.netAvoidDistM;
     final netEmergencyClose =
@@ -588,17 +599,27 @@ class BallChaseFsm {
       final leftHit = telem?.leftArmHit ?? false;
       final rightHit = telem?.rightArmHit ?? false;
       final bothHit = leftHit && rightHit;
+      final singleArmHit = leftHit != rightHit;
       _avoidDirSign = leftHit ? 1 : -1;
       _avoidTurnRetries = 0;
       _avoidEnterBallCount = telem?.ballCount;
       _avoidTargetBall = _lastChasedBall;
       // Grazing-wall / 90° corner bumper dwell: if a ball is already in the funnel (<=0.40 m),
-      // stop drive on entry (1-tick zero!), then gently creep (+25%) to compress V8.6-R's soft TPU bow
-      // ~70 mm so corner balls slide under P1 before extended reverse & 120° corner escape turn.
+      // stop drive on entry (1-tick zero!), then gently creep (+25%) to flex V8.8's soft TPU
+      // uniform-52 mm wide skis ~70 mm so corner balls slide under P1 before extended reverse & 120° escape.
       final ballInFunnel = _state == BotState.chase &&
           _lastChasedBall != null &&
           _lastChasedBall!.forwardFromIntakeM <= 0.40;
+      // Premature side-wall / shallow-corner scrape (V8.8 physics sim verified):
+      // A single bumper (L or R) fires while the chased ball is still > 0.45 m ahead ->
+      // reverse, turn away from the wall, then step out perpendicular (`avoid_stepout_fwd`)
+      // into open court so the next pass squares up instead of repeat-bumping!
+      final prematureSideScrape = _state == BotState.chase &&
+          singleArmHit &&
+          _lastChasedBall != null &&
+          _lastChasedBall!.forwardFromIntakeM > 0.45;
       _avoidDwellSec = ballInFunnel ? config.bumperFunnelDwellSec : 0.0;
+      _avoidStepoutEnabled = ballInFunnel || prematureSideScrape;
       _avoidReverseSec = (ballInFunnel || bothHit)
           ? config.edgeEscapeReverseSec
           : config.avoidReverseMaxSec;
@@ -618,6 +639,7 @@ class BallChaseFsm {
       }
       _avoidDirSign = -1;
       _avoidDwellSec = 0.0;
+      _avoidStepoutEnabled = false;
       _avoidReverseSec = config.avoidReverseMaxSec;
       _avoidTurnSec = config.avoidTurnSec;
       _avoidReversePct = 35;
@@ -667,15 +689,16 @@ class BallChaseFsm {
           }
           final turn = 45 * _avoidDirSign;
           return _drive(turn, -turn, 0, dtSec, buildFlags(), note: 'avoid_turn');
-        } else if (_avoidDwellSec > 0 &&
+        } else if (_avoidStepoutEnabled &&
             _avoidEnterBallCount != null &&
             telem != null &&
             telem.ballCount <= _avoidEnterBallCount! &&
             !armHit &&
             (telem.tofMinM == null || telem.tofMinM! >= 0.35) &&
             revElapsed < _avoidReverseSec + _avoidTurnSec + 0.50) {
-          // Open-court step-out (sim_multi_ball_edge.py verified): after a zero-gain angled
-          // fence pass, drive ~0.35 m into open court so the next pass squares up perpendicular!
+          // Open-court step-out (V8.8 physics sim verified): after a zero-gain angled
+          // fence pass or premature single-bumper wall scrape, drive ~0.35 m into open
+          // court so the next pass squares up perpendicular instead of repeat-bumping!
           final stepSpd = math.min(55, speedCap);
           return _drive(stepSpd, stepSpd, 0, dtSec, buildFlags(),
               note: 'avoid_stepout_fwd');
@@ -701,6 +724,7 @@ class BallChaseFsm {
               telem.ballCount > _avoidEnterBallCount!) {
             _lastFailedFenceBall = null;
           }
+          _avoidStepoutEnabled = false;
           _avoidTargetBall = null;
           _avoidEnterBallCount = null;
           _enterState(BotState.scan, nowMs);
@@ -720,6 +744,7 @@ class BallChaseFsm {
           _lastChasedBall = null;
           _avoidDirSign = -1;
           _avoidDwellSec = 0.0;
+          _avoidStepoutEnabled = false;
           _avoidReverseSec = config.edgeEscapeReverseSec;
           _avoidReversePct = 50;
           _enterState(BotState.avoidObstacle, nowMs);
@@ -735,6 +760,7 @@ class BallChaseFsm {
           }
           _avoidDirSign = -1;
           _avoidDwellSec = 0.0;
+          _avoidStepoutEnabled = false;
           _avoidReverseSec = config.edgeEscapeReverseSec;
           _avoidReversePct = 50;
           _enterState(BotState.avoidObstacle, nowMs);
@@ -825,13 +851,13 @@ class BallChaseFsm {
   }
 
   /// Evaluates sweepable multi-ball corridors fitting inside the robot's intake width
-  /// (default ±145 mm safely inside V8.6-R's ±162 mm bow / ±205 mm passive wiper sweep).
+  /// (default ±180 mm safely inside V8.8's ±206 mm / 412 mm wide uniform-52 mm skis).
   /// Aims at the lateral midpoint of the highest-yield cluster so forward movement
   /// funnels 2-4 balls simultaneously in one continuous pass instead of chasing one at a time.
   static SweepTarget selectSweepTarget(
     List<ProjectedBall> balls, {
-    double scoopHalfWidthM = 0.145,
-    double intakeForwardOffsetM = 0.209,
+    double scoopHalfWidthM = 0.180,
+    double intakeForwardOffsetM = 0.178,
   }) {
     final sorted = List<ProjectedBall>.from(balls)
       ..sort((a, b) =>
@@ -928,7 +954,7 @@ class BallChaseFsm {
     final sweep = selectSweepTarget(
       balls,
       scoopHalfWidthM: allowSweepMidpoint
-          ? math.max(0.12, geometry.pose.funnelHalfWidthM - 0.017)
+          ? math.max(0.12, geometry.pose.funnelHalfWidthM - 0.026)
           : 0.0,
       intakeForwardOffsetM: geometry.pose.intakeForwardOffsetM,
     );

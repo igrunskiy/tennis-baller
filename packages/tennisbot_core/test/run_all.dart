@@ -530,6 +530,215 @@ void main() {
         'PersonGuard slow zone overrides 100% cap to <=30% (got L=${lastOut.command.leftPct})');
   });
 
+  test('V8.8 CameraPose.v88 compensates LandscapeRight +52mm lens offset, 412mm ski & 20-ball bin', () {
+    const pose = CameraPose.v88();
+    expect((pose.mountHeightM - 0.439).abs() < 1e-6, 'V8.8 mountHeightM == 0.439');
+    expect((pose.nominalPitchDownDeg - 15.0).abs() < 1e-6, 'V8.8 nominalPitchDownDeg == 15.0');
+    expect((pose.intakeForwardOffsetM - 0.178).abs() < 1e-6, 'V8.8 intakeForwardOffsetM == 0.178');
+    expect((pose.rampLipForwardOffsetM - 0.055).abs() < 1e-6, 'V8.8 rampLipForwardOffsetM == 0.055');
+    expect((pose.funnelHalfWidthM - 0.206).abs() < 1e-6, 'V8.8 funnelHalfWidthM == 0.206');
+    expect((pose.wallWiperHalfWidthM - 0.206).abs() < 1e-6, 'V8.8 wallWiperHalfWidthM == 0.206');
+    expect((pose.intakeLateralOffsetM - 0.052).abs() < 1e-6, 'V8.8 intakeLateralOffsetM == +0.052');
+    expect(const FsmConfig().basketCapacity == 20, 'V8.8 default basketCapacity == 20');
+
+    // Next-gen V9-G3* Apex-Peak preset & legacy V8.7-W constructor
+    const v9 = CameraPose.v9ApexPeak();
+    expect((v9.mountHeightM - 0.450).abs() < 1e-6, 'V9 Apex-Peak mountHeightM == 0.450');
+    expect((v9.rampLipForwardOffsetM - 0.053).abs() < 1e-6, 'V9 Apex-Peak rampLip == 0.053');
+    expect((v9.funnelHalfWidthM - 0.206).abs() < 1e-6, 'V9 Apex-Peak funnelHalfWidthM == 0.206');
+    expect(v9.intakeLateralOffsetM.abs() < 1e-6, 'V9 Apex-Peak centered lens lateralOffset == 0.0');
+
+    const legacy = CameraPose.v87w();
+    expect((legacy.mountHeightM - 0.437).abs() < 1e-6, 'legacy v87w mountHeightM == 0.437');
+    expect((legacy.funnelHalfWidthM - 0.202).abs() < 1e-6, 'legacy v87w funnelHalfWidthM == 0.202');
+
+    // Backwards-compatible 6-byte TELEM safety bits & 250 ms watchdog
+    expect(BleSpec.esp32WatchdogMs == 250, 'esp32WatchdogMs == 250');
+    const safetyTelem = TelemPacket(
+      vbatMv: 11800,
+      switchMask: BleSpec.swBasketOrStandOpen | BleSpec.swRadarClose | BleSpec.swCurrentBump,
+      ballCount: 3,
+      statusFlags: BleSpec.statusIrFouled | BleSpec.statusSwQuarantined,
+      seq: 9,
+    );
+    final decodedSafety = TelemPacket.decode(safetyTelem.encode());
+    expect(decodedSafety.basketOrStandOpen && decodedSafety.radarClose && decodedSafety.currentBump,
+        '6-byte TELEM decodes basket/radar/current switch bits');
+    expect(decodedSafety.irFouled && decodedSafety.switchQuarantined,
+        '6-byte TELEM decodes irFouled/switchQuarantined status bits');
+
+    final geo = CourtGeometry(pose);
+    const imu = ImuAttitude(pitchDownDeg: 15.0);
+    // A ball at camera optical center (cx=0.5) sits 52 mm LEFT of robot centerline (-0.052 m)
+    final pCenterCam = geo.projectToGround(0.5, 0.72, imu)!;
+    expect((pCenterCam.lateralM - (-0.052)).abs() < 1e-3,
+        'camera optical center projects to -0.052 m (left of intake), got ${pCenterCam.lateralM}');
+    // A ball physically centered on intake (+0.052 m right of lens) projects to lateralM ~ 0.0
+    final uIntake = 0.052 / pCenterCam.forwardFromCameraM;
+    final cxIntake = 0.5 + uIntake / (2.0 * pose.tanHalfHfov);
+    final pCenterIntake = geo.projectToGround(cxIntake, 0.72, imu)!;
+    expect(pCenterIntake.lateralM.abs() < 1e-3,
+        'intake-centered ball projects to lateralM == 0.0, got ${pCenterIntake.lateralM}');
+  });
+
+  test('V8.8 corner ToF symmetry, premature side-wall step-out & projection consistency', () {
+    const pose = CameraPose.v88();
+    const imu = ImuAttitude(pitchDownDeg: 15.0);
+    final geo = CourtGeometry(pose);
+
+    // 1. CameraPose.v88() projection round-trip consistency across 412 mm funnel width
+    for (final sample in [
+      (0.65, 0.0),
+      (0.95, -0.18),
+      (1.40, 0.18),
+    ]) {
+      final det = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: sample.$1,
+        relRightM: sample.$2,
+        pose: pose,
+        imu: imu,
+      )!;
+      final gp = geo.projectToGround(det.cx, det.bottom, imu)!;
+      expect((gp.forwardFromIntakeM - sample.$1).abs() < 0.02,
+          'v88 forward round-trip ${sample.$1}m -> ${gp.forwardFromIntakeM}');
+      expect((gp.lateralM - sample.$2).abs() < 0.02,
+          'v88 lateral round-trip ${sample.$2}m -> ${gp.lateralM}');
+    }
+
+    // 2. ToF outside-fence rejection requires close-range flat-fence symmetry:
+    //    |tofL - tofR| <= 7 cm AND 15 <= max(tofL, tofR) <= 44 cm.
+    FsmTickOutput probeTof({
+      required double ballFwdM,
+      required int tofLCm,
+      required int tofRCm,
+    }) {
+      final fsm = BallChaseFsm(pose: pose);
+      fsm.startAutonomous(1000);
+      final det = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: ballFwdM,
+        relRightM: 0.0,
+        pose: pose,
+        imu: imu,
+      )!;
+      return fsm.tick(FsmTickInput(
+        nowMs: 1067,
+        bleConnected: true,
+        latestTelem: TelemPacket(
+          vbatMv: 11800,
+          switchMask: 0,
+          ballCount: 0,
+          statusFlags: 0,
+          seq: 1,
+          tofLeftCm: tofLCm,
+          tofRightCm: tofRCm,
+        ),
+        latestTelemMs: 1067,
+        latestVision: VisionFrame(
+          seq: 1,
+          timestampMs: 1067,
+          imu: imu,
+          detections: [det],
+        ),
+      ));
+    }
+
+    // Asymmetric 90-deg corner beams (|28 - 42| = 14 cm > 7 cm) MUST NOT reject deep apex ball
+    final asymCorner = probeTof(ballFwdM: 0.65, tofLCm: 28, tofRCm: 42);
+    expect(asymCorner.state == BotState.chase,
+        'asymmetric corner ToF (28/42cm) must NOT reject deep apex ball (got ${asymCorner.state})');
+
+    // Mid-range symmetric beams (max 52 cm > 44 cm) MUST NOT reject deep corner apex ball
+    final midCorner = probeTof(ballFwdM: 0.74, tofLCm: 52, tofRCm: 52);
+    expect(midCorner.state == BotState.chase,
+        'mid-range ToF (52/52cm > 44cm) must NOT reject deep apex ball (got ${midCorner.state})');
+
+    // Ultra-close nose-in-corner beams (max 12 cm < 15 cm) MUST NOT reject ball at mouth
+    final noseCorner = probeTof(ballFwdM: 0.35, tofLCm: 12, tofRCm: 12);
+    expect(noseCorner.state == BotState.chase,
+        'ultra-close ToF (12/12cm < 15cm) must NOT reject close ball (got ${noseCorner.state})');
+
+    // Close-range flat-fence symmetric beams (|38 - 42| = 4 cm <= 7 cm, max 42 cm in 15..44 cm)
+    // MUST reject outside-fence ball at 0.75 m (> 0.42 + 0.18 = 0.60 m) with 0 chase ticks!
+    final flatOutside = probeTof(ballFwdM: 0.75, tofLCm: 38, tofRCm: 42);
+    expect(flatOutside.state == BotState.scan,
+        'flat symmetric fence ToF (38/42cm) MUST reject outside-fence ball (got ${flatOutside.state})');
+
+    // 3. Premature single-bumper side-wall scrape while ball > 0.45 m triggers avoid_stepout_fwd
+    final fsm = BallChaseFsm(pose: pose);
+    int now = 1000;
+    fsm.startAutonomous(now);
+    final farWallBall = projectWorldToCamera(
+      cls: DetectionClass.tennisBall,
+      relForwardM: 0.80,
+      relRightM: 0.0,
+      pose: pose,
+      imu: imu,
+    )!;
+    now += 67;
+    final chaseOut = fsm.tick(FsmTickInput(
+      nowMs: now,
+      bleConnected: true,
+      latestTelem: _okTelem(),
+      latestTelemMs: now,
+      latestVision: VisionFrame(
+        seq: 1,
+        timestampMs: now,
+        imu: imu,
+        detections: [farWallBall],
+      ),
+    ));
+    expect(chaseOut.state == BotState.chase, 'starts chasing 0.80m ball');
+
+    bool sawInstantZero = false;
+    bool sawReverse = false;
+    bool sawTurnLeft = false;
+    bool sawStepoutFwd = false;
+    bool returnedScan = false;
+    for (int step = 2; step < 50; step++) {
+      now += 67;
+      final sw = step == 2 ? BleSpec.swRightArm : 0;
+      final out = fsm.tick(FsmTickInput(
+        nowMs: now,
+        bleConnected: true,
+        latestTelem: _okTelem(switchMask: sw),
+        latestTelemMs: now,
+        latestVision: VisionFrame(
+          seq: step,
+          timestampMs: now,
+          imu: imu,
+          detections: const [],
+        ),
+      ));
+      if (step == 2 &&
+          out.state == BotState.avoidObstacle &&
+          out.command.leftPct == 0 &&
+          out.command.rightPct == 0) {
+        sawInstantZero = true;
+      }
+      if (out.note == 'avoid_reverse' && out.command.leftPct < 0) sawReverse = true;
+      if (out.note == 'avoid_turn' && out.command.leftPct < out.command.rightPct) {
+        sawTurnLeft = true;
+      }
+      if (out.note == 'avoid_stepout_fwd' &&
+          out.command.leftPct > 0 &&
+          out.command.rightPct > 0 &&
+          out.command.intakePct == 0) {
+        sawStepoutFwd = true;
+      }
+      if (step > 10 && out.state == BotState.scan) {
+        returnedScan = true;
+        break;
+      }
+    }
+    expect(sawInstantZero, 'premature scrape halts in 1 tick');
+    expect(sawReverse, 'premature scrape reverses');
+    expect(sawTurnLeft, 'right bumper scrape turns left into open court');
+    expect(sawStepoutFwd, 'premature single-bumper scrape executes avoid_stepout_fwd');
+    expect(returnedScan, 'returns cleanly to scan after step-out');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

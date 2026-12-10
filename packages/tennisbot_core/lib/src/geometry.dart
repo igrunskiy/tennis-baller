@@ -11,18 +11,74 @@ class CameraPose {
   final double hfovDeg;
   final double vfovDeg;
   final double intakeForwardOffsetM;
+  final double rampLipForwardOffsetM;
   final double intakeLateralOffsetM;
   final double funnelHalfWidthM;
+  final double wallWiperHalfWidthM;
 
+  /// Compact mount preset (`0.30 m` height / `21°` down-tilt, centered lens).
+  /// For the canonical TennisBot V8.8 Zero-Blindspot CAD geometry
+  /// (`0.439 m / 15° / +0.052 m`), use [CameraPose.v88].
   const CameraPose({
     this.mountHeightM = 0.30,
     this.nominalPitchDownDeg = 21.0,
     this.pitchToleranceDeg = 3.0,
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
-    this.intakeForwardOffsetM = 0.209,
+    this.intakeForwardOffsetM = 0.178,
+    this.rampLipForwardOffsetM = 0.055,
     this.intakeLateralOffsetM = 0.0,
-    this.funnelHalfWidthM = 0.162,
+    this.funnelHalfWidthM = 0.206,
+    this.wallWiperHalfWidthM = 0.206,
+  });
+
+  /// Canonical TennisBot V8.8 Zero-Blindspot CAD camera pose (tools/check_cad_v88.py):
+  /// LandscapeRight 0.5x lens at CAD (143.8, +52.0, 438.6) mm @ -15.0 deg (0.000 mm coaxial detent).
+  /// Sign convention: CAD left-positive Y = +52.0 mm places the lens left of robot centerline,
+  /// which corresponds to +0.052 m right-positive intake offset in the camera frame.
+  /// Uniform-52 mm wide ski spans 412 mm (±0.206 m); ramp lip sits at X_cad = 199.2 mm (+0.055 m).
+  const CameraPose.v88({
+    this.mountHeightM = 0.439,
+    this.nominalPitchDownDeg = 15.0,
+    this.pitchToleranceDeg = 3.0,
+    this.hfovDeg = 106.0,
+    this.vfovDeg = 86.0,
+    this.intakeForwardOffsetM = 0.178,
+    this.rampLipForwardOffsetM = 0.055,
+    this.intakeLateralOffsetM = 0.052,
+    this.funnelHalfWidthM = 0.206,
+    this.wallWiperHalfWidthM = 0.206,
+  });
+
+  /// Next-generation TennisBot V9-G3* "Apex-Peak" converged CAD camera pose
+  /// (memory/handoffs/2026-12-10-hardware-v9-apex-peak-to-app.md):
+  /// Centered lens at 0.450 m @ -15.0 deg, ±0.206 m HDPE spring-hinged blades, 0.053 m ramp lip.
+  const CameraPose.v9ApexPeak({
+    this.mountHeightM = 0.450,
+    this.nominalPitchDownDeg = 15.0,
+    this.pitchToleranceDeg = 3.0,
+    this.hfovDeg = 106.0,
+    this.vfovDeg = 86.0,
+    this.intakeForwardOffsetM = 0.178,
+    this.rampLipForwardOffsetM = 0.053,
+    this.intakeLateralOffsetM = 0.0,
+    this.funnelHalfWidthM = 0.206,
+    this.wallWiperHalfWidthM = 0.206,
+  });
+
+  /// Legacy TennisBot V8.7-W CAD camera pose (kept for backward compatibility):
+  /// LandscapeRight 0.5x lens at CAD (143.8, +52.0, 437.3) mm @ -15.0 deg, ±0.202 m ski.
+  const CameraPose.v87w({
+    this.mountHeightM = 0.437,
+    this.nominalPitchDownDeg = 15.0,
+    this.pitchToleranceDeg = 3.0,
+    this.hfovDeg = 106.0,
+    this.vfovDeg = 86.0,
+    this.intakeForwardOffsetM = 0.178,
+    this.rampLipForwardOffsetM = 0.062,
+    this.intakeLateralOffsetM = 0.052,
+    this.funnelHalfWidthM = 0.202,
+    this.wallWiperHalfWidthM = 0.202,
   });
 
   double get tanHalfHfov => math.tan(0.5 * hfovDeg * _deg2Rad);

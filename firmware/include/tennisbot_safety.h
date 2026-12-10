@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <stdint.h>
 #include "tennisbot_protocol.h"
 
@@ -33,13 +34,19 @@ inline int8_t clamp_pct(int v) {
 }
 
 /// Pure, Arduino-free ESP32 motor & safety controller (testable on Linux host).
-/// Implements all red-team electrical & protocol fixes:
-/// - 450 ms BLE command watchdog
+/// Implements all red-team electrical, mechanical & protocol safety fixes:
+/// - 250 ms BLE command watchdog (kWatchdogMs)
+/// - 150 ms full-scale brake / 200 ms full-scale accel slew ramp (instant bypass on hard safety stops)
 /// - Latched ESTOP (never auto-clears on bit0 == 0; requires explicit kCmdFlagEstopClear)
 /// - Idempotent 1-bit toggling reset_epoch for ball_count reset
 /// - 1000 ms sustained sag dwell < 9.9 V + latch until >= 10.5 V (NO vbat<3V bypass!)
-/// - Throat IR ball counting, BASKET_FULL separation (never false CHUTE_JAM),
-///   and 2 s jam -> 550 ms reverse unjam (max 3 retries -> latched CHUTE_JAM)
+/// - Leaf-on-IR non-brick: chute_jam cuts ONLY intake_pct=0 (drive stays live!); with INA219
+///   intake_ma in (0, 1200) after 3x unjams -> sets kStatusIrFouled & keeps drive+intake running;
+///   real stall (intake_ma >= 1800 for >= 400 ms) -> unjam/chute_jam (intake=0 only)
+/// - Net reel-in protection: aborts/forbids reverse unjam whenever non-quarantined KW11 or radar is active
+/// - Stuck-KW11 quarantine (>= 3000 ms closed -> masked out & kStatusSwQuarantined, auto-clears after >= 1000 ms open)
+/// - Basket/kickstand interlock (kSwBasketOrStandOpen -> hard MotorOut{0,0,0})
+/// - 24 GHz radar close veto (kSwRadarClose -> forward drive <= 0 instant cut, intake = 0, reverse allowed)
 class SafetyController {
  public:
   explicit SafetyController(bool usb_bench_mode = false,
@@ -60,7 +67,11 @@ class SafetyController {
     } else if (last_cmd_.flags & kCmdFlagEstopClear) {
       estop_latched_ = false;
       chute_jam_latched_ = false;
+      ir_fouled_ = false;
+      ir_clear_active_ = false;
       unjam_attempts_ = 0;
+      unjam_reversing_ = false;
+      stall_active_ = false;
     }
 
     // Idempotent toggling reset_epoch (R14)
@@ -78,9 +89,34 @@ class SafetyController {
   }
 
   /// Steps safety logic and returns safe motor outputs.
-  MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask) {
+  /// `intake_ma = 0` indicates no INA219 current sensor present (100% compatible with V8.8 main.cpp).
+  MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask, uint16_t intake_ma = 0) {
     last_vbat_mv_ = vbat_mv;
-    last_switch_mask_ = switch_mask;
+
+    // Compute step dt for drive slew ramp
+    uint32_t dt_ms = 0;
+    if (!has_stepped_) {
+      dt_ms = (has_received_cmd_ && now_ms >= last_cmd_ms_) ? (now_ms - last_cmd_ms_) : 0;
+      has_stepped_ = true;
+    } else if (now_ms >= last_step_ms_) {
+      dt_ms = now_ms - last_step_ms_;
+    }
+    last_step_ms_ = now_ms;
+
+    // 0. Stuck-KW11 quarantine (>= 3000 ms closed -> mask out; >= 1000 ms open -> auto-clear)
+    const bool raw_left = (switch_mask & kSwLeftArm) != 0;
+    const bool raw_right = (switch_mask & kSwRightArm) != 0;
+    const bool eff_left = left_arm_.update(raw_left, now_ms);
+    const bool eff_right = right_arm_.update(raw_right, now_ms);
+
+    uint8_t eff_switch_mask = switch_mask;
+    if (left_arm_.quarantined) eff_switch_mask = static_cast<uint8_t>(eff_switch_mask & ~kSwLeftArm);
+    if (right_arm_.quarantined) eff_switch_mask = static_cast<uint8_t>(eff_switch_mask & ~kSwRightArm);
+    last_switch_mask_ = eff_switch_mask;
+
+    const bool any_eff_arm = eff_left || eff_right;
+    const bool basket_or_stand_open = (eff_switch_mask & kSwBasketOrStandOpen) != 0;
+    const bool radar_close = (eff_switch_mask & kSwRadarClose) != 0;
 
     // 1. Battery sag dwell (1000 ms) + 10.5 V hysteresis latch (R11)
     if (!usb_bench_mode_) {
@@ -101,62 +137,156 @@ class SafetyController {
       }
     }
 
-    // 2. Throat IR ball counting (180 ms debounce against flap/ball bounce) & jam/full check (R11)
-    const bool ir_blocked = (switch_mask & kSwThroatIr) != 0;
-    if (ir_blocked && !prev_ir_blocked_) {
-      ir_block_start_ms_ = now_ms;
-      if (!has_counted_ball_ || (now_ms - last_ball_count_ms_) >= 180) {
-        has_counted_ball_ = true;
-        last_ball_count_ms_ = now_ms;
-        if (ball_count_ < 255) ball_count_++;
-        if (ball_count_ >= basket_capacity_) basket_full_ = true;
+    // 2. Throat IR ball counting (180 ms debounce), leaf-on-IR detection, INA219 stall & net-safe unjam
+    const bool ir_blocked = (eff_switch_mask & kSwThroatIr) != 0;
+    if (ir_fouled_) {
+      // Auto-clear ir_fouled_ if IR reads open cleanly for >= 1000 ms
+      if (!ir_blocked) {
+        if (!ir_clear_active_) {
+          ir_clear_active_ = true;
+          ir_clear_start_ms_ = now_ms;
+        } else if ((now_ms - ir_clear_start_ms_) >= 1000) {
+          ir_fouled_ = false;
+          ir_clear_active_ = false;
+          unjam_attempts_ = 0;
+        }
+      } else {
+        ir_clear_active_ = false;
       }
-    } else if (!ir_blocked) {
-      ir_block_start_ms_ = 0;
+      prev_ir_blocked_ = ir_blocked;
+      ir_block_active_ = false;
+    } else {
+      if (ir_blocked && !prev_ir_blocked_) {
+        ir_block_active_ = true;
+        ir_block_start_ms_ = now_ms;
+        if (!has_counted_ball_ || (now_ms - last_ball_count_ms_) >= 180) {
+          has_counted_ball_ = true;
+          last_ball_count_ms_ = now_ms;
+          if (ball_count_ < 255) ball_count_++;
+          if (ball_count_ >= basket_capacity_) basket_full_ = true;
+        }
+      } else if (!ir_blocked) {
+        ir_block_active_ = false;
+        ir_block_start_ms_ = 0;
+      }
+      prev_ir_blocked_ = ir_blocked;
     }
-    prev_ir_blocked_ = ir_blocked;
 
     const bool auto_unjam = (last_cmd_.flags & kCmdFlagAutoUnjamEn) != 0;
-    if (ir_blocked && ir_block_start_ms_ > 0 && (now_ms - ir_block_start_ms_) >= 2000) {
+
+    // Real motor stall detection via INA219 (intake_ma >= 1800 mA for >= 400 ms)
+    if (intake_ma >= 1800) {
+      if (!stall_active_) {
+        stall_active_ = true;
+        stall_start_ms_ = now_ms;
+      }
+    } else {
+      stall_active_ = false;
+    }
+    const bool motor_stalled = stall_active_ && ((now_ms - stall_start_ms_) >= 400);
+
+    // Net reel-in protection: immediately abort active reverse unjam on any active KW11 or radar close
+    if (unjam_reversing_ && (any_eff_arm || radar_close)) {
+      unjam_reversing_ = false;
+    }
+
+    if (motor_stalled && !unjam_reversing_ && !chute_jam_latched_) {
+      if (auto_unjam && unjam_attempts_ < 3 && !any_eff_arm && !radar_close) {
+        unjam_reversing_ = true;
+        unjam_start_ms_ = now_ms;
+        unjam_attempts_++;
+        stall_active_ = false;
+      } else if (!auto_unjam || unjam_attempts_ >= 3) {
+        chute_jam_latched_ = true;
+      }
+    }
+
+    if (!ir_fouled_ && ir_blocked && ir_block_active_ && (now_ms - ir_block_start_ms_) >= 2000) {
       // Near-full basket piling up at throat -> report BASKET_FULL, not CHUTE_JAM (R11)
       if (ball_count_ >= (basket_capacity_ * 8) / 10) {
         basket_full_ = true;
       } else if (auto_unjam && !unjam_reversing_ && !chute_jam_latched_) {
         if (unjam_attempts_ < 3) {
-          unjam_reversing_ = true;
-          unjam_start_ms_ = now_ms;
-          unjam_attempts_++;
+          // Forbid reverse unjam when any non-quarantined KW11 or radar close is active (net reel-in safety)
+          if (!any_eff_arm && !radar_close) {
+            unjam_reversing_ = true;
+            unjam_start_ms_ = now_ms;
+            unjam_attempts_++;
+          }
         } else {
-          chute_jam_latched_ = true;
+          // After 3x unjams, disambiguate leaf-on-IR vs real jam using INA219 when available:
+          // intake_ma in (0, 1200) proves belt is spinning freely -> leaf fouling IR!
+          if (intake_ma > 0 && intake_ma < 1200) {
+            ir_fouled_ = true;
+            ir_clear_active_ = false;
+            unjam_attempts_ = 0;
+          } else {
+            chute_jam_latched_ = true;
+          }
         }
       }
     }
 
     if (unjam_reversing_ && (now_ms - unjam_start_ms_) >= 550) {
       unjam_reversing_ = false;
+      ir_block_active_ = ir_blocked;
       ir_block_start_ms_ = ir_blocked ? now_ms : 0;
     }
 
-    // 3. Watchdog check (450 ms)
+    // 3. Watchdog check (250 ms)
     watchdog_stop_ = !has_received_cmd_ || ((now_ms - last_cmd_ms_) > kWatchdogMs);
 
-    // 4. Track urgent state change (arm switch hit, ball count, fault flags) for instant notify
+    // 4. Track urgent state change (effective switch hit, ball count, fault flags) for instant notify
     const uint8_t cur_sf = compute_status_flags();
-    if (switch_mask != last_notified_sw_ || ball_count_ != last_notified_balls_ ||
+    if (eff_switch_mask != last_notified_sw_ || ball_count_ != last_notified_balls_ ||
         cur_sf != last_notified_sf_) {
       urgent_telem_pending_ = true;
     }
 
-    // 5. Hard safety cutoffs
-    if (estop_latched_ || watchdog_stop_ || low_batt_latched_ || chute_jam_latched_) {
+    // 5. Instant hard safety cutoffs (bypass slew ramp completely!)
+    // NOTE: chute_jam_latched_ is NOT here — it cuts ONLY intake_pct = 0 so drive stays live!
+    if (estop_latched_ || watchdog_stop_ || low_batt_latched_ || basket_or_stand_open) {
+      out_left_ = 0.0f;
+      out_right_ = 0.0f;
       return MotorOut{0, 0, 0};
     }
 
+    // 6. Compute motor targets
+    int8_t target_l = last_cmd_.left_pct;
+    int8_t target_r = last_cmd_.right_pct;
+    int8_t target_i = chute_jam_latched_ ? 0 : last_cmd_.intake_pct;
+
     if (unjam_reversing_) {
-      return MotorOut{0, 0, -80};
+      target_l = 0;
+      target_r = 0;
+      target_i = -80;
+    } else if (!chute_jam_latched_ && (any_eff_arm || radar_close) &&
+               (motor_stalled ||
+                (!ir_fouled_ && ir_blocked && ir_block_active_ &&
+                 (now_ms - ir_block_start_ms_) >= 2000 &&
+                 ball_count_ < (basket_capacity_ * 8) / 10))) {
+      // Blocked or motor-stalled near net/wall where reverse unjam is forbidden -> hold intake at 0
+      target_i = 0;
     }
 
-    return MotorOut{last_cmd_.left_pct, last_cmd_.right_pct, last_cmd_.intake_pct};
+    // 7. 24 GHz radar close veto: instant forward cut & intake=0, clean reverse escape allowed!
+    if (radar_close) {
+      if (target_l > 0) target_l = 0;
+      if (target_r > 0) target_r = 0;
+      target_i = 0;
+      if (out_left_ > 0.0f) out_left_ = 0.0f;
+      if (out_right_ > 0.0f) out_right_ = 0.0f;
+    }
+
+    // 8. Drive slew ramp: 150 ms full-scale brake/decel, 200 ms full-scale accel
+    out_left_ = slew_channel(out_left_, target_l, dt_ms);
+    out_right_ = slew_channel(out_right_, target_r, dt_ms);
+
+    return MotorOut{
+        clamp_pct(static_cast<int>(std::lround(out_left_))),
+        clamp_pct(static_cast<int>(std::lround(out_right_))),
+        target_i,
+    };
   }
 
   bool has_urgent_telem() const { return urgent_telem_pending_; }
@@ -186,6 +316,56 @@ class SafetyController {
   }
 
  private:
+  struct ArmSwitchGuard {
+    bool closed_active = false;
+    uint32_t closed_start_ms = 0;
+    bool open_active = false;
+    uint32_t open_start_ms = 0;
+    bool quarantined = false;
+
+    bool update(bool raw_closed, uint32_t now_ms) {
+      if (!quarantined) {
+        if (raw_closed) {
+          if (!closed_active) {
+            closed_active = true;
+            closed_start_ms = now_ms;
+          } else if ((now_ms - closed_start_ms) >= 3000) {
+            quarantined = true;
+            closed_active = false;
+            open_active = false;
+          }
+        } else {
+          closed_active = false;
+        }
+      } else {
+        if (!raw_closed) {
+          if (!open_active) {
+            open_active = true;
+            open_start_ms = now_ms;
+          } else if ((now_ms - open_start_ms) >= 1000) {
+            quarantined = false;
+            open_active = false;
+            closed_active = false;
+          }
+        } else {
+          open_active = false;
+        }
+      }
+      return quarantined ? false : raw_closed;
+    }
+  };
+
+  static float slew_channel(float cur, int8_t target, uint32_t dt_ms) {
+    const float tgt = static_cast<float>(target);
+    const float diff = tgt - cur;
+    if (diff == 0.0f || dt_ms == 0) return cur;
+    const bool braking = (std::fabs(tgt) < std::fabs(cur)) || ((tgt * cur) < 0.0f);
+    const float rate_pct_per_ms = braking ? (100.0f / 150.0f) : (100.0f / 200.0f);
+    const float max_delta = rate_pct_per_ms * static_cast<float>(dt_ms);
+    if (std::fabs(diff) <= max_delta) return tgt;
+    return cur + (diff > 0.0f ? max_delta : -max_delta);
+  }
+
   uint8_t compute_status_flags() const {
     uint8_t sf = 0;
     if (estop_latched_) sf |= kStatusEstopLatched;
@@ -194,6 +374,8 @@ class SafetyController {
     if (chute_jam_latched_) sf |= kStatusChuteJam;
     if (basket_full_) sf |= kStatusBasketFull;
     if (reset_epoch_ack_) sf |= kStatusResetEpochAck;
+    if (ir_fouled_) sf |= kStatusIrFouled;
+    if (left_arm_.quarantined || right_arm_.quarantined) sf |= kStatusSwQuarantined;
     return sf;
   }
 
@@ -204,6 +386,14 @@ class SafetyController {
   uint32_t last_cmd_ms_ = 0;
   bool has_received_cmd_ = false;
 
+  bool has_stepped_ = false;
+  uint32_t last_step_ms_ = 0;
+  float out_left_ = 0.0f;
+  float out_right_ = 0.0f;
+
+  ArmSwitchGuard left_arm_{};
+  ArmSwitchGuard right_arm_{};
+
   bool estop_latched_ = false;
   bool watchdog_stop_ = true;
   bool low_batt_latched_ = false;
@@ -211,9 +401,17 @@ class SafetyController {
   uint32_t sag_start_ms_ = 0;
 
   bool prev_ir_blocked_ = false;
+  bool ir_block_active_ = false;
   uint32_t ir_block_start_ms_ = 0;
   bool has_counted_ball_ = false;
   uint32_t last_ball_count_ms_ = 0;
+  bool ir_fouled_ = false;
+  bool ir_clear_active_ = false;
+  uint32_t ir_clear_start_ms_ = 0;
+
+  bool stall_active_ = false;
+  uint32_t stall_start_ms_ = 0;
+
   bool unjam_reversing_ = false;
   uint32_t unjam_start_ms_ = 0;
   uint8_t unjam_attempts_ = 0;

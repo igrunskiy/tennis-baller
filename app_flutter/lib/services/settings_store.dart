@@ -13,13 +13,13 @@ class AppSettings {
 
   const AppSettings({
     this.polarity = const MotorPolarity(),
-    this.mountHeightM = 0.435,
+    this.mountHeightM = 0.439,
     this.nominalPitchDownDeg = 15.0,
-    this.basketCapacity = 24,
-    this.driveMaxSpeedPct = 85,
+    this.basketCapacity = 20,
+    this.driveMaxSpeedPct = 80,
   });
 
-  CameraPose toCameraPose() => CameraPose(
+  CameraPose toCameraPose() => CameraPose.v88(
         mountHeightM: mountHeightM,
         nominalPitchDownDeg: nominalPitchDownDeg,
       );
@@ -56,12 +56,12 @@ class AppSettings {
           invertRight: (m['invertRight'] as bool?) ?? false,
           invertIntake: (m['invertIntake'] as bool?) ?? false,
         ),
-        mountHeightM: (m['mountHeightM'] as num?)?.toDouble() ?? 0.435,
+        mountHeightM: (m['mountHeightM'] as num?)?.toDouble() ?? 0.439,
         nominalPitchDownDeg:
             (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 15.0,
-        basketCapacity: (m['basketCapacity'] as num?)?.toInt() ?? 24,
+        basketCapacity: (m['basketCapacity'] as num?)?.toInt() ?? 20,
         driveMaxSpeedPct:
-            ((m['driveMaxSpeedPct'] as num?)?.toInt() ?? 85).clamp(30, 100),
+            ((m['driveMaxSpeedPct'] as num?)?.toInt() ?? 80).clamp(30, 100),
       );
 }
 

@@ -212,7 +212,7 @@ class BotController extends ChangeNotifier {
   int get sunSoakSampleCount => _sunSoakSamples.length;
   String exportSunSoakJsonl() => _sunSoakSamples.join('\n');
 
-  CameraPose get activeCameraPose => CameraPose(
+  CameraPose get activeCameraPose => CameraPose.v88(
         mountHeightM: _settings.mountHeightM,
         nominalPitchDownDeg: _settings.nominalPitchDownDeg,
         hfovDeg: _liveHfovDeg,
@@ -251,7 +251,7 @@ class BotController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Speaks hands-free directional coaching when holding phone at 0.30 m robot height.
+  /// Speaks hands-free directional coaching when holding phone at V8.8 (0.439 m) robot height.
   void maybeSpeakCoaching(String cue) {
     if (!_voiceCoaching) return;
     final now = _nowMs();
@@ -286,7 +286,8 @@ class BotController extends ChangeNotifier {
   }
 
   ImuAttitude get currentImu =>
-      _latestVision?.imu ?? const ImuAttitude(pitchDownDeg: 21.0);
+      _latestVision?.imu ??
+      ImuAttitude(pitchDownDeg: _settings.nominalPitchDownDeg);
   bool get tiltWithinTolerance => currentImu.isWithinTolerance(activeCameraPose);
 
   int _nowMs() => DateTime.now().millisecondsSinceEpoch;
@@ -491,11 +492,11 @@ class BotController extends ChangeNotifier {
 
   void cycleDriveSpeed() {
     final cur = _settings.driveMaxSpeedPct;
-    final next = cur < 75 ? 85 : (cur < 95 ? 100 : 50);
+    final next = cur < 75 ? 80 : (cur < 95 ? 100 : 50);
     setDriveMaxSpeedPct(next);
   }
 
-  /// Switches E1 camera mount preset (e.g. V8.3 Upright 0.435m/15deg vs Compact 0.30m/21deg).
+  /// Switches E1 camera mount preset (e.g. V8.8 Upright 0.439m/15deg vs Compact 0.30m/21deg).
   void setMountPreset({required double heightM, required double pitchDownDeg}) {
     _settings = _settings.copyWith(
       mountHeightM: heightM,

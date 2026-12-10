@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-TennisBot Model & Inference Efficiency Monte Carlo Simulator (V8.6-R).
+TennisBot Model & Inference Efficiency Monte Carlo Simulator (V8.8 Zero-Blindspot).
 
 Runs three quantitative simulation suites to optimize vision model architecture,
 input resolution, lens choice, and state/thermal/safety-aware inference scheduling:
@@ -37,10 +37,10 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 BALL_DIAM_M = 0.067
-MOUNT_H_M = 0.435
+MOUNT_H_M = 0.439
 PITCH_DEG = 15.0
-INTAKE_FWD_M = 0.209
-CAPTURE_HALF_W = 0.162  # V8.6-R closed-loop bow funnel
+INTAKE_FWD_M = 0.178
+CAPTURE_HALF_W = 0.206  # V8.8 Zero-Blindspot uniform-52mm wide ski funnel (±206 mm / 412 mm)
 IPHONE13_BATTERY_WH = 12.41  # 3227 mAh @ 3.85 V
 
 
@@ -508,12 +508,12 @@ def simulate_session(
                             scan_pausing = True
                             scan_phase_t = 0.0
 
-        # Integrate V8.6-R kinematics
+        # Integrate V8.8 kinematics
         rth += w_cmd * dt
         rx = max(-5.0, min(5.1, rx + v_cmd * math.cos(rth) * dt))
         ry = max(-4.6, min(4.6, ry + v_cmd * math.sin(rth) * dt))
 
-        # Ball pickup check (V8.6-R ±162 mm bow funnel)
+        # Ball pickup check (V8.8 ±206 mm wide-ski funnel)
         if belt_on:
             for b in balls:
                 if b[2] > 0:
@@ -642,7 +642,7 @@ def sweep_pareto() -> Tuple[List[Dict[str, float]], List[Dict[str, float]]]:
 
 def main() -> None:
     print("=" * 124)
-    print("SUITE A: TennisBot V8.6-R — 25-Run Monte Carlo Cleanup Efficiency (30 Hz sim, Non-Oracle PersonGuard)")
+    print("SUITE A: TennisBot V8.8 — 25-Run Monte Carlo Cleanup Efficiency (30 Hz sim, Non-Oracle PersonGuard)")
     print("=" * 124)
     results = benchmark_all(runs_per_policy=25)
     print(

@@ -26,10 +26,13 @@ WEB_BENCH = ROOT / "web_controller" / "index.html"
 
 def render_cpp_header(spec: dict) -> str:
     ble = spec["ble"]
+    cp = spec["camera_pose_default"]
     sf = spec["safety_and_fsm"]
     cf = ble["cmd_flags"]
     tsf = ble["telem_status_flags"]
     sw = ble["telem_switch_mask"]
+    tof_cad = cp.get("front_tof_pose_cad_mm", [238.0, 58.0, 105.0])
+    tof_yaw = cp.get("front_tof_yaw_deg", 6.0)
     return f"""#pragma once
 // AUTO-GENERATED from protocol/tennisbot_spec.json by tools/sync_spec.py — DO NOT EDIT BY HAND.
 
@@ -60,6 +63,9 @@ constexpr uint8_t kCmdFlagEstopClear = {cf["estop_clear"]};
 constexpr uint8_t kSwLeftArm = {sw["left_arm"]};
 constexpr uint8_t kSwRightArm = {sw["right_arm"]};
 constexpr uint8_t kSwThroatIr = {sw["throat_ir"]};
+constexpr uint8_t kSwBasketOrStandOpen = {sw["basket_or_stand_open"]};
+constexpr uint8_t kSwRadarClose = {sw["radar_24ghz_close"]};
+constexpr uint8_t kSwCurrentBump = {sw["current_sense_bump"]};
 
 // TELEM status_flags (byte 4)
 constexpr uint8_t kStatusEstopLatched = {tsf["estop_latched"]};
@@ -68,12 +74,23 @@ constexpr uint8_t kStatusLowBattLatched = {tsf["low_batt_latched"]};
 constexpr uint8_t kStatusChuteJam = {tsf["chute_jam"]};
 constexpr uint8_t kStatusBasketFull = {tsf["basket_full"]};
 constexpr uint8_t kStatusResetEpochAck = {tsf["reset_epoch_ack"]};
+constexpr uint8_t kStatusIrFouled = {tsf["ir_fouled_by_leaf"]};
+constexpr uint8_t kStatusSwQuarantined = {tsf["switch_quarantined"]};
 
 // Battery & basket defaults (47k/10k divider -> linear ADC1 band, 1000 ms sag dwell)
 constexpr uint16_t kBatteryCutoffMv = {sf["battery_cutoff_mv"]};
 constexpr uint16_t kBatteryRecoverMv = {sf["battery_recover_mv"]};
 constexpr uint32_t kBatterySagDwellMs = {sf["battery_sag_dwell_ms"]};
 constexpr uint8_t kDefaultBasketCapacity = {sf["default_basket_capacity"]};
+
+// V8.8 Zero-Blindspot CAD geometry ({cp["status"]})
+// Front 2x VL53L1X ToF: X_cad = {int(round(tof_cad[0]))} mm, Y = +/-{int(round(tof_cad[1]))} mm, Z = {int(round(tof_cad[2]))} mm, forward +X, +/-{tof_yaw:.0f} deg yaw.
+constexpr uint16_t kMountHeightMm = {round(cp["mount_height_m"] * 1000)};
+constexpr uint16_t kIntakeForwardOffsetMm = {round(cp["intake_forward_offset_m"] * 1000)};
+constexpr uint16_t kRampLipForwardOffsetMm = {round(cp["ramp_lip_forward_offset_m"] * 1000)};
+constexpr uint16_t kFunnelHalfWidthMm = {round(cp["funnel_half_width_m"] * 1000)};
+constexpr uint16_t kWallWiperHalfWidthMm = {round(cp["wall_wiper_half_width_m"] * 1000)};
+constexpr int16_t kIntakeLateralOffsetMm = {round(cp["intake_lateral_offset_m"] * 1000)};
 
 }} // namespace tennisbot
 """
@@ -94,6 +111,81 @@ def check_sync(spec: dict) -> list[str]:
                 errors.append(f"{path.relative_to(ROOT)} missing canonical {key}={ble[key]}")
         if spec["device_name"] not in txt:
             errors.append(f"{path.relative_to(ROOT)} missing canonical device_name={spec['device_name']}")
+
+    # Verify tightened esp32_watchdog_ms & backwards-compatible 6-byte TELEM safety bits across targets
+    wd_ms = ble["esp32_watchdog_ms"]
+    sw = ble["telem_switch_mask"]
+    tsf = ble["telem_status_flags"]
+    dart_txt = DART_PROTO.read_text()
+    swift_txt = SWIFT_BLE.read_text()
+    web_txt = WEB_BENCH.read_text()
+    if f"esp32WatchdogMs = {wd_ms}" not in dart_txt:
+        errors.append(f"protocol.dart missing canonical esp32WatchdogMs = {wd_ms}")
+    if f"esp32WatchdogMs = {wd_ms}" not in swift_txt:
+        errors.append(f"TennisBotBleManager.swift missing canonical esp32WatchdogMs = {wd_ms}")
+    if f"esp32WatchdogMs: {wd_ms}" not in web_txt:
+        errors.append(f"web_controller/index.html missing canonical esp32WatchdogMs: {wd_ms}")
+    for needle in (
+        "swBasketOrStandOpen = 1 << 3",
+        "swRadarClose = 1 << 4",
+        "swCurrentBump = 1 << 5",
+        "statusIrFouled = 1 << 6",
+        "statusSwQuarantined = 1 << 7",
+    ):
+        if needle not in dart_txt:
+            errors.append(f"protocol.dart missing canonical TELEM bit ({needle})")
+    for needle in (
+        f"swBasketOrStandOpen: UInt8 = {sw['basket_or_stand_open']}",
+        f"swRadarClose: UInt8 = {sw['radar_24ghz_close']}",
+        f"swCurrentBump: UInt8 = {sw['current_sense_bump']}",
+        f"statusIrFouled: UInt8 = {tsf['ir_fouled_by_leaf']}",
+        f"statusSwQuarantined: UInt8 = {tsf['switch_quarantined']}",
+    ):
+        if needle not in swift_txt:
+            errors.append(f"TennisBotBleManager.swift missing canonical TELEM bit ({needle})")
+    for needle in (
+        f"SW_BASKET_OR_STAND_OPEN: {sw['basket_or_stand_open']}",
+        f"SW_RADAR_CLOSE: {sw['radar_24ghz_close']}",
+        f"SW_CURRENT_BUMP: {sw['current_sense_bump']}",
+        f"STATUS_IR_FOULED: {tsf['ir_fouled_by_leaf']}",
+        f"STATUS_SW_QUARANTINED: {tsf['switch_quarantined']}",
+    ):
+        if needle not in web_txt:
+            errors.append(f"web_controller/index.html missing canonical TELEM bit ({needle})")
+
+    # Verify V8.8 Zero-Blindspot camera pose & safety defaults in Dart core and Flutter settings
+    cp = spec["camera_pose_default"]
+    sf = spec["safety_and_fsm"]
+    geo_txt = (ROOT / "packages/tennisbot_core/lib/src/geometry.dart").read_text()
+    fsm_txt = (ROOT / "packages/tennisbot_core/lib/src/fsm.dart").read_text()
+    set_txt = (ROOT / "app_flutter/lib/services/settings_store.dart").read_text()
+    if "const CameraPose.v88(" not in geo_txt:
+        errors.append("geometry.dart missing canonical CameraPose.v88() constructor")
+    if "const CameraPose.v9ApexPeak(" not in geo_txt:
+        errors.append("geometry.dart missing CameraPose.v9ApexPeak() constructor")
+    for field, needle in [
+        ("mount_height_m", f"this.mountHeightM = {cp['mount_height_m']}"),
+        ("pitch_down_deg", f"this.nominalPitchDownDeg = {cp['pitch_down_deg']}"),
+        ("intake_forward_offset_m", f"this.intakeForwardOffsetM = {cp['intake_forward_offset_m']}"),
+        ("ramp_lip_forward_offset_m", f"this.rampLipForwardOffsetM = {cp['ramp_lip_forward_offset_m']}"),
+        ("intake_lateral_offset_m", f"this.intakeLateralOffsetM = {cp['intake_lateral_offset_m']}"),
+        ("funnel_half_width_m", f"this.funnelHalfWidthM = {cp['funnel_half_width_m']}"),
+        ("wall_wiper_half_width_m", f"this.wallWiperHalfWidthM = {cp['wall_wiper_half_width_m']}"),
+    ]:
+        if needle not in geo_txt:
+            errors.append(f"geometry.dart missing canonical V8.8 {field} ({needle})")
+    if f"this.basketCapacity = {sf['default_basket_capacity']}" not in fsm_txt:
+        errors.append(f"fsm.dart basketCapacity out of sync with {sf['default_basket_capacity']}")
+    for field, needle in [
+        ("mount_height_m", f"this.mountHeightM = {cp['mount_height_m']}"),
+        ("pitch_down_deg", f"this.nominalPitchDownDeg = {cp['pitch_down_deg']}"),
+        ("basketCapacity", f"this.basketCapacity = {sf['default_basket_capacity']}"),
+        ("driveMaxSpeedPct", f"this.driveMaxSpeedPct = {sf['drive_max_speed_pct']}"),
+    ]:
+        if needle not in set_txt:
+            errors.append(f"settings_store.dart {field} out of sync ({needle})")
+    if "CameraPose.v88(" not in set_txt:
+        errors.append("settings_store.dart toCameraPose() must use CameraPose.v88()")
 
     return errors
 

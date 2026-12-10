@@ -1,19 +1,18 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-10 00:00 PST
-- **Last Updated By:** Conversation `16aecaf4-76d1-4b79-b376-2900d7b4fac1` (V8.7 CAD release) + `794875b5-bb2b-42a3-8571-e12f8eed8f56` (Iteration 30b)
+- **Last Updated:** 2026-12-10 02:35 PST
+- **Last Updated By:** Conversation `16aecaf4-76d1-4b79-b376-2900d7b4fac1` (V8.8 + V9-G3\* Apex-Peak) + `794875b5-bb2b-42a3-8571-e12f8eed8f56` (V8.8 Sync, Urgent Firmware Safety Fixes & 5-Seed Model Hill-Climb — 4-Round Adversarial `UNCONDITIONAL PASS`)
 
 ## Active Objective
-**Iteration 30b complete — Honest 100% Rigid (Non-Bending) Sweeper Physics & Hardware Trade-Study:**
-1. **Critical Physical Discovery (User Catch — `40 mm`-tall 95A TPU sweepers will NOT fold `85–95 mm` like rubber):**
-   - Exact rigid-body geometry proof (`x_axle + |y| <= 459.5 mm` required for `P1` belt flap at `412.1 mm` to reach a `90°` corner ball at `(-33.5, -33.5)`):
-     - Chassis cheeks (`428.8 mm`), deck (`402.0 mm`), and tires (`239.0 mm`) **ALREADY FIT** into 90° corners!
-     - **ONLY the rigid wide front sweepers** (`Right 514–517 mm`, `Left 536–539 mm`) wedge against both corner walls **`55–80 mm` short of the apex ball**!
-   - **Verified 3-Way Hardware Benchmark (`tools/sim_multi_ball_edge.py` & `tennisbot_multiball_edge_sim.html`):**
-     - **Current V8.6-R Rigid (`±205 mm`, NO bend — default in sim!):** `25/45 (55.6%)` — `8/8` open court, `13/16` fence line, `12/12` loose bottom-gap, but ONLY **`1/12` 90° corner pile** & **`3/9` corner post**!
-     - **Compact Swept-Back Rigid (`±125 mm @ X=215 mm`, NO bend):** `36/45 (80.0%)` — `12/12` 90° corner pile, `9/9` corner post, `8/8` open court, but drops to `7/16` parallel fence (narrower than `±196 mm` tires).
-     - **M3 Spring-Hinged Rigid Arms (`±205 mm`, rigid arms pivoting `0°–58°` on a `$0.50` vertical M3 pin + elastic return at `(204, ±44)`):** **`45/45 (100.0%)`** — `16/16` fence line (1-pass!), `12/12` 90° corner pile, `9/9` corner post, `8/8` open court! (Awaiting user decision before passing Round 6 CAD handoff to hardware thread.)
-2. **Shipped:** `rigid_sweepers=True` default in `tools/sim_multi_ball_edge.py`, dual rigid+hinged assertions in `tools/test_tools.py` (`10/10` pass), and `Rigid (Real Print — NO Bend!)` [default] vs `M3 Spring-Hinged Rigid Arms` toggle in `tennisbot_multiball_edge_sim.html`.
+**Software / Firmware / Sim Hill-Climb COMPLETE (`UNCONDITIONAL PASS` after 4-Round Adversarial Review):**
+1. **Synced to Hardware Team's `V8.8 Zero-Blindspot` (`f0c7da1`) + Urgent `V9-G3*` Firmware Safety Fixes (`3903435`):**
+   - Full 5-target spec sync (`JSON == Dart == Swift == C++ == Web`): `mount_height_m = 0.439`, `intake_forward_offset_m = 0.178`, `ramp_lip_forward_offset_m = 0.055`, `funnel_half_width_m = 0.206` (`412 mm`), `intake_lateral_offset_m = +0.052` (right-positive camera frame), `default_basket_capacity = 20`, `2× VL53L1X @ (238, ±58, 105) mm`, `esp32_watchdog_ms = 250`, plus backwards-compatible 6-byte `TELEM` bits (`kSwBasketOrStandOpen=8`, `kSwRadarClose=16`, `kSwCurrentBump=32`, `kStatusIrFouled=64`, `kStatusSwQuarantined=128`) and `CameraPose.v9ApexPeak()` preset.
+   - **All 4 Urgent `SafetyController` Fixes Shipped & C++ Verified (`9/9` suites, `-Wall -Wextra -Werror`):** Leaf-on-IR never bricks drive (`kStatusIrFouled` + intake-only `chute_jam_latched_`), Net reel-in unjam abort + stalled-motor intake cut on active `KW11`/radar, `3000 ms` stuck-`KW11` quarantine (`1000 ms` auto-clear) + basket/radar interlocks, `250 ms` watchdog + `150/200 ms` drive slew ramp.
+2. **Zero-Oracle V8.8 Wall/Corner Physics Hill-Climb (`tools/sim_v87_model_benchmark.py` + `tennisbot_multiball_edge_sim.html`):**
+   - **14/14 (100%)** across all 5 TPU stiffness × friction combos (`k_θ = 0.59/0.88/1.18`, `μ = 0.12/0.45`); `W1` `4/4` all 5 angles (`1p, 6.1–6.2 s, 0° bend, 0 bumps` @ `65°/85°`), `W2` `4/4` all 5 corner angles (`15°–75°`), `W3` `3/3` all 5 post angles (`20°–70°`), `W4` `3/3, 0 pushed under` (`25°/45°`), `W5` `5/5` (`0` bumps), `N1` `5/5` (`0` snags vs `YCbCr 1/5`), `O1` `100%`. Interactive HTML visualizer verified 1:1 via 18-case headless Node.js run.
+3. **5-Seed 8-Model Vision Benchmark Winner Locked (`docs/gate1-yolox-training-recipe.md`):**
+   - **`#1 RTMDet-Tiny 512 (Hybrid)`** (`Apache-2.0` code + weights, `96.6` baseline / `98.0` `-5%` recall handicap / `96.8` equal-recall, `97.2 ± 1.9%` wall/corner, `100%` open, `5/5 W5`, `5/5 N1`, `0s / 478s` `35°C/36°C` critical). End-to-end Core ML `ct.ImageType` BGR export (`tools/export_yolox_coreml.py`) + ANE-padded strided `MLMultiArray` `cols == 7 / 84` Swift decoder (`TennisBotVisionManager.swift`) verified. Backup `#2`: **`YOLOX-Tiny 512 (Hybrid)`** (`94.6`, `Apache-2.0`).
+   - Full Round 6 hardware confirmation written to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md).
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
@@ -86,9 +85,9 @@
 - **Return-to-Cart (`tennis_cart` class) & Android LiteRT port** (deferred post-MVP per ADR-0006).
 
 ## Next Actions
-1. **App/Firmware/Sim thread (`794875b5`) — URGENT SAFETY BUGS + NEW `V9-G3*` HANDOFF:** Read [`memory/handoffs/2026-12-10-hardware-v9-apex-peak-to-app.md`](handoffs/2026-12-10-hardware-v9-apex-peak-to-app.md):
-   - **Urgent fixes for BOTH V8.8 & V9-G3\*:** Fix `firmware/include/tennisbot_safety.h:120–157` (`chute_jam_latched_` kills drive on leaf; `unjam_reversing_` reels net if `KW11`/radar active!), add stuck-`KW11` quarantine, `250 ms` watchdog, `150 ms` brake slew, and `Wire.setTimeOut(10)`.
-   - Review `V9-G3*` zero-reassignment pin map (`GPIO 35` ext `10kΩ` series NC, `GPIO 34` `82k/10k`, `GPIO 16/17/13` `LD2410C`, `GPIO 23/4` `INA219`, `GPIO 15/5` isolated `Wire1` `VL53L1X`), backward-compatible 6-byte `TELEM` bits, and `$4` BLE clicker `SUMMON_TO_PLAYER`.
+1. **App/Firmware/Sim thread (`794875b5`) — V8.8 SYNC + URGENT `SafetyController` FIXES DONE (`UNCONDITIONAL PASS`):**
+   - Shipped & verified all 4 urgent `firmware/include/tennisbot_safety.h` fixes (`9/9` C++ suites), `250 ms` watchdog + backwards-compatible 6-byte `TELEM` bits across all 5 targets, `CameraPose.v88()` + `CameraPose.v9ApexPeak()`, `RTMDet-Tiny 512 (Hybrid)` `#1` vision winner + end-to-end Core ML/Swift pipeline, and Round 6 reply in [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md).
+   - Ready to wire `firmware/src/main.cpp` hardware I2C/UART2 drivers (`INA219` `Wire.setTimeOut(10)`, `LD2410C` `GPIO 16/17/13`, `GPIO 35` series NC, `Wire1` `VL53L1X`) & `SUMMON_TO_PLAYER` once user picks V8.8 vs `V9-G3*`.
 2. **Hardware thread (`16aecaf4`) — Ready for User Decision When Back:** Either print verified **V8.8** (`f0c7da1`, 8 plates ready today) OR generate full zero-clash OpenSCAD STLs for converged **`V9-G3* "Apex-Peak"`** (`3` plates, `9.4 h`, `520 g`, `$136` Hybrid, 50 balls, `Max RPN 64`).
 
 ## Recent Session Handoffs

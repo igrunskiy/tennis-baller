@@ -10,7 +10,7 @@ void main(List<String> args) {
       exit(2);
     }
     final content = File(args[idx + 1]).readAsStringSync();
-    final summary = replayDetectionJsonl(content);
+    final summary = replayDetectionJsonl(content, pose: const CameraPose.v88());
     stdout.writeln('Video Replay Summary:');
     stdout.writeln('  frames:      ${summary.framesProcessed}');
     stdout.writeln('  chase:       ${summary.chaseFrames}');
@@ -25,7 +25,7 @@ void main(List<String> args) {
     return;
   }
 
-  stdout.writeln('Running TennisBot closed-loop scenarios (S01-S14)...');
+  stdout.writeln('Running TennisBot closed-loop scenarios (S01-S15)...');
   final results = runClosedLoopScenarios();
   var failures = 0;
   for (final r in results) {

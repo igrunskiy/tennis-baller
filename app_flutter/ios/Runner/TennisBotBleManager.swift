@@ -10,6 +10,14 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
   static let telemUuid = CBUUID(string: "4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01")
   static let protoVerUuid = CBUUID(string: "4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01")
   static let deviceName = "TennisBot"
+  static let esp32WatchdogMs = 250
+
+  // Backwards-compatible 6-byte TELEM bitmasks (protocol_version = 1)
+  static let swBasketOrStandOpen: UInt8 = 8
+  static let swRadarClose: UInt8 = 16
+  static let swCurrentBump: UInt8 = 32
+  static let statusIrFouled: UInt8 = 64
+  static let statusSwQuarantined: UInt8 = 128
 
   private let queue = DispatchQueue(label: "com.tennisbot.ble", qos: .userInteractive)
   private var central: CBCentralManager?

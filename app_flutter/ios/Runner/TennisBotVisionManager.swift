@@ -56,7 +56,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var pendingSnapshotTag: String?
   private var pendingSnapshotResult: FlutterResult?
 
-  // Latest IMU attitude (degrees) — defaults to V8.3 upright 15 deg
+  // Latest IMU attitude (degrees) — defaults to V8.8 upright 15 deg
   private var latestPitchDownDeg: Double = 15.0
   private var latestRollDeg: Double = 0.0
 
@@ -152,7 +152,14 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     case "setDetectorMode":
       let mode = (call.arguments as? String) ?? "auto"
       captureQueue.async { [weak self] in
-        self?.detectorMode = mode
+        guard let self = self else { return }
+        if self.detectorMode != mode {
+          self.detectorMode = mode
+          self.cachedBallDetections = []
+          self.cachedBallTime = -10.0
+          self.cachedContextDetections = []
+          self.cachedContextTime = -10.0
+        }
         DispatchQueue.main.async { result(true) }
       }
     case "setVisionHint":
@@ -220,8 +227,13 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
   private var modelInputW: Double = 640.0
   private var modelInputH: Double = 480.0
+  private var modelConfThreshold: Double = 0.30
+  private var modelIouThreshold: Double = 0.45
   private var modelUsesYoloxRawGrids: Bool = false
+  private var modelBoxFormatIsXyxy: Bool = false
   private var yoloxGrids: [(gx: Double, gy: Double, stride: Double)] = []
+  private var cachedBallDetections: [[String: Any]] = []
+  private var cachedBallTime: CFTimeInterval = -10.0
 
   private func loadOptionalCoreMlModel() {
     if vnModel != nil { return }
@@ -232,22 +244,40 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     cfg.computeUnits = .all
     if let mlModel = try? MLModel(contentsOf: url, configuration: cfg),
        let wrapped = try? VNCoreMLModel(for: mlModel) {
+      var hasImageConstraint = false
       if let imgConstraint = mlModel.modelDescription.inputDescriptionsByName.values
         .compactMap({ $0.imageConstraint }).first {
         modelInputW = Double(imgConstraint.pixelsWide)
         modelInputH = Double(imgConstraint.pixelsHigh)
+        hasImageConstraint = true
       }
-      if let meta = mlModel.modelDescription.metadata[.creatorDefinedKey] as? [String: String],
-         meta["yolox_raw_grids"] == "true" {
-        modelUsesYoloxRawGrids = true
-        let strides = (meta["strides"] ?? "8,16,32")
-          .split(separator: ",")
-          .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        yoloxGrids = Self.buildYoloxGrids(
-          width: Int(modelInputW),
-          height: Int(modelInputH),
-          strides: strides.isEmpty ? [8, 16, 32] : strides
-        )
+      if let meta = mlModel.modelDescription.metadata[.creatorDefinedKey] as? [String: String] {
+        if !hasImageConstraint {
+          if let wStr = meta["input_width"], let wVal = Double(wStr), wVal.isFinite, wVal > 0 {
+            modelInputW = wVal
+          }
+          if let hStr = meta["input_height"], let hVal = Double(hStr), hVal.isFinite, hVal > 0 {
+            modelInputH = hVal
+          }
+        }
+        if let cStr = meta["confidence_threshold"], let cVal = Double(cStr), cVal.isFinite, cVal > 0.0, cVal < 1.0 {
+          modelConfThreshold = cVal
+        }
+        if let iStr = meta["iou_threshold"], let iVal = Double(iStr), iVal.isFinite, iVal > 0.0, iVal < 1.0 {
+          modelIouThreshold = iVal
+        }
+        modelBoxFormatIsXyxy = (meta["box_format"]?.lowercased() == "xyxy")
+        if meta["yolox_raw_grids"] == "true" {
+          modelUsesYoloxRawGrids = true
+          let strides = (meta["strides"] ?? "8,16,32")
+            .split(separator: ",")
+            .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+          yoloxGrids = Self.buildYoloxGrids(
+            width: Int(modelInputW),
+            height: Int(modelInputH),
+            strides: strides.isEmpty ? [8, 16, 32] : strides
+          )
+        }
       }
       vnModel = wrapped
     }
@@ -385,6 +415,13 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     session = nil
     videoOutput = nil
     motionManager.stopDeviceMotionUpdates()
+    cachedBallDetections = []
+    cachedBallTime = -10.0
+    cachedContextDetections = []
+    cachedContextTime = -10.0
+    lastCoreMlTime = 0
+    lastPersonSeenTime = -10.0
+    scanPauseBurstDone = false
   }
 
   // MARK: - AVCaptureVideoDataOutputSampleBufferDelegate
@@ -505,18 +542,20 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           )
           detections.append(contentsOf: nearDets)
 
-          // Update Person-Alert Boost & context cache (person + tennisNet) for Hybrid frames
+          // Update Person-Alert Boost, context cache (person + tennisNet), and ball cache (shadowed corner fallback)
           let contextDets = nearDets.filter {
             let c = $0["cls"] as? String
             return c == "person" || c == "tennisNet"
           }
           cachedContextDetections = contextDets
           cachedContextTime = now
+          cachedBallDetections = nearDets.filter { ($0["cls"] as? String) == "tennisBall" }
+          cachedBallTime = now
           if contextDets.contains(where: { ($0["cls"] as? String) == "person" }) {
             lastPersonSeenTime = now
           }
 
-          let sawNearBall = nearDets.contains { ($0["cls"] as? String) == "tennisBall" }
+          let sawNearBall = !cachedBallDetections.isEmpty
 
           // Early-Exit Center-First Far-Strip ([1, 0, 2]):
           // - In scan_pause: burst up to maxFarTiles ONCE on the crisp stationary frame,
@@ -553,10 +592,14 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
             }
           }
         } else {
-          // Hybrid intermediate frame during CHASE: <1.8 ms CPU YCbCr tracks ball at 15 Hz
-          // while carrying forward fresh Core ML person/net context (<= 250 ms old).
+          // Hybrid intermediate frame during CHASE: <1.8 ms CPU YCbCr tracks ball at 15 Hz.
+          // If YCbCr misses a shadowed/occluded wall/corner ball, carry forward fresh Core ML ball boxes (<=250ms)
+          // alongside fresh Core ML person/net context (<=250ms).
           frameDetectorLabel = "hybrid_ycbcr"
           detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+          if detections.isEmpty && (now - cachedBallTime) <= 0.25 && !cachedBallDetections.isEmpty {
+            detections.append(contentsOf: cachedBallDetections)
+          }
           if (now - cachedContextTime) <= 0.25 && !cachedContextDetections.isEmpty {
             detections.append(contentsOf: cachedContextDetections)
           }
@@ -840,9 +883,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     return out
   }
 
-  /// Decodes raw YOLOX-Tiny / YOLO Core ML `MLMultiArray` outputs (`[1, N, 8]` for 3-class custom
-  /// or `[1, N, 85]` for 80-class COCO) with per-class IoU NMS so models exported without a Core ML
-  /// NMS Pipeline wrapper still work out of the box.
+  /// Decodes raw YOLOX-Tiny / RTMDet / YOLOv9 Core ML `MLMultiArray` outputs (`[1, N, 7/8/84/85]`
+  /// or transposed `[1, C, N]`, `cxcywh` or `xyxy` box formats) with per-class IoU NMS so models
+  /// exported without a Core ML NMS Pipeline wrapper still work out of the box.
   private func decodeRawYoloMultiArray(
     _ arr: MLMultiArray,
     roi: CGRect,
@@ -854,24 +897,95 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let cols: Int
     let rowStride: Int
     let colStride: Int
-    if shape.count == 3 {
-      rows = shape[1]; cols = shape[2]
-      rowStride = strides[1]; colStride = strides[2]
-    } else if shape.count == 2 {
-      rows = shape[0]; cols = shape[1]
-      rowStride = strides[0]; colStride = strides[1]
+    let is3D: Bool
+    let isTransposed: Bool
+    let validCols: Set<Int> = [7, 8, 84, 85]
+    if shape.count == 3 && strides.count == 3 && shape[0] > 0 {
+      is3D = true
+      // Auto-detect transposed [1, C, N] layout (e.g. YOLOv9 / anchor-free exports)
+      if validCols.contains(shape[1]) && !validCols.contains(shape[2]) {
+        isTransposed = true
+        rows = shape[2]; cols = shape[1]
+        rowStride = strides[2]; colStride = strides[1]
+      } else {
+        isTransposed = false
+        rows = shape[1]; cols = shape[2]
+        rowStride = strides[1]; colStride = strides[2]
+      }
+    } else if shape.count == 2 && strides.count == 2 {
+      is3D = false
+      if validCols.contains(shape[0]) && !validCols.contains(shape[1]) {
+        isTransposed = true
+        rows = shape[1]; cols = shape[0]
+        rowStride = strides[1]; colStride = strides[0]
+      } else {
+        isTransposed = false
+        rows = shape[0]; cols = shape[1]
+        rowStride = strides[0]; colStride = strides[1]
+      }
     } else {
       return []
     }
 
-    // Supported layouts: 3-class custom [cx,cy,w,h,obj,ball,person,net] or COCO-80 (0=person, 32=sports ball)
+    // Validate shape & non-negative strides (NEVER compare strided span against logical arr.count:
+    // on iOS 16+ A15 ANE, padded rows/channels such as cols==7 or cols==85 have strided span > arr.count!)
+    guard rows > 0, cols > 0, rowStride >= 0, colStride >= 0 else { return [] }
+
+    // Supported layouts:
+    //  - YOLOX with objectness:    cols == 8  [cx,cy,w,h,obj,ball,person,net] or cols == 85 (COCO-80)
+    //  - Anchor-free (RTMDet/v9):  cols == 7  [box4,ball,person,net]          or cols == 84 (COCO-80)
+    let hasObjectness: Bool
     let classMap: [(col: Int, name: String)]
     if cols == 8 {
+      hasObjectness = true
       classMap = [(5, "tennisBall"), (6, "person"), (7, "tennisNet")]
     } else if cols == 85 {
+      hasObjectness = true
       classMap = [(5 + 32, "tennisBall"), (5 + 0, "person")]
+    } else if cols == 7 {
+      hasObjectness = false
+      classMap = [(4, "tennisBall"), (5, "person"), (6, "tennisNet")]
+    } else if cols == 84 {
+      hasObjectness = false
+      classMap = [(4 + 32, "tennisBall"), (4 + 0, "person")]
     } else {
       return []
+    }
+
+    let fallbackRead: (Int, Int) -> Double = { r, c in
+      let idx: [NSNumber] = is3D
+        ? (isTransposed
+            ? [0, NSNumber(value: c), NSNumber(value: r)]
+            : [0, NSNumber(value: r), NSNumber(value: c)])
+        : (isTransposed
+            ? [NSNumber(value: c), NSNumber(value: r)]
+            : [NSNumber(value: r), NSNumber(value: c)])
+      return arr[idx].doubleValue
+    }
+
+    // Direct strided pointer reader handles ANE-padded MLMultiArray buffers safely at zero NSNumber overhead.
+    let dataPtr = UnsafeRawPointer(arr.dataPointer)
+    let readVal: (Int, Int) -> Double
+    switch arr.dataType {
+    case .float32:
+      let ptr = dataPtr.assumingMemoryBound(to: Float.self)
+      readVal = { r, c in Double(ptr[r * rowStride + c * colStride]) }
+    case .double:
+      let ptr = dataPtr.assumingMemoryBound(to: Double.self)
+      readVal = { r, c in ptr[r * rowStride + c * colStride] }
+    case .float16:
+      #if arch(arm64)
+      if #available(iOS 14.0, *) {
+        let ptr = dataPtr.assumingMemoryBound(to: Float16.self)
+        readVal = { r, c in Double(ptr[r * rowStride + c * colStride]) }
+      } else {
+        readVal = fallbackRead
+      }
+      #else
+      readVal = fallbackRead
+      #endif
+    default:
+      readVal = fallbackRead
     }
 
     struct RawBox {
@@ -884,50 +998,71 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
 
     let roiTopDown = 1.0 - (roi.origin.y + roi.size.height)
-    let minConf = 0.30
+    let minConf = modelConfThreshold
+    let maxIou = modelIouThreshold
     var candidates: [RawBox] = []
     candidates.reserveCapacity(32)
 
     for r in 0..<rows {
-      let base = r * rowStride
-      let obj = arr[base + 4 * colStride].doubleValue
-      if obj < 0.25 { continue }
+      let obj = hasObjectness ? readVal(r, 4) : 1.0
+      if hasObjectness && (!obj.isFinite || obj < 0.25) { continue }
 
       var bestCls: String? = nil
       var bestScore = minConf
       for entry in classMap {
-        let s = obj * arr[base + entry.col * colStride].doubleValue
+        let rawCls = readVal(r, entry.col)
+        guard rawCls.isFinite else { continue }
+        let s = obj * rawCls
+        guard s.isFinite else { continue }
         if s >= bestScore {
           bestScore = s
           bestCls = entry.name
         }
       }
       guard let cls = bestCls else { continue }
+      let clampedConf = min(1.0, max(0.0, bestScore))
 
-      var cx = arr[base + 0 * colStride].doubleValue
-      var cy = arr[base + 1 * colStride].doubleValue
-      var bw = arr[base + 2 * colStride].doubleValue
-      var bh = arr[base + 3 * colStride].doubleValue
-      if modelUsesYoloxRawGrids && yoloxGrids.count == rows {
-        let g = yoloxGrids[r]
-        cx = (cx + g.gx) * g.stride / max(1.0, modelInputW)
-        cy = (cy + g.gy) * g.stride / max(1.0, modelInputH)
-        bw = exp(min(6.0, bw)) * g.stride / max(1.0, modelInputW)
-        bh = exp(min(6.0, bh)) * g.stride / max(1.0, modelInputH)
-      } else if cx > 1.5 || cy > 1.5 || bw > 1.5 || bh > 1.5 {
-        cx /= max(1.0, modelInputW)
-        cy /= max(1.0, modelInputH)
-        bw /= max(1.0, modelInputW)
-        bh /= max(1.0, modelInputH)
+      var b0 = readVal(r, 0)
+      var b1 = readVal(r, 1)
+      var b2 = readVal(r, 2)
+      var b3 = readVal(r, 3)
+      guard b0.isFinite, b1.isFinite, b2.isFinite, b3.isFinite else { continue }
+
+      let lNorm: Double
+      let tNorm: Double
+      let rNorm: Double
+      let bNorm: Double
+      if modelBoxFormatIsXyxy {
+        if b0 > 1.5 || b1 > 1.5 || b2 > 1.5 || b3 > 1.5 {
+          b0 /= max(1.0, modelInputW); b2 /= max(1.0, modelInputW)
+          b1 /= max(1.0, modelInputH); b3 /= max(1.0, modelInputH)
+        }
+        lNorm = b0; tNorm = b1; rNorm = b2; bNorm = b3
+      } else {
+        var cx = b0, cy = b1, bw = b2, bh = b3
+        if modelUsesYoloxRawGrids && yoloxGrids.count == rows {
+          let g = yoloxGrids[r]
+          cx = (cx + g.gx) * g.stride / max(1.0, modelInputW)
+          cy = (cy + g.gy) * g.stride / max(1.0, modelInputH)
+          bw = exp(min(6.0, bw)) * g.stride / max(1.0, modelInputW)
+          bh = exp(min(6.0, bh)) * g.stride / max(1.0, modelInputH)
+        } else if cx > 1.5 || cy > 1.5 || bw > 1.5 || bh > 1.5 {
+          cx /= max(1.0, modelInputW)
+          cy /= max(1.0, modelInputH)
+          bw /= max(1.0, modelInputW)
+          bh /= max(1.0, modelInputH)
+        }
+        lNorm = cx - 0.5 * bw; tNorm = cy - 0.5 * bh
+        rNorm = cx + 0.5 * bw; bNorm = cy + 0.5 * bh
       }
-      if bw <= 0.002 || bh <= 0.002 { continue }
+      if (rNorm - lNorm) <= 0.002 || (bNorm - tNorm) <= 0.002 { continue }
 
-      let l = max(0.0, min(1.0, roi.origin.x + (cx - 0.5 * bw) * roi.size.width))
-      let top = max(0.0, min(1.0, roiTopDown + (cy - 0.5 * bh) * roi.size.height))
-      let right = max(0.0, min(1.0, roi.origin.x + (cx + 0.5 * bw) * roi.size.width))
-      let bottom = max(0.0, min(1.0, roiTopDown + (cy + 0.5 * bh) * roi.size.height))
+      let l = max(0.0, min(1.0, roi.origin.x + lNorm * roi.size.width))
+      let top = max(0.0, min(1.0, roiTopDown + tNorm * roi.size.height))
+      let right = max(0.0, min(1.0, roi.origin.x + rNorm * roi.size.width))
+      let bottom = max(0.0, min(1.0, roiTopDown + bNorm * roi.size.height))
       if right <= l || bottom <= top { continue }
-      candidates.append(RawBox(cls: cls, l: l, t: top, r: right, b: bottom, conf: bestScore))
+      candidates.append(RawBox(cls: cls, l: l, t: top, r: right, b: bottom, conf: clampedConf))
     }
 
     candidates.sort { $0.conf > $1.conf }
@@ -946,7 +1081,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           let areaC = (c.r - c.l) * (c.b - c.t)
           let areaK = (k.r - k.l) * (k.b - k.t)
           let iou = inter / max(1e-6, areaC + areaK - inter)
-          if iou > 0.45 {
+          if iou > maxIou {
             suppressed = true
             break
           }

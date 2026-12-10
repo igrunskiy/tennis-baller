@@ -269,6 +269,126 @@ class TestTools(unittest.TestCase):
             r = smbe.run_multi_ball_trial("corner_post3", deg, tof_enabled=True, rigid_sweepers=False)
             self.assertEqual(r.picked, 3, f"hinged corner_post3 failed at {deg} deg: {r}")
 
+    def test_v87w_wide_ski_and_model_benchmark(self):
+        import sim_v87_model_benchmark as sv87
+
+        # 1) Open-court 4-ball pair sweeps 4/4 in 1 pass without false parallel-fence trigger
+        o1 = sv87.run_v87_trial("O1_open_scoop4", 0, model=None)
+        self.assertEqual(o1.picked, 4)
+        self.assertEqual(o1.passes, 1)
+
+        # 2) V8.8 Zero-Blindspot 412 mm (±206 mm) Wide-Ski Wall Sweep (W1):
+        #    4/4 across 0°/45°/65°/85°; 1-pass <= 7.0 s with 0 bumps at 65°/85° (zero-oracle!)
+        for deg in (0, 45, 65, 85):
+            w1 = sv87.run_v87_trial("W1_fence_line4", deg, model=None, k_theta=0.88, mu_ski=0.12)
+            self.assertEqual(w1.picked, 4, f"V8.8 W1 failed at {deg} deg: {w1}")
+            if deg >= 65:
+                self.assertEqual(w1.passes, 1, f"V8.8 W1 expected 1-pass at {deg} deg: {w1}")
+                self.assertLessEqual(w1.time_sec, 7.0, f"V8.8 W1 too slow at {deg} deg: {w1}")
+                self.assertEqual(w1.wall_bumps, 0, f"V8.8 W1 bumped fence at {deg} deg: {w1}")
+
+        # 3) V8.8 90° Corner Pile (W2: 15°/45°/75°) & Corner + Ø73 mm Steel Post (W3: 20°/45°/70°)
+        for deg in (15, 45, 75):
+            w2 = sv87.run_v87_trial("W2_corner_pile4", deg, model=None, k_theta=0.88, mu_ski=0.12)
+            self.assertEqual(w2.picked, 4, f"V8.8 W2 failed at {deg} deg: {w2}")
+        w2_warm = sv87.run_v87_trial("W2_corner_pile4", 45, model=None, k_theta=0.59, mu_ski=0.12)
+        self.assertEqual(w2_warm.picked, 4)
+        self.assertEqual(w2_warm.passes, 1)
+
+        for deg in (20, 45, 70):
+            w3 = sv87.run_v87_trial("W3_corner_post3", deg, model=None, k_theta=0.88, mu_ski=0.12)
+            self.assertEqual(w3.picked, 3, f"V8.8 W3 failed at {deg} deg: {w3}")
+
+        # Stiffness & UHMW slick tape verification (extreme cold k=1.47 UHMW beats bare TPU)
+        w2_cold_uhmw = sv87.run_v87_trial("W2_corner_pile4", 45, model=None, k_theta=1.47, mu_ski=0.12)
+        w2_cold_bare = sv87.run_v87_trial("W2_corner_pile4", 45, model=None, k_theta=1.47, mu_ski=0.45)
+        self.assertGreater(w2_cold_uhmw.picked, w2_cold_bare.picked)
+
+        # 4) V8.8 Loose 40 mm Bottom-Gap Fence (W4): 3/3 picked, ZERO pushed under (zero bottom_gap oracle!)
+        w4 = sv87.run_v87_trial("W4_fence_gap3", 25, model=None, k_theta=0.88, mu_ski=0.12)
+        self.assertEqual(w4.picked, 3, f"V8.8 W4 failed: {w4}")
+        self.assertEqual(w4.pushed_under, 0, f"V8.8 W4 pushed ball under gap: {w4}")
+
+        # 5) Non-oracle barrier rejection: W5 outside-fence (0 bumps) & N1 net-stealth (CNN vs YCbCr)
+        w5 = sv87.run_v87_trial("W5_outside_fence", 0, model=None, tof_enabled=True)
+        self.assertTrue(w5.rejected_outside)
+        self.assertEqual(w5.wall_bumps, 0)
+
+        rtmdet = next(m for m in sv87.CANDIDATE_MODELS if "RTMDet-Tiny 512 (Hybrid)" in m.name)
+        ycbcr = next(m for m in sv87.CANDIDATE_MODELS if "YCbCr" in m.name)
+        n1_cnn = sv87.run_v87_trial("N1_net_stealth", 20, model=rtmdet, tof_enabled=True, seed=250)
+        n1_ycbcr = sv87.run_v87_trial("N1_net_stealth", 20, model=ycbcr, tof_enabled=True, seed=250)
+        self.assertEqual(n1_cnn.picked, 1)
+        self.assertEqual(n1_cnn.net_snags, 0)
+        self.assertTrue(n1_cnn.rejected_outside)
+        self.assertGreater(n1_ycbcr.net_snags, 0)
+
+        # 6) Winning RTMDet-Tiny 512 (Hybrid) passes ADR-0006 permissive license, 0s @ 35°C & hot-court 36°C headroom
+        self.assertEqual(audit_edge_ops.audit_license(rtmdet.license_id, rtmdet.weights_license), [])
+        therm = sv87.measure_thermal_and_safety(rtmdet)
+        self.assertEqual(therm["critical_35_sec"], 0.0)
+        self.assertLess(therm["critical_36_sec"], 600.0)
+        self.assertLessEqual(therm["p95_stop_ms"], 150.0)
+
+    def test_swift_vision_multi_layout_decoder(self):
+        swift_path = ROOT / "app_flutter" / "ios" / "Runner" / "TennisBotVisionManager.swift"
+        src = swift_path.read_text(encoding="utf-8")
+        # Anchor-free no-objectness decode (RTMDet / YOLOv9: cols == 7 / 84) + transposed [1, C, N] + xyxy + Hybrid carry-forward
+        self.assertIn("cols == 7", src)
+        self.assertIn("cols == 84", src)
+        self.assertIn("validCols.contains(shape[1])", src)
+        self.assertIn("modelBoxFormatIsXyxy", src)
+        self.assertIn("cachedBallDetections", src)
+        self.assertIn(".isFinite", src)
+        # B2 & M1 fixes: ANE-padded dataPointer Float16/Float32/Double access, no < arr.count guard, score finiteness & clamp
+        self.assertIn("arr.dataPointer", src)
+        self.assertIn("Float16.self", src)
+        self.assertIn("rawCls.isFinite", src)
+        self.assertIn("min(1.0, max(0.0, bestScore))", src)
+        self.assertNotIn("< arr.count", src)
+
+    def test_export_yolox_coreml_preprocessing_and_image_type(self):
+        import types
+        import export_yolox_coreml as eyc
+
+        rtm = eyc.get_decoder_preprocessing("rtmdet")
+        self.assertEqual(rtm["color_layout"], "BGR")
+        self.assertAlmostEqual(rtm["scale"], 1.0 / 57.63, places=6)
+        self.assertAlmostEqual(rtm["bias"][0], -103.53 / 57.375, places=6)
+        self.assertAlmostEqual(rtm["bias"][1], -116.28 / 57.12, places=6)
+        self.assertAlmostEqual(rtm["bias"][2], -123.675 / 58.395, places=6)
+
+        ylx = eyc.get_decoder_preprocessing("yolox")
+        self.assertEqual(ylx["color_layout"], "BGR")
+        self.assertEqual(ylx["scale"], 1.0)
+        self.assertEqual(ylx["bias"], [0.0, 0.0, 0.0])
+
+        yv9 = eyc.get_decoder_preprocessing("yolov9")
+        self.assertEqual(yv9["color_layout"], "RGB")
+        self.assertAlmostEqual(yv9["scale"], 1.0 / 255.0, places=6)
+        self.assertEqual(yv9["bias"], [0.0, 0.0, 0.0])
+
+        captured = {}
+
+        class FakeImageType:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        fake_ct = types.SimpleNamespace(
+            ImageType=FakeImageType,
+            colorlayout=types.SimpleNamespace(BGR="LAYOUT_BGR", RGB="LAYOUT_RGB"),
+        )
+        img = eyc.build_image_type(fake_ct, "images", 384, 512, "rtmdet")
+        self.assertIsInstance(img, FakeImageType)
+        self.assertEqual(captured["name"], "images")
+        self.assertEqual(captured["shape"], (1, 3, 384, 512))
+        self.assertEqual(captured["color_layout"], "LAYOUT_BGR")
+        self.assertAlmostEqual(captured["scale"], 1.0 / 57.63, places=6)
+
+        eyc.build_image_type(fake_ct, "input", 480, 640, "yolov9")
+        self.assertEqual(captured["color_layout"], "LAYOUT_RGB")
+        self.assertAlmostEqual(captured["scale"], 1.0 / 255.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

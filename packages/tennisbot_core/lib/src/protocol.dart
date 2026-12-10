@@ -8,6 +8,7 @@ abstract final class BleSpec {
   static const String cmdUuid = '4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01';
   static const String telemUuid = '4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01';
   static const String protoVerUuid = '4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01';
+  static const int esp32WatchdogMs = 250;
 
   // CMD flags (byte 3)
   static const int cmdFlagEstopLatch = 1 << 0;
@@ -19,6 +20,9 @@ abstract final class BleSpec {
   static const int swLeftArm = 1 << 0;
   static const int swRightArm = 1 << 1;
   static const int swThroatIr = 1 << 2;
+  static const int swBasketOrStandOpen = 1 << 3;
+  static const int swRadarClose = 1 << 4;
+  static const int swCurrentBump = 1 << 5;
 
   // TELEM status_flags (byte 4)
   static const int statusEstopLatched = 1 << 0;
@@ -27,6 +31,8 @@ abstract final class BleSpec {
   static const int statusChuteJam = 1 << 3;
   static const int statusBasketFull = 1 << 4;
   static const int statusResetEpochAck = 1 << 5;
+  static const int statusIrFouled = 1 << 6;
+  static const int statusSwQuarantined = 1 << 7;
 }
 
 int _clampInt8(int v) => v < -100 ? -100 : (v > 100 ? 100 : v);
@@ -118,6 +124,9 @@ class TelemPacket {
   bool get rightArmHit => (switchMask & BleSpec.swRightArm) != 0;
   bool get anyArmHit => leftArmHit || rightArmHit;
   bool get throatIrBlocked => (switchMask & BleSpec.swThroatIr) != 0;
+  bool get basketOrStandOpen => (switchMask & BleSpec.swBasketOrStandOpen) != 0;
+  bool get radarClose => (switchMask & BleSpec.swRadarClose) != 0;
+  bool get currentBump => (switchMask & BleSpec.swCurrentBump) != 0;
 
   bool get estopLatched => (statusFlags & BleSpec.statusEstopLatched) != 0;
   bool get watchdogStop => (statusFlags & BleSpec.statusWatchdogStop) != 0;
@@ -125,6 +134,8 @@ class TelemPacket {
   bool get chuteJam => (statusFlags & BleSpec.statusChuteJam) != 0;
   bool get basketFull => (statusFlags & BleSpec.statusBasketFull) != 0;
   bool get resetEpochAck => (statusFlags & BleSpec.statusResetEpochAck) != 0;
+  bool get irFouled => (statusFlags & BleSpec.statusIrFouled) != 0;
+  bool get switchQuarantined => (statusFlags & BleSpec.statusSwQuarantined) != 0;
 
   double? get tofLeftM =>
       (tofLeftCm != null && tofLeftCm! >= 1 && tofLeftCm! <= 250)

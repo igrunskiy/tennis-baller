@@ -82,7 +82,10 @@ const SPEC = {
   cmdUuid: '4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01',
   telemUuid: '4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01',
   protoVerUuid: '4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01',
+  esp32WatchdogMs: 250,
   CMD_ESTOP_LATCH: 1, CMD_RESET_EPOCH: 2, CMD_AUTO_UNJAM: 4, CMD_ESTOP_CLEAR: 8,
+  SW_BASKET_OR_STAND_OPEN: 8, SW_RADAR_CLOSE: 16, SW_CURRENT_BUMP: 32,
+  STATUS_IR_FOULED: 64, STATUS_SW_QUARANTINED: 128,
 };
 
 let device, cmdChar, telemChar, txTimer;
@@ -130,6 +133,8 @@ function decodeTelem(dv) {
   if (sf & 4) flags.push('LOW_BATT');
   if (sf & 8) flags.push('JAM');
   if (sf & 16) flags.push('FULL');
+  if (sf & SPEC.STATUS_IR_FOULED) flags.push('IR_FOUL');
+  if (sf & SPEC.STATUS_SW_QUARANTINED) flags.push('SW_QUAR');
   $('telem').textContent = `TELEM #${seq}: ${(vbat/1000).toFixed(2)}V | balls=${bc} | sw=0x${sw.toString(16)} | [${flags.join(',') || 'OK'}]`;
 }
 

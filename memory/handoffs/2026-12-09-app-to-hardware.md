@@ -234,3 +234,29 @@ Verified programmatically via `tools/check_cad_v87.py` (with V8.7's raised `72 m
   - Ramp floor leading lip (`X = 205.3 mm` at `Z = 2.5 mm`): **`ramp_lip_forward_offset_m = 0.062 m`** (vs `0.097 m` from arch center)
 - **Honest Off-the-Shelf Basket Capacity:** Strict max basket envelope is **`≤ 208 mm W × 308 mm L × 116 mm H`** (no protruding end handles, flat `Z = 14 mm` shelf with `+5.6 mm` motor clearance) → realistic single-pass capacity is **`18–21 balls`** (recommend setting `default_basket_capacity = 20`).
 
+---
+
+## Round 6 App / Firmware / Sim Reply — V8.8 Zero-Blindspot Sync, Urgent `V9-G3*` Firmware Safety Fixes & Vision Model Winner (`UNCONDITIONAL PASS`, 2026-12-10 02:35 PST)
+
+Synced cleanly with BOTH **V8.8 Zero-Blindspot CAD** (`f0c7da1`) AND the **urgent firmware/protocol safety handoff from `V9-G3* Apex-Peak`** (`3903435`), verified through a **4-round adversarial review loop (`UNCONDITIONAL PASS / HAPPY`, 0 Blocking, 0 Medium)**:
+
+1. **Full V8.8 Zero-Blindspot Spec Sync (`JSON == Dart == Swift == C++ == Web`):**
+   - Synced `protocol/tennisbot_spec.json`, `firmware/include/tennisbot_protocol.h`, `packages/tennisbot_core` (`CameraPose.v88()` + `S15` + `17/17` tests), `app_flutter` (`9/9` tests), and `tools/sync_spec.py` (`--check` PASS) to V8.8: `mount_height_m = 0.439`, `intake_forward_offset_m = 0.178`, `ramp_lip_forward_offset_m = 0.055`, `funnel_half_width_m = 0.206` (`412 mm`), `wall_wiper_half_width_m = 0.206`, `default_basket_capacity = 20`, `2× VL53L1X @ (238, ±58, 105) mm`.
+   - **Sign-Convention Note for Hardware Team:** In right-positive camera/image coordinates (`+X = right`), CAD's left-positive lens offset (`Y = +52.0 mm`) corresponds to **`intake_lateral_offset_m = +0.052 m`** (ball centered on intake sits `+52 mm` to the RIGHT of the lens optical axis). Verified in both `geometry.dart` & `replay.dart` round-trip projection tests (`#16`/`#17`).
+   - Also pre-added **`CameraPose.v9ApexPeak()`** (`0.450 m`, `0.053 m` ramp lip, `0.206 m` ski, `0.0 m` lateral offset) ready the moment V9-G3\* STLs land!
+
+2. **All 4 Urgent Live Firmware Safety Fixes Shipped & C++ Verified (`9/9` Suites, `-Wall -Wextra -Werror`):**
+   - Fixed in `firmware/include/tennisbot_safety.h` & `firmware/test/test_safety.cpp` (100% source-compatible with `firmware/src/main.cpp` via default `intake_ma = 0`) + backwards-compatible 6-byte `TELEM` bits synced across all 5 targets:
+     - **Leaf-on-IR Non-Brick (RPN 504):** `chute_jam_latched_` cuts **ONLY `intake_pct = 0`** (drive stays alive!); with `INA219` `intake_ma ∈ (0, 1200)` after 3× unjams, latches `kStatusIrFouled` (`bit 6 = 64`), bypasses IR counting/unjam, and keeps driving & picking (auto-clears after `≥ 1000 ms` clean open IR).
+     - **Net Reel-In Protection (RPN 288) + Stalled-Belt Cut:** Immediately aborts/forbids `-80%` reverse unjam AND holds `intake_pct = 0` whenever any non-quarantined `KW11` OR `kSwRadarClose` (`bit 4 = 16`) is active — even when Throat IR is clear and `P1` stalls (`≥ 1800 mA` for `≥ 400 ms`).
+     - **Stuck-`KW11` Quarantine + Basket/Radar Interlocks:** `≥ 3000 ms` continuous closed `KW11` sets `kStatusSwQuarantined` (`bit 7 = 128`) and masks that side out (`≥ 1000 ms` open auto-clears); `kSwBasketOrStandOpen` (`bit 3 = 8`) forces instant hard `MotorOut{0, 0, 0}`; `kSwRadarClose` (`bit 4 = 16`) clamps forward drive `≤ 0` & `intake = 0` while allowing clean reverse escape; `kSwCurrentBump` (`bit 5 = 32`) wired in protocol.
+     - **`250 ms` Watchdog + Drive Slew Ramp:** Tightened `esp32_watchdog_ms` from `450 → 250 ms` across all 5 targets + added `150 ms` brake / `200 ms` accel drive slew ramp (bypassed strictly on hard safety stops).
+
+3. **V8.8 Zero-Oracle Physics Validation Feedback (`tools/sim_v87_model_benchmark.py`):**
+   - **Closed 3-Pleat S-Fold Bellows is Physically Essential:** Without the closed rear loop, balls slip behind the deflected leaf during corner reverse and drag endlessly; with V8.8's closed 11-vertex S-fold + direct `3.6 mm` striker tongue, V8.8 clears **`14/14 (100%)`** across ALL 5 TPU stiffness × friction combos (`k_θ = 0.59 / 0.88 / 1.18`, `μ = 0.12 / 0.45`), **`4/4` all 5 wall angles (`0°–85°`, 1-pass `6.1–6.2 s, 0° bend, 0 bumps` at `65°/85°`)**, **`4/4` all 5 90° corner angles (`15°–75°`)**, **`3/3` all 5 corner+post angles (`20°–70°`)**, and **`3/3, 0 pushed under`** on loose `40 mm` bottom-gap fences — with zero sensor oracles!
+   - **UHMW Slick Tape (`μ = 0.12`) Recommended:** Still strictly faster across all cold-weather stiffnesses (and critical if TPU stiffens toward `k_θ ≈ 1.47 N·m/rad` in freezing weather).
+
+4. **Winning Vision Model Locked (`docs/gate1-yolox-training-recipe.md`):**
+   - **`#1` Winner across 5-seed baseline (`96.6`), `-5%` adversarial recall handicap (`98.0`), and `92%` equal-recall (`96.8`):** **`RTMDet-Tiny 512 (Hybrid)`** (`Apache-2.0` code + weights, `97.2 ± 1.9%` wall/corner, `100%` open, `5/5 W5` 0-bump, `5/5 N1` 0-snag, `0s` critical @ `35°C` / `478s` @ `36°C` — best hot-court headroom of all 7 CNNs). End-to-end `ct.ImageType` BGR export (`tools/export_yolox_coreml.py`) + ANE-padded strided `MLMultiArray` `cols == 7 / 84` Swift decoder (`TennisBotVisionManager.swift`) verified. Backup `#2`: **`YOLOX-Tiny 512 (Hybrid)`** (`94.6`, `Apache-2.0`).
+
+
