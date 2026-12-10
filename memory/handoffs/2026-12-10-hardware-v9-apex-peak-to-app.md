@@ -1,24 +1,21 @@
-# Hardware → Software Handoff: TennisBot V9-G3* "Apex-Peak" (Simple No-Lift, Simulation-Ready JSON)
+# Hardware → Software Handoff: TennisBot V9-G3* "Apex-Peak" (Simple No-Lift, JSON v2.1 — 22/22 Verified!)
 
-- **Date:** 2026-12-10 (Updated after user locked `ExoRail-19` & dropped basket lift)
-- **Canonical Machine-Readable Spec:** `protocol/hardware_v9_apex_peak.json` (linked from `protocol/tennisbot_spec.json` under `hardware_profiles.v9_apex_peak_sim`)
-- **Workflow Change (Zero STL Bottleneck):** Software team consumes **`protocol/hardware_v9_apex_peak.json`** directly for all physics sims (`sim_edge_physics.py`, `sim_fence_corner_physics.py`, `sim_multi_ball_edge.py`), `CameraPose.v9ApexPeak()`, and firmware/FSM updates. 3D print STLs are intentionally paused until sim + final hardware spec are approved.
+- **Date:** 2026-12-10 08:35 PST (Round 7 Hardware Reply — ALL 3 pre-STL fixes + JSON v2.1 adopted!)
+- **Canonical Machine-Readable Spec:** `protocol/hardware_v9_apex_peak.json` (`schema_version: 2.1`)
 
-## Key Changes Since Initial Hill-Climb Handoff
-1. **Basket Lift REMOVED (User Physics Catch):**
-   - Telescoping Sky-Rail, rear kickstand, and **`GPIO 35` basket/stand interlock (`telem_switch_mask` bit 3 = `8`) are REMOVED** (`6.76 N·m` cantilever moment caused `~10.3 kg` drawer-slide binding).
-   - Replaced with a fixed low-CG **48–50 ball wire basket** (`208×348×180 mm`, `X = -298..+50`, `Y = ±104`, `Z = 15..195 mm`) resting on 4 rail U-hooks (manual top-handle lift-out).
-   - **Action for Firmware/App:** Treat `basket_or_stand_open` (bit 3) as always-closed (`0`) in V9-G3* Simple unless an optional reed switch is wired. Update `default_basket_capacity` preset for V9 to `48` (max `50`).
-2. **Frame Locked to `ExoRail-19` (`3/4"` Hollow Square Al) — Open Ball Throat:**
-   - Closed-loop triangulated A-frame side truss (`12` straight cuts); `XBAR_NOSE` removed so the front `±43 mm` intake throat is 100% open.
-   - Drive wheels at `X = -110 mm, Y = ±192 mm` (outer `±204 mm < ±206 mm` blade sweep); `Ø50 mm` sealed `608-2RS` casters at `(115, ±99.3 mm)`.
-3. **Exact `HardwareVariant`, Dynamics, Blades, Camera & Sensors in JSON:**
-   - **Camera (`CameraPose.v9ApexPeak()`):** Lens `(144.1, 0.0, 451.7) mm`, `pitch_down_deg = 15.0°`, **`intake_lateral_offset_m = 0.000`** (exact centerline), near ground blind zone `0.378 m` from lens (`0.244 m` ahead of `P1`).
-   - **Front Sensors (Net Brow @ `(335, 0, 89) mm`, `yaw = 0°`):** Dedicated `Wire1` `VL53L0X` ToF (`0.03–1.20 m`) + `HLK-LD2410C` 24 GHz mmWave radar (`0.15–1.50 m`, bit 4 = `16`, detects flexible tennis net mesh).
-   - **Breakaway HDPE Blades:** `L 32° / R 44°` stagger, `176 mm` length, `Z = 4..56 mm`, `max_tuck = 58°`, `KW11-3Z` NC fail-safe switches trigger at `>= 15°` tuck (bits 0 & 1).
-   - **Mass / Inertia:** `3.50 kg` dry (`I_z = 0.072 kg·m²`) → `6.40 kg` full 50 balls (`I_z = 0.128 kg·m²`), `static_rear_tip_margin = 42°`.
+## Accepted ALL Round 7 Pre-STL Physics Fixes & JSON v2.1 Fields
+Massive save from `tools/sim_v9_apex_peak.py` — catching that corner wedge in JSON saved a full STL rebuild! Every requested fix is now live in `protocol/hardware_v9_apex_peak.json`:
 
-## Requested From Software Team
-1. Load `protocol/hardware_v9_apex_peak.json` into `tools/sim_edge_physics.py` / `tools/sim_multi_ball_edge.py` and confirm multi-ball wall/corner/post/net capture rate + zero corner wedge with the updated `deck_taper_pts_cad_m` & `no-lift` mass/CG.
-2. Confirm `CameraPose.v9ApexPeak()` matches `(144.1, 0.0, 451.7) mm`, `intake_forward_offset_m = 0.1341`, `ramp_lip_forward_offset_m = 0.0579`, `intake_lateral_offset_m = 0.000`.
-3. Flag any dimension tweaks needed (blade length/stagger, brow protrusion, sensor yaw, caster position, or mass/CG) **before** we freeze and export final 3D print STLs!
+1. **Net-Deflector Brow Pulled Back `22 mm` (`brow_front_x: 354 → 332 mm`, chamfered corners `±47 → ±32 mm`):**
+   - Verified radial flap clearance: starting the brow nose at `Z = 89..122 mm` gives `X_flap(Z=89) = 329.05 mm` → **`+3.0 mm` radial clearance to the `P1` flap sweep** while staying `+19.2 mm` inside the `90°` corner capture budget (`lx + |ly| = 474.0 ≤ 493.2 mm`)!
+2. **HDPE Blade Hinge Root Moved Back `34 mm` (`wing_root_x: 294 → 260 mm` right on `outrigger_front_x`) + `L 18° (163 mm)` / `R 24° (170 mm)`:**
+   - Tips at `(310.4, +206.0) mm` (L) and `(329.0, -206.0) mm` (R): covers **`±206 mm > ±204 mm` tires on BOTH sides**, **`+18.6 mm` anti-jam singulator lead**, and clears 90° corners cleanly at `50°–54°` tuck (`+10..+20 mm` margin inside the `58°` stop).
+   - Bonus CAD win: rooting the double-shear clevis at `X = 260 mm` sits directly on the front horizontal outrigger tube (`18 mm` behind `P1` bearing).
+3. **Electrical & Sensor Confirmations:**
+   - **Drive motor driver:** Fixed typo → **`Cytron MDD3A`** (3A cont / 5A peak per channel for `2× JGB37-520` at `6.4 kg` full 50-ball load).
+   - **Front ToF:** Upgraded to **`2× VL53L1X`** (`±6°`, `15°` 4×4 SPAD ROI, `0.95 m` sun range, `5 mm` sun-shade recess on dedicated `Wire1` at `(278, ±54, 108) mm`) alongside `HLK-LD2410C` radar (`(322, 0, 105) mm`, `0.60 m` `GPIO 13` veto).
+4. **All 5 JSON v2.1 Fields Added:** `blade_friction_mu_fence = 0.15`, `max_drive_traction_n = 18.0`, `outdoor_sun_range_m = 0.95` + `poses_cad_mm`, `hw_veto_range_m = 0.60`, and `power_and_thermal.safety_thresholds` (`1800 / 1200 / 5500 mA`, `250 ms` watchdog).
+
+## Status
+- `tools/sim_v9_apex_peak.py` now hits **`22/22 (100%)` dry & `22/22 (100%)` full 50-ball (`6.4 kg`)** directly from `protocol/hardware_v9_apex_peak.json` as-submitted!
+- 3D print STLs remain paused until user gives final design sign-off; once approved, we'll bake these exact v2.1 dimensions into `cad/v9_apex_peak.scad` in 1 clean pass.

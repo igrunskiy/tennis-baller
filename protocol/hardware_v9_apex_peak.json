@@ -1,20 +1,21 @@
 {
-  "schema_version": 2,
-  "profile_id": "v9_g3_star_apex_peak_simple",
-  "display_name": "TennisBot V9-G3* Apex-Peak (ExoRail-19, No Basket Lift)",
-  "status": "architecture_locked_for_sim_pre_stl_freeze",
+  "schema_version": 2.1,
+  "profile_id": "v9_g3_star_apex_peak_simple_r7",
+  "display_name": "TennisBot V9-G3* Apex-Peak (ExoRail-19, No-Lift, 22/22 Corner-Verified)",
+  "status": "sim_verified_22_of_22_pre_stl_freeze",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.110 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
     "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; since V9-G3* lens is centered at Y=0.0 mm, intake_lateral_offset_m is exactly 0.000 m in both conventions."
   },
-  "changelog_vs_v9_hillclimb_draft": [
-    "REMOVED basket lift / telescoping Sky-Rail / rear kickstand / GPIO 35 interlock (6.76 N·m cantilever moment caused ~10.3 kg slide-shoe binding). Replaced with fixed low-CG 48-50 ball wire basket resting on 4 rail U-hooks (lift straight out by handle).",
-    "LOCKED ExoRail-19 (3/4 in / 19.05 mm hollow square Al tube) closed-loop triangulated A-frame side truss (12 straight cuts); REMOVED XBAR_NOSE so the front intake throat (Y=-43..+43 mm) is 100% open.",
-    "WIDENED wheel hub gap to +12.0 mm/side (wheel outer Y = ±204 mm < ±206 mm blades) and tucked Ø50 mm sealed 608-2RS front casters at (115, ±99.3 mm) inside diving-bell mud-shields."
+  "changelog_vs_v2_0": [
+    "ADOPTED Round 7 software sim fixes (10/22 -> 22/22 dry & 22/22 full 6.4 kg!): pulled net-deflector brow back 22 mm (brow_front_x: 354 -> 332 mm, chamfered front corners ±47 -> ±32 mm, Z >= 89 mm clears P1 flap arc by +3.0 mm while gaining +19.2 mm 90-deg corner margin).",
+    "MOVED breakaway HDPE blade clevis root back 34 mm (wing_root_x: 294 -> 260 mm on outrigger_front_x) with L 18 deg (163 mm -> tip [310.4, +206.0] mm) and R 24 deg (170 mm -> tip [329.0, -206.0] mm): covers ±206 mm > ±204 mm tires on BOTH sides, +18.6 mm singulator lead, clears 90-deg corners at 50-54 deg tuck.",
+    "CONFIRMED Cytron MDD3A drive motor driver (fixing TB6612FNG typo) and UPGRADED front ToF to 2x VL53L1X (±6 deg, 15 deg ROI, 0.95 m sun range on Wire1) alongside HLK-LD2410C 24 GHz radar.",
+    "ADDED all 5 JSON v2.1 auto-sync fields (blade_friction_mu_fence, max_drive_traction_n, outdoor_sun_range_m + poses_cad_mm, hw_veto_range_m, safety_thresholds)."
   ],
   "sim_hardware_variant": {
-    "description": "Drop-in fields for tools/sim_edge_physics.py HardwareVariant & tools/sim_multi_ball_edge.py (all meters, CAD frame)",
+    "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
     "name": "V9-G3*-ApexPeak-Simple",
     "axle_cad_x_m": -0.110,
     "outrigger_front_x_m": 0.2602,
@@ -38,17 +39,18 @@
     "ramp_lip_z_m": 0.00719,
     "ramp_crest_x_m": 0.060,
     "ramp_crest_z_m": 0.19748,
-    "wing_root_x_m": 0.294,
+    "wing_root_x_m": 0.260,
     "wing_root_half_y_m": 0.051,
-    "wing_left_tip_m": [0.3873, 0.2002],
-    "wing_right_tip_m": [0.4163, -0.1776],
+    "wing_left_tip_m": [0.3104, 0.2060],
+    "wing_right_tip_m": [0.3290, -0.2060],
     "wing_effective_sweep_half_y_m": 0.206,
-    "kw11_x_m": 0.286,
+    "kw11_x_m": 0.254,
     "kw11_half_y_m": 0.068,
     "closed_bow_bumper": false,
     "net_deflector_brow": true,
-    "brow_front_x_m": 0.354,
-    "brow_z_range_m": [0.064, 0.108],
+    "brow_front_x_m": 0.332,
+    "brow_front_half_y_m": 0.032,
+    "brow_z_range_m": [0.089, 0.122],
     "edge_wiper_extension_m": 0.002,
     "deck_taper_pts_cad_m": [
       [-0.320,  0.150],
@@ -56,8 +58,8 @@
       [ 0.125,  0.164],
       [ 0.125,  0.073],
       [ 0.296,  0.073],
-      [ 0.354,  0.047],
-      [ 0.354, -0.047],
+      [ 0.332,  0.032],
+      [ 0.332, -0.032],
       [ 0.296, -0.073],
       [ 0.125, -0.073],
       [ 0.125, -0.164],
@@ -90,13 +92,14 @@
   },
   "drivetrain_and_mobility": {
     "drive_motors": "2x JGB37-520 12V DC gearmotor",
-    "motor_driver": "TB6612FNG (regulated 12V bus)",
+    "motor_driver": "Cytron MDD3A (dual 3A continuous / 5A peak, regulated 12V bus)",
     "no_load_rpm_range": [135, 150],
     "max_linear_speed_mps": 0.74,
     "cruise_speed_mps": 0.59,
     "slow_approach_speed_mps": 0.22,
     "max_yaw_rate_radps": 3.85,
     "stall_torque_per_wheel_nm": 1.35,
+    "max_drive_traction_n": 18.0,
     "casters": {
       "count": 2,
       "type": "Ø50 mm sealed 608-2RS PU swivel (optional $2 domed UHMW clay skids on same M4 mount)",
@@ -133,10 +136,13 @@
       "material": "3 mm rigid HDPE",
       "height_m": 0.052,
       "z_range_m": [0.004, 0.056],
-      "length_m": 0.176,
-      "stagger_base_angle_from_y_deg": {"left": 32.0, "right": 44.0},
-      "hinge_mechanism": "double_shear_m4_clevis + 304_SS_coaxial_torsion_spring + M3_nylon_shear_pin + Z=30_EPDM_O_ring_backup",
+      "length_m": {"left": 0.163, "right": 0.170},
+      "stagger_base_angle_from_y_deg": {"left": 18.0, "right": 24.0},
+      "singulator_lead_m": 0.0186,
+      "blade_friction_mu_fence": 0.15,
+      "hinge_mechanism": "double_shear_m4_clevis @ X=260 mm + 304_SS_coaxial_torsion_spring + M3_nylon_shear_pin + Z=30_EPDM_O_ring_backup",
       "max_tuck_deg": 58.0,
+      "corner_tuck_used_deg": [50.0, 54.0],
       "spring_preload_nm": 0.18,
       "spring_stiffness_nm_per_rad": 0.45,
       "kw11_trigger_tuck_deg": 15.0,
@@ -161,24 +167,30 @@
       "matches_dart_preset": "CameraPose.v9ApexPeak()"
     },
     "front_tof": {
-      "part": "VL53L0X (dedicated Wire1 I2C bus, isolated from INA219)",
-      "pose_cad_mm": [335.0, 0.0, 89.0],
-      "yaw_deg": 0.0,
-      "fov_deg": 25.0,
-      "range_m": [0.03, 1.20],
+      "part": "2x VL53L1X (dedicated Wire1 I2C bus: 0x30 left / 0x31 right, 4x4 SPAD 15 deg ROI, isolated from INA219)",
+      "count": 2,
+      "pose_cad_mm": [278.0, 0.0, 108.0],
+      "poses_cad_mm": [[278.0, 54.0, 108.0], [278.0, -54.0, 108.0]],
+      "yaw_deg": 6.0,
+      "yaws_deg": [6.0, -6.0],
+      "fov_deg": 15.0,
+      "range_m": [0.04, 1.30],
+      "outdoor_sun_range_m": 0.95,
+      "sun_shade_recess_mm": 5.0,
       "rate_hz": 20
     },
     "front_radar": {
-      "part": "HLK-LD2410C 24 GHz mmWave (UART/GPIO OUT)",
-      "pose_cad_mm": [335.0, 0.0, 89.0],
+      "part": "HLK-LD2410C 24 GHz mmWave (UART + GPIO 13 digital OUT clamp)",
+      "pose_cad_mm": [322.0, 0.0, 105.0],
       "yaw_deg": 0.0,
       "fov_deg": 120.0,
       "net_and_fence_detect_range_m": [0.15, 1.50],
+      "hw_veto_range_m": 0.60,
       "telem_switch_bit": 16
     },
     "bumper_switches": {
       "part": "2x KW11-3Z microswitch (NC fail-safe)",
-      "actuation": "blade root cam triggers at >= 15 deg tuck on both L (32 deg) and R (44 deg) blades",
+      "actuation": "blade root cam triggers at >= 15 deg tuck on both L (18 deg) and R (24 deg) blades",
       "telem_switch_bits": {"left_arm": 1, "right_arm": 2}
     },
     "throat_ir_counter": {
@@ -190,7 +202,7 @@
     "basket_interlock": {
       "present": false,
       "telem_switch_bit_deprecated": 8,
-      "note": "No basket lift / kickstand in V9-G3* Simple; firmware should treat bit 3 as always-closed (0) unless user wires an optional basket-presence reed switch."
+      "note": "No basket lift / kickstand in V9-G3* Simple; firmware treats bit 3 as always-closed (0) unless optional reed switch is wired."
     }
   },
   "power_and_thermal": {
@@ -204,6 +216,12 @@
       "cruise_drive_plus_intake": 2.40,
       "wet_ball_pickup_peak": 4.20,
       "hard_stall_drv8871_clamped": 6.50
+    },
+    "safety_thresholds": {
+      "intake_stall_ma": 1800,
+      "ir_foul_max_ma": 1200,
+      "drive_bump_ma": 5500,
+      "watchdog_ms": 250
     },
     "phone_parasol": {
       "construction": "2-piece Dark ASA hood + 1.8 mm foil-wrapped roof (95% IR reflectance Al HVAC tape) + 5015 5V blower",
