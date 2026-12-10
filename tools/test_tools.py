@@ -174,6 +174,44 @@ class TestTools(unittest.TestCase):
         self.assertEqual(hyb_sun["critical_sec"], 0.0)
         self.assertGreater(hyb_sun["collected"], base_sun["collected"])
 
+    def test_fence_and_corner_physics_suite(self):
+        import sim_edge_physics as sep
+        import sim_fence_corner_physics as sfcp
+
+        # 0%-drive dwell misses 90° corner when soft TPU bow clicks KW11 56 mm early;
+        # +25% compliant-bow creep + closed-teardrop wiper picks cleanly across 25°..65°!
+        old_45 = sfcp.run_fence_trial(
+            sep.V8_6_R_LOCKED, "corner_angle", fsm_mode="edge_v85", closed_teardrop_wiper=False, approach_deg=45
+        )
+        self.assertEqual(old_45.picked, 0)
+        self.assertTrue(old_45.wiper_rev_hook)
+
+        for deg in (25, 35, 45, 55, 65):
+            res = sfcp.run_fence_trial(
+                sep.V8_6_R_LOCKED, "corner_angle", fsm_mode="fence_corner", closed_teardrop_wiper=True, approach_deg=deg
+            )
+            self.assertEqual(res.picked, 1, f"missed corner at {deg} deg")
+            self.assertTrue(res.escaped_clean, f"jammed escaping corner at {deg} deg")
+            self.assertFalse(res.wiper_rev_hook)
+
+        # Chain-link bottom gap, parallel fence, Ø73 mm corner post, & double-ball corner all pass
+        gap = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_bottom_gap", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        self.assertEqual(gap.picked, 1)
+        self.assertFalse(gap.pushed_under)
+
+        par = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_parallel", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        self.assertEqual(par.picked, 1)
+        self.assertTrue(par.escaped_clean)
+        self.assertFalse(par.wiper_rev_hook)
+
+        post = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "corner_90_post", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        self.assertEqual(post.picked, 1)
+        self.assertTrue(post.escaped_clean)
+
+        dbl = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "corner_double_ball", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        self.assertEqual(dbl.picked, 2)
+        self.assertTrue(dbl.escaped_clean)
+
 
 if __name__ == "__main__":
     unittest.main()

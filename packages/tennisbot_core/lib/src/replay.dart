@@ -98,6 +98,8 @@ List<ScenarioResult> runClosedLoopScenarios() {
     _scenarioS08FalsePositivePersonJitterResilience(),
     _scenarioS09NetStealthPickup(),
     _scenarioS10BumperFunnelDwellAndEscape(),
+    _scenarioS11FenceBehindBallAntiRam(),
+    _scenarioS12CornerBowCreepAndSelfUnstick(),
   ];
 }
 
@@ -793,6 +795,153 @@ ScenarioResult _scenarioS10BumperFunnelDwellAndEscape() {
     name: 'Wall/corner bumper dwell keeps belt ON for funnel capture then escapes',
     passed: ok,
     summary: 'dwellBeltOn=$sawDwellBeltOn revTicks=$reverseTicks scan=$returnedScan',
+  );
+}
+
+ScenarioResult _scenarioS11FenceBehindBallAntiRam() {
+  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Optic-yellow ball sitting 0.35 m BEYOND a chain-link fence (visible through 50 mm diamonds!).
+  final ballBehindFence = projectWorldToCamera(
+    cls: DetectionClass.tennisBall,
+    relForwardM: 0.35,
+    relRightM: 0.0,
+    pose: pose,
+    imu: imu,
+  )!;
+
+  int avoidEntries = 0;
+  bool blacklistedAfterTwoBumps = false;
+  BotState prev = fsm.state;
+
+  for (int step = 1; step < 140; step++) {
+    nowMs += 67;
+    // Simulate hitting chain-link fence whenever robot is chasing the unreachable ball
+    final hitFence = prev == BotState.chase;
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: hitFence ? BleSpec.swRightArm : 0,
+        ballCount: 0, // Zero balls collected!
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: [ballBehindFence],
+      ),
+    ));
+    if (out.state == BotState.avoidObstacle && prev != BotState.avoidObstacle) {
+      avoidEntries++;
+    }
+    // After 2 failed fence bumps, robot MUST blacklist the unreachable spot and stay in SCAN!
+    if (avoidEntries == 2 && out.state == BotState.scan && step > 90) {
+      blacklistedAfterTwoBumps = true;
+    }
+    prev = out.state;
+  }
+
+  final ok = avoidEntries == 2 && blacklistedAfterTwoBumps;
+  return ScenarioResult(
+    id: 'S11',
+    name: 'Ball behind chain-link fence blacklists after 2 zero-gain bumps (no fence-ram livelock)',
+    passed: ok,
+    summary: 'avoidEntries=$avoidEntries blacklisted=$blacklistedAfterTwoBumps',
+  );
+}
+
+ScenarioResult _scenarioS12CornerBowCreepAndSelfUnstick() {
+  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Chase a ball tucked into a 90° fence corner (0.22 m ahead of intake when soft bow clicks KW11)
+  final cornerBall = projectWorldToCamera(
+    cls: DetectionClass.tennisBall,
+    relForwardM: 0.22,
+    relRightM: 0.0,
+    pose: pose,
+    imu: imu,
+  )!;
+  nowMs += 67;
+  fsm.tick(FsmTickInput(
+    nowMs: nowMs,
+    bleConnected: true,
+    latestTelem: const TelemPacket(
+        vbatMv: 11800, switchMask: 0, ballCount: 0, statusFlags: 0, seq: 1),
+    latestTelemMs: nowMs,
+    latestVision: VisionFrame(
+        seq: 1, timestampMs: nowMs, imu: imu, detections: [cornerBall]),
+  ));
+
+  bool sawBowCreep = false;
+  bool sawSelfUnstick = false;
+  int turnTicks = 0;
+  bool returnedScan = false;
+  bool triggeredMidTurnHit = false;
+
+  for (int step = 2; step < 90; step++) {
+    nowMs += 67;
+    int sw = 0;
+    // Step 2: L+R double-bumper hit in 90° corner; later simulate mid-turn wall graze to test self-unstick!
+    if (step == 2) {
+      sw = BleSpec.swLeftArm | BleSpec.swRightArm;
+    } else if (!triggeredMidTurnHit && turnTicks == 2) {
+      sw = BleSpec.swRightArm;
+      triggeredMidTurnHit = true;
+    }
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: sw,
+        ballCount: step >= 8 ? 1 : 0, // Ball captured during compliant-bow creep!
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+          seq: step, timestampMs: nowMs, imu: imu, detections: const []),
+    ));
+
+    if (out.note == 'bumper_bow_creep' &&
+        out.command.leftPct > 0 &&
+        out.command.intakePct == 100) {
+      sawBowCreep = true;
+    }
+    if (out.note == 'avoid_unstick_reverse' && out.command.leftPct < 0) {
+      sawSelfUnstick = true;
+    }
+    if (out.note == 'avoid_turn') {
+      turnTicks++;
+    }
+    if (step > 20 && out.state == BotState.scan) {
+      returnedScan = true;
+      break;
+    }
+  }
+
+  // Must show compliant-bow creep, mid-turn self-unstick, extended >=120° corner turn (>=14 ticks), & clean scan exit
+  final ok = sawBowCreep && sawSelfUnstick && turnTicks >= 14 && returnedScan;
+  return ScenarioResult(
+    id: 'S12',
+    name: '90-deg corner compliant-bow creep, L+R 120-deg escape & mid-turn self-unstick',
+    passed: ok,
+    summary:
+        'bowCreep=$sawBowCreep selfUnstick=$sawSelfUnstick turnTicks=$turnTicks scan=$returnedScan',
   );
 }
 

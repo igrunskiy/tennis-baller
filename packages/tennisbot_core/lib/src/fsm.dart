@@ -45,7 +45,9 @@ class FsmConfig {
   final double avoidReverseMaxSec;
   final double edgeEscapeReverseSec;
   final double bumperFunnelDwellSec;
+  final int bumperBowCreepPct;
   final double avoidTurnSec;
+  final double cornerEscapeTurnSec;
   final double scanStepTurnSec;
   final double scanStepPauseSec;
   final int scanStepsPerFullRotation;
@@ -76,8 +78,10 @@ class FsmConfig {
     this.blindCoastSec = 0.45,
     this.avoidReverseMaxSec = 0.35,
     this.edgeEscapeReverseSec = 0.65,
-    this.bumperFunnelDwellSec = 0.55,
+    this.bumperFunnelDwellSec = 0.60,
+    this.bumperBowCreepPct = 25,
     this.avoidTurnSec = 0.65,
+    this.cornerEscapeTurnSec = 1.10,
     this.scanStepTurnSec = 0.35,
     this.scanStepPauseSec = 0.20,
     this.scanStepsPerFullRotation = 12,
@@ -229,12 +233,18 @@ class BallChaseFsm {
   int _lastNetSeenMs = -999999;
   int? _personClearSinceMs;
 
-  // Blind-coast, EdgeFSM (netStealth + bumper dwell) & avoid tracking
+  // Blind-coast, EdgeFSM (netStealth + compliant-bow corner dwell + fence anti-ram) & avoid tracking
   GroundPoint? _lastChasedBall;
   int _avoidDirSign = 1; // +1 turn right, -1 turn left
   double _avoidDwellSec = 0.0;
   double _avoidReverseSec = 0.35;
+  double _avoidTurnSec = 0.65;
   int _avoidReversePct = 35;
+  int _avoidTurnRetries = 0;
+  int? _avoidEnterBallCount;
+  GroundPoint? _avoidTargetBall;
+  GroundPoint? _lastFailedFenceBall;
+  int _lastFailedFenceMs = -999999;
   int? _netDrawStartedMs;
 
   int _driveMaxSpeedPct;
@@ -547,23 +557,31 @@ class BallChaseFsm {
       _netDrawStartedMs = null;
       _enterState(BotState.netStealth, nowMs);
     } else if (armHit && _state != BotState.avoidObstacle) {
-      _avoidDirSign = (telem?.leftArmHit ?? false) ? 1 : -1;
-      // Grazing-wall / corner bumper dwell: if a ball is already in the funnel (<0.40 m),
-      // stop drive immediately (1-tick zero!) but keep belt ON for 0.55 s before extended reverse.
+      final leftHit = telem?.leftArmHit ?? false;
+      final rightHit = telem?.rightArmHit ?? false;
+      final bothHit = leftHit && rightHit;
+      _avoidDirSign = leftHit ? 1 : -1;
+      _avoidTurnRetries = 0;
+      _avoidEnterBallCount = telem?.ballCount;
+      _avoidTargetBall = _lastChasedBall;
+      // Grazing-wall / 90° corner bumper dwell: if a ball is already in the funnel (<=0.40 m),
+      // stop drive on entry (1-tick zero!), then gently creep (+25%) to compress V8.6-R's soft TPU bow
+      // ~70 mm so corner balls slide under P1 before extended reverse & 120° corner escape turn.
       final ballInFunnel = _state == BotState.chase &&
           _lastChasedBall != null &&
           _lastChasedBall!.forwardFromIntakeM <= 0.40;
       _avoidDwellSec = ballInFunnel ? config.bumperFunnelDwellSec : 0.0;
-      _avoidReverseSec = ballInFunnel
+      _avoidReverseSec = (ballInFunnel || bothHit)
           ? config.edgeEscapeReverseSec
           : config.avoidReverseMaxSec;
-      _avoidReversePct = ballInFunnel ? 50 : 35;
+      _avoidTurnSec = bothHit ? config.cornerEscapeTurnSec : config.avoidTurnSec;
+      _avoidReversePct = (ballInFunnel || bothHit) ? 50 : 35;
       _enterState(BotState.avoidObstacle, nowMs);
       if (ballInFunnel) {
         return _drive(0, 0, 100, dtSec, buildFlags(),
             note: 'bumper_funnel_dwell');
       }
-      return zeroOutput(note: 'avoid_wall_enter');
+      return zeroOutput(note: bothHit ? 'avoid_corner_enter' : 'avoid_wall_enter');
     } else if (((netInAvoidBand && balls.isEmpty && _state != BotState.netStealth) ||
             (netEmergencyClose && _state != BotState.netStealth)) &&
         _state != BotState.avoidObstacle) {
@@ -573,7 +591,11 @@ class BallChaseFsm {
       _avoidDirSign = -1;
       _avoidDwellSec = 0.0;
       _avoidReverseSec = config.avoidReverseMaxSec;
+      _avoidTurnSec = config.avoidTurnSec;
       _avoidReversePct = 35;
+      _avoidTurnRetries = 0;
+      _avoidEnterBallCount = null;
+      _avoidTargetBall = null;
       _enterState(BotState.avoidObstacle, nowMs);
       // 1-tick instant zero on entry to kill forward momentum immediately (R10)
       return zeroOutput(note: 'avoid_net_enter');
@@ -589,6 +611,13 @@ class BallChaseFsm {
       case BotState.avoidObstacle:
         final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
         if (elapsedSec < _avoidDwellSec) {
+          // Middle window (0.08..0.45 s): gentle compliant-bow creep (+25%) compresses soft TPU bow
+          // in 90° corners so P1 hooks the ball; entry & final 0.15 s hold drive=0%, belt=100%.
+          if (elapsedSec >= 0.08 && elapsedSec < (_avoidDwellSec - 0.15)) {
+            final creep = math.min(config.bumperBowCreepPct, speedCap);
+            return _drive(creep, creep, 100, dtSec, buildFlags(),
+                note: 'bumper_bow_creep');
+          }
           return _drive(0, 0, 100, dtSec, buildFlags(),
               note: 'bumper_funnel_dwell');
         }
@@ -597,10 +626,43 @@ class BallChaseFsm {
           return _drive(-_avoidReversePct, -_avoidReversePct, 0, dtSec,
               buildFlags(),
               note: 'avoid_reverse');
-        } else if (revElapsed < _avoidReverseSec + config.avoidTurnSec) {
+        } else if (revElapsed < _avoidReverseSec + _avoidTurnSec) {
+          // Self-unsticking corner reflex: if either bumper hits mid-turn (15-25° shallow corner),
+          // abort jam-turn, add 0.40 s straight reverse, and flip turn direction!
+          if (armHit && _avoidTurnRetries < 2) {
+            _avoidTurnRetries++;
+            _avoidDirSign = -_avoidDirSign;
+            _avoidReverseSec = revElapsed + 0.40;
+            _avoidTurnSec = config.cornerEscapeTurnSec;
+            return _drive(-50, -50, 0, dtSec, buildFlags(),
+                note: 'avoid_unstick_reverse');
+          }
           final turn = 45 * _avoidDirSign;
           return _drive(turn, -turn, 0, dtSec, buildFlags(), note: 'avoid_turn');
         } else {
+          // 2-strike fence/corner unreachable-ball blacklist:
+          // If chasing a ball visible THROUGH a chain-link fence (or wedged behind a corner post)
+          // triggers two bumper hits within 12 s with zero ballCount gain, blacklist that spot!
+          if (_avoidTargetBall != null &&
+              _avoidEnterBallCount != null &&
+              telem != null &&
+              telem.ballCount <= _avoidEnterBallCount!) {
+            final prevFail = _lastFailedFenceBall;
+            final recentFail = (nowMs - _lastFailedFenceMs) <= 12000;
+            if (prevFail != null && recentFail) {
+              netBlacklist.add(_avoidTargetBall!, nowMs);
+              _lastFailedFenceBall = null;
+            } else {
+              _lastFailedFenceBall = _avoidTargetBall;
+              _lastFailedFenceMs = nowMs;
+            }
+          } else if (_avoidEnterBallCount != null &&
+              telem != null &&
+              telem.ballCount > _avoidEnterBallCount!) {
+            _lastFailedFenceBall = null;
+          }
+          _avoidTargetBall = null;
+          _avoidEnterBallCount = null;
           _enterState(BotState.scan, nowMs);
           return zeroOutput(note: 'avoid_done');
         }

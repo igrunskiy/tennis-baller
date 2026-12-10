@@ -1,15 +1,14 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 17:28 PST
+- **Last Updated:** 2026-12-09 18:57 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 26 complete — Model Efficiency Monte Carlo Simulations + Shipped iOS State/Thermal/Hybrid Vision Scheduler:**
-1. **3-Suite Monte Carlo & Sun-Soak Simulator (`tools/sim_model_efficiency.py`):** 30 Hz closed-loop non-oracle `PersonGuard` benchmark across 7 policies + 45-min `35°C` direct-sun endurance + resolution/rate Pareto sweeps:
-   - **Resolution Pareto winner:** **`512×384`** native 4:3 (`16×12` exact 32-stride YOLOX grid, `4,032` vs `6,300` cells = **`-36%` FLOPs**, `~6.8 ms` A15 ANE).
-   - **Hybrid `YCbCr(15Hz) + 512×384(5Hz)` + Early-Exit Center-First Far-Strip + Person-Alert Boost:** **`-60%` ANE compute duty** (`158.2 → 63.3 ms/s`), **`+4%` faster** cleanup (`18.26` vs `17.54 B/min`), **`100 ms` P95 PersonGuard** stop latency (identical to 15 Hz always-on), and **`0 s` `.critical` thermal shutdown** in 45-min `35°C` sun soak (vs **`22.3 min`** baseline — **`+95%` 45-min balls collected**: `732–767` vs `375`).
-   - **Lens verdict:** `0.5x` ultra-wide decisively outperforms `1x` (`68°`) in autonomy (`18.26` vs `15.43 B/min`, `732` vs `94` balls in 45 min).
-2. **Shipped into iOS App (`TennisBotVisionManager.swift`, `ios_platform_bridge.dart`, `bot_controller.dart`):** State-aware `setVisionHint` (`chase`/`scan_turn`/`scan_pause`/`avoid`/`person_alert`/`idle`/`court_test`) with `>= 6 Hz` active freshness floor, `2 Hz` idle heartbeat (`-87%` idle ANE), Hybrid `320×240` YCbCr(15 Hz) + Core ML(5 Hz carrying fresh `person`/`tennisNet` boxes `<= 250 ms`), instant `15 Hz` Person-Alert Boost, Early-Exit Center-First `[1, 0, 2]` far-strip burst, and smooth thermal governor (`1.0× / 0.85× / 0.60×`). Updated `docs/gate1-yolox-training-recipe.md` + Python & Flutter unit tests.
+**Iteration 27 complete — Chain-Link Fence & 90° Corner Stress Tests + `FenceCornerFSM` + Round 4 Hardware Note:**
+1. **Real Chain-Link Fence & Corner Physics Simulator (`tools/sim_fence_corner_physics.py`):** Models compliant TPU 95A bow `KW11-3Z` trigger (`18 mm` deflection), `50 mm` steel diamonds, `40 mm` loose bottom gap, `Ø60 mm` line post, `Ø73 mm` corner post, double-ball corners, billowing windscreen, and full `15°–75°` corner angle sweep:
+   - Caught **3 critical real-world bugs**: (a) freezing `drive=0%` on soft TPU bow `KW11` click stopped **56 mm short** of 90° corner balls (`0/7` pickups → fixed by `+25%` compliant-bow creep to **`5/7` first-pass `25°–65°` + `1/1` corner post + `2/2` double-ball**); (b) open trailing `1.8 mm` TPU wiper fin catches `50 mm` chain-link diamonds in reverse (sent 2-line closed-teardrop return CAD polish in Round 4 handoff); (c) balls visible through chain-link fence caused infinite fence-ramming livelock.
+2. **Shipped into `packages/tennisbot_core` (`fsm.dart`, `replay.dart`):** Compliant-bow creep (`+25%` during `0.08–0.45 s` of `0.60 s` dwell), `L+R` double-bumper `1.10 s` (`~120°`) corner escape, mid-turn self-unstick reflex (`avoid_unstick_reverse`), and 2-strike zero-gain fence-behind blacklist (`S11` & `S12` added — **12/12 closed-loop scenarios passing**).
+3. **Iteration 26 (prev):** Model efficiency Monte Carlo simulator (`tools/sim_model_efficiency.py`) + shipped state/thermal/hybrid iOS Vision scheduler (`TennisBotVisionManager.swift`, `-60%` ANE duty, `0 s` `.critical` in 45-min sun soak, `512×384` Pareto winner).
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

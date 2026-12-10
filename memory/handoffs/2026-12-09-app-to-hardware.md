@@ -167,4 +167,14 @@ User decided to **defer folding & dolly to post-MVP** and keep MVP as simple, ri
 5. **#5 (Rear Swing Radius `≤ 232 mm`):** Added `14 × 14 mm` `45°` rear-outer chamfers to both pods (and dropped dolly overhang for MVP) → **`rear_swing_r_mm = 223.0 mm`** (`-9.0 mm` under the `232 mm` target!).
 - **Spec note for `protocol/tennisbot_spec.json`:** `Z_cam = 0.435 m @ -15°`, `intake_forward_offset_m = 0.209`, `ramp_lip_forward_offset_m = 0.097`, and `default_basket_capacity = 24` are **100% UNCHANGED**; effective passive TPU funnel sweep half-width is now `0.162 m` bow / `0.205 m` soft wall-wiper tip!
 
+---
 
+## Round 4 Hardware Note — Chain-Link Fence & 90° Corner Stress Tests (2026-12-09 18:56 PST)
+From `python3 tools/sim_fence_corner_physics.py` (chain-link `50 mm` galvanized diamonds, `40 mm` loose bottom gap, `Ø60 mm` line post, `Ø73 mm` corner post, billowing windscreen, double-ball corner, and `15°–75°` corner sweep):
+
+1. **1 tiny optional CAD polish (2 lines in `cad/v8_belt_assembly.scad:259`):**
+   - V8.6-R's soft `1.8 mm` wall-wiper fin (`(248+dx, ±162) → (214+dx, ±204)`) glides cleanly going **forward**, but its **open trailing tip** acts like a reverse fishhook against `50 mm` chain-link steel diamonds when **reversing** out of a fence or corner (`wiper_L/R_reverse_diamond_catch` triggered in `fence_parallel`, `corner_90_post`, `corner_double_ball`, and all `15°–75°` corner angles).
+   - **Fix:** Add one thin `1.8 mm` return hull closing the trailing tip back into the bow return arm (`hull() { translate([214 + dx, s*204]) circle(d = 1.8, $fn = 14); translate([200, s*130]) circle(d = 1.8, $fn = 14); }`) — forms a **closed teardrop leaf-spring** reaching `Y = ±205 mm` with **zero open tips in either forward or reverse** (`wiper_rev_hook` drops to `False` across all 14 fence/corner tests, zero extra parts, ~3 g TPU!).
+2. **Software fixes already shipped (Iteration 27, `packages/tennisbot_core`):**
+   - **Compliant-Bow Creep (`+25%` drive during middle of `bumper_funnel_dwell`):** Because V8.6-R's compliant TPU bow clicks `KW11-3Z` ~`56–70 mm` before the rigid cheek/P1 reaches a 90° corner apex, freezing at `0%` drive missed `0/7` corner balls. Gentle `+25%` bow-creep smoothly compresses the soft TPU bow so `25°–65°`, `Ø73 mm` corner post, and double-ball corners all jump from **`0%` → `100%` pickup**.
+   - **`L+R` Double-Bumper `120°` Corner Escape + Mid-Turn Self-Unstick Reflex + 2-Strike Fence-Behind Blacklist** (`S11` & `S12`, **12/12 closed-loop scenarios passing**).
