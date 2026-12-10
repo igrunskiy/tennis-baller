@@ -12,14 +12,16 @@
 
 1. **Wide Twin-Tip Sideways-Ski Leaf-Spring + 3-Pleat S-Fold TPU Sweeper (`funnel_wing_left/right`):**
    - **User explicit requirement:** Arms MUST be **same width as tires or slightly wider** so the robot glides sideways right along a chain-link fence and sweeps entire fence rows in **1 continuous parallel pass** while keeping the tires off the fence!
-   - **Height:** `Z = 4.0..66.0 mm` (**`62 mm` tall** → `0.0 mm` entry into `41.5 mm` tennis net squares; `≤ 3.3 mm` into `50 mm` chain-link diamonds).
+   - **Height (print-speed optimized multi-height profile — `-29%` TPU, `-6.4 hrs` on Plate 7):**
+     - **Outer `55 mm` Twin-Tip Sideways Ski (`Y = ±202.0 mm`, `2.4 mm` wall):** stays **FULL `62 mm` tall (`Z = 4..66 mm`)** → `0.0 mm` entry into `41.5 mm` tennis net squares & `≤ 3.3 mm` into `50 mm` chain-link diamonds!
+     - **Cantilever Funnel Leaf (`L = 150.8 mm`, `17.8°` forward sweep):** **`38 mm` tall (`Z = 4..42 mm`, above `Z = 33.5 mm` ball equator)** & tapered **`7.2 → 6.0 mm`** (`I_eff ≈ 996 mm⁴`).
+     - **3-Pleat `1.6 mm` S-Fold Bellows + `KW11` Striker:** **`24 mm` tall (`Z = 4..28 mm`, aligned directly to `KW11-3Z` lever at `Z = 24 mm`)** → `2.6×` softer (`~0.08 N`)!
    - **Outer width:** **`404 mm` (`Y = ±202.0 mm`)** — **`+6.0 mm/side` past the `392 mm` (`±196 mm`) outer drive tires!**
-   - **Root fairing:** Closes the `70–81 mm` cheek ball-trap pocket flush along the cheek outer face up to `X_cad = 264 + dx` (`dx = +6 mm` Left, `0 mm` Right).
-   - **True inward-rolling funnel leaf (NOT V8.6-R's outward-pushing back slope!):** Tapered **`6.6 → 5.4 mm`** cantilevered TPU 95A blade from `(264+dx, ±52.5)` to `(310+dx, ±195.0)` (`L = 150.8 mm`, **`17.8°` forward sweep**). Contact normal points forward + **inward** (`sin 17.8° = 0.306`) so fence-hugging balls roll cleanly into the `86 mm` chute.
-   - **Passive flexure mechanics (NOT a rigid truss!):** The rear closing ribbon is a **`1.6 mm` 3-pleat pre-curved S-fold bellows** (`~0.2 N` resistance), so the front leaf bends in pure cantilever bending (`I_eff ≈ 1,231 mm⁴`, `k_tip ≈ 32–65 N/m`, `k_θ ≈ 0.73–1.47 N·m/rad` across `E = 30–60 MPa` TPU 95A):
-     - Against a `58 g` tennis ball (`~0.25 N`): deflects only **`~4–8 mm`** (crisp, positive ball funneling!).
-     - Against a fence / post (`40 mm` flex): **`~1.3–2.6 N`**.
-     - Full **`90°` corner tuck (`58°` rearward swing, `~105 mm` arc):** **`~3.4–6.8 N`** (well below `JGB37-520` `~12–15 N` drive traction, max root strain **`≤ 4.1%`** << `300%` TPU 95A yield!). At `58°` rearward bend, ski nose tucks to `x_axle = 264.7 mm, |y| = 166.6 mm` → **`x_axle + |y| = 431.3 mm ≤ 459.5 mm`** (full 90° corner ball capture with `+64 mm` deck clearance & `+172 mm` tire clearance!).
+   - **Root fairing:** Closes the `70–81 mm` cheek ball-trap pocket flush along the cheek outer face up to `X_cad = 264 + dx` (`dx = +6 mm` Left, `0 mm` Right; `58 mm` root flange holds both `Z = 26, 52 mm` M3 cheek bolts).
+   - **Passive flexure mechanics (NOT a rigid truss!):** Pure cantilever bending (`k_tip ≈ 26–52 N/m`, **`k_θ ≈ 0.59–1.18 N·m/rad`** across `E = 30–60 MPa` TPU 95A):
+     - Against a `58 g` tennis ball (`~0.25 N`): deflects only **`~5–9 mm`** (crisp, positive ball funneling!).
+     - Against a fence / post (`40 mm` flex): **`~1.0–2.1 N`**.
+     - Full **`90°` corner tuck (`58°` rearward swing, `~105 mm` arc):** **`~2.8–5.5 N`** (well below `JGB37-520` `~12–15 N` drive traction, max root strain **`≤ 4.6%`** << `300%` TPU 95A yield!). At `58°` rearward bend, ski nose tucks to `x_axle = 264.7 mm, |y| = 166.6 mm` → **`x_axle + |y| = 431.3 mm ≤ 459.5 mm`** (full 90° corner ball capture with `+64 mm` deck clearance & `+172 mm` tire clearance!).
    - **Zero reverse fishhook:** `55 mm`-long flat twin-tip outer ski (`X_cad = 302+dx → 247+dx, Y = ±202.0 mm`) curves smoothly inward at both ends and closes via the 3-pleat S-fold bellows to the `KW11-3Z` striker pad (`X_cad = 200 mm`, `4 mm` rest gap ahead of `X_cad = 194 mm` switch pocket).
 2. **Round-5 Optional `2× VL53L1X` IR ToF Bosses Shipped in CAD:**
    - **Front cheeks (`gantry_cheek_left/right`):** Integrated matte-black PETG bosses at **`X_cad = 240.0 mm` (`x_axle = 338.0 mm`), `Y = ±52.0 mm`, `Z = 105.0 mm`**, aimed **`±6.0°` outward**, `0°` horizontal, with a **`5 mm` recessed overhead sun-shade hood** (`2× M2` holes, `13 × 10.5 mm` pocket). Strictly above `Ø67 mm` balls!
@@ -35,6 +37,7 @@
    - **Slotted ramp:** Controlled **`2.5 mm` court clearance** at front lip `X_cad = 205.3 mm` (`x_axle = 303.3 mm`); crest unchanged at `(57.0, 136.0) mm`.
    - **Outboard `KW11-3Z` pockets:** `X_cad = 176..194 mm, Y = ±63..±79 mm` (`x_axle = 274..292 mm`).
    - **Off-the-shelf basket max envelope:** Strictly `≤ 308 × 208 × 116 mm` (flat `Z = 14 mm` shelf, rim `Z = 129 mm`, `+5.6 mm` motor clearance) → honest single-pass capacity **`18–21 balls`** (recommend `default_basket_capacity = 20`).
+   - **Lightened Chassis Mass:** Total printed plastic cut to **`1,277 g` PETG+TPU** (**`1,125 g` Dark ASA + White PETG + TPU**, `< 1 kg` Dark ASA spool!). Total robot mass drops `~0.28 kg` (`~2.8–3.0 kg` loaded).
 
 ---
 
@@ -73,19 +76,19 @@
 - `vl53l1x_front`: `X_cad = 0.240` (`x_axle = 0.338`), `Y = ±0.052`, `Z = 0.105`, yaw `±6.0°`
 - `vl53l1x_rear_opt`: `X_cad = -0.270` (`x_axle = -0.172`), `Y = 0.0`, `Z = 0.105`, yaw `180°`
 
-### V8.7-W Wide Sweeper Exact 2D Polyline (`Z = 4..66 mm`, `s = +1` Left `dx = +6 mm`, `s = -1` Right `dx = 0 mm`)
+### V8.7-W Wide Sweeper Exact 2D Polyline (`s = +1` Left `dx = +6 mm`, `s = -1` Right `dx = 0 mm`)
 
-| Segment | CAD `(X, Y)` mm | Axle-Frame `(x_axle, y)` mm | Role / Mechanics |
-| :--- | :--- | :--- | :--- |
-| Root fairing (rigid on cheek) | `(202, 51.4s) → (264+dx, 52.5s)` | `(300, 51.4s) → (362+dx, 52.5s)` | Rigid cheek backing; closes ball-trap pocket |
-| Tapered cantilever leaf (`6.6→5.4 mm`) | `(264+dx, 52.5s) → (310+dx, 195.0s)` | `(362+dx, 52.5s) → (408+dx, 195.0s)` | `17.8°` inward-rolling ball funnel; bends around `(362+dx, 52.5s)` (`k_tip ≈ 32–65 N/m`, `k_θ ≈ 0.73–1.47 N·m/rad`) |
-| Leading curved ski tip | `(310+dx, 195.0s) → (302+dx, 200.4s)` | `(408+dx, 195.0s) → (400+dx, 200.4s)` | Smooth fence lead-in (outer face `±202.0 mm`, **`+6 mm > tires`**) |
-| Flat `55 mm` sideways ski | `(302+dx, 200.4s) → (247+dx, 200.4s)` | `(400+dx, 200.4s) → (345+dx, 200.4s)` | Glides parallel along fence (`μ ≈ 0.12` w/ UHMW tape) |
-| Trailing curved ski tip | `(247+dx, 200.4s) → (235+dx, 192.0s)` | `(345+dx, 200.4s) → (333+dx, 192.0s)` | Smooth reverse exit (`0` chain-link diamond fishhook!) |
-| 3-pleat S-fold bellows (`1.6 mm`) | `(235+dx, 192s) → (212+0.5dx, 160s) → (230, 128s) → (208, 98s) → (200, 74s)` | `(333+dx, 192s) → … → (298, 74s)` | Soft accordion (`~0.2 N`), closes loop + presses `KW11-3Z` striker |
+| Segment | Z Height (mm) | CAD `(X, Y)` mm | Axle-Frame `(x_axle, y)` mm | Role / Mechanics |
+| :--- | :---: | :--- | :--- | :--- |
+| Root fairing (rigid on cheek) | `4..62 / 4..42` | `(202, 51.4s) → (264+dx, 52.8s)` | `(300, 51.4s) → (362+dx, 52.8s)` | Rigid cheek backing; closes ball-trap pocket |
+| Tapered cantilever leaf (`7.2→6.0 mm`) | `4..42` | `(264+dx, 52.8s) → (310+dx, 195.0s)` | `(362+dx, 52.8s) → (408+dx, 195.0s)` | `17.8°` inward-rolling ball funnel; bends around `(362+dx, 52.8s)` (`k_tip ≈ 26–52 N/m`, `k_θ ≈ 0.59–1.18 N·m/rad`) |
+| Leading curved ski tip (`2.4 mm`) | `4..66` | `(310+dx, 195.0s) → (302+dx, 200.8s)` | `(408+dx, 195.0s) → (400+dx, 200.8s)` | Smooth fence lead-in (outer face `±202.0 mm`, **`+6 mm > tires`**) |
+| Flat `55 mm` sideways ski (`2.4 mm`) | `4..66` | `(302+dx, 200.8s) → (247+dx, 200.8s)` | `(400+dx, 200.8s) → (345+dx, 200.8s)` | Glides parallel along fence (`μ ≈ 0.12` w/ UHMW tape) |
+| Trailing curved ski tip (`2.4 mm`) | `4..66` | `(247+dx, 200.8s) → (235+dx, 192.0s)` | `(345+dx, 200.8s) → (333+dx, 192.0s)` | Smooth reverse exit (`0` chain-link diamond fishhook!) |
+| 3-pleat S-fold bellows (`1.6 mm`) | `4..28` | `(235+dx, 192s) → (212+0.5dx, 160s) → (230, 128s) → (208, 98s) → (200, 74s)` | `(333+dx, 192s) → … → (298, 74s)` | Ultra-soft accordion (`~0.08 N`), closes loop + presses `KW11-3Z` striker |
 
 ### Physics Modeling Guidance for `sim_multi_ball_edge.py` / `sim_fence_corner_physics.py`
-1. **Cantilever leaf-spring kinematics:** Model each sweeper as a rigid ski+leaf assembly hinged at its root `(362+dx, ±52.5) mm` (`x_axle`), with linear torsional spring **`k_θ ≈ 1.10 N·m/rad`** (`0.73` warm – `1.47` cold TPU 95A), viscous damping, and rearward swing stop **`Δθ_max ≈ 60°`** (at `58°` rearward bend, ski nose tucks to `x_axle + |y| = 431.3 mm ≤ 459.5 mm` at `~3.4–6.8 N` push — full 90° corner capture!).
+1. **Cantilever leaf-spring kinematics:** Model each sweeper as a rigid ski+leaf assembly hinged at its root `(362+dx, ±52.8) mm` (`x_axle`), with linear torsional spring **`k_θ ≈ 0.88 N·m/rad`** (`0.59` warm – `1.18` cold TPU 95A), viscous damping, and rearward swing stop **`Δθ_max ≈ 60°`** (at `58°` rearward bend, ski nose tucks to `x_axle + |y| = 431.3 mm ≤ 459.5 mm` at `~2.8–5.5 N` push — full 90° corner capture!).
 2. **Low-bounce TPU restitution & ski glide:** `e_tpu ≈ 0.05`; outer ski friction `μ_ski ≈ 0.12` (with optional UHMW tape) or `0.45` (bare TPU 95A).
 3. **`KW11-3Z` trigger threshold:** Fires when sweeper rearward deflection exceeds `~5°–8°` (`~5–8 mm` striker stroke closing the `4 mm` rest gap).
 4. **1-Pass Parallel Fence Sweep READY:** Because the outer ski sits at **`±202 mm`** (`+6 mm/side` past `±196 mm` outer tires) AND the inner funnel wall is forward-swept at `17.8°` (inward contact normal), Iteration 30's `Sweep-Priority` 1-pass parallel fence sweep works natively without rubbing the tires!

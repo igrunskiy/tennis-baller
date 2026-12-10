@@ -3,35 +3,38 @@
 **Zero-clash, buildable MVP verified by automated 3D CSG (`tools/check_cad_v87.py`):** Rigid closed-box ladder chassis (folding & dolly deferred post-MVP), **all 5 adversarial-review blockers (`B1–B5`) & printability defects fixed**, **19/19 all-pairs OpenSCAD exact 3D CSG checks = `0.00 mm³`**, **ALL `24/24` unique STLs (`41` pieces) CGAL-verified (`Simple: yes, Volumes: 2`, `minZ = 0.00 mm`, ZERO supports)**, and **verified strict `≥ 4.0 mm` bounding-box auto-packing onto `7` Bambu Lab X1 Carbon build plates (`246 × 246 mm` safe zone)**!
 
 - **Honest Structural Rigidity (WITHOUT the Basket!):** Closed-box `rear_torque_bulkhead` + through-rod `front_torque_beam` (`2× M4×240 mm` threaded rods) + monolithic `135 mm`-chord `gantry_cheek` base → **`~176–198 N·m/rad`** real-world bolted torsion stiffness (**`~0.6°`** twist at `1 g`, `~10×` stiffer than open V8.6), plus a **`8.3×` stiffer dual-pin `72 mm` camera mast** (`phone_arch_u` raised to `72 mm`, `+10.1 mm` clear of `P2` flap tips; verified lens `(143.8, 52.0, 437.3) mm` aimed `+X` at `-15.0°` upright!).
-- **V8.7-W Wide Twin-Tip Sideways-Ski TPU Sweeper (`funnel_wing_left/right`):** `62 mm` tall (`Z = 4..66 mm`, `0.0 mm` net-square entry), `55 mm` flat twin-tip outer skis at **`Y = ±202 mm` (`404 mm` front width — `+6 mm/side` past `392 mm` drive tires for 1-pass parallel fence sweeping!)**, root fairing closing the cheek ball-trap pocket to `X = 264+dx`, tapered `6.6→5.4 mm` forward-swept cantilevered funnel leaf (`17.8°` inward ball-roll slope, `~1.3–2.6 N @ 40 mm`, `~3.4–6.8 N @ 58°` corner tuck, `≤ 4.1%` strain), and `1.6 mm` 3-pleat pre-curved S-fold closed return ribbon (`~0.2 N`) to `KW11-3Z` striker paddle.
+- **V8.7-W Wide Lightweight Twin-Tip Sideways-Ski TPU Sweeper (`funnel_wing_left/right`):** Multi-height fast-print profile (`-29%` TPU, `-6.4 hrs`!): outer `55 mm` flat twin-tip skis stay **FULL `62 mm` tall (`Z = 4..66`, `2.4 mm` wall) at `Y = ±202 mm` (`404 mm` front width — `+6 mm/side` past `392 mm` drive tires for 1-pass parallel fence sweeping!)**; `38 mm`-tall tapered `7.2→6.0 mm` cantilever funnel leaf (`17.8°` inward roll, `~1.0–2.1 N @ 40 mm`, `~2.8–5.5 N @ 58°` corner tuck); `24 mm`-tall 3-pleat `1.6 mm` S-fold bellows (`~0.08 N`, aligned to `KW11-3Z` lever).
 - **Round-5 Optional `2× VL53L1X` IR ToF Mounts Built In:** Recessed `5 mm` matte-black sun-shade bosses at `X = 240, Y = ±52, Z = 105 mm` (`±6°` outward, `0°` horizontal, strictly above `Ø67 mm` balls) + optional 3rd rear boss on `rear_torque_bulkhead` (`X = -270, Y = 0, Z = 105 mm`).
-- **Real STL Mass & Realistic X1C Print Time:**
-  - **All PETG + Black TPU:** **`1,553 g`** (`1,153 g` Dark PETG + `131 g` White PETG + `269 g` TPU 95A).
-  - **Dark ASA (recommended for hot outdoor courts `> 50 °C`) + White PETG + Black TPU:** **`1,372 g`** (`971 g` Dark ASA + `131 g` White PETG + `269 g` TPU 95A).
-  - **Realistic X1C Time (including walls, travel, retractions, bed leveling, slow `2.8–3.4 mm³/s` TPU):** **`~52.0 hrs`** with `0.4 mm` nozzle · **`~39.1 hrs`** with `0.6 mm` nozzle.
-  - **Only 2 Filament Swaps:** `5×` Dark ASA/PETG → `1×` White PETG → `1×` Matte Black TPU 95A (Rear External Spool ONLY!).
+- **Optimized STL Mass & Fast-Print X1C Times (Single `1 kg` Dark Spool!):**
+  - **All PETG + Black TPU:** **`1,277 g`** (`967 g` Dark PETG — fits on **1 single 1 kg spool!** + `119 g` White PETG + `191 g` TPU 95A).
+  - **Dark ASA (recommended for hot courts `> 50 °C`) + White PETG + Black TPU:** **`1,125 g`** (**`814 g` Dark ASA** + `119 g` White PETG + `191 g` TPU 95A — **`-276 g / -18%` lighter!**).
+  - **Realistic X1C Total Print Time:**
+    - `0.4 mm` nozzle + standard TPU (`2.8 mm³/s`): **`~41.5 hrs`** (`-10.5 hrs` vs pre-optimization!)
+    - `0.6 mm` nozzle + standard TPU (`3.4 mm³/s`): **`~31.0 hrs`**
+    - **`0.6 mm` nozzle + Bambu TPU 95A HF (`6.5 mm³/s`):** **`~24.8 hrs`** *(prints the ENTIRE robot in ~1 day!)*
+  - **Only 2 Filament Swaps:** `5×` Dark ASA/PETG → `1×` White PETG → `1×` Matte Black TPU 95A / 95A HF (Rear External Spool ONLY!).
 
-> **CRITICAL Color & Material Discipline:**
-> - **Outdoor Sun Warning:** On `> 50 °C` summer hard courts, print **Plates 1–5** in **Matte Black / Dark Charcoal ASA** (chamber preheat `45–55 °C`, `100 °C` bed, brim on tall pods/bulkhead). PETG HF works for cool/indoor/evening courts.
-> - **Vision Accuracy:** Keep **Plates 1–5** and **Plate 7 (TPU)** strictly **Matte Black or Dark Charcoal** — *NEVER yellow, lime, or neon green near the intake mouth!*
-> - **Sun Protection:** Print **Plate 6** in **White PETG / ASA** to reflect summer sun off the `5000 mAh` LiPo, ESP32, and iPhone screen.
+> **CRITICAL Color & Fast-Print Slicing Tips:**
+> - **Fastest Weekend Build (`~24.8 hrs` total):** Use a **`0.6 mm` hardened steel nozzle** (`0.28–0.30 mm` layer height, `2` walls on `2.0 mm` pod/beam shells = `1.2 mm` solid walls, `12%` gyroid infill, `0.20 mm` per-object on `pulley_50t_half` & `clamp_saddle_petg`) + **Bambu TPU 95A HF** on Plate 7 (`0.24 mm` layer height, `6.5–8 mm³/s` max volumetric speed).
+> - **Outdoor Sun Warning:** On `> 50 °C` summer hard courts, print **Plates 1–5** in **Matte Black / Dark Charcoal ASA** (`45–55 °C` chamber, `100 °C` bed, `5 mm` brim on tall pods/bulkhead). PETG HF works for cool/indoor/evening courts.
+> - **Vision Accuracy:** Keep **Plates 1–5** and **Plate 7 (TPU)** strictly **Matte Black or Dark Charcoal**; print **Plate 6** in **White PETG / ASA**.
 
 ---
 
 ## Verified 7-Plate X1C Build Schedule (`≥ 4 mm` Auto-Pack Clearance, ZERO Supports!)
 
-| Plate | Material | Pcs | PETG (g) | ASA* (g) | `0.4 mm` | `0.6 mm` | Exact STLs & Slicing Notes (`minZ = 0.00 mm`) |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Plate 1** | Dark ASA / PETG | `7` | `200 g` | `169 g` | `4.4 h` | `3.1 h` | `1× gantry_cheek_left` + `1× front_torque_beam` + `5× clamp_saddle_petg` *(set per-object `0.16 mm` & `100%` infill on `clamp_saddle_petg`, teeth UP)* |
-| **Plate 2** | Dark ASA / PETG | `5` | `187 g` | `157 g` | `4.1 h` | `2.9 h` | `1× gantry_cheek_right` + `2× tension_block` *(vertical `608-2RS` bore)* + `2× caster_arch_mount` *(open-top `1"` PU caster arches)* |
-| **Plate 3** | Dark ASA / PETG | `5` | `498 g` | `419 g` | `10.6 h` | `7.3 h` | `1× left_pod_5000mah` + `1× right_pod_electronics` + `1× rear_torque_bulkhead` + `2× elec_tray_insert` *(add `5 mm` outer brim for ASA)* |
-| **Plate 4** | Dark ASA / PETG | `1` | `116 g` | `98 g` | `2.7 h` | `1.9 h` | `1× mvp_front_deck` *(`242 × 224 × 42 mm`, flat `Z = 14` floor, open nose ramp bay, `Ø46 mm` caster cutouts)* |
-| **Plate 5** | Dark ASA / PETG | `8` | `152 g` | `128 g` | `4.7 h` | `3.3 h` | `1× slotted_ramp` *(flat on `42°` running face!)* + `1× net_deflector_brow` + `1× phone_arch_u` + `4× pulley_50t_half` + `1× motor_bracket` *(per-object `0.16 mm` on pulleys, `4` walls)* |
-| **Plate 6** | White PETG / ASA | `4` | `131 g` | `131 g` | `3.1 h` | `2.2 h` | `1× left_battery_latch_lid` + `1× right_elec_louver_lid` + `1× phone_fan_hood_4010` *(integral yoke + dust baffle)* + `1× phone_mast_detent` *(stiff `72 mm` dual-pin)* |
-| **Plate 7** | **Black TPU 95A** | `11` | `269 g` | `269 g` | `22.3 h` | `18.4 h` | `1× funnel_wing_left` + `1× funnel_wing_right` *(`404 mm` wide skis!)* + `5× flap_tpu` *(base-down!)* + `4× arch_damper_tpu` *(**Rear External Spool ONLY, NOT AMS!** Cap flow `2.8–3.4 mm³/s`, `0.20 mm`, `2–3` walls, `15%` infill)* |
-| **TOTAL** | **7 X1C Plates** | **`41`** | **`1,553 g`** | **`1,372 g`** | **`52.0 h`** | **`39.1 h`** | **`24/24` STLs CGAL-verified (`Simple: yes, Volumes: 2`), `19/19` CSG `0.00 mm³`, `0` supports!** |
+| Plate | Material | Pcs | PETG | ASA\* | `0.4 mm` | `0.6 mm` | `0.6 + HF` | Exact STLs & Slicing Notes (`minZ = 0.00 mm`) |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Plate 1** | Dark ASA / PETG | `7` | `171 g` | `144 g` | `3.8 h` | `2.7 h` | `2.7 h` | `1× gantry_cheek_left` *(3 truss windows)* + `1× front_torque_beam` + `5× clamp_saddle_petg` *(per-object `0.16–0.20 mm`, `100%` infill on saddles)* |
+| **Plate 2** | Dark ASA / PETG | `5` | `158 g` | `133 g` | `3.5 h` | `2.5 h` | `2.5 h` | `1× gantry_cheek_right` + `2× tension_block` *(vertical `608-2RS` bore)* + `2× caster_arch_mount` *(lightened `4.5 mm` open-top arches)* |
+| **Plate 3** | Dark ASA / PETG | `5` | `375 g` | `316 g` | `8.1 h` | `5.5 h` | `5.5 h` | `1× left_pod_5000mah` + `1× right_pod_electronics` + `1× rear_torque_bulkhead` + `2× elec_tray_insert` *(`2.0 mm` skins + `45°` truss diamonds; `5 mm` brim for ASA)* |
+| **Plate 4** | Dark ASA / PETG | `1` | `111 g` | `93 g` | `2.6 h` | `1.8 h` | `1.8 h` | `1× mvp_front_deck` *(`242 × 224 × 42 mm`, flat `Z = 14` floor, enlarged cutouts, `Ø46 mm` caster cutouts)* |
+| **Plate 5** | Dark ASA / PETG | `8` | `152 g` | `128 g` | `4.7 h` | `3.3 h` | `3.3 h` | `1× slotted_ramp` *(flat on `42°` face!)* + `1× net_deflector_brow` + `1× phone_arch_u` + `4× pulley_50t_half` + `1× motor_bracket` *(per-object `0.16–0.20 mm` on pulleys)* |
+| **Plate 6** | White PETG / ASA | `4` | `119 g` | `119 g` | `2.9 h` | `2.0 h` | `2.0 h` | `1× left_battery_latch_lid` + `1× right_elec_louver_lid` + `1× phone_fan_hood_4010` *(`2.0–2.2 mm` shade walls)* + `1× phone_mast_detent` |
+| **Plate 7** | **Black TPU 95A / HF** | `11` | `191 g` | `191 g` | `15.9 h` | `13.2 h` | **`7.0 h`** | `1× funnel_wing_left` + `1× funnel_wing_right` *(multi-height `404 mm` wide skis!)* + `5× flap_tpu` + `4× arch_damper_tpu` *(**Rear External Spool ONLY, NOT AMS!**)* |
+| **TOTAL** | **7 X1C Plates** | **`41`** | **`1,277 g`** | **`1,125 g`** | **`41.5 h`** | **`31.0 h`** | **`24.8 h`** | **`24/24` STLs CGAL-verified (`Simple: yes, Volumes: 2`), `19/19` CSG `0.00 mm³`, `0` supports!** |
 
-*\*ASA column uses Dark ASA (`1.07 g/cm³`) for Plates 1–5 + White PETG (`1.27 g/cm³`) for Plate 6 + Black TPU 95A (`1.21 g/cm³`) for Plate 7.*
+*\*ASA column uses Dark ASA (`1.07 g/cm³`, total `814 g` — 1 single 1 kg spool!) for Plates 1–5 + White PETG (`1.27 g/cm³`) for Plate 6 + Black TPU 95A / 95A HF (`1.21 g/cm³`) for Plate 7.*
 
 ---
 
