@@ -541,10 +541,11 @@ void main() {
     expect((pose.intakeLateralOffsetM - 0.052).abs() < 1e-6, 'V8.8 intakeLateralOffsetM == +0.052');
     expect(const FsmConfig().basketCapacity == 20, 'V8.8 default basketCapacity == 20');
 
-    // Next-gen V9-G3* Apex-Peak preset & legacy V8.7-W constructor
+    // Next-gen V9-G3* Apex-Peak (No-Lift) preset synced to protocol/hardware_v9_apex_peak.json
     const v9 = CameraPose.v9ApexPeak();
-    expect((v9.mountHeightM - 0.450).abs() < 1e-6, 'V9 Apex-Peak mountHeightM == 0.450');
-    expect((v9.rampLipForwardOffsetM - 0.053).abs() < 1e-6, 'V9 Apex-Peak rampLip == 0.053');
+    expect((v9.mountHeightM - 0.4517).abs() < 1e-6, 'V9 Apex-Peak mountHeightM == 0.4517');
+    expect((v9.intakeForwardOffsetM - 0.1341).abs() < 1e-6, 'V9 Apex-Peak intakeForward == 0.1341');
+    expect((v9.rampLipForwardOffsetM - 0.0579).abs() < 1e-6, 'V9 Apex-Peak rampLip == 0.0579');
     expect((v9.funnelHalfWidthM - 0.206).abs() < 1e-6, 'V9 Apex-Peak funnelHalfWidthM == 0.206');
     expect(v9.intakeLateralOffsetM.abs() < 1e-6, 'V9 Apex-Peak centered lens lateralOffset == 0.0');
 

@@ -31,8 +31,10 @@ Run:
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Tuple
 
 BALL_R = 0.0335      # 67 mm regulation tennis ball radius (m)
@@ -66,12 +68,15 @@ class HardwareVariant:
     rear_chamfer_m: float = 0.0
     rear_bulkhead_x: float = 0.0  # Optional closed-box rear bulkhead X (CAD m, negative)
     deck_taper_pts: Tuple[Tuple[float, float], ...] = ()  # Optional exact CAD front-deck corners
+    axle_cad_x: float = AXLE_CAD_X
+    wheel_radius_m: float = 0.043
+    brow_front_x: float = 0.0
 
     def rigid_points_axle(self) -> List[Tuple[float, float, str]]:
-        ox = AXLE_CAD_X
+        ox = self.axle_cad_x
+        wr = self.wheel_radius_m
         pts: List[Tuple[float, float, str]] = []
         if self.rear_chamfer_m > 0:
-            # 14x14 mm 45-deg chamfered rear outer pod corners (V8.6-R!)
             pts.extend([
                 (self.pod_rear_x - ox, self.pod_half_y - self.rear_chamfer_m, "rear_pod_L_ch1"),
                 (self.pod_rear_x + self.rear_chamfer_m - ox, self.pod_half_y, "rear_pod_L_ch2"),
@@ -89,24 +94,27 @@ class HardwareVariant:
                 (self.rear_bulkhead_x - ox, -0.112, "rear_bulkhead_R"),
             ])
         pts.extend([
-            (0.043, self.wheel_half_y, "wheel_L_f"),
-            (-0.043, self.wheel_half_y, "wheel_L_r"),
-            (0.043, -self.wheel_half_y, "wheel_R_f"),
-            (-0.043, -self.wheel_half_y, "wheel_R_r"),
+            (wr, self.wheel_half_y, "wheel_L_f"),
+            (-wr, self.wheel_half_y, "wheel_L_r"),
+            (wr, -self.wheel_half_y, "wheel_R_f"),
+            (-wr, -self.wheel_half_y, "wheel_R_r"),
             (self.cheek_front_x - ox, self.cheek_half_y, "cheek_L"),
             (self.cheek_front_x - ox, -self.cheek_half_y, "cheek_R"),
         ])
         if self.deck_taper_pts:
-            for dx, dy in self.deck_taper_pts:
-                pts.append((dx - ox, dy, "mvp_deck_L"))
-                pts.append((dx - ox, -dy, "mvp_deck_R"))
+            has_neg_y = any(dy < 0.0 for _, dy in self.deck_taper_pts)
+            for idx, (dx, dy) in enumerate(self.deck_taper_pts):
+                if has_neg_y:
+                    pts.append((dx - ox, dy, f"mvp_deck_{idx}"))
+                else:
+                    pts.append((dx - ox, dy, "mvp_deck_L"))
+                    pts.append((dx - ox, -dy, "mvp_deck_R"))
         else:
             pts.extend([
                 (self.outrigger_front_x - ox, self.outrigger_half_y, "outrigger_L"),
                 (self.outrigger_front_x - ox, -self.outrigger_half_y, "outrigger_R"),
             ])
         if self.closed_bow_bumper:
-            # Closed-loop TPU bow bumper mechanically linked to KW11-3Z switches
             pts.extend([
                 (self.outrigger_front_x - ox + 0.018, self.outrigger_half_y - 0.018, "bow_L"),
                 (self.outrigger_front_x - ox + 0.018, -(self.outrigger_half_y - 0.018), "bow_R"),
@@ -114,7 +122,7 @@ class HardwareVariant:
         return pts
 
     def wing_segments_axle(self) -> List[Tuple[Tuple[float, float], Tuple[float, float], str]]:
-        ox = AXLE_CAD_X
+        ox = self.axle_cad_x
         l_tip = (self.wing_left_tip[0] - ox, self.wing_left_tip[1] + self.edge_wiper_extension)
         r_tip = (self.wing_right_tip[0] - ox, self.wing_right_tip[1] - self.edge_wiper_extension)
         return [
@@ -125,8 +133,9 @@ class HardwareVariant:
     def flap_tip_x_at_z(self, z: float) -> float:
         dz = abs(self.p1_z - z)
         if dz >= self.flap_r:
-            return self.p1_x - AXLE_CAD_X
-        return (self.p1_x - AXLE_CAD_X) + math.sqrt(self.flap_r**2 - dz**2)
+            return self.p1_x - self.axle_cad_x
+        return (self.p1_x - self.axle_cad_x) + math.sqrt(self.flap_r**2 - dz**2)
+
 
     def evaluate_3d_flap_interaction(self, ball_lx: float, ball_ly: float) -> str:
         """
@@ -135,23 +144,53 @@ class HardwareVariant:
         """
         if abs(ball_ly) > 0.044:
             return "no_contact"
-        p1_lx = self.p1_x - AXLE_CAD_X
-        ramp_lx = self.ramp_lip_x - AXLE_CAD_X
-        # Distance from P1 shaft (p1_lx, p1_z) to ball center (ball_lx, BALL_R)
+        p1_lx = self.p1_x - self.axle_cad_x
+        ramp_lx = self.ramp_lip_x - self.axle_cad_x
         dx = ball_lx - p1_lx
-        dz = BALL_R - self.p1_z  # -0.0404 m
+        dz = BALL_R - self.p1_z
         dist = math.hypot(dx, dz)
         if dist > (self.flap_r + BALL_R):
             return "no_contact"
         if ball_lx < ramp_lx - 0.025:
             return "no_contact"
-        # To HOOK the ball backward (-X) onto the ramp, flap tip at ball upper-front height
-        # (Z = 45.5 mm) must reach AT LEAST the ball's center X (otherwise flap strikes the rear
-        # top quadrant of the ball and drives it forward/+X into the wall or corner!).
         x_hook = self.flap_tip_x_at_z(BALL_R + 0.012)
         if ball_lx <= x_hook + 0.002:
             return "capture"
         return "rear_slap"
+
+
+def load_hardware_variant_json(path: str | Path) -> HardwareVariant:
+    """Loads a machine-readable hardware profile (e.g. protocol/hardware_v9_apex_peak.json)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    sv = data["sim_hardware_variant"]
+    return HardwareVariant(
+        name=sv["name"],
+        outrigger_front_x=float(sv["outrigger_front_x_m"]),
+        outrigger_half_y=float(sv["outrigger_half_y_m"]),
+        wheel_half_y=float(sv["wheel_half_y_m"]),
+        pod_rear_x=float(sv["pod_rear_x_m"]),
+        pod_half_y=float(sv["pod_half_y_m"]),
+        cheek_front_x=float(sv["cheek_front_x_m"]),
+        cheek_half_y=float(sv["cheek_half_y_m"]),
+        p1_x=float(sv["p1_x_m"]),
+        p1_z=float(sv["p1_z_m"]),
+        flap_r=float(sv["flap_r_m"]),
+        ramp_lip_x=float(sv["ramp_lip_x_m"]),
+        wing_left_tip=(float(sv["wing_left_tip_m"][0]), float(sv["wing_left_tip_m"][1])),
+        wing_right_tip=(float(sv["wing_right_tip_m"][0]), float(sv["wing_right_tip_m"][1])),
+        wing_root_x=float(sv["wing_root_x_m"]),
+        kw11_x=float(sv["kw11_x_m"]),
+        kw11_half_y=float(sv["kw11_half_y_m"]),
+        closed_bow_bumper=bool(sv.get("closed_bow_bumper", False)),
+        net_deflector_brow=bool(sv.get("net_deflector_brow", False)),
+        edge_wiper_extension=float(sv.get("edge_wiper_extension_m", 0.0)),
+        rear_chamfer_m=float(sv.get("rear_chamfer_m", 0.0)),
+        rear_bulkhead_x=float(sv.get("rear_bulkhead_x_m", 0.0)),
+        deck_taper_pts=tuple((float(p[0]), float(p[1])) for p in sv.get("deck_taper_pts_cad_m", [])),
+        axle_cad_x=float(sv.get("axle_cad_x_m", AXLE_CAD_X)),
+        wheel_radius_m=float(sv.get("wheel_radius_m", 0.043)),
+        brow_front_x=float(sv.get("brow_front_x_m", 0.0)),
+    )
 
 
 V8_3_CURRENT = HardwareVariant(

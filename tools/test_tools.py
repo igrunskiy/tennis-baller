@@ -389,6 +389,22 @@ class TestTools(unittest.TestCase):
         self.assertEqual(captured["color_layout"], "LAYOUT_RGB")
         self.assertAlmostEqual(captured["scale"], 1.0 / 255.0, places=6)
 
+    def test_v9_apex_peak_json_contract_and_pre_stl_physics(self):
+        import sim_edge_physics as sep
+        import sim_v9_apex_peak as sv9
+
+        v9 = sep.load_hardware_variant_json(ROOT / "protocol" / "hardware_v9_apex_peak.json")
+        self.assertEqual(v9.name, "V9-G3*-ApexPeak-Simple")
+        self.assertAlmostEqual(v9.axle_cad_x, -0.110, places=4)
+        self.assertAlmostEqual(v9.wheel_radius_m, 0.050, places=4)
+
+        # Pre-STL recommended tweaks (brow 332 mm, root 260 mm, L18/R24 ±206 mm blades) clear 100% dry & full!
+        for full in (False, True):
+            r_c = sv9.run_v9_trial("W2_corner_pile4", 45, full_load=full, apply_pre_stl_fixes=True, dual_tof_l1x=True)
+            self.assertEqual(r_c.picked, 4, f"V9 pre-STL corner failed (full={full}): {r_c}")
+            r_p = sv9.run_v9_trial("W3_corner_post3", 45, full_load=full, apply_pre_stl_fixes=True, dual_tof_l1x=True)
+            self.assertEqual(r_p.picked, 3, f"V9 pre-STL post failed (full={full}): {r_p}")
+
 
 if __name__ == "__main__":
     unittest.main()

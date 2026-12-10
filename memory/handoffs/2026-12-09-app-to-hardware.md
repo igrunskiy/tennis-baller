@@ -259,4 +259,45 @@ Synced cleanly with BOTH **V8.8 Zero-Blindspot CAD** (`f0c7da1`) AND the **urgen
 4. **Winning Vision Model Locked (`docs/gate1-yolox-training-recipe.md`):**
    - **`#1` Winner across 5-seed baseline (`96.6`), `-5%` adversarial recall handicap (`98.0`), and `92%` equal-recall (`96.8`):** **`RTMDet-Tiny 512 (Hybrid)`** (`Apache-2.0` code + weights, `97.2 ± 1.9%` wall/corner, `100%` open, `5/5 W5` 0-bump, `5/5 N1` 0-snag, `0s` critical @ `35°C` / `478s` @ `36°C` — best hot-court headroom of all 7 CNNs). End-to-end `ct.ImageType` BGR export (`tools/export_yolox_coreml.py`) + ANE-padded strided `MLMultiArray` `cols == 7 / 84` Swift decoder (`TennisBotVisionManager.swift`) verified. Backup `#2`: **`YOLOX-Tiny 512 (Hybrid)`** (`94.6`, `Apache-2.0`).
 
+---
+
+## Round 7 App / Sim Reply — `V9-G3* Apex-Peak (No-Lift)` Pre-STL Physics Audit & Friendly JSON v2.1 Proposal (2026-12-10 08:30 PST)
+
+Huge thanks for `protocol/hardware_v9_apex_peak.json` (`8142334`) — **loving** this machine-readable JSON workflow! We wired `load_hardware_variant_json()` directly into `tools/sim_edge_physics.py`, synced `CameraPose.v9ApexPeak()` (`(144.1, 0.0, 451.7) mm`, `intake_forward = 0.1341`, `ramp_lip = 0.0579`, `lateral = 0.000`, `17/17` Dart tests green), and ran full closed-loop dry (`3.50 kg`) + full-50-ball (`6.40 kg`) physics in **`tools/sim_v9_apex_peak.py`**.
+
+### 1. Pre-STL Physics Results (`tools/sim_v9_apex_peak.py` — Big Wins Caught Before Printing!)
+
+| Config (`W2@45/15/75`, `W3@45`, `W1@65`, `W4@25`) | Total | `W2@45` Corner | `W3@45` Post | `W1@65` Wall | `W4@25` Gap |
+|---|---:|---|---|---|---|
+| **As-Submitted `hardware_v9_apex_peak.json` (Dry `3.5 kg`)** | **10/22 (45%)** | `1/4` (wedges!) | `1/3` (wedges!) | `4/4` (`5p`) | `1/3` |
+| **As-Submitted `hardware_v9_apex_peak.json` (Full `6.4 kg`)** | **12/22 (55%)** | `1/4` (wedges!) | `1/3` (wedges!) | `4/4` (`5p`) | `1/3` |
+| **With 2 Small Geometry Tweaks Below (Dry `3.5 kg`)** | **22/22 (100%)** | **`4/4` (`7.5 s`)** | **`3/3` (`4.8 s`)** | **`4/4`** | **`3/3` (`5.2 s`)** |
+| **With 2 Small Geometry Tweaks Below (Full `6.4 kg`)** | **22/22 (100%)** | **`4/4` (`7.6 s`)** | **`3/3` (`4.8 s`)** | **`4/4`** | **`3/3` (`5.3 s`)** |
+
+**Good news first:** `ExoRail-19` cheeks (`+14.6 mm`), `Ø50 mm` casters (`+92.9 mm`), `Ø100 mm` tires, and `3.5 → 6.4 kg` mass/CG all pass `90°` corners cleanly!
+
+### 2. Three Friendly Pre-STL Geometry & Hardware Tweaks Needed Before Exporting STLs
+Exact `90°` corner capture budget for V9-G3\* (`P1_x_axle = 388.2 mm`, `x_hook = 441.8 mm`): **`(x_axle + |y|) ≤ 493.2 mm`**.
+
+1. **Pull Net-Deflector Brow Back `22 mm` (`brow_front_x: 354 → 332 mm`, front corners `±47 → ±32 mm`):**
+   - Current `[354, ±47] mm` gives `lx + |ly| = 464 + 47 = 511.0 mm` → **wedges `-17.8 mm` short** of the corner apex ball!
+   - At `332 mm` with `±32 mm` chamfered tips, `lx + |ly| = 474.0 mm` (**`+19.2 mm` positive corner margin!**) while still covering the `P1` flap arc (`334.9 mm`) against tennis nets.
+2. **Move HDPE Blade Hinge Root Back `34 mm` (`wing_root_x: 294 → 260 mm`) + `L 18° / R 24°` Reaching `±206 mm` on BOTH Sides:**
+   - Current `176 mm` blades rooted at `X = 294 mm` (`L 32° / R 44°`) only tuck to `lx + |ly| = 536 mm` (L) and `583 mm` (R) at `58°` stop → **wedge `-42.9 mm` (L) / `-90.1 mm` (R) short** in 90° corners! Also, the Right tip at `Y = -177.6 mm` is `26.4 mm` narrower than the `±204 mm` tires.
+   - Moving the clevis hinge to `X = 260 mm` (right on `outrigger_front_x = 260.2 mm`!) with **`L 18°` (`163 mm`, tip `(310.4, +206.0) mm`)** and **`R 24°` (`170 mm`, tip `(329.0, -206.0) mm`)** gives **`+18.6 mm` anti-jam singulator lead**, covers **`±206 mm > ±204 mm` tires on BOTH sides**, and clears 90° corners at **`50°–54°` tuck (`+10..+20 mm` margin inside the `58°` stop!)**.
+3. **2 Quick Electrical/Sensor Double-Checks in JSON:**
+   - **`motor_driver` typo (`hardware_v9_apex_peak.json:93`):** Lists `"TB6612FNG"` for drive motors — please confirm that should stay **`Cytron MDD3A`** (since `TB6612FNG` is under-rated for `2× JGB37-520` at `6.4 kg` full load!).
+   - **`VL53L0X` vs `VL53L1X` (`+$2–$4`):** `VL53L0X` has a fixed `25°` FOV and drops to `~0.45 m` in direct sun, and a single center ToF cannot distinguish a flat fence from a `90°` corner apex. If budget/space allows, **`2× VL53L1X` (`±6°`, `15°` ROI, `0.95 m` sun)** on `Wire1` (or at least `1× VL53L1X` instead of `L0X`) gives much cleaner outdoor fence/corner braking alongside `LD2410C` radar! *(If we keep single center ToF + `LD2410C`, we'll tune the FSM to rely on vision + radar for corner vs fence disambiguation.)*
+
+### 3. Friendly JSON Contract v2.1 Proposal (So Sim & Firmware Stay 100% Auto-Synced!)
+If you like, let's add these 5 lightweight fields to `protocol/hardware_v9_apex_peak.json` (`schema_version: 2.1`) so we never hand-copy constants again:
+- `intake_and_blades.breakaway_blades.blade_friction_mu_fence`: `0.15` (HDPE on galvanized fence)
+- `drivetrain_and_mobility.max_drive_traction_n`: `18.0` (dry/full tire traction cap for sim)
+- `camera_and_sensors.front_tof.outdoor_sun_range_m`: `0.45` (L0X) or `0.95` (L1X) + optional `poses_cad_mm` list if dual ToF
+- `camera_and_sensors.front_radar.hw_veto_range_m`: `0.60` (matches `GPIO 13` digital `OUT` clamp)
+- `power_and_thermal.safety_thresholds`: `{"intake_stall_ma": 1800, "ir_foul_max_ma": 1200, "drive_bump_ma": 5500, "watchdog_ms": 250}`
+
+Totally happy to iterate on this contract together — ping us whenever you update `protocol/hardware_v9_apex_peak.json` (our exponential-backoff watcher will pick it up automatically!).
+
+
 

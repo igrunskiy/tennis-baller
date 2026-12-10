@@ -50,17 +50,18 @@ class CameraPose {
     this.wallWiperHalfWidthM = 0.206,
   });
 
-  /// Next-generation TennisBot V9-G3* "Apex-Peak" converged CAD camera pose
-  /// (memory/handoffs/2026-12-10-hardware-v9-apex-peak-to-app.md):
-  /// Centered lens at 0.450 m @ -15.0 deg, ±0.206 m HDPE spring-hinged blades, 0.053 m ramp lip.
+  /// Next-generation TennisBot V9-G3* "Apex-Peak" (ExoRail-19, No-Lift) CAD camera pose
+  /// (sourced from protocol/hardware_v9_apex_peak.json):
+  /// Centered lens at CAD (144.1, 0.0, 451.7) mm @ -15.0 deg, ±0.206 m HDPE blades,
+  /// intake_forward_offset_m = 0.1341 m, ramp_lip_forward_offset_m = 0.0579 m, lateral = 0.000 m.
   const CameraPose.v9ApexPeak({
-    this.mountHeightM = 0.450,
+    this.mountHeightM = 0.4517,
     this.nominalPitchDownDeg = 15.0,
     this.pitchToleranceDeg = 3.0,
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
-    this.intakeForwardOffsetM = 0.178,
-    this.rampLipForwardOffsetM = 0.053,
+    this.intakeForwardOffsetM = 0.1341,
+    this.rampLipForwardOffsetM = 0.0579,
     this.intakeLateralOffsetM = 0.0,
     this.funnelHalfWidthM = 0.206,
     this.wallWiperHalfWidthM = 0.206,
