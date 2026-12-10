@@ -1,0 +1,213 @@
+{
+  "schema_version": 2,
+  "profile_id": "v9_g3_star_apex_peak_simple",
+  "display_name": "TennisBot V9-G3* Apex-Peak (ExoRail-19, No Basket Lift)",
+  "status": "architecture_locked_for_sim_pre_stl_freeze",
+  "cad_frame_convention": {
+    "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.110 m)",
+    "axes": "+X forward, +Y left (CAD left-positive), +Z up",
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; since V9-G3* lens is centered at Y=0.0 mm, intake_lateral_offset_m is exactly 0.000 m in both conventions."
+  },
+  "changelog_vs_v9_hillclimb_draft": [
+    "REMOVED basket lift / telescoping Sky-Rail / rear kickstand / GPIO 35 interlock (6.76 N·m cantilever moment caused ~10.3 kg slide-shoe binding). Replaced with fixed low-CG 48-50 ball wire basket resting on 4 rail U-hooks (lift straight out by handle).",
+    "LOCKED ExoRail-19 (3/4 in / 19.05 mm hollow square Al tube) closed-loop triangulated A-frame side truss (12 straight cuts); REMOVED XBAR_NOSE so the front intake throat (Y=-43..+43 mm) is 100% open.",
+    "WIDENED wheel hub gap to +12.0 mm/side (wheel outer Y = ±204 mm < ±206 mm blades) and tucked Ø50 mm sealed 608-2RS front casters at (115, ±99.3 mm) inside diving-bell mud-shields."
+  ],
+  "sim_hardware_variant": {
+    "description": "Drop-in fields for tools/sim_edge_physics.py HardwareVariant & tools/sim_multi_ball_edge.py (all meters, CAD frame)",
+    "name": "V9-G3*-ApexPeak-Simple",
+    "axle_cad_x_m": -0.110,
+    "outrigger_front_x_m": 0.2602,
+    "outrigger_half_y_m": 0.0726,
+    "wheel_half_y_m": 0.204,
+    "wheel_radius_m": 0.050,
+    "wheel_width_m": 0.024,
+    "track_width_m": 0.384,
+    "pod_rear_x_m": -0.320,
+    "pod_half_y_m": 0.164,
+    "rear_chamfer_m": 0.014,
+    "rear_bulkhead_x_m": -0.310,
+    "cheek_front_x_m": 0.296,
+    "cheek_half_y_m": 0.0726,
+    "p1_x_m": 0.27824,
+    "p1_z_m": 0.06392,
+    "p2_x_m": 0.12778,
+    "p2_z_m": 0.26358,
+    "flap_r_m": 0.05666,
+    "ramp_lip_x_m": 0.20203,
+    "ramp_lip_z_m": 0.00719,
+    "ramp_crest_x_m": 0.060,
+    "ramp_crest_z_m": 0.19748,
+    "wing_root_x_m": 0.294,
+    "wing_root_half_y_m": 0.051,
+    "wing_left_tip_m": [0.3873, 0.2002],
+    "wing_right_tip_m": [0.4163, -0.1776],
+    "wing_effective_sweep_half_y_m": 0.206,
+    "kw11_x_m": 0.286,
+    "kw11_half_y_m": 0.068,
+    "closed_bow_bumper": false,
+    "net_deflector_brow": true,
+    "brow_front_x_m": 0.354,
+    "brow_z_range_m": [0.064, 0.108],
+    "edge_wiper_extension_m": 0.002,
+    "deck_taper_pts_cad_m": [
+      [-0.320,  0.150],
+      [-0.306,  0.164],
+      [ 0.125,  0.164],
+      [ 0.125,  0.073],
+      [ 0.296,  0.073],
+      [ 0.354,  0.047],
+      [ 0.354, -0.047],
+      [ 0.296, -0.073],
+      [ 0.125, -0.073],
+      [ 0.125, -0.164],
+      [-0.306, -0.164],
+      [-0.320, -0.150]
+    ]
+  },
+  "mass_and_inertia": {
+    "dry_mass_kg": 3.50,
+    "ball_mass_kg": 0.058,
+    "basket_capacity_balls": 50,
+    "basket_nominal_target_balls": 48,
+    "full_50_ball_mass_kg": 6.40,
+    "cg_dry_cad_m": [-0.078, 0.000, 0.108],
+    "cg_full_50_cad_m": [-0.102, 0.000, 0.112],
+    "iz_dry_kg_m2": 0.072,
+    "iz_full_50_kg_m2": 0.128,
+    "static_rear_tip_margin_deg": 42.0,
+    "static_front_tip_margin_deg": 38.0,
+    "basket_envelope_cad_m": {
+      "x_min": -0.298,
+      "x_max": 0.050,
+      "y_min": -0.104,
+      "y_max": 0.104,
+      "z_min": 0.015,
+      "z_max": 0.195,
+      "removal_mode": "manual_lift_out_top_handle",
+      "basket_lift_present": false
+    }
+  },
+  "drivetrain_and_mobility": {
+    "drive_motors": "2x JGB37-520 12V DC gearmotor",
+    "motor_driver": "TB6612FNG (regulated 12V bus)",
+    "no_load_rpm_range": [135, 150],
+    "max_linear_speed_mps": 0.74,
+    "cruise_speed_mps": 0.59,
+    "slow_approach_speed_mps": 0.22,
+    "max_yaw_rate_radps": 3.85,
+    "stall_torque_per_wheel_nm": 1.35,
+    "casters": {
+      "count": 2,
+      "type": "Ø50 mm sealed 608-2RS PU swivel (optional $2 domed UHMW clay skids on same M4 mount)",
+      "cad_xy_m": [[0.115, 0.0993], [0.115, -0.0993]],
+      "oah_m": 0.062,
+      "swivel_radius_m": 0.038,
+      "ground_clearance_under_frame_m": 0.067
+    },
+    "court_friction_mu": {
+      "acrylic_hard_dry": 0.75,
+      "acrylic_hard_wet": 0.45,
+      "har_tru_clay": 0.38,
+      "artificial_grass": 0.55
+    }
+  },
+  "intake_and_blades": {
+    "belt_type": "600-2GT-10 (300T, 2 mm pitch, 10 mm wide)",
+    "pulley_teeth": 50,
+    "pulley_pitch_dia_m": 0.031831,
+    "pulley_od_m": 0.031323,
+    "center_to_center_m": 0.250,
+    "chute_angle_deg": 53.0,
+    "chute_inner_width_m": 0.086,
+    "perp_gap_ramp_to_belt_m": 0.078,
+    "flap_count": 6,
+    "flap_pitch_m": 0.100,
+    "flap_material": "2.2 mm nylon-reinforced neoprene (68 mm wide x 41 mm exposed)",
+    "intake_motor": "1x JGA25-370 12V 130-160 RPM",
+    "intake_driver": "DRV8871 (2.0 A hardware current limit)",
+    "belt_linear_speed_mps": [0.217, 0.267],
+    "flap_pass_hz": [2.17, 2.67],
+    "ball_transit_time_s": 0.95,
+    "breakaway_blades": {
+      "material": "3 mm rigid HDPE",
+      "height_m": 0.052,
+      "z_range_m": [0.004, 0.056],
+      "length_m": 0.176,
+      "stagger_base_angle_from_y_deg": {"left": 32.0, "right": 44.0},
+      "hinge_mechanism": "double_shear_m4_clevis + 304_SS_coaxial_torsion_spring + M3_nylon_shear_pin + Z=30_EPDM_O_ring_backup",
+      "max_tuck_deg": 58.0,
+      "spring_preload_nm": 0.18,
+      "spring_stiffness_nm_per_rad": 0.45,
+      "kw11_trigger_tuck_deg": 15.0,
+      "tip_deflection_force_at_15deg_n": 1.7
+    }
+  },
+  "camera_and_sensors": {
+    "camera_pose_v9_apex_peak": {
+      "lens_cad_mm": [144.1, 0.0, 451.7],
+      "mount_height_m": 0.4517,
+      "pitch_down_deg": 15.0,
+      "pitch_detent_options_deg": [5.0, 0.0, -15.0, -21.0],
+      "intake_forward_offset_m": 0.1341,
+      "ramp_lip_forward_offset_m": 0.0579,
+      "funnel_half_width_m": 0.206,
+      "wall_wiper_half_width_m": 0.206,
+      "intake_lateral_offset_m": 0.000,
+      "hfov_deg": 106.0,
+      "vfov_deg": 86.0,
+      "near_ground_blind_dist_from_lens_m": 0.378,
+      "near_ground_blind_dist_from_p1_m": 0.244,
+      "matches_dart_preset": "CameraPose.v9ApexPeak()"
+    },
+    "front_tof": {
+      "part": "VL53L0X (dedicated Wire1 I2C bus, isolated from INA219)",
+      "pose_cad_mm": [335.0, 0.0, 89.0],
+      "yaw_deg": 0.0,
+      "fov_deg": 25.0,
+      "range_m": [0.03, 1.20],
+      "rate_hz": 20
+    },
+    "front_radar": {
+      "part": "HLK-LD2410C 24 GHz mmWave (UART/GPIO OUT)",
+      "pose_cad_mm": [335.0, 0.0, 89.0],
+      "yaw_deg": 0.0,
+      "fov_deg": 120.0,
+      "net_and_fence_detect_range_m": [0.15, 1.50],
+      "telem_switch_bit": 16
+    },
+    "bumper_switches": {
+      "part": "2x KW11-3Z microswitch (NC fail-safe)",
+      "actuation": "blade root cam triggers at >= 15 deg tuck on both L (32 deg) and R (44 deg) blades",
+      "telem_switch_bits": {"left_arm": 1, "right_arm": 2}
+    },
+    "throat_ir_counter": {
+      "location_along_ramp_s_m": 0.140,
+      "ball_pulse_ms_range": [240, 320],
+      "leaf_foul_timeout_s": 2.5,
+      "telem_switch_bit": 4
+    },
+    "basket_interlock": {
+      "present": false,
+      "telem_switch_bit_deprecated": 8,
+      "note": "No basket lift / kickstand in V9-G3* Simple; firmware should treat bit 3 as always-closed (0) unless user wires an optional basket-presence reed switch."
+    }
+  },
+  "power_and_thermal": {
+    "battery_primary": "Owned 18V power-tool pack (or optional 3S 11.1V LiPo) + 15 A blade fuse",
+    "regulators": {
+      "motor_bus": "External waterproof 12V / 10A aluminum buck (mounted to ExoRail-19 heatsink)",
+      "logic_bus": "5V / 3A buck (ESP32 + 5015 blower + sensors)"
+    },
+    "current_budget_a_at_12v": {
+      "idle_electronics_plus_blower": 0.45,
+      "cruise_drive_plus_intake": 2.40,
+      "wet_ball_pickup_peak": 4.20,
+      "hard_stall_drv8871_clamped": 6.50
+    },
+    "phone_parasol": {
+      "construction": "2-piece Dark ASA hood + 1.8 mm foil-wrapped roof (95% IR reflectance Al HVAC tape) + 5015 5V blower",
+      "estimated_ambient_operating_max_c": 42.0
+    }
+  }
+}

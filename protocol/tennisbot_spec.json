@@ -2,6 +2,10 @@
   "schema_version": 1,
   "protocol_version": 1,
   "device_name": "TennisBot",
+  "hardware_profiles": {
+    "active_default": "v8_8_zero_blindspot_verified",
+    "v9_apex_peak_sim": "protocol/hardware_v9_apex_peak.json"
+  },
   "ble": {
     "service_uuid": "4f540001-9c2d-4a12-8b3e-1f6c7d8e9a01",
     "cmd_uuid": "4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01",
