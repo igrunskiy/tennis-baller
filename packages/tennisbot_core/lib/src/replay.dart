@@ -101,6 +101,7 @@ List<ScenarioResult> runClosedLoopScenarios() {
     _scenarioS11FenceBehindBallAntiRam(),
     _scenarioS12CornerBowCreepAndSelfUnstick(),
     _scenarioS13TofOutsideFenceAndSoftBrake(),
+    _scenarioS14SweepPrioritizedMultiBall(),
   ];
 }
 
@@ -1035,6 +1036,103 @@ ScenarioResult _scenarioS13TofOutsideFenceAndSoftBrake() {
     name: '2x VL53L1X ToF rejects outside-fence ball (0 bumps) & brakes gently with belt-hold',
     passed: ok,
     summary: 'codec=$codecOk outsideChase=$outsideChaseTicks gentleBrake=$gentleBrakeOk',
+  );
+}
+
+ScenarioResult _scenarioS14SweepPrioritizedMultiBall() {
+  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Pair of balls 18 cm apart laterally (both fit inside V8.6-R's 324 mm scoop funnel!)
+  // plus a closer isolated distraction ball off to the far left (-0.55 m).
+  // Sweep-prioritized aiming MUST aim down the midpoint of the 2-ball pair & collect both in 1 pass!
+  final balls = [
+    SimBall(1.35, -0.09),
+    SimBall(1.52, 0.09),
+    SimBall(1.18, -0.55), // closer single ball, but loses to the 2-ball sweep corridor!
+  ];
+
+  double rx = 0.0, ry = 0.0, heading = 0.0;
+  bool sawSweepNote = false;
+  bool aimedMidpoint = false;
+
+  for (int step = 0; step < 90; step++) {
+    nowMs += 67;
+    final dets = <Detection>[];
+    for (final b in balls) {
+      if (b.collected) continue;
+      final dx = b.x - rx;
+      final dy = b.y - ry;
+      final relF = dx * math.cos(heading) + dy * math.sin(heading);
+      final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+      final d = projectWorldToCamera(
+        cls: DetectionClass.tennisBall,
+        relForwardM: relF,
+        relRightM: relR,
+        pose: pose,
+        imu: imu,
+      );
+      if (d != null) dets.add(d);
+    }
+
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: TelemPacket(
+        vbatMv: 11800,
+        switchMask: 0,
+        ballCount: balls.where((b) => b.collected).length,
+        statusFlags: 0,
+        seq: step & 0xFF,
+      ),
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: step,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: dets,
+      ),
+    ));
+
+    if (out.note == 'chase_sweep') {
+      sawSweepNote = true;
+      // On initial straight approach, steering left/right should stay nearly balanced (~midpoint!)
+      if (step <= 4 && (out.command.leftPct - out.command.rightPct).abs() <= 10) {
+        aimedMidpoint = true;
+      }
+    }
+
+    final vL = (out.command.leftPct / 100.0) * 0.70;
+    final vR = (out.command.rightPct / 100.0) * 0.70;
+    final v = 0.5 * (vL + vR);
+    final omega = (vL - vR) / 0.34;
+    heading += omega * 0.067;
+    rx += v * math.cos(heading) * 0.067;
+    ry += v * math.sin(heading) * 0.067;
+
+    for (final b in balls) {
+      if (b.collected) continue;
+      final dx = b.x - rx;
+      final dy = b.y - ry;
+      final relF = dx * math.cos(heading) + dy * math.sin(heading);
+      final relR = -dx * math.sin(heading) + dy * math.cos(heading);
+      if (relF >= -0.05 && relF <= 0.25 && relR.abs() <= pose.funnelHalfWidthM && out.command.intakePct >= 50) {
+        b.collected = true;
+      }
+    }
+    if (balls[0].collected && balls[1].collected) break;
+  }
+
+  final bothPicked = balls[0].collected && balls[1].collected;
+  final ok = sawSweepNote && aimedMidpoint && bothPicked;
+  return ScenarioResult(
+    id: 'S14',
+    name: 'Sweep-prioritized corridor aims at midpoint of 2-ball pair & scoops both in 1 pass',
+    passed: ok,
+    summary: 'sweepNote=$sawSweepNote midpoint=$aimedMidpoint bothPicked=$bothPicked',
   );
 }
 

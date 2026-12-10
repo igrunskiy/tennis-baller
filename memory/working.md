@@ -1,16 +1,17 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 22:39 PST
+- **Last Updated:** 2026-12-09 23:41 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 29 complete — Multi-Ball Fence & 90° Corner Multi-Angle Stress Tests + Open-Court Step-Out FSM Fix + Visualizer:**
-1. **Multi-Ball Elastic-Collision Simulator (`tools/sim_multi_ball_edge.py`):** True ball-to-ball collisions (`e=0.55`), double-ball throat bridging audit, and multi-pass clearing across 5 clusters × 4–5 angles (`28` runs):
-   - Uncovered shallow-angle fence wiggle trap (`45°–80°` backing straight back along same shallow line stalled at `3/4` balls). Adding **Open-Court Step-Out (`avoid_stepout_fwd`, `0.50 s @ 55%` forward into open court after `avoid_turn` on a zero-gain fence bump)** raised standard fence & corner multi-ball clearing to **`70/70 (100.0%)`**: `4-ball fence line-up` (`0°–85°`), `3-ball tight fence triangle` (`0°–80°`), `4-ball 90° corner pile` (`15°–75°`), and `3-ball Ø73 mm corner post` (`20°–70°`), all at soft `0.23–0.24 m/s` impact!
-   - On `3-ball loose 40 mm bottom-gap fence`, `2× VL53L1X` rescued **`2.3×` more balls (`7/12` vs `3/12` Bumper-Only)**.
-2. **Shipped (`packages/tennisbot_core/lib/src/fsm.dart`, `tools/test_tools.py`):** Added `avoid_stepout_fwd` to `BallChaseFsm` + `test_multi_ball_fence_and_corner_angles` (`10/10` Python tests, `15/15` Dart tests, `13/13` scenarios `S01`–`S13`).
-3. **Interactive Visual Artifact:** Created `tennisbot_multiball_edge_sim.html` (live multi-pass ball-to-ball physics, `0°–85°` slider + Auto-Sweep Angles, purple Open-Court Step-Out path trace, `2× VL53L1X` narrow cones).
-4. **Iteration 28 (prev):** Sim-verified `2× VL53L1X` (`±6°`, `15°` ROI, `X=240, Y=±52, Z=100 mm`, `GPIO 16/17/23/4`, optional `8-byte` `TELEM`, `S13`) passed to hardware thread in Round 5 handoff.
+**Iteration 30 complete — Sweep-Priority Corridor Aiming + 1-Pass Parallel Wall-Sweep + Solid Body-vs-Ball Physics + Proximity Approach Slowdown (`80/82 = 97.6%` cleared):**
+1. **Sweep-Priority + Proximity Slowdown Core FSM (`packages/tennisbot_core/lib/src/fsm.dart`, `replay.dart`, `S14`):**
+   - Added `SweepTarget` + `BallChaseFsm.selectSweepTarget()` (`±145 mm` corridor midpoint aiming, post-bump single-ball disambiguation around `Ø73 mm` corner posts via `_lastFailedFenceBall`) and smooth **Proximity Approach Slowdown** (`0.75 m → 0.35 m` linear ramp down to `<= 42%` gentle scoop speed matched to belt flap speed!). Verified in **`S14`** (`15/15` Dart tests, `14/14` scenarios `S01`–`S14`).
+2. **Solid Robot Body/Tire Ball-Pushing + Low-Bounce TPU Wings (`tools/sim_multi_ball_edge.py` & `tennisbot_multiball_edge_sim.html`):**
+   - Added full 20-vertex solid robot chassis+tire+lower-cheek polygon collision against balls (with exact `v_bot + omega × r` point velocity, `e_body = 0.08`), deadened soft 95A TPU wings (`e_tpu = 0.05` vs unrealistic `0.25`), realistic capped outer flap brush (eliminating fake front pinball bounce), and smooth proximity ramp (`0.68 → 0.26 m/s`, parallel sweep `0.38 m/s`):
+   - **Overall `2× VL53L1X` Multi-Ball Clearing Rate jumped to `80/82 (97.6%)`** (`70/70 = 100%` standard fence & corner clusters + **`10/12 (83%)`** on loose 40 mm bottom-gap fence vs `2/12` BumperOnly — `5×` better!).
+   - `4-Ball Fence Line-Up @ 45°/65°/85°`: **`4/4` in `1` continuous pass (`5.2–5.6 s @ 0.26 m/s` — `2.0×–3.7×` faster than greedy `11–19 s`, zero bounce!)**; `4-Ball Open-Court Pairs`: **`4/4` in `1` pass**.
+3. **Interactive Visualizer Updated (`tennisbot_multiball_edge_sim.html`):** Live solid body-vs-ball pushing, proximity slowdown, `Sweep-Priority` vs `Single-Ball Greedy` toggle, `±145 mm` emerald Scoop Corridor + midpoint crosshair, and green 1-pass parallel wall-sweep trail.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

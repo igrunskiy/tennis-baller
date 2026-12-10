@@ -29,6 +29,24 @@ enum FaultReason {
   estopLatched,
 }
 
+/// Target corridor computed by [BallChaseFsm.selectSweepTarget] when 1+ balls fit
+/// inside the intake scoop width.
+class SweepTarget {
+  final GroundPoint leadBall;
+  final double aimForwardM;
+  final double aimLateralM;
+  final double aimBearingRad;
+  final int clusterCount;
+
+  const SweepTarget({
+    required this.leadBall,
+    required this.aimForwardM,
+    required this.aimLateralM,
+    required this.aimBearingRad,
+    required this.clusterCount,
+  });
+}
+
 class FsmConfig {
   final int visionFreshnessMs;
   final int telemStaleMs;
@@ -774,6 +792,8 @@ class BallChaseFsm {
           dtSec,
           buildFlags(),
           tofMinM: telem?.tofMinM,
+          allowSweepMidpoint: _lastFailedFenceBall == null ||
+              (nowMs - _lastFailedFenceMs) >= 8000,
         );
 
       case BotState.scan:
@@ -787,6 +807,8 @@ class BallChaseFsm {
             dtSec,
             buildFlags(),
             tofMinM: telem?.tofMinM,
+            allowSweepMidpoint: _lastFailedFenceBall == null ||
+                (nowMs - _lastFailedFenceMs) >= 8000,
           );
         }
         if (vf.farBallBearingRad != null) {
@@ -802,6 +824,96 @@ class BallChaseFsm {
     }
   }
 
+  /// Evaluates sweepable multi-ball corridors fitting inside the robot's intake width
+  /// (default ±145 mm safely inside V8.6-R's ±162 mm bow / ±205 mm passive wiper sweep).
+  /// Aims at the lateral midpoint of the highest-yield cluster so forward movement
+  /// funnels 2-4 balls simultaneously in one continuous pass instead of chasing one at a time.
+  static SweepTarget selectSweepTarget(
+    List<ProjectedBall> balls, {
+    double scoopHalfWidthM = 0.145,
+    double intakeForwardOffsetM = 0.209,
+  }) {
+    final sorted = List<ProjectedBall>.from(balls)
+      ..sort((a, b) =>
+          a.ground.distanceFromIntakeM.compareTo(b.ground.distanceFromIntakeM));
+    final nearest = sorted.first;
+    final maxWidth = scoopHalfWidthM * 2.0;
+
+    List<ProjectedBall> bestCluster = [nearest];
+    double bestScore = -1e9;
+    double bestMinLat = nearest.ground.lateralM;
+    double bestMaxLat = nearest.ground.lateralM;
+    double bestMinFwd = nearest.ground.forwardFromIntakeM;
+    double bestMaxFwd = nearest.ground.forwardFromIntakeM;
+
+    for (final anchor in sorted) {
+      // Only prefer a slightly farther cluster if its front ball is reasonably near the closest ball
+      if (anchor.ground.distanceFromIntakeM >
+          nearest.ground.distanceFromIntakeM + 0.85) {
+        continue;
+      }
+      final band = sorted
+          .where((b) =>
+              b.ground.forwardFromIntakeM >=
+                  anchor.ground.forwardFromIntakeM - 0.15 &&
+              b.ground.forwardFromIntakeM <=
+                  anchor.ground.forwardFromIntakeM + 1.15)
+          .toList()
+        ..sort((a, b) => a.ground.lateralM.compareTo(b.ground.lateralM));
+
+      // Sliding lateral window of width 2 * scoopHalfWidthM finds exact max-count cluster
+      for (int i = 0; i < band.length; i++) {
+        final leftEdge = band[i].ground.lateralM;
+        final rightLimit = leftEdge + maxWidth;
+        final cluster = <ProjectedBall>[];
+        double minFwd = 99.0;
+        double maxFwd = -99.0;
+        for (int j = i; j < band.length; j++) {
+          if (band[j].ground.lateralM <= rightLimit + 1e-6) {
+            cluster.add(band[j]);
+            if (band[j].ground.forwardFromIntakeM < minFwd) {
+              minFwd = band[j].ground.forwardFromIntakeM;
+            }
+            if (band[j].ground.forwardFromIntakeM > maxFwd) {
+              maxFwd = band[j].ground.forwardFromIntakeM;
+            }
+          }
+        }
+        final spanLat = cluster.last.ground.lateralM - cluster.first.ground.lateralM;
+        // Prioritize ball count strongly, with tie-break for closer front ball & tighter centering
+        final score = cluster.length * 1.45 - minFwd * 0.65 - spanLat * 0.15;
+        if (score > bestScore) {
+          bestScore = score;
+          bestCluster = cluster;
+          bestMinLat = cluster.first.ground.lateralM;
+          bestMaxLat = cluster.last.ground.lateralM;
+          bestMinFwd = minFwd;
+          bestMaxFwd = maxFwd;
+        }
+      }
+    }
+
+    final aimLat = 0.5 * (bestMinLat + bestMaxLat);
+    // Weight slightly down-range when balls form a longitudinal row so robot aligns down the line!
+    final aimFwd = bestCluster.length >= 2
+        ? (0.65 * bestMinFwd + 0.35 * bestMaxFwd)
+        : bestMinFwd;
+    final aimBearing =
+        math.atan2(aimLat, math.max(0.18, aimFwd + intakeForwardOffsetM));
+
+    // Lead ball for blind-coast / funnel-dwell distance tracking
+    final leadBall = bestCluster.reduce((a, b) =>
+        a.ground.forwardFromIntakeM <= b.ground.forwardFromIntakeM ? a : b);
+
+    return SweepTarget(
+      leadBall: leadBall.ground,
+      aimForwardM: aimFwd,
+      aimLateralM: aimLat,
+      aimBearingRad: aimBearing,
+      clusterCount: bestCluster.length,
+    );
+  }
+
   FsmTickOutput _chaseBestBall(
     List<ProjectedBall> balls,
     int speedCap,
@@ -809,11 +921,18 @@ class BallChaseFsm {
     double dtSec,
     int flags, {
     double? tofMinM,
+    bool allowSweepMidpoint = true,
   }) {
-    balls.sort(
-        (a, b) => a.ground.distanceFromIntakeM.compareTo(b.ground.distanceFromIntakeM));
-    final best = balls.first;
-    _lastChasedBall = best.ground;
+    // After a zero-gain bump (e.g. a Ø73 mm steel corner post sitting between 2 balls),
+    // disambiguate to single-ball targeting instead of aiming at the post midpoint!
+    final sweep = selectSweepTarget(
+      balls,
+      scoopHalfWidthM: allowSweepMidpoint
+          ? math.max(0.12, geometry.pose.funnelHalfWidthM - 0.017)
+          : 0.0,
+      intakeForwardOffsetM: geometry.pose.intakeForwardOffsetM,
+    );
+    _lastChasedBall = sweep.leadBall;
 
     // Optional VL53L1X pre-contact fence/corner braking & non-oracle bottom-gap safety:
     // When ToF sees a fence/wall <= 0.55 m ahead, cap drive to <=35% (soft 0.30 m/s arrival)
@@ -821,24 +940,35 @@ class BallChaseFsm {
     // never rear-slap balls under loose 40 mm bottom-gap chain-link fences!
     final tofFenceNear = tofMinM != null && tofMinM <= 0.55;
     final effCap = tofFenceNear ? math.min(35, speedCap) : speedCap;
-    final steer = (best.ground.bearingRad * 65.0).clamp(-45.0, 45.0);
-    final base = tofFenceNear
-        ? effCap
-        : (best.ground.forwardFromIntakeM < 0.70 ? approachSpd : effCap);
+    final steer = (sweep.aimBearingRad * 65.0).clamp(-45.0, 45.0);
+
+    // Smooth proximity slowdown profile matched to belt flap speed (~0.26-0.30 m/s):
+    // Far (>=0.75 m): full speed cap; Mid (0.35..0.75 m): linear ramp;
+    // Close scoop zone (<=0.35 m): gentle <=42% so balls funnel smoothly instead of bouncing!
+    final fwdM = sweep.leadBall.forwardFromIntakeM;
+    final scoopSpd = math.min(42, approachSpd);
+    final int base;
+    if (tofFenceNear) {
+      base = effCap;
+    } else if (fwdM <= 0.35) {
+      base = scoopSpd;
+    } else if (fwdM < 0.75) {
+      final frac = ((fwdM - 0.35) / 0.40).clamp(0.0, 1.0);
+      base = (scoopSpd + frac * (effCap - scoopSpd)).round();
+    } else {
+      base = effCap;
+    }
+
     final left = (base + steer).round().clamp(-effCap, effCap);
     final right = (base - steer).round().clamp(-effCap, effCap);
     final intake = tofFenceNear
-        ? (best.ground.forwardFromIntakeM <= 0.22 ? 100 : 0)
-        : (best.ground.forwardFromIntakeM < 1.2 ? 100 : 0);
+        ? (fwdM <= 0.22 ? 100 : 0)
+        : (fwdM < 1.2 ? 100 : 0);
 
-    return _drive(
-      left,
-      right,
-      intake,
-      dtSec,
-      flags,
-      note: tofFenceNear ? 'chase_tof_fence_slow' : 'chase',
-    );
+    final note = tofFenceNear
+        ? 'chase_tof_fence_slow'
+        : (sweep.clusterCount >= 2 ? 'chase_sweep' : 'chase');
+    return _drive(left, right, intake, dtSec, flags, note: note);
   }
 
   /// Stop-and-look scan (R13): turn briefly, pause 200 ms for blur-free frame,

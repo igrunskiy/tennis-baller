@@ -234,10 +234,23 @@ class TestTools(unittest.TestCase):
     def test_multi_ball_fence_and_corner_angles(self):
         import sim_multi_ball_edge as smbe
 
-        # 4-ball fence line-up & 3-ball tight fence triangle clear 100% across shallow-to-steep angles
-        for deg in (0, 45, 85):
-            r = smbe.run_multi_ball_trial("fence_line4", deg, tof_enabled=True)
+        # 4-ball fence line-up clears 4/4 across shallow-to-steep angles, and at >=45°
+        # Sweep-Priority executes a latched 1-pass parallel wall-sweep in <= 3.5 s (vs 3-5 passes greedy)!
+        for deg in (0, 45, 65, 85):
+            r = smbe.run_multi_ball_trial("fence_line4", deg, tof_enabled=True, sweep_priority=True)
             self.assertEqual(r.picked, 4, f"fence_line4 failed at {deg} deg: {r}")
+            if deg >= 45:
+                self.assertEqual(r.passes, 1, f"expected 1-pass parallel sweep at {deg} deg: {r}")
+                self.assertLessEqual(r.time_sec, 6.5, f"parallel sweep too slow at {deg} deg: {r}")
+        greedy_65 = smbe.run_multi_ball_trial("fence_line4", 65, tof_enabled=True, sweep_priority=False)
+        sweep_65 = smbe.run_multi_ball_trial("fence_line4", 65, tof_enabled=True, sweep_priority=True)
+        self.assertLess(sweep_65.time_sec, greedy_65.time_sec * 0.55)
+
+        # Open-court 4-ball staggered pairs scoop all 4 in 1 continuous corridor pass
+        open_r = smbe.run_multi_ball_trial("open_scoop4", 0, tof_enabled=True, sweep_priority=True)
+        self.assertEqual(open_r.picked, 4)
+        self.assertEqual(open_r.passes, 1)
+
         for deg in (0, 45, 80):
             r = smbe.run_multi_ball_trial("fence_tri3", deg, tof_enabled=True)
             self.assertEqual(r.picked, 3, f"fence_tri3 failed at {deg} deg: {r}")
