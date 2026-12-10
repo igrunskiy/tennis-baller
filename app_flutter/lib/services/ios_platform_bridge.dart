@@ -189,6 +189,8 @@ class IosVisionBridge {
       (await _method.invokeMethod<bool>('setLens', ultraWide)) ?? false;
   Future<bool> setDetectorMode(String mode) async =>
       (await _method.invokeMethod<bool>('setDetectorMode', mode)) ?? false;
+  Future<bool> setVisionHint(String hint) async =>
+      (await _method.invokeMethod<bool>('setVisionHint', hint)) ?? false;
   Future<bool> setYellowPreset(String preset) async =>
       (await _method.invokeMethod<bool>('setYellowPreset', preset)) ?? false;
   Future<void> speak(String phrase) async {

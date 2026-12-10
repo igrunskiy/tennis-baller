@@ -1,12 +1,15 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 13:40 PST
+- **Last Updated:** 2026-12-09 17:28 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 25 complete — V8.6-R Locked CAD Sync + Day-1 Apache-2.0 YOLOX-Tiny Core ML Exporter:**
-1. **V8.6-R CAD ↔ Spec & Physics Sim 100% Synced:** Audited exact `V8.6-R` (`d7c492a`) coordinates in `tools/sim_edge_physics.py` (`mvp_front_deck` `(132, ±112)→(196, ±68)`, `14 mm` chamfered rear pods `R=223.0 mm`, `rear_torque_bulkhead` `R=205.3 mm`, closed-loop TPU bow `(276,+162)/(254,-162)` + `KW11-3Z` striker `(190,±66)`, `±205 mm` soft wall-wiper fin, `net_deflector_brow`): verified **all 5 hazards fixed** (`parallel_wall_miss=-42.5 mm`, `corner_margin=+30.7 mm`, `rear_swing_r=223.0 mm`, `kw11=True`, `net_snag/swallow=False`). Synced `protocol/tennisbot_spec.json` (`funnel_half_width_m=0.162`, `wall_wiper_half_width_m=0.205`, `v8_6_r_mvp_edge_hardened_locked`) & `CameraPose`.
-2. **One-Command Day-1 Pre-Trained Neural Net (`tools/fetch_day1_coreml_model.py`):** Downloads official Megvii Apache-2.0 `yolox_tiny.onnx` (COCO `sports ball` + `person`), passes ADR-0006 license + ANE op gate, exports iOS 16+ FP16 Core ML `.mlpackage` with native BGR `[0..255]` `ImageType` + `yolox_raw_grids=true` metadata, paired with native Swift `[8,16,32]` grid decoder + IoU NMS in `TennisBotVisionManager.swift`.
+**Iteration 26 complete — Model Efficiency Monte Carlo Simulations + Shipped iOS State/Thermal/Hybrid Vision Scheduler:**
+1. **3-Suite Monte Carlo & Sun-Soak Simulator (`tools/sim_model_efficiency.py`):** 30 Hz closed-loop non-oracle `PersonGuard` benchmark across 7 policies + 45-min `35°C` direct-sun endurance + resolution/rate Pareto sweeps:
+   - **Resolution Pareto winner:** **`512×384`** native 4:3 (`16×12` exact 32-stride YOLOX grid, `4,032` vs `6,300` cells = **`-36%` FLOPs**, `~6.8 ms` A15 ANE).
+   - **Hybrid `YCbCr(15Hz) + 512×384(5Hz)` + Early-Exit Center-First Far-Strip + Person-Alert Boost:** **`-60%` ANE compute duty** (`158.2 → 63.3 ms/s`), **`+4%` faster** cleanup (`18.26` vs `17.54 B/min`), **`100 ms` P95 PersonGuard** stop latency (identical to 15 Hz always-on), and **`0 s` `.critical` thermal shutdown** in 45-min `35°C` sun soak (vs **`22.3 min`** baseline — **`+95%` 45-min balls collected**: `732–767` vs `375`).
+   - **Lens verdict:** `0.5x` ultra-wide decisively outperforms `1x` (`68°`) in autonomy (`18.26` vs `15.43 B/min`, `732` vs `94` balls in 45 min).
+2. **Shipped into iOS App (`TennisBotVisionManager.swift`, `ios_platform_bridge.dart`, `bot_controller.dart`):** State-aware `setVisionHint` (`chase`/`scan_turn`/`scan_pause`/`avoid`/`person_alert`/`idle`/`court_test`) with `>= 6 Hz` active freshness floor, `2 Hz` idle heartbeat (`-87%` idle ANE), Hybrid `320×240` YCbCr(15 Hz) + Core ML(5 Hz carrying fresh `person`/`tennisNet` boxes `<= 250 ms`), instant `15 Hz` Person-Alert Boost, Early-Exit Center-First `[1, 0, 2]` far-strip burst, and smooth thermal governor (`1.0× / 0.85× / 0.60×`). Updated `docs/gate1-yolox-training-recipe.md` + Python & Flutter unit tests.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

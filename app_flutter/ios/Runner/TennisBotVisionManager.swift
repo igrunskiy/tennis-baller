@@ -34,8 +34,17 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
   private var vnModel: VNCoreMLModel?
   private var useUltraWide: Bool = true
-  private var forceOpticYellow: Bool = false
+  private var detectorMode: String = "auto" // "auto" (hybrid CoreML+YCbCr) | "coreml" | "optic_yellow"
   private var yellowPreset: String = "normal" // "sun" | "normal" | "shade"
+
+  // State-aware & thermal-governed inference scheduler (sim_model_efficiency.py verified)
+  // Modes: "court_test" | "idle" | "chase" | "scan_turn" | "scan_pause" | "avoid" | "person_alert"
+  private var visionHint: String = "court_test"
+  private var scanPauseBurstDone: Bool = false
+  private var lastCoreMlTime: CFTimeInterval = 0
+  private var lastPersonSeenTime: CFTimeInterval = -10.0
+  private var cachedContextDetections: [[String: Any]] = [] // fresh person/net boxes carried over on YCbCr frames
+  private var cachedContextTime: CFTimeInterval = -10.0
 
   private var seq: Int = 0
   private var farTileIndex: Int = 0
@@ -143,7 +152,19 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     case "setDetectorMode":
       let mode = (call.arguments as? String) ?? "auto"
       captureQueue.async { [weak self] in
-        self?.forceOpticYellow = (mode == "optic_yellow")
+        self?.detectorMode = mode
+        DispatchQueue.main.async { result(true) }
+      }
+    case "setVisionHint":
+      let hint = (call.arguments as? String) ?? "court_test"
+      captureQueue.async { [weak self] in
+        guard let self = self else { return }
+        if self.visionHint != hint {
+          self.visionHint = hint
+          if hint == "scan_pause" {
+            self.scanPauseBurstDone = false
+          }
+        }
         DispatchQueue.main.async { result(true) }
       }
     case "setYellowPreset":
@@ -174,12 +195,21 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         self.pendingSnapshotResult = result
       }
     case "getIntrinsics":
+      let detLabel: String
+      if vnModel == nil || detectorMode == "optic_yellow" {
+        detLabel = "optic_yellow"
+      } else if detectorMode == "coreml" {
+        detLabel = "coreml"
+      } else {
+        detLabel = "hybrid"
+      }
       result([
         "lens": useUltraWide ? "0.5x" : "1x",
         "hfovDeg": hfovDeg,
         "vfovDeg": vfovDeg,
         "modelLoaded": vnModel != nil,
-        "detector": (vnModel != nil && !forceOpticYellow) ? "coreml" : "optic_yellow",
+        "detector": detLabel,
+        "visionHint": visionHint,
         "thermalState": ProcessInfo.processInfo.thermalState.rawValue,
         "batteryPct": Int(round(UIDevice.current.batteryLevel * 100.0)),
       ])
@@ -359,19 +389,85 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
   // MARK: - AVCaptureVideoDataOutputSampleBufferDelegate
 
+  /// Returns effective emit FPS & thermal scale factor for the current FSM hint and iOS thermal state.
+  /// Enforces >= 6.0 Hz (<= 167 ms) in active autonomous modes so visionFreshnessMs (250 ms) never trips.
+  private func computeSchedule(now: CFTimeInterval, thermal: ProcessInfo.ThermalState) -> (
+    emitFps: Double,
+    coreMlFps: Double,
+    allowHybridYcbcr: Bool,
+    maxFarTiles: Int
+  ) {
+    let govScale: Double
+    let thermalTileCap: Int
+    switch thermal {
+    case .nominal:
+      govScale = 1.0
+      thermalTileCap = 3
+    case .fair:
+      govScale = 0.85
+      thermalTileCap = 2
+    case .serious:
+      govScale = 0.60
+      thermalTileCap = 1
+    case .critical:
+      govScale = 0.0
+      thermalTileCap = 0
+    @unknown default:
+      govScale = 0.85
+      thermalTileCap = 2
+    }
+
+    let personAlertActive = (visionHint == "person_alert") || ((now - lastPersonSeenTime) <= 1.0)
+    let isIdle = (visionHint == "idle")
+
+    if isIdle {
+      return (emitFps: 2.0, coreMlFps: 2.0, allowHybridYcbcr: false, maxFarTiles: 0)
+    }
+
+    // Person-Alert Boost: snap Core ML immediately to 15 Hz (or thermal-scaled floor >= 8 Hz)
+    // and disable YCbCr interleaving so 2-of-3 PersonGuard confirms in ~100 ms.
+    if personAlertActive {
+      let fps = max(8.0, targetFps * govScale)
+      return (emitFps: fps, coreMlFps: fps, allowHybridYcbcr: false, maxFarTiles: 0)
+    }
+
+    switch visionHint {
+    case "chase":
+      let useHybrid = (detectorMode == "auto")
+      let emit = max(6.0, targetFps * (useHybrid ? 1.0 : govScale))
+      let ml = useHybrid ? max(4.0, 5.0 * govScale) : max(6.0, 10.0 * govScale)
+      return (emitFps: emit, coreMlFps: ml, allowHybridYcbcr: useHybrid, maxFarTiles: 0)
+    case "scan_turn":
+      let fps = max(6.0, 6.0 * govScale)
+      return (emitFps: fps, coreMlFps: fps, allowHybridYcbcr: false, maxFarTiles: 0)
+    case "scan_pause":
+      let fps = max(8.0, targetFps * govScale)
+      return (emitFps: fps, coreMlFps: fps, allowHybridYcbcr: false, maxFarTiles: thermalTileCap)
+    case "avoid":
+      let fps = max(6.0, 8.0 * govScale)
+      return (emitFps: fps, coreMlFps: fps, allowHybridYcbcr: false, maxFarTiles: 0)
+    default: // "court_test"
+      let fps = max(6.0, targetFps * govScale)
+      return (emitFps: fps, coreMlFps: fps, allowHybridYcbcr: false, maxFarTiles: min(1, thermalTileCap))
+    }
+  }
+
   func captureOutput(
     _ output: AVCaptureOutput,
     didOutput sampleBuffer: CMSampleBuffer,
     from connection: AVCaptureConnection
   ) {
     let now = CACurrentMediaTime()
-    let minInterval = 1.0 / targetFps
+    let thermalState = ProcessInfo.processInfo.thermalState
+    let thermalRaw = thermalState.rawValue
+    let thermalCritical = (thermalState == .critical)
+    let sched = computeSchedule(now: now, thermal: thermalState)
+
+    let minInterval = 1.0 / max(1.0, sched.emitFps)
     if (now - lastProcessedTime) < minInterval { return }
     lastProcessedTime = now
 
     guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-    let thermalRaw = ProcessInfo.processInfo.thermalState.rawValue
-    let thermalCritical = (ProcessInfo.processInfo.thermalState == .critical)
     let tsMs = Int(Date().timeIntervalSince1970 * 1000.0)
     seq += 1
 
@@ -390,48 +486,91 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
     var detections: [[String: Any]] = []
     var farBearingRad: Double? = nil
-    let usingCoreMl = (vnModel != nil && !forceOpticYellow)
+    let coreMlAvailable = (vnModel != nil && detectorMode != "optic_yellow")
+    var frameDetectorLabel = "optic_yellow"
     let t0 = CACurrentMediaTime()
 
     if !thermalCritical {
-      if let model = vnModel, usingCoreMl {
-        // Near pass: full frame with .scaleFill (NEVER .centerCrop — preserves full HFOV)
-        detections.append(contentsOf: runDetection(
-          pixelBuffer: pixelBuffer,
-          model: model,
-          roi: CGRect(x: 0, y: 0, width: 1, height: 1),
-          fromFarStrip: false
-        ))
-
-        // Rotating 3-tile IMU-horizon far strip every 4th frame (~3.75 Hz @ 15 FPS)
-        if seq % 4 == 0 {
-          let roi = computeVisionHorizonTileRoi(tileIndex: farTileIndex, pitchDownDeg: latestPitchDownDeg)
-          farTileIndex = (farTileIndex + 1) % 3
-          let farDets = runDetection(
+      if let model = vnModel, coreMlAvailable {
+        let mlDue = !sched.allowHybridYcbcr || ((now - lastCoreMlTime) >= (1.0 / max(1.0, sched.coreMlFps)))
+        if mlDue {
+          lastCoreMlTime = now
+          frameDetectorLabel = "coreml"
+          // Near pass: full frame with .scaleFill (NEVER .centerCrop — preserves full HFOV)
+          let nearDets = runDetection(
             pixelBuffer: pixelBuffer,
             model: model,
-            roi: roi,
-            fromFarStrip: true
+            roi: CGRect(x: 0, y: 0, width: 1, height: 1),
+            fromFarStrip: false
           )
-          if let bestBall = farDets
-            .filter({ ($0["cls"] as? String) == "tennisBall" })
-            .max(by: { (($0["conf"] as? Double) ?? 0) < (($1["conf"] as? Double) ?? 0) }),
-            let left = bestBall["l"] as? Double,
-            let right = bestBall["r"] as? Double {
-            let cx = 0.5 * (left + right)
-            let u = (cx - 0.5) * 2.0 * tan(0.5 * hfovDeg * .pi / 180.0)
-            farBearingRad = atan(u)
+          detections.append(contentsOf: nearDets)
+
+          // Update Person-Alert Boost & context cache (person + tennisNet) for Hybrid frames
+          let contextDets = nearDets.filter {
+            let c = $0["cls"] as? String
+            return c == "person" || c == "tennisNet"
+          }
+          cachedContextDetections = contextDets
+          cachedContextTime = now
+          if contextDets.contains(where: { ($0["cls"] as? String) == "person" }) {
+            lastPersonSeenTime = now
+          }
+
+          let sawNearBall = nearDets.contains { ($0["cls"] as? String) == "tennisBall" }
+
+          // Early-Exit Center-First Far-Strip ([1, 0, 2]):
+          // - In scan_pause: burst up to maxFarTiles ONCE on the crisp stationary frame,
+          //   skipping completely if near-pass already saw a ball, and stopping on 1st tile hit.
+          // - In court_test: gentle 1-tile rotation every 6th frame when no near ball is seen.
+          // - In chase / scan_turn / avoid / idle: 0 far tiles (saves ~30-50% ANE!).
+          var tilesToRun: [Int] = []
+          if visionHint == "scan_pause" && !scanPauseBurstDone && !sawNearBall && sched.maxFarTiles > 0 {
+            scanPauseBurstDone = true
+            let centerFirst = [1, 0, 2]
+            tilesToRun = Array(centerFirst.prefix(sched.maxFarTiles))
+          } else if visionHint == "court_test" && !sawNearBall && sched.maxFarTiles > 0 && (seq % 6 == 0) {
+            tilesToRun = [farTileIndex]
+            farTileIndex = (farTileIndex + 1) % 3
+          }
+
+          for tileIdx in tilesToRun {
+            let roi = computeVisionHorizonTileRoi(tileIndex: tileIdx, pitchDownDeg: latestPitchDownDeg)
+            let farDets = runDetection(
+              pixelBuffer: pixelBuffer,
+              model: model,
+              roi: roi,
+              fromFarStrip: true
+            )
+            if let bestBall = farDets
+              .filter({ ($0["cls"] as? String) == "tennisBall" })
+              .max(by: { (($0["conf"] as? Double) ?? 0) < (($1["conf"] as? Double) ?? 0) }),
+              let left = bestBall["l"] as? Double,
+              let right = bestBall["r"] as? Double {
+              let cx = 0.5 * (left + right)
+              let u = (cx - 0.5) * 2.0 * tan(0.5 * hfovDeg * .pi / 180.0)
+              farBearingRad = atan(u)
+              break // Early-exit: first tile found a far ball, skip remaining tiles!
+            }
+          }
+        } else {
+          // Hybrid intermediate frame during CHASE: <1.8 ms CPU YCbCr tracks ball at 15 Hz
+          // while carrying forward fresh Core ML person/net context (<= 250 ms old).
+          frameDetectorLabel = "hybrid_ycbcr"
+          detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+          if (now - cachedContextTime) <= 0.25 && !cachedContextDetections.isEmpty {
+            detections.append(contentsOf: cachedContextDetections)
           }
         }
       } else {
-        // Day-1 built-in native YCbCr optic-yellow tennis ball detector (<1.5 ms, zero weights needed!)
+        // Day-1 built-in native YCbCr optic-yellow tennis ball detector (<1.8 ms, zero weights needed!)
+        frameDetectorLabel = "optic_yellow"
         detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
       }
     }
 
     let t1 = CACurrentMediaTime()
     let inferMs = (t1 - t0) * 1000.0
-    let fps = prevEmitTime > 0 ? min(60.0, 1.0 / max(0.001, t1 - prevEmitTime)) : targetFps
+    let fps = prevEmitTime > 0 ? min(60.0, 1.0 / max(0.001, t1 - prevEmitTime)) : sched.emitFps
     prevEmitTime = t1
 
     var payload: [String: Any] = [
@@ -442,7 +581,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       "lens": useUltraWide ? "0.5x" : "1x",
       "hfovDeg": hfovDeg,
       "vfovDeg": vfovDeg,
-      "detector": usingCoreMl ? "coreml" : "optic_yellow",
+      "detector": frameDetectorLabel,
       "inferMs": inferMs,
       "fps": fps,
       "thermalState": thermalRaw,

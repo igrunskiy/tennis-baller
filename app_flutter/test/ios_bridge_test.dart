@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tennisbot_app/services/bot_controller.dart';
 import 'package:tennisbot_app/services/ios_platform_bridge.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
@@ -12,6 +13,7 @@ void main() {
       'tsMs': 1700000000000,
       'pitchDownDeg': 20.5,
       'rollDeg': -1.2,
+      'detector': 'hybrid_ycbcr',
       'thermalCritical': false,
       'farBallBearingRad': 0.18,
       'detections': [
@@ -46,6 +48,7 @@ void main() {
 
     expect(ev, isNotNull);
     expect(ev!.frame.seq, 42);
+    expect(ev.detector, 'hybrid_ycbcr');
     expect(ev.frame.imu.pitchDownDeg, 20.5);
     expect(ev.frame.imu.rollDeg, -1.2);
     expect(ev.frame.farBallBearingRad, 0.18);
@@ -53,6 +56,55 @@ void main() {
     expect(ev.frame.detections.first.cls, DetectionClass.tennisBall);
     expect(ev.frame.detections.last.cls, DetectionClass.person);
     expect(ev.thermalCritical, isFalse);
+  });
+
+  test('BotController.visionHintFor maps FSM states & sub-phases to optimal iOS hints', () {
+    FsmTickOutput mk(BotState s, {String? note}) => FsmTickOutput(
+          state: s,
+          faultReason: FaultReason.none,
+          command: CmdPacket(leftPct: 0, rightPct: 0, intakePct: 0),
+          manualResumeRequired: false,
+          note: note,
+        );
+
+    expect(BotController.visionHintFor(mk(BotState.chase), bleConnected: true), 'chase');
+    expect(
+      BotController.visionHintFor(mk(BotState.scan, note: 'scan_step_turn'), bleConnected: true),
+      'scan_turn',
+    );
+    expect(
+      BotController.visionHintFor(mk(BotState.scan, note: 'scan_pause_look'), bleConnected: true),
+      'scan_pause',
+    );
+    expect(
+      BotController.visionHintFor(mk(BotState.scan, note: 'explore_far_hint'), bleConnected: true),
+      'chase',
+    );
+    expect(BotController.visionHintFor(mk(BotState.pausedPerson), bleConnected: true), 'person_alert');
+    expect(BotController.visionHintFor(mk(BotState.netStealth), bleConnected: true), 'avoid');
+    expect(BotController.visionHintFor(mk(BotState.avoidObstacle), bleConnected: true), 'avoid');
+    expect(BotController.visionHintFor(mk(BotState.idle), bleConnected: true), 'idle');
+    expect(BotController.visionHintFor(mk(BotState.idle), bleConnected: false), 'court_test');
+  });
+
+  test('IosVisionBridge.setVisionHint forwards hint over com.tennisbot/vision', () async {
+    final calls = <MethodCall>[];
+    const visionChannel = MethodChannel('com.tennisbot/vision');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(visionChannel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(visionChannel, null);
+    });
+
+    final bridge = IosVisionBridge();
+    expect(await bridge.setVisionHint('scan_pause'), isTrue);
+    expect(calls.length, 1);
+    expect(calls.first.method, 'setVisionHint');
+    expect(calls.first.arguments, 'scan_pause');
   });
 
   test('IosBleTransport calls native connect/sendCmd/disconnect channels', () async {

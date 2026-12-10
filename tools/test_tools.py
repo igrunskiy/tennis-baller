@@ -147,6 +147,33 @@ class TestTools(unittest.TestCase):
         self.assertAlmostEqual(0.5 * (t + b), 0.5, places=3)
         self.assertAlmostEqual(r - l, 16.0 / 416.0, places=3)
 
+    def test_model_efficiency_simulator_invariants(self):
+        import sim_model_efficiency as sme
+
+        base_p = sme.POLICIES[0]     # Baseline 640x480 15Hz Always-On
+        hybrid_p = sme.POLICIES[4]   # Hybrid YCbCr(15Hz) + 512x384(5Hz) + EarlyExit + PersonBoost
+
+        base_runs = [sme.simulate_session(base_p, seed=3000 + s) for s in range(5)]
+        hyb_runs = [sme.simulate_session(hybrid_p, seed=3000 + s) for s in range(5)]
+
+        base_ane = sum(r["ane_ms_per_sec"] for r in base_runs) / len(base_runs)
+        hyb_ane = sum(r["ane_ms_per_sec"] for r in hyb_runs) / len(hyb_runs)
+        # Hybrid + Adaptive + EarlyExit cuts ANE compute duty by >= 45%
+        self.assertLess(hyb_ane, base_ane * 0.55)
+        # Person-Alert Boost preserves fast <= 150 ms P95 PersonGuard stop latency
+        self.assertLessEqual(max(r["p95_stop_ms"] for r in hyb_runs), 150.0)
+
+        # 25-min direct-sun thermal endurance: Baseline hits critical, Hybrid stays 0 s critical
+        base_sun = sme.simulate_session(
+            base_p, seed=9901, max_time=1500.0, continuous_refill=True, ambient_c=35.0, init_temp_c=37.0
+        )
+        hyb_sun = sme.simulate_session(
+            hybrid_p, seed=9901, max_time=1500.0, continuous_refill=True, ambient_c=35.0, init_temp_c=37.0
+        )
+        self.assertGreater(base_sun["critical_sec"], 60.0)
+        self.assertEqual(hyb_sun["critical_sec"], 0.0)
+        self.assertGreater(hyb_sun["collected"], base_sun["collected"])
+
 
 if __name__ == "__main__":
     unittest.main()

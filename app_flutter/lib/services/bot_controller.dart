@@ -119,6 +119,7 @@ class BotController extends ChangeNotifier {
   bool _visionRunning = false;
   bool _useUltraWide = true;
   String _activeDetector = 'optic_yellow';
+  String _activeVisionHint = 'court_test';
   String _yellowPreset = 'normal';
   double _liveHfovDeg = 106.0;
   double _liveVfovDeg = 86.0;
@@ -200,6 +201,7 @@ class BotController extends ChangeNotifier {
   bool get visionRunning => _visionRunning;
   bool get useUltraWide => _useUltraWide;
   String get activeDetector => _activeDetector;
+  String get activeVisionHint => _activeVisionHint;
   String get yellowPreset => _yellowPreset;
   double get liveHfovDeg => _liveHfovDeg;
   double get liveVfovDeg => _liveVfovDeg;
@@ -224,6 +226,7 @@ class BotController extends ChangeNotifier {
     } else {
       await visionBridge?.start();
       _visionRunning = true;
+      _pushVisionHint('court_test');
     }
     notifyListeners();
   }
@@ -343,10 +346,49 @@ class BotController extends ChangeNotifier {
     _lastOutput = out;
     recorder.record(input, out);
     _announceIfNeeded(out);
+    _syncVisionHint(out);
 
     final calibrated = _settings.polarity.apply(out.command);
     transport.sendLatestCommand(calibrated.encode());
     notifyListeners();
+  }
+
+  /// Maps current FSM state + sub-phase note to the native iOS inference scheduler hint.
+  /// Only calls the platform channel when the hint actually changes (zero channel spam).
+  static String visionHintFor(
+    FsmTickOutput out, {
+    required bool bleConnected,
+  }) {
+    switch (out.state) {
+      case BotState.chase:
+        return 'chase';
+      case BotState.scan:
+        if (out.note == 'scan_pause_look') return 'scan_pause';
+        if (out.note == 'explore_far_hint') return 'chase';
+        return 'scan_turn';
+      case BotState.pausedPerson:
+        return 'person_alert';
+      case BotState.netStealth:
+      case BotState.blindCoast:
+      case BotState.avoidObstacle:
+        return 'avoid';
+      case BotState.idle:
+      case BotState.pausedUser:
+      case BotState.basketFull:
+      case BotState.fault:
+      case BotState.manual:
+        return bleConnected ? 'idle' : 'court_test';
+    }
+  }
+
+  void _syncVisionHint(FsmTickOutput out) {
+    _pushVisionHint(visionHintFor(out, bleConnected: transport.isConnected));
+  }
+
+  void _pushVisionHint(String hint) {
+    if (_activeVisionHint == hint) return;
+    _activeVisionHint = hint;
+    visionBridge?.setVisionHint(hint);
   }
 
   void _announceIfNeeded(FsmTickOutput out) {
