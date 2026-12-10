@@ -23,7 +23,7 @@ PARTS=(
   phone_fan_hood_4010
 )
 
-echo "Exporting ${#PARTS[@]} Phase 2 V8.6-R Stress-Tested STLs for Bambu Lab X1 Carbon..."
+echo "Exporting ${#PARTS[@]} Phase 2 V8.7 Zero-Clash STLs for Bambu Lab X1 Carbon..."
 for part in "${PARTS[@]}"; do
   out="$OUT_DIR/${part}.stl"
   log="$(openscad -D "PART=\"${part}\"" -o "$out" "$SCAD" 2>&1)"
@@ -35,4 +35,5 @@ for part in "${PARTS[@]}"; do
     echo "$log" | tail -12
   fi
 done
-echo "Done! All Phase 2 V8.6-R STLs written to $OUT_DIR"
+echo "Done! All Phase 2 V8.7 STLs written to $OUT_DIR"
+echo "Run 'python3 tools/check_cad_v87.py' to verify 0.0 mm^3 all-pairs CAD interference & minZ=0."

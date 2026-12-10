@@ -1,7 +1,7 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 23:58 PST
-- **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
+- **Last Updated:** 2026-12-10 00:00 PST
+- **Last Updated By:** Conversation `16aecaf4-76d1-4b79-b376-2900d7b4fac1` (V8.7 CAD release) + `794875b5-bb2b-42a3-8571-e12f8eed8f56` (Iteration 30b)
 
 ## Active Objective
 **Iteration 30b complete — Honest 100% Rigid (Non-Bending) Sweeper Physics & Hardware Trade-Study:**
@@ -68,7 +68,11 @@
   - Candidate models: YOLOX-Tiny (default), YOLOv9-MIT with a P2 head, RTMDet-tiny.
 - [x] **Hardware thread replies** to [handoffs/2026-12-09-app-to-hardware.md](handoffs/2026-12-09-app-to-hardware.md) — Round 1 (00:33 PST) & **Round 2 (01:48 PST)**: folded all 9 vision/thermal/firmware items into V8.3 CAD (`Z_cam ≈ 0.435 m @ 15°` upright + `0°/+5°/-21°` detents, keyed `LandscapeRight` hood w/ `4 mm` dust baffle & `>=55°` lens cone, matte-black TPU, `±150 mm` funnel flare, `4×` TPU arch damper grommets, ESP32 pin map synced).
 - [ ] **Which iPhone model(s)** the user will test on.
-- [x] **Complete V8.6-R MVP Stress-Tested Closed-Box + Edge-Hardened CAD & 6-Plate X1C STLs DONE (2026-12-09):** Stress-tested frame rigidity *without the bin* (`6` load cases) and caught severe open-ladder torsion (`6.91°` @ 1g) + `18 Hz` neck bounce; upgraded to **2 closed-box Bredt-Batho torque beams** (`rear_torque_bulkhead` + `front_torque_beam`), **`40 mm`-tall `mvp_front_deck` walls**, and **`5.0 mm` pod bolt pads** → **`25.2×` torsional stiffness (`0.27°` / `1.07 mm` @ 1g)**, **`70.4 Hz` vertical camera mode**, and **`13.4×` racking SF**! All **24 unique STLs** (`12` Phase 1 + `12` Phase 2, **39 pieces**) CGAL-verified (`Simple: yes, Volumes: 2`, 0 supports) & **verified zero-overlap into ONLY `6` Bambu Lab X1C plates** (`1,624 g` / `~30.9 hrs` @ `0.24 mm` Draft). All 5 Round-3 edge fixes verified in `tools/sim_edge_physics.py` (`corner +34.5 mm`, `wall -44.5 mm`, `KW11=True`, `net_snag/swallow=False`, `rear_swing=223 mm`, bulkhead `205.3 mm`). **Deployed camera (`0.435 m @ -15°`) & intake offsets UNCHANGED.** See [`cad/README_X1C_PRINTING.md`](../cad/README_X1C_PRINTING.md).
+- [x] **Complete TennisBot V8.7 Zero-Clash Buildable CAD + Twin-Tip Sideways-Ski Sweeper + 7-Plate X1C STLs DONE (2026-12-10):**
+  - **Adversarial Review Fixes (`B1–B5` + `M1–M8`):** Fixed all 5 physical blockers from the 2-agent review of V8.6-R (`1"` PU swivel casters in `Ø46 mm` cutouts under open-top arches; `Ø39 mm` inner pod motor ports for `JGB37-520`; flat `Z=14` unified deck + open nose ramp bay + outboard `KW11` pockets; raised `72 mm` `phone_arch_u` `+10.1 mm` above `P2` flaps; through-going `2× M4×240 mm` threaded rods on `front_torque_beam`), plus monolithic `135 mm`-chord cheeks, `8.3×` stiffer dual-pin `72 mm` mast, integral yoke on upright `phone_fan_hood_4010`, sealed pod floors, and M3 pulley heat-set inserts.
+  - **V8.7 Sweeper (`funnel_wing_left/right`):** `62 mm` tall (`Z = 4..66 mm`, `0.0 mm` net-square entry), `55 mm` twin-tip flat sideways skis at `Y = ±136 mm` (`272 mm` front width < `392 mm` tires), root fairing closing the ball-trap pocket to `X = 268`, `4.0 mm` forward-swept cantilevered funnel leaf (`~2.4 N @ 60 mm`, true inward roll slope), and `1.4 mm` pre-curved S-fold closed return ribbon (`~0.2 N`) to `KW11-3Z` striker.
+  - **Round-5 `2× VL53L1X` Mounts Built In:** Recessed `5 mm` sun-shade bosses at `X = 240, Y = ±52, Z = 105 mm` (`±6°`) + optional 3rd rear boss on `rear_torque_bulkhead` (`X = -270, Y = 0, Z = 105 mm`).
+  - **Automated CAD Gate (`tools/check_cad_v87.py`):** **19/19** exact OpenSCAD 3D CSG checks **`0.00 mm³`**, exact camera lens **`(143.8, 52.0, 437.3) mm @ -15.0°` upright**, **24/24** unique STLs (`41` pieces) CGAL-verified (`Simple: yes, Volumes: 2`, `minZ = 0.00 mm`, zero supports), strict `≥ 4 mm` auto-packed into **`7` X1C plates** (`1,464 g` PETG / `1,282 g` ASA dark + White PETG + TPU; `~44.6 h @ 0.4 mm` / `~33.0 h @ 0.6 mm`). Honest no-bin torsion stiffness: `~176–198 N·m/rad` (`~0.6° @ 1g`); realistic basket capacity: `18–21 balls` (`≤ 208×308×116 mm`). Round 5 Hardware Reply appended to [`memory/handoffs/2026-12-09-app-to-hardware.md`](handoffs/2026-12-09-app-to-hardware.md). See [`cad/README_X1C_PRINTING.md`](../cad/README_X1C_PRINTING.md).
 
 ## Post-MVP Backlog (Optional Features)
 - **Sideline / Net-Post Shot-Shape Recording Mode** *(requested 2026-12-09)*:
@@ -78,8 +82,8 @@
 - **Return-to-Cart (`tennis_cart` class) & Android LiteRT port** (deferred post-MVP per ADR-0006).
 
 ## Next Actions
-1. App/Firmware thread (`794875b5`): sync updated **`funnel_half_width_m = 0.150`** & default upright **`Z_cam = 0.435 m @ 15°`** from Round 2 reply into `protocol/tennisbot_spec.json` (`tools/sync_spec.py`) when ready.
-2. User physical bring-up: order Phase 1 BOM (~$21), print Stage 1 (Plates 1, 2, 4, 7 in `cad/README_X1C_PRINTING.md`) on Bambu Lab X1C, pass 50-ball pickup gate (`>= 95%` @ 10.0 V), then print Stage 2 (Plates 3, 5, 6) & run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
+1. App/Firmware thread (`794875b5`): review V8.7 Round 5 Hardware Reply (`funnel_half_width_m = 0.136`, exact lens `(143.8, 52.0, 437.3) @ -15.0°`, `intake_forward_offset_m = 0.179`, `ramp_lip_forward_offset_m = 0.062`, `default_basket_capacity = 20`, Round-5 `VL53L1X` mounts shipped) and sync `protocol/tennisbot_spec.json` (`tools/sync_spec.py`) when ready.
+2. User physical bring-up: order Phase 1 BOM (`~$27–$42`, see `docs/BOM_SHOPPING_LIST.md`), print Stage 1 (`Plates 1, 2, 4, 5, 7` in `cad/README_X1C_PRINTING.md`) on Bambu Lab X1C, pass 50-ball pickup gate (`>= 95%` @ 10.0 V), then print Stage 2 (`Plates 3, 6`) & run Gate 0a iPhone court test (`docs/bringup-checklist.md`).
 
 ## Recent Session Handoffs
 - [2026-12-09-iterations-17-to-20.md](sessions/2026-12-09-iterations-17-to-20.md) — Iterations 17–20: standalone iPhone Court Vision Test (live preview, dual-landscape sync, 320×240 BT.601-calibrated YCbCr ball detector, universal raw YOLOX Core ML + NMS decoder, funnel corridor HUD, voice coaching, unsigned `.ipa` CI artifact) + Round 2 Hardware Feedback (`794875b5-bb2b-42a3-8571-e12f8eed8f56`).

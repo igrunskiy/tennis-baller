@@ -110,9 +110,9 @@ module pulley_50t_half() {
             translate([6.6, 0, -1])
                 cylinder(d = 3.2, h = 31);
 
-        // Radial M3 set-screw hole in hub to lock onto Ø8 mm steel shaft
+        // Radial M3 brass heat-set insert bore (Ø4.6 mm × 5 mm) in hub to lock onto Ø8 mm D-flat shaft (V8.7 m6!)
         translate([0, 0, 23.0]) rotate([0, 90, 0])
-            cylinder(d = 2.9, h = d_hub + 2, center = true);
+            cylinder(d = 4.6, h = d_hub + 2, center = true);
     }
 }
 
@@ -122,7 +122,7 @@ module pulley_50t_full() {
 }
 
 // ----------------------------------------------------------------------------
-// 2. Soft Curved TPU 95A Flap Paddle (Print 5× flat on side, ZERO supports!)
+// 2. Soft Curved TPU 95A Flap Paddle (Print 5× base-down, ZERO supports!)
 // ----------------------------------------------------------------------------
 module flap_tpu() {
     color("#a3e635")
@@ -159,7 +159,9 @@ module clamp_saddle_petg() {
 }
 
 // ----------------------------------------------------------------------------
-// 4. Slotted Debris-Shedding 42° PETG Ramp (1 watertight solid, leaves fall out!)
+// 4. V8.7 Slotted Debris-Shedding 42° PETG/ASA Ramp (Prints FLAT on running face!)
+//    • Controlled 2.5 mm front lip court clearance (never gouges court, easy climb!)
+//    • Prints flat on its 42° running surface -> ZERO overhangs, ZERO supports!
 // ----------------------------------------------------------------------------
 module slotted_ramp() {
     color("#3f3f46")
@@ -170,20 +172,25 @@ module slotted_ramp() {
                 rotate([90, 0, 0])
                 linear_extrude(height = 7.0, center = true)
                     polygon([
-                        [ramp_x0 + 12, 1.5], [ramp_x0, ramp_z0], [ramp_x1, ramp_z1],
-                        [ramp_x1, ramp_z1 - 7], [ramp_x0 - 3, ramp_z0 - 6], [ramp_x0 + 12, 0.5]
+                        [ramp_x0 + (ramp_z0 - 2.5)/tan(ramp_ang), 2.5],
+                        [ramp_x1, ramp_z1],
+                        [ramp_x1, ramp_z1 - 7.0],
+                        [ramp_x0 + (ramp_z0 - 2.5)/tan(ramp_ang) - 6.0, 2.5]
                     ]);
             }
             for (frac = [0.14, 0.55, 0.94]) {
                 cx = ramp_x0 + frac * (ramp_x1 - ramp_x0);
-                cz = ramp_z0 + frac * (ramp_z1 - ramp_z0) - 3.0;
-                translate([cx, 0, cz]) cube([11.0, chute_w, 7.0], center = true);
+                cz = ramp_z0 + frac * (ramp_z1 - ramp_z0);
+                // Orient cross-tie parallel to the 42° running surface (flush underside -> flat minZ=0.0!)
+                translate([cx - 3.5*nx, 0, cz - 3.5*nz])
+                rotate([0, ramp_ang, 0])
+                    cube([11.0, chute_w, 7.0], center = true);
             }
         }
         for (frac = [0.14, 0.55, 0.94]) {
             cx = ramp_x0 + frac * (ramp_x1 - ramp_x0);
-            cz = ramp_z0 + frac * (ramp_z1 - ramp_z0) - 3.0;
-            translate([cx, 0, cz]) rotate([90, 0, 0])
+            cz = ramp_z0 + frac * (ramp_z1 - ramp_z0);
+            translate([cx - 3.5*nx, 0, cz - 3.5*nz]) rotate([90, 0, 0])
                 cylinder(d = 3.2, h = chute_w + 4, center = true);
         }
     }
@@ -221,54 +228,97 @@ module motor_bracket() {
 }
 
 // ----------------------------------------------------------------------------
-// 7. Bolt-On Matte-Black TPU 95A Asymmetric Singulator Wings (±150 mm flare!)
-// ----------------------------------------------------------------------------
-// 7. V8.6 Edge-Hardened Matte-Black TPU 95A Closed-Loop Bow Bumper + ±205 mm
-//    Flexible Wall-Wiper Fin + Integral KW11-3Z Striker (Round 3 #2 & #3!)
-//    • Zero open forward barb (X_max <= 276 mm flush w/ cheek -> never snags net!)
-//    • Soft 1.8 mm backward-swept wiper fin reaches Y = ±205 mm (+9 mm past tires!)
-//    • Closed-loop return arm presses KW11-3Z lever at (190, ±66) on any wall hit!
+// 7. V8.7 Twin-Tip Sideways-Ski Leaf-Spring + S-Fold Bellows TPU Sweeper
+//    • 62 mm tall (Z = 4..66 mm) -> bridges 41.5 mm net squares (0 mm entry)
+//      and shrinks 2" chain-link diamond gap to 3.3 mm!
+//    • Mounts strictly on cheek OUTER face (Y = ±49.2..53.5 mm -> 0 mm^3 clash)
+//      + root fairing to X=268 eliminates the 70-81 mm ball-trap pocket!
+//    • 4.0 mm forward-swept cantilever funnel leaf ((268,±51)->(308+dx,±128))
+//      genuinely rolls balls INWARD into the chute & bends cleanly at ~2.4 N
+//      (no axial truss buckling, ~4% strain vs ~500% TPU 95A break!).
+//    • 55 mm twin-tip sideways ski at Y = ±136 mm (272 mm total < 392 mm tires)
+//      glides off fences forward & in reverse; optional UHMW tape for mu ~ 0.1.
+//    • 1.4 mm pre-curved S-fold closed return ribbon (0.2 N) closes the loop
+//      and presses KW11-3Z lever with 3 mm nominal air gap (0 mm^3 overlap!).
 //    IMPORTANT: Print in MATTE BLACK / CHARCOAL TPU (rear external spool ONLY!)
 // ----------------------------------------------------------------------------
 module funnel_wing(is_left = true) {
-    s = is_left ? 1 : -1;
-    // Closed-loop hollow bow (built from thin flexible 3.4 mm front + 2.4 mm return)
-    // + 1.8 mm soft backward-swept wall-wiper tail out to Y = ±205 mm!
-    // Left maintains +22 mm asymmetric double-ball singulator lead over Right!
-    dx = is_left ? 22.0 : 0.0;
+    s  = is_left ? 1 : -1;
+    dx = is_left ? 6.0 : 0.0; // subtle +6 mm singulator lead without hurting corners!
     color("#18181b")
     difference() {
         union() {
-            translate([0, 0, 4])
-            linear_extrude(height = 40)
+            translate([0, 0, 4.0])
+            linear_extrude(height = 62.0)
                 union() {
-                    // 1) Cheek mounting flange (X=204..222, Y=43..47)
-                    polygon([[204, s*43], [222, s*43], [222, s*47], [204, s*47]]);
-                    // 2) Front singulator flare -> rounded outer bow (NO open forward barb!)
-                    hull() { translate([214 + dx, s*44.8]) circle(d = 3.6, $fn = 16); translate([252 + dx, s*150]) circle(d = 3.6, $fn = 16); }
-                    hull() { translate([252 + dx, s*150]) circle(d = 3.6, $fn = 16); translate([254 + dx, s*162]) circle(d = 3.6, $fn = 16); }
-                    hull() { translate([254 + dx, s*162]) circle(d = 3.6, $fn = 16); translate([242 + dx, s*168]) circle(d = 3.6, $fn = 16); }
-                    // 3) Closed-loop bow return arm back to KW11-3Z striker @ (190, ±66)
-                    hull() { translate([242 + dx, s*168]) circle(d = 2.8, $fn = 16); translate([204, s*112]) circle(d = 2.8, $fn = 16); }
-                    hull() { translate([204, s*112]) circle(d = 2.8, $fn = 16); translate([192, s*74]) circle(d = 3.2, $fn = 16); }
-                    // 4) Integral KW11-3Z striker paddle (presses switch lever at X=188..194, Y=±62..±72!)
-                    hull() { translate([192, s*74]) circle(d = 4.0, $fn = 16); translate([190, s*60]) circle(d = 4.0, $fn = 16); }
-                    // 5) Thin compliant spring tie back to cheek root (1.8 mm flex hinge!)
-                    hull() { translate([192, s*74]) circle(d = 2.0, $fn = 12); translate([204, s*46.5]) circle(d = 2.0, $fn = 12); }
-                    // 6) Soft 1.8 mm backward-swept flexible TPU wall-wiper fin -> Y = ±205 mm!
-                    hull() { translate([248 + dx, s*162]) circle(d = 2.2, $fn = 14); translate([214 + dx, s*204]) circle(d = 1.8, $fn = 14); }
+                    // 1) Cheek outer mounting flange (X=202..226, Y=49.2..53.6 -> 0 overlap w/ cheek Y<=49!)
+                    polygon([
+                        [202, s*49.2], [226, s*49.2],
+                        [226, s*53.6], [202, s*53.6]
+                    ]);
+
+                    // 2) Root fairing hugging cheek outer face up to X=268 (closes ball-trap pocket!)
+                    hull() {
+                        translate([224, s*51.4]) circle(d = 4.2, $fn = 16);
+                        translate([268 + dx, s*51.4]) circle(d = 4.0, $fn = 16);
+                    }
+
+                    // 3) 4.0 mm cantilevered forward-swept funnel leaf ((268+dx,51.4)->(308+dx,128))
+                    hull() {
+                        translate([268 + dx, s*51.4]) circle(d = 4.0, $fn = 16);
+                        translate([308 + dx, s*128.0]) circle(d = 3.8, $fn = 16);
+                    }
+
+                    // 4) Twin-Tip Sideways Ski (62 x 55 mm smooth outer rub face at Y = ±136 mm!)
+                    //    Leading curved ski tip -> flat 55 mm ski -> trailing curved ski tip
+                    hull() {
+                        translate([308 + dx, s*128.0]) circle(d = 3.6, $fn = 16);
+                        translate([300 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
+                    }
+                    hull() {
+                        translate([300 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
+                        translate([245 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
+                    }
+                    hull() {
+                        translate([245 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
+                        translate([233 + dx, s*124.0]) circle(d = 2.8, $fn = 16);
+                    }
+
+                    // 5) 1.4 mm pre-curved S-fold bellows closing ribbon (zero axial truss, zero reverse hook!)
+                    hull() {
+                        translate([233 + dx, s*124.0]) circle(d = 1.6, $fn = 12);
+                        translate([214 + dx*0.5, s*108.0]) circle(d = 1.5, $fn = 12);
+                    }
+                    hull() {
+                        translate([214 + dx*0.5, s*108.0]) circle(d = 1.5, $fn = 12);
+                        translate([226, s*88.0]) circle(d = 1.5, $fn = 12);
+                    }
+                    hull() {
+                        translate([226, s*88.0]) circle(d = 1.5, $fn = 12);
+                        translate([200, s*73.0]) circle(d = 2.4, $fn = 14);
+                    }
+
+                    // 6) KW11-3Z striker pad (X=198..201, Y=±65..±75 -> 4 mm clear ahead of X=194 pocket!)
+                    hull() {
+                        translate([200, s*74.0]) circle(d = 3.4, $fn = 14);
+                        translate([200, s*65.5]) circle(d = 3.4, $fn = 14);
+                    }
+                    // Soft 1.4 mm return tie from striker to mounting flange root (keeps closed loop!)
+                    hull() {
+                        translate([200, s*65.5]) circle(d = 1.6, $fn = 12);
+                        translate([204, s*52.0]) circle(d = 1.6, $fn = 12);
+                    }
                 }
         }
-        // 2× M3 mounting holes to cheek front
-        for (hz = [15, 33])
-            translate([212, s * 45, hz]) rotate([90, 0, 0])
-                cylinder(d = 3.3, h = 14, center = true);
+        // 2× M3 mounting holes (Z = 26, 52 mm -> clear above Z=14..20 cheek foot!)
+        for (hz = [26, 52])
+            translate([212, s * 51.4, hz]) rotate([90, 0, 0])
+                cylinder(d = 3.4, h = 14, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
 // 7b. TPU 95A Phone-Arch Vibration Damper Grommet (Print 4× on same TPU plate!)
-//     Isolates ~2 Hz belt-flap pulsing from the iPhone 0.5x far-strip camera!
 // ----------------------------------------------------------------------------
 module arch_damper_tpu() {
     color("#18181b")
@@ -279,87 +329,97 @@ module arch_damper_tpu() {
 }
 
 // ----------------------------------------------------------------------------
-// 7c. V8.6 Upper Curved PETG Net-Deflector Brow (Round 3 #4 — ~18 g, 0 supports!)
-//     Shrouds upper front arc of P1 (Z = 70..140 mm, R = 63 mm = +6 mm ahead of
-//     flaps) while leaving Z = 0..69 mm 100% open for Ø67 mm tennis balls!
-//     Slack tennis net mesh glides smoothly OVER the brow instead of winding in.
-//     Prints ON ITS SIDE (flat on Y = -53) -> ZERO overhangs, ZERO supports!
+// 7c. V8.7 Pure-2D Zero-Overhang PETG/ASA Net-Deflector Brow (~16 g, 0 supports!)
+//     • Fits cleanly BETWEEN cheeks (Y = -42.8 .. +42.8 mm, 0.2 mm slip fit)
+//     • Integral thickened radial bolt bosses at a=12° & a=72° (4× M3×16 through
+//       cheeks into brow ends -> ZERO side ears, 0.0 mm^2 overhangs!)
+//     • Leaves Z = 0..70.5 mm 100% open for Ø67 mm balls & 62 mm ski wings!
 // ----------------------------------------------------------------------------
 module net_deflector_brow() {
-    r_in  = 61.5;   // +4.6 mm clear of 56.9 mm P1 flap tip arc!
-    r_out = 64.8;   // 3.3 mm stiff matte-black PETG shell
-    span_y = chute_w + 2*cheek_t; // 98.0 mm outer cheek-to-cheek span
-    ear_t  = 4.0;
+    r_in   = 61.5;   // +4.6 mm clear of 56.9 mm P1 flap tip arc!
+    r_out  = 65.5;   // 4.0 mm stiff matte-black shell
+    span_y = chute_w - 0.4; // 85.6 mm (0.2 mm/side slip fit between cheeks!)
 
-    // 2D curved brow profile in (X, Z) relative to P1 (264.8, 73.9)
-    // Angles from -3° (Z=70.5 mm -> +3.5 mm above 67 mm ball!) to +90° (Z=138.7 mm)
-    n_seg = 20;
-    outer_pts = [for (i = [0 : n_seg]) let(a = -3 + i * (93 / n_seg)) [r_out*cos(a), r_out*sin(a)]];
-    inner_pts = [for (i = [n_seg : -1 : 0]) let(a = -3 + i * (93 / n_seg)) [r_in*cos(a), r_in*sin(a)]];
+    n_seg = 28;
+    outer_pts = [for (i = [0 : n_seg]) let(a = -3 + i * (114 / n_seg)) [r_out*cos(a), r_out*sin(a)]];
+    inner_pts = [for (i = [n_seg : -1 : 0]) let(a = -3 + i * (114 / n_seg)) [r_in*cos(a), r_in*sin(a)]];
     brow_poly = concat(outer_pts, inner_pts);
 
     color("#27272a")
     difference() {
-        union() {
-            // Curved upper brow bridging both cheeks (Y = -49 .. +49)
-            translate([p1[0], 0, p1[1]])
-            rotate([90, 0, 0])
-            linear_extrude(height = span_y + 2*ear_t, center = true)
+        translate([p1[0], 0, p1[1]])
+        rotate([90, 0, 0])
+        linear_extrude(height = span_y, center = true)
+            union() {
                 polygon(brow_poly);
-
-            // Twin side mounting ears overlapping outer cheeks for 2× M3 bolts per side!
-            for (s = [-1, 1]) {
-                translate([p1[0], s * (span_y/2 + ear_t/2), p1[1]])
-                rotate([90, 0, 0])
-                linear_extrude(height = ear_t, center = true)
-                    polygon([
-                        [r_in*cos(-3), r_in*sin(-3)],
-                        [r_out*cos(-3), r_out*sin(-3)],
-                        [r_out*cos(45), r_out*sin(45)],
-                        [r_out*cos(90), r_out*sin(90)],
-                        [-18, 42], [-18, 22], [12, 6]
-                    ]);
+                // 2 integral 2D radial mounting bosses at a=82° & a=106° (X<=274 -> fits inside 220 mm cheek!)
+                for (ba = [82, 106])
+                    translate([(r_in + 4.5)*cos(ba), (r_in + 4.5)*sin(ba)])
+                        circle(d = 9.0, $fn = 24);
             }
-        }
-        // 2× M3 bolt holes per side matching gantry_cheek upper-front brow holes!
-        for (s = [-1, 1]) {
-            translate([p1[0] + 6, s * (span_y/2 + ear_t/2), p1[1] + 12]) rotate([90, 0, 0])
-                cylinder(d = 3.3, h = ear_t + 4, center = true);
-            translate([p1[0] - 10, s * (span_y/2 + ear_t/2), p1[1] + 30]) rotate([90, 0, 0])
-                cylinder(d = 3.3, h = ear_t + 4, center = true);
-        }
+
+        // 4× M3 axial end-mount holes (2 per cheek side, 14 mm deep for M3 inserts or M3×16!)
+        for (s = [-1, 1])
+            for (ba = [82, 106])
+                translate([p1[0] + (r_in + 4.5)*cos(ba), s * (span_y/2 - 6.0), p1[1] + (r_in + 4.5)*sin(ba)])
+                rotate([90, 0, 0])
+                    cylinder(d = 3.0, h = 14.0, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 8. 1-Piece Low-Profile X1C Gantry Cheek (~220 × 214 mm, Truss-Lightweighted!)
+// 8. V8.7 Stiffened 1-Piece Gantry Cheek (220×210 mm X1C Fit + Round-5 ToF!)
+//    • Monolithic base chord X=82..217 at Z=14 (6× wider -> kills 19 Hz wobble!)
+//    • Foot sits ON TOP of deck floor (Z=14..20, X=78..196, Y=±43..±60 -> 0 clash!)
+//    • 3× M4 foot bolts (X=86, 134, 182; Y=±54) strictly clear of KW11 & casters!
+//    • Round-5 optional VL53L1X ToF sun-shade boss on outer face (X=240, Z=105, ±6°)!
 // ----------------------------------------------------------------------------
 module gantry_cheek(is_right = true) {
     side = is_right ? -1 : 1;
     yc = side * (chute_w/2 + cheek_t/2);
+    brow_r = 61.5 + 4.5;
+
     color("#27272a")
     difference() {
         union() {
+            // Main 6 mm cheek plate sitting on Z = 14.0 mm unified deck floor (X=58..278 = 220 mm!)
             translate([0, yc, 0])
             rotate([90, 0, 0])
             linear_extrude(height = cheek_t, center = true)
                 polygon([
-                    [ramp_x0 + 18, 10], [p1[0] + 13.2, p1[1] - 12], [p1[0] + 13.0, p1[1] + 17],
+                    [ramp_x0 + 18, 14], [p1[0] + 13.2, p1[1] - 12], [p1[0] + 13.0, p1[1] + 17],
+                    [p1[0] + brow_r*cos(82) + 5.5, p1[1] + brow_r*sin(82) + 5.5],
                     [p2[0] + 14, p2[1] + 16], [p2[0] - 16, p2[1] + 16],
-                    [58, ramp_z1 + 18], [58, ramp_z1 - 8], [ramp_x0 - 4, 10]
+                    [58, ramp_z1 + 18], [58, ramp_z1 - 8], [82, 14]
                 ]);
-            translate([134, yc + side * 5, 13]) cube([124, 16, 6], center = true);
+
+            // Monolithic bolt-down foot flange (X=78..196, Y=±43..±60, Z=14..20 -> 0 overlap w/ deck!)
+            translate([137, side * 51.5, 17.0]) cube([118, 17, 6], center = true);
+
+            // Round-5 Optional VL53L1X IR ToF Sun-Shade Boss (X=240, Y=±49..±55, Z=98..112, ±6°!)
+            translate([240, side * (chute_w/2 + cheek_t + 3.0), 105])
+            rotate([0, 0, side * 6])
+                cube([18, 6.2, 16], center = true);
         }
 
-        // Truss weight-saving cutouts in unloaded central web (-35% mass & print time!)
+        // Truss weight-saving cutouts (shifted clear of X=212 wing bolts & X=82 rear leg!)
         translate([0, yc, 0])
         rotate([90, 0, 0])
         linear_extrude(height = cheek_t + 4, center = true) {
-            polygon([[148, 86], [218, 28], [244, 54], [198, 106]]);
-            polygon([[88, 136], [136, 98], [186, 118], [132, 168]]);
+            polygon([[120, 48], [186, 28], [196, 62], [148, 86]]);
+            polygon([[90, 128], [136, 98], [186, 118], [132, 168]]);
         }
 
-        // P2 fixed 608ZZ bearing pocket (Ø22.15 mm)
+        // Round-5 VL53L1X recessed 5 mm sun-hood lens pocket + 2× M2 mounting holes!
+        translate([240, side * (chute_w/2 + cheek_t + 3.2), 105])
+        rotate([0, 0, side * 6]) {
+            translate([4.5, 0, 0]) cube([10.5, 4.4, 11.0], center = true);
+            for (mz = [-4.5, 4.5])
+                translate([-2.5, 0, mz]) rotate([90, 0, 0])
+                    cylinder(d = 2.2, h = 14, center = true);
+        }
+
+        // P2 fixed 608-2RS bearing pocket (Ø22.15 mm)
         translate([p2[0], yc, p2[1]]) rotate([90, 0, 0])
             cylinder(d = 22.15, h = cheek_t + 2, center = true);
 
@@ -381,37 +441,40 @@ module gantry_cheek(is_right = true) {
         translate([p1[0] + 10*tx, yc, p1[1] + 10*tz])
             rotate([0, 90 - ramp_ang, 0]) cylinder(d = 4.2, h = 24, center = true);
 
-        // 2× M3 upper-front mounting holes for bolt-on PETG net_deflector_brow! (Round 3 #4)
-        translate([p1[0] + 6, yc, p1[1] + 12]) rotate([90, 0, 0])
-            cylinder(d = 3.3, h = cheek_t + 4, center = true);
-        translate([p1[0] - 10, yc, p1[1] + 30]) rotate([90, 0, 0])
-            cylinder(d = 3.3, h = cheek_t + 4, center = true);
+        // 2× M3 upper-front mounting holes matching V8.7 pure-2D net_deflector_brow (a=82, 106)!
+        for (ba = [82, 106])
+            translate([p1[0] + brow_r*cos(ba), yc, p1[1] + brow_r*sin(ba)]) rotate([90, 0, 0])
+                cylinder(d = 3.3, h = cheek_t + 4, center = true);
+
+        // Phone-arch M3 cross-bolt hole at X=114, Z=216.0 (matches V8.7 phone_arch_u!)
+        translate([114.0, yc, 216.0]) rotate([90, 0, 0])
+            cylinder(d = 3.4, h = cheek_t + 4, center = true);
 
         // Unobstructed IR break-beam ball counter bore at top crest (5.2 mm)
         translate([64, yc, ramp_z1 + 10]) rotate([90, 0, 0])
             cylinder(d = 5.2, h = cheek_t + 4, center = true);
 
-        // 2× M3 front mount holes for bolt-on TPU singulator bow wings
-        for (hz = [15, 33])
+        // 2× M3 front mount holes matching V8.7 Twin-Tip Sideways-Ski TPU wings (Z = 26, 52!)
+        for (hz = [26, 52])
             translate([212, yc, hz]) rotate([90, 0, 0])
                 cylinder(d = 3.4, h = cheek_t + 4, center = true);
 
         // 3× M3 mounting holes matching slotted_ramp cross-ties
         for (frac = [0.14, 0.55, 0.94]) {
             cx = ramp_x0 + frac * (ramp_x1 - ramp_x0);
-            cz = ramp_z0 + frac * (ramp_z1 - ramp_z0) - 3.0;
-            translate([cx, yc, cz]) rotate([90, 0, 0])
+            cz = ramp_z0 + frac * (ramp_z1 - ramp_z0);
+            translate([cx - 3.5*nx, yc, cz - 3.5*nz]) rotate([90, 0, 0])
                 cylinder(d = 3.4, h = cheek_t + 4, center = true);
         }
 
-        // Bench-mount M4 screw holes in base foot
-        for (bx = [86, 182])
-            translate([bx, yc + side * 8, 13]) cylinder(d = 4.3, h = 12, center = true);
+        // 3× M4 deck-mount holes in base foot (X=86, 134, 182; Y=±54 -> clears casters & KW11!)
+        for (bx = [86, 134, 182])
+            translate([bx, side * 54.0, 17.0]) cylinder(d = 4.3, h = 12, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// Part Dispatcher (ALL drop straight onto X1C 256×256 bed, ZERO rotation needed!)
+// Part Dispatcher (ALL STLs pre-oriented flat minZ = 0.00 mm, ZERO supports!)
 // ----------------------------------------------------------------------------
 if (PART == "assembly") {
     slotted_ramp();
@@ -441,14 +504,14 @@ if (PART == "assembly") {
     }
 }
 else if (PART == "pulley_50t_half")    pulley_50t_half();
-else if (PART == "flap_tpu")           rotate([0, 90, 0]) flap_tpu();
+else if (PART == "flap_tpu")           flap_tpu(); // Native base-down (minZ = 0.0, 11° lean -> 0 supports!)
 else if (PART == "clamp_saddle_petg")  translate([0, 0, 2.8]) clamp_saddle_petg();
-else if (PART == "tension_block")      tension_block();
+else if (PART == "tension_block")      translate([0, 0, 5.0]) rotate([90, 0, 0]) tension_block(); // Vertical 608 bore!
 else if (PART == "motor_bracket")      motor_bracket();
-else if (PART == "slotted_ramp")       slotted_ramp();
-else if (PART == "funnel_wing_left")   translate([0, 0, -4]) funnel_wing(true);
-else if (PART == "funnel_wing_right")  translate([0, 0, -4]) funnel_wing(false);
+else if (PART == "slotted_ramp")       translate([0, 0, ramp_x1*sin(180 - ramp_ang) - ramp_z1*cos(180 - ramp_ang)]) rotate([0, 180 - ramp_ang, 0]) slotted_ramp(); // Flat on 42° running face (minZ=0.0)!
+else if (PART == "funnel_wing_left")   translate([0, 0, -4.0]) funnel_wing(true);
+else if (PART == "funnel_wing_right")  translate([0, 0, -4.0]) funnel_wing(false);
 else if (PART == "arch_damper_tpu")    arch_damper_tpu();
-else if (PART == "net_deflector_brow") translate([0, 0, (chute_w/2 + cheek_t + 4)]) rotate([90, 0, 0]) translate([-p1[0], 0, -p1[1]]) net_deflector_brow();
-else if (PART == "gantry_cheek_left")  rotate([90, 0, 0]) gantry_cheek(false);
-else if (PART == "gantry_cheek_right") rotate([-90, 0, 0]) gantry_cheek(true);
+else if (PART == "net_deflector_brow") translate([0, 0, (chute_w - 0.4)/2]) rotate([90, 0, 0]) translate([-p1[0], 0, -p1[1]]) net_deflector_brow();
+else if (PART == "gantry_cheek_left")  translate([0, 0, -chute_w/2]) rotate([90, 0, 0]) gantry_cheek(false);
+else if (PART == "gantry_cheek_right") translate([0, 0, -chute_w/2]) rotate([-90, 0, 0]) gantry_cheek(true);

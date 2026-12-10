@@ -22,7 +22,7 @@ PARTS=(
   "gantry_cheek_right"
 )
 
-echo "Exporting ${#PARTS[@]} Phase 1 V8.6 Edge-Hardened STLs..."
+echo "Exporting ${#PARTS[@]} Phase 1 V8.7 STLs..."
 for p in "${PARTS[@]}"; do
   log="$(openscad -D "PART=\"$p\"" -o "$OUT/$p.stl" "$SCAD" 2>&1)"
   simple="$(echo "$log" | grep -o 'Simple:[[:space:]]*[a-z]*' | tail -1 || true)"

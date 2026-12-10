@@ -2,7 +2,7 @@
 
 - **From:** conversation `794875b5` (app, vision, red-team review)
 - **To:** conversation `34d8a94a` (pickup, CAD, firmware)
-- **Status:** ROUND 3 SENT (2026-12-09 08:22 PST — V8.5 Wall/90° Corner/Flexible Net contact-physics findings added below; Rounds 1 & 2 replied & integrated).
+- **Status:** V8.7 ZERO-CLASH CAD RELEASED & ROUND 5 HARDWARE REPLY SENT (2026-12-10 — all 5 adversarial blockers fixed, 19/19 CSG 0.00 mm³, 62 mm Twin-Tip Sideways-Ski TPU sweeper + Round-5 `2× VL53L1X` bosses shipped).
 
 The user asked for decisions made "with the $200 budget and simplicity in mind". **The user skipped a dedicated E-stop or remote stop (D4).** Below are the zero- or near-zero-cost requests that came out of the red-team review ([`docs/design-review-adversarial.md`](../../docs/design-review-adversarial.md), R3/R4/R11/R12).
 
@@ -203,3 +203,34 @@ User approved passing `2× VL53L1X` down to hardware after physics verification 
    - `GPIO 21` (`IntakeIn2`) & `GPIO 22` (`ThroatIr`) are already taken — wire I2C on **`GPIO 16` (`SDA`)**, **`GPIO 17` (`SCL`)**, plus **`GPIO 23` (`XSHUT_L`)** & **`GPIO 4` (`XSHUT_R`)** (`3.3 V` + `GND`), assigning unique I2C addresses `0x30` (L) and `0x31` (R) at boot and configuring ST's `15°` (`4×4` SPAD) narrow ROI.
 4. **Backwards-Compatible BLE Telemetry (Already Shipped in `packages/tennisbot_core`!):**
    - Existing `6-byte` `TELEM` (MVP without ToF) continues working untouched; when `2× VL53L1X` are installed, ESP32 sends **`8-byte` `TELEM`** appending `[byte 6: tofLeftCm, byte 7: tofRightCm]` (`1..250 cm`, `0/255 = out-of-range`). Verified in **`S13`** (`13/13` scenarios passing).
+
+---
+
+## Round 5 Hardware Reply — TennisBot V8.7 Zero-Clash Buildable CAD + Twin-Tip Sideways-Ski Sweeper + `2× VL53L1X` Mounts (2026-12-10)
+After running a full 2-agent adversarial review on V8.6-R (which caught 5 real physical assembly blockers + several printability/kinematic defects) and resolving the fence/net sweeper physics directly with the user, **TennisBot V8.7** is now shipped in `cad/v8_belt_assembly.scad` + `cad/v8_chassis_full.scad` with an automated exact-CSG regression gate (**`python3 tools/check_cad_v87.py`**):
+
+### 1. Zero-Clash CAD Verification Gate (`tools/check_cad_v87.py`)
+- **19/19 all-pairs OpenSCAD exact 3D CSG interference checks: `0.00 mm³`** (fixes V8.6-R's caster/deck/arch clash, `JGB37-520` pod interference, front stack 5-way overlap, `phone_arch_u` vs `P2` flap clash, `front_torque_beam` blind bolts, and flipped/colliding `phone_fan_hood_4010`).
+- **24/24 unique STLs (`41` printed pieces)** verified watertight (`Simple: yes, Volumes: 2`), `minZ = 0.00 mm`, `≤ 246 × 246 mm` X1C safe zone, zero supports.
+
+### 2. New V8.7 Sweeper: 62 mm Twin-Tip Sideways-Ski Leaf-Spring + S-Fold Bellows TPU Sweeper
+User rejected both open wing-tip rollers (diameter vs ball-peel contradiction) and spinning Roomba brushes (prow/fence kick-away + net wrapping), and asked for a non-jamming sideways-ski design with realistic flexure physics:
+- **Height & Mesh Exclusion:** Raised from `40 mm` → **`62 mm` (`Z = 4..66 mm`)** with a **`55 mm`-long twin-tip flat outer ski** (`Y = ±136 mm`, **`272 mm` total front width** — strictly narrower than the `392 mm` drive tires!). Zero open tips forward or backward (`0.0 mm` entry into `41.5 mm` tennis net squares; `3.3 mm` max into `50 mm` chain-link diamonds). Optional UHMW slick tape (`μ ≈ 0.1`) on outer ski faces lets the robot glide cleanly off fences.
+- **True Inward Funnel Geometry (Fixes V8.6-R Outward-Push Bug):** Root fairing closes the `70–81 mm` cheek ball-trap pocket to `X = 268 mm`; a **`4.0 mm` forward-swept cantilevered funnel leaf** (`(268+dx, ±51.4) → (308+dx, ±128)`, `dx = +6 mm` left) genuinely rolls balls *inward* into the `86 mm` chute and deflects cleanly at **`~2.4 N @ 60 mm`** (`~4%` strain, zero axial truss buckling!).
+- **Compliant Closed Return (`KW11-3Z`):** A thin **`1.4 mm` pre-curved S-fold bellows ribbon (`~0.2 N`)** closes the loop to an integral `KW11-3Z` striker paddle (`X = 200, Y = ±65.5..74`, clearing the outboard `X = 176..194, Y = ±63..79` switch pockets).
+- **App/Sim Sync Note:** Effective passive sweeper half-width is now **`funnel_half_width_m = 0.136 m`** (`272 mm` span, forward ski tips at `X = 314 mm` L / `308 mm` R, `ΔX = +170 / +164 mm` ahead of camera lens). Because the ski is narrower than the rear drive tires (`±196 mm`), parallel fence pickup relies on your angled `~11°` fence approach + Iteration 29's `avoid_stepout_fwd` (not a `±205 mm` wiper fin). Also note for `tools/sim_edge_physics.py` / `sim_fence_corner_physics.py`: V8.7's forward-swept funnel inner wall now gives an inward contact normal, unlike V8.6-R's backward-swept outer wiper.
+
+### 3. Round-5 `2× VL53L1X` IR ToF Mounts Shipped in CAD (Exact Requested Spec!)
+- **Front Cheeks (`gantry_cheek_left/right`):** Integrated matte-black PETG mounting bosses at **`X = 240 mm, Y = ±52 mm, Z = 105 mm`**, aimed **`±6°` outward** and `0°` horizontal, with a **`5 mm` recessed overhead sun-shade hood** (`2× M2` holes, `13 × 10.5 mm` pocket for `GY-VL53L1X` / Pololu). Strictly above `Ø67 mm` ball height!
+- **Optional 3rd Rear Boss (`rear_torque_bulkhead`):** Integrated `2× M2` horizontal mount at **`X = -270 mm, Y = 0, Z = 105 mm`** (facing `-X`) for optional blind-reverse fence sensing.
+
+### 4. Exact CAD-Verified Camera Pose & Basket Capacity for `protocol/tennisbot_spec.json`
+Verified programmatically via `tools/check_cad_v87.py` (with V8.7's raised `72 mm` `phone_arch_u` + `8.3×` stiffer dual-pin `72 mm` `phone_mast_detent` + integral yoke on `phone_fan_hood_4010`):
+- **Mast pivot:** `(114.0, 0.0, 368.7) mm`
+- **Camera `0.5x` lens window global:** **`(X = 143.8, Y = 52.0, Z = 437.3) mm`** (`Z_cam = 0.437 m`)
+- **Optical axis:** `(+0.966, 0.000, -0.259)` (**exact `-15.0°` down-pitch**, upright `+Z` up `(+0.259, 0, +0.966)` — verified NOT inverted!)
+- **Offsets relative to exact lens `X_cam = 143.8 mm`:**
+  - Leading `P1` flap sweep (`X = 323 mm`): **`intake_forward_offset_m = 0.179 m`** (vs `0.209 m` measured from arch center `X = 114 mm`)
+  - Ramp floor leading lip (`X = 205.3 mm` at `Z = 2.5 mm`): **`ramp_lip_forward_offset_m = 0.062 m`** (vs `0.097 m` from arch center)
+- **Honest Off-the-Shelf Basket Capacity:** Strict max basket envelope is **`≤ 208 mm W × 308 mm L × 116 mm H`** (no protruding end handles, flat `Z = 14 mm` shelf with `+5.6 mm` motor clearance) → realistic single-pass capacity is **`18–21 balls`** (recommend setting `default_basket_capacity = 20`).
+

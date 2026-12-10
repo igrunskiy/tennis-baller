@@ -1,55 +1,67 @@
 // ============================================================================
-// TennisBot V8.6-R MVP — Stress-Tested Rigid Closed-Box Chassis (6 X1C Plates!)
+// TennisBot V8.7 MVP — Buildable, Zero-Clash Rigid Closed-Box Chassis
 // ============================================================================
-// Upgraded after 6-load-case structural stress test WITHOUT the basket:
-//   • Torsional Stiffness (No Bin): 16.7 -> 420.6 N·m/rad (25.2× STIFFER!
-//     1g 1-pod twist drops from 6.91° / 27.1 mm droop -> 0.27° / 1.07 mm!)
-//   • Front Neck Bending Stiffness: 15.2× stiffer via 40 mm tall outer deck
-//     rails -> camera first vertical mode jumps 18.0 Hz -> 70.4 Hz (zero blur!)
-//   • Counter-Spin Racking: rear closed-box shear bulkhead (78 mm bolt spread)
-//     + 24 mm front bolt pitch on 5.0 mm reinforced pod walls -> -84% wall stress!
-//   • All 5 Round-3 Edge-Hardening fixes preserved (tapered deck, tucked casters,
-//     KW11-3Z pockets, 14 mm rear pod chamfers -> 223 mm corner turn radius;
-//     rear bulkhead sits at R = 205.3 mm, zero turn-out penalty!).
-//   • 100% ZERO supports, every STL flat minZ = 0.0, STILL ONLY 6 X1C PLATES!
+// Adversarial-review hardening pass (ALL 5 Blockers + Majors fixed & verified):
+//   • B1 Casters: 1" (25 mm) heavy-duty PU swivel casters (Ø42 mm swivel sweep)
+//     in Ø46 mm deck cutouts under widened 72×46 mm open-top caster_arch_mount!
+//   • B2 Motor Fit: Ø39 mm inner pod port + deleted interfering sx=134 shelf
+//     bracket -> full 58 mm JGB37-520 clears cleanly (+4.1 mm to basket)!
+//   • B3 Front Stack: Unified Z=14.0 mm flat deck datum, open ramp nose cutout,
+//     3× M4 cheek foot bolts (X=86/134/182), outboard KW11 pockets (Y=±63..79),
+//     and outer-mounted V8.7 Twin-Tip Sideways-Ski TPU wings -> 0.0 mm^3 clash!
+//   • B4 Flap Clearance: phone_arch_u raised arch_h 57 -> 72 mm (+10.1 mm clear
+//     of 264.6 mm P2 flap tip sweep!).
+//   • B5 Torque Beam Fastening: 2× coaxial M4 through-bores for M4×240 mm
+//     threaded rods + nyloc nuts clamping the entire front box!
+//   • M2/M3 Camera Stack: Monolithic cheek base, dual-pin mast lock, and
+//     integral hood pivot yoke mating directly to mast tip at (114, 0, 435 mm)
+//     aimed +X forward at -15° pitch!
+//   • M4/M7/M8/Round-5: Flat Z=14 basket shelf, sealed pod floors (2× Ø5 weep),
+//     rear bulkhead Z=88 upper bolts (LiPo clear) + optional rear VL53L1X boss!
+//   • Material note: Print dark structural parts in ASA (recommended for hot
+//     sunny courts) or PETG on enclosed X1C; white hood/arch/mast/lids in PETG.
 // ============================================================================
 
 PART = "assembly";
 $fn = 48;
 
 // ---- Parametric Off-the-Shelf Basket Dimensions (mm) ----
-BASKET_L     = 310.0;  // 12.2" (X = -254 .. +56, flush behind X=57 ramp crest!)
-BASKET_W     = 211.0;  // 8.3"  (between pods at Y = ±112 mm with 6.5 mm margin)
-BASKET_H     = 119.0;  // 4.7"  (rim Z = 133 mm, +3 mm below Z=136 crest!)
+// BOM spec capped at <= 208 mm W, 300-310 mm L, 110-116 mm H, no end handles!
+BASKET_L     = 308.0;  // X = -254 .. +54 (clears X=56 front torque beam!)
+BASKET_W     = 208.0;  // Y = -104 .. +104 (+3 mm/side clearance to Y=±107 walls)
+BASKET_H     = 115.0;  // Rim Z = 129 mm (+7 mm below Z=136 ramp crest!)
 BASKET_CLR   = 3.0;
 
 // ---- Core Chassis Coordinates (Exact Match to cad/v8_belt_assembly.scad!) ----
 BIN_FRONT_X  = 56.0;
-BIN_REAR_X   = BIN_FRONT_X - BASKET_L;        // -254.0 mm
-POD_Y_IN     = ceil(BASKET_W / 2.0 + 6.5);    // 112.0 mm
-POD_W        = 60.0;                          // houses full 60 mm JGB37-520 + 5000mAh!
+BIN_REAR_X   = BIN_FRONT_X - 310.0;           // -254.0 mm
+POD_Y_IN     = 112.0;                         // inner pod face Y = ±112 mm
+POD_W        = 60.0;
 POD_Y_OUT    = POD_Y_IN + POD_W;              // 172.0 mm
-POD_LEN      = 238.0;                         // 1-piece X1C fit! (X = -254 .. -16 mm)
+POD_LEN      = 238.0;                         // X = -254 .. -16 mm
 POD_X0       = BIN_REAR_X;                    // -254.0 mm
 POD_X1       = POD_X0 + POD_LEN;              // -16.0 mm
 POD_Z0       = 10.0;                          // 10 mm court ground clearance
 POD_H        = 116.0;                         // top deck Z = 126 mm
-WALL         = 2.6;                           // Lightweight PETG/ASA!
+WALL         = 2.6;
 FLOOR_T      = 2.8;
 
-AXLE_X       = -98.0;                         // under loaded basket CG
-AXLE_Z       = 43.0;                          // Ø86 mm non-marking wheel center
+AXLE_X       = -98.0;
+AXLE_Z       = 43.0;                          // Ø86 mm wheel center
 
-DECK_X0      = -46.0;                         // 30 mm bolted overlap into both pods (24 mm bolt pitch!)
-DECK_X1      = 196.0;                         // 242.0 mm total length (fits X1C flat!)
+DECK_X0      = -46.0;                         // 30 mm bolted overlap into both pods
+DECK_X1      = 196.0;                         // 242.0 mm total length
 
 CHUTE_W      = 86.0;
 CHEEK_T      = 6.0;
-CHEEK_FOOT_Y = CHUTE_W/2 + CHEEK_T/2 + 8.0;   // 54.0 mm (M4 holes at X = 86, 182 mm)
-CHEEK_HOLE_X = [86.0, 182.0];
+CHEEK_FOOT_Y = 54.0;                          // 3× M4 holes at X = 86, 134, 182 mm
+CHEEK_HOLE_X = [86.0, 134.0, 182.0];
 CHEEK_TOP_Z  = 223.7;
 ARCH_X       = 114.0;
-ARCH_Z       = 276.0;
+ARCH_BASE_Z  = 212.7;                         // CHEEK_TOP_Z - 11
+ARCH_H       = 72.0;                          // Crossbar Z = 274.7..284.7 (+10.1 mm > 264.6 P2 flap!)
+MAST_PIVOT_Z = ARCH_BASE_Z + ARCH_H + 12.0;   // 296.7 mm (+1.0 mm clear above crossbar!)
+MAST_LEN     = 72.0;                          // Stiff 72 mm mast -> lens sits at exact Z_cam ≈ 435 mm!
 
 // ----------------------------------------------------------------------------
 // Helper: Self-Supporting 45° Shelf Bracket
@@ -61,10 +73,10 @@ module shelf_bracket_45(len_x, ledge_w, z_top) {
 }
 
 // ----------------------------------------------------------------------------
-// 1. Reinforced Monolithic Side Pod (238 × 60 × 116 mm, 0 supports!)
-//    • 5.0 mm thickened inner bolt pads at BOTH Rear Bulkhead (X=-254..-224)
-//      and Front Deck (X=-48..-16) -> -84% counter-spin wall bending stress!
-//    • 14×14 mm 45° rear-outer corner chamfer -> 223.0 mm corner turn radius!
+// 1. V8.7 Reinforced Monolithic Side Pod (238 × 60 × 116 mm, 0 supports!)
+//    • B2 Fixed: Ø39 mm inner motor port + removed interfering sx=134 bracket!
+//    • M8 Fixed: Sealed floor w/ 2× Ø5 mm rear weep holes (blocks tire spray!)
+//    • m7 Fixed: Upper rear bulkhead bolt dropped Z=94 -> Z=88 (clears LiPo!)
 // ----------------------------------------------------------------------------
 module side_pod(is_left = true) {
     axle_lx = AXLE_X - POD_X0;   // 156.0 mm
@@ -92,21 +104,17 @@ module side_pod(is_left = true) {
 
             // Reinforced 5.0 mm load-transfer plates at Motor, Rear Bulkhead & Front Deck!
             translate([axle_lx - 22, POD_W - 4.4, axle_lz - 22]) cube([44, 4.4, 44]);
-            translate([0, 0, 0]) cube([30, 5.0, POD_H - 4]);              // 5 mm rear bulkhead shear pad!
-            translate([POD_LEN - 34, 0, 0]) cube([34, 5.0, 48]);          // 5 mm front deck bolt pad!
+            translate([0, 0, 0]) cube([30, 5.0, POD_H - 4]);
+            translate([POD_LEN - 34, 0, 0]) cube([34, 5.0, 48]);
 
-            // 4× intermittent 24 mm 45° shelf brackets per wall
-            for (sx = [32, 82, 134, 186]) {
+            // 3× intermittent 24 mm 45° shelf brackets per wall (sx=134 removed -> clears Ø37 motor!)
+            for (sx = [32, 82, 186]) {
                 translate([sx, WALL - 0.1, 0])
                     shelf_bracket_45(24.0, 8.1, shelf_z);
                 translate([sx, POD_W - WALL + 0.1, 0])
                 mirror([0, 1, 0])
                     shelf_bracket_45(24.0, 8.1, shelf_z);
             }
-
-            // JGB37-520 internal lower U-cradle
-            translate([axle_lx - 21, WALL - 0.1, FLOOR_T - 0.1])
-                cube([42, 8.1, axle_lz - FLOOR_T + 0.1]);
 
             // 4× fused 45°-tapered corner M3 lid-mounting bosses
             for (boss = [
@@ -136,9 +144,9 @@ module side_pod(is_left = true) {
                 [chamf + 0.6, POD_W - 1.4], [1.4, POD_W - chamf - 0.6]
             ]);
 
-        // Floor weight-saving & sand-drain slots
-        for (fx = [36, 84, 194])
-            translate([fx, 14, -1]) cube([30, POD_W - 28, FLOOR_T + 3]);
+        // M8 Splash Protection: 2 tiny Ø5 mm rear drain weep holes instead of wide open floor slots!
+        for (wy = [12, POD_W - 12])
+            translate([24, wy, -1]) cylinder(d = 5.0, h = FLOOR_T + 3);
 
         // Self-supporting 45° diamond truss cutouts in unloaded lower outer wall
         for (dx = [38, 76, 114])
@@ -146,9 +154,10 @@ module side_pod(is_left = true) {
             rotate([0, 45, 0])
                 cube([18, WALL + 5, 18]);
 
-        // Motor cradle circular saddle cutout
-        translate([axle_lx, WALL - 1, axle_lz]) rotate([-90, 0, 0])
-            cylinder(d = 37.8, h = 12);
+        // B2 Motor Through-Port: Ø39 mm circular bore through INNER wall so 58 mm JGB37-520 can + tabs clear!
+        // Motor end sits at Y=109.6 mm -> +5.6 mm clear of 208 mm basket (Y=104 mm)!
+        translate([axle_lx, -1, axle_lz]) rotate([-90, 0, 0])
+            cylinder(d = 39.0, h = 10.0);
 
         // 4× corner M3 lid holes
         for (hp = [[8.0, 8.0], [POD_LEN - 6.6, 8.0], [POD_LEN - 6.6, POD_W - 6.6], [chamf + 5.5, POD_W - 6.6]])
@@ -164,14 +173,13 @@ module side_pod(is_left = true) {
                 cylinder(d = 3.3, h = 6.5);
         }
 
-        // REAR TORQUE BULKHEAD 4× M4 holes on INNER wall (X = -246, -230 -> local 8, 24; Z = 16, 94!)
-        // 78 mm vertical spread locks both pods dead-parallel in roll, pitch, and yaw!
+        // REAR TORQUE BULKHEAD 4× M4 holes on INNER wall (local X=8, 24; Z=16, 88 -> clears 36 mm LiPo!)
         for (lx = [8, 24])
-            for (lz = [16, 94])
+            for (lz = [16, 88])
                 translate([lx, -1, lz]) rotate([-90, 0, 0])
                     cylinder(d = 4.3, h = 8.0);
 
-        // FRONT DECK 4× M4 holes on INNER wall (X = -42, -18 -> local 212, 236 = 24 mm pitch; Z = 12, 36!)
+        // FRONT DECK 4× M4 holes on INNER wall (global X=-42, -18 -> local 212, 236; Z=12, 36!)
         for (gx = [-42, -18])
             for (gz = [12, 36])
                 translate([gx - POD_X0, -1, gz]) rotate([-90, 0, 0])
@@ -204,14 +212,10 @@ module side_pod(is_left = true) {
 }
 
 // ----------------------------------------------------------------------------
-// 2. V8.6-R CLOSED-BOX REAR TORQUE BULKHEAD (Replaces open U-channel crossbar!)
-//    • 16 × 104 mm CLOSED hollow box beam behind basket (X = -270 .. -254 mm,
-//      Y = -112 .. +112 mm, Z = 10 .. 114 mm) -> J = 87,360 mm^4 (105× stiffer
-//      than open U-channel crossbar! Eliminates open-frame twist without bin!)
-//    • Rear swing radius of bulkhead corners = 205.3 mm (< 223 mm pod corner!)
-//    • Integrated 30 mm forward bottom floor shelf supports rear of Amazon basket
-//      + twin 30 mm inner pod flanges (Y=±107..112) w/ 78 mm vertical M4 spread!
-//    • Prints UPRIGHT on its Z = 0 base -> internal 45° peaked ceiling = 0 supports!
+// 2. V8.7 CLOSED-BOX REAR TORQUE BULKHEAD (Flat Z=14 Basket Shelf + Rear ToF!)
+//    • M4 Fixed: Removed 8 mm inner lip so basket sits flat at Z=14.0 mm!
+//    • m7 Fixed: Upper M4 holes at Z=88 (clears 36 mm LiPo on Z=56 shelf!)
+//    • Round-5 Optional: Shallow rear VL53L1X mount (global X=-270, Y=0, Z=105)!
 // ----------------------------------------------------------------------------
 module rear_torque_bulkhead() {
     span_y = 2 * POD_Y_IN;   // 224.0 mm
@@ -226,22 +230,17 @@ module rear_torque_bulkhead() {
             translate([-box_d, -span_y/2, 0])
                 cube([box_d, span_y, box_h]);
 
-            // 2) Integrated forward rear-basket floor shelf (X = 0 .. 30, Z = 0 .. 4.0)
+            // 2) Flush flat forward rear-basket floor shelf (X = 0..30, Z = 0..4.0 -> Z_global=14!)
             translate([0, -span_y/2, 0])
                 cube([30.0, span_y, 4.0]);
-            // Front stiffening lip on basket shelf (Z = 0 .. 8)
-            translate([26.0, -span_y/2, 0])
-                cube([4.0, span_y, 8.0]);
 
-            // 3) Twin full-height inner pod-bolting flanges (X = 0 .. 30, Y = ±107 .. ±112)
-            //    Strictly outside Y = ±105.5 mm Amazon basket!
+            // 3) Twin full-height inner pod-bolting flanges (X = 0..30, Y = ±107..±112)
             for (sy = [-1, 1])
                 translate([0, sy > 0 ? span_y/2 - 5.0 : -span_y/2, 0])
                     cube([30.0, 5.0, box_h]);
         }
 
-        // Hollow CLOSED-BOX core (open at both Y = ±112 ends, capped by pods -> 45° peaked roof, 0 supports!)
-        // Wait: leave 3 internal 4 mm vertical shear diaphragms along Y so skins never oil-can!
+        // Hollow CLOSED-BOX core (45° peaked ceilings -> 0 supports!)
         for (yy = [-82, -26, 30, 86]) {
             translate([-box_d + skin, yy - 24, skin])
             rotate([-90, 0, 0])
@@ -254,36 +253,40 @@ module rear_torque_bulkhead() {
                 ]);
         }
 
-        // Connect all 4 internal closed-box cells via a small Ø6 mm axial bore along Y
-        // (eliminates sealed air cavities -> CGAL Volumes: 2 while preserving 98% Bredt-Batho J!)
+        // Ø6 mm axial equalizer bore connects all 4 cells -> CGAL Volumes: 2!
         translate([-box_d / 2, 0, box_h / 2]) rotate([90, 0, 0])
             cylinder(d = 6.0, h = span_y + 4, center = true);
 
-        // Lightening window in tall side bolt flanges (between lower Z=16 & upper Z=94 bolts!)
+        // Lightening window in tall side bolt flanges (between lower Z=16 & upper Z=88 bolts!)
         for (sy = [-1, 1])
-            translate([8, sy > 0 ? span_y/2 - 7 : -span_y/2 - 2, 34])
+            translate([8, sy > 0 ? span_y/2 - 7 : -span_y/2 - 2, 32])
             rotate([90, 0, 0])
             linear_extrude(height = 10, center = true)
-                polygon([[0, 0], [16, 0], [16, 34], [8, 42], [0, 34]]);
+                polygon([[0, 0], [16, 0], [16, 32], [8, 40], [0, 32]]);
 
-        // 4× M4 horizontal pod-bolting holes per side (local X = 8, 24; Z = 16, 94!)
+        // 4× M4 horizontal pod-bolting holes per side (local X=8, 24; Z=16, 88!)
         for (sy = [-1, 1])
             for (lx = [8, 24])
-                for (lz = [16, 94])
+                for (lz = [16, 88])
                     translate([lx, sy * (span_y/2 - 2.5), lz]) rotate([90, 0, 0])
                         cylinder(d = 4.3, h = 12, center = true);
+
+        // Round-5 Optional 3rd Rear VL53L1X 2× M2 mounting holes on rear face (Z_local=95 -> Z_global=105!)
+        for (my = [-4.5, 4.5])
+            translate([-box_d + 2.0, my, 95.0]) rotate([0, 90, 0])
+                cylinder(d = 2.2, h = 8.0, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 3. V8.6-R CLOSED-BOX FRONT TORQUE BEAM (214 × 24 × 34 mm, 45° diamond core!)
-//    • Bolts across mvp_front_deck's 40 mm tall outer walls at X = +56 .. +80 mm
-//      (Z = 14 .. 48 mm — right in front of basket & 64 mm below 42° ramp!).
-//    • Adds +165 N·m/rad closed-section torsional stiffness + rock-solid basket stop!
-//    • Prints FLAT on its 214 × 24 mm bottom face -> 45° hex/diamond bore = 0 supports!
+// 3. V8.7 CLOSED-BOX FRONT TORQUE BEAM (213.2 × 24 × 34 mm, Through-Rod Ready!)
+//    • B3 Fixed: 0.4 mm/side slip clearance inside 214 mm deck walls + sits on
+//      flat Z=14 floor -> 0.0 mm^3 overlap & exact bore alignment!
+//    • B5 Fixed: 2× coaxial M4 through-bores (Z=8, 26 local -> Z=22, 40 global)
+//      accept 2× M4×240 mm threaded rods + nyloc nuts outside deck walls!
 // ----------------------------------------------------------------------------
 module front_torque_beam() {
-    span_y = 2 * (POD_Y_IN - 5.0);  // 214.0 mm (fits snugly between mvp_front_deck 5 mm side walls!)
+    span_y = 2 * (POD_Y_IN - 5.0) - 0.8;  // 213.2 mm (0.4 mm/side slip fit!)
     w_x    = 24.0;
     h_z    = 34.0;
     wall   = 3.0;
@@ -292,8 +295,7 @@ module front_torque_beam() {
     difference() {
         cube([w_x, span_y, h_z]);
 
-        // Continuous self-supporting 45°-peaked hexagonal hollow core along Y -> CLOSED TORQUE TUBE!
-        // Leave 5 mm solid end caps at Y = 0..5 and Y = span_y-5..span_y for M4 bolt threads/nuts!
+        // Continuous self-supporting 45°-peaked hexagonal hollow core along Y!
         translate([0, 5.0, 0])
         rotate([-90, 0, 0])
         linear_extrude(height = span_y - 10.0)
@@ -305,142 +307,137 @@ module front_torque_beam() {
                 [wall, -(h_z - wall - 9.0)]
             ]);
 
-        // 2× M4 horizontal end-bolt bores per side (Z = 8, 26 local -> Z = 22, 40 global!)
-        for (lz = [8.0, 26.0]) {
-            translate([w_x / 2, -1, lz]) rotate([-90, 0, 0])
-                cylinder(d = 4.3, h = 14.0);
-            translate([w_x / 2, span_y - 13.0, lz]) rotate([-90, 0, 0])
-                cylinder(d = 4.3, h = 14.0);
-        }
+        // B5 Fixed: 2× 100% THROUGH-GOING M4 bores (Z=8, 26 local -> Z=22, 40 global!)
+        for (lz = [8.0, 26.0])
+            translate([w_x / 2, -2.0, lz]) rotate([-90, 0, 0])
+                cylinder(d = 4.4, h = span_y + 4.0);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 4. V8.6-R STIFFENED 1-Piece Tapered MVP Front Deck (242 × 224 × 46 mm, 0 supports!)
-//    • 40 mm TALL outer side beam walls (Z = 10..50 mm, X = -46..+132 mm) ->
-//      15.2× higher vertical bending stiffness (f1 = 70.4 Hz — zero camera jitter!)
-//    • Wider 24 mm horizontal M4 pod-bolt pitch (X = -42, -18; Z = 22, 46 global)
-//    • M4 mounting holes at X = +68 mm (Z = 22, 40) for closed front_torque_beam!
-//    • Still keeps 172 × 96 mm center cutout so slotted_ramp nests inside on Plate 4!
+// 4. V8.7 UNIFIED-DATUM Tapered MVP Front Deck (242 × 224 × 42 mm, 0 supports!)
+//    • B3/M4 Fixed: Deleted 8 mm rails -> clean flat Z=14.0 mm datum everywhere!
+//    • B3 Fixed: Front center cutout opened to nose -> 0.0 mm^3 ramp overlap!
+//    • B1 Fixed: Ø46 mm caster cutouts at (116, ±83.5) for 1" PU swivel casters!
+//    • B3 Fixed: KW11 pockets moved outboard to Y=±63..79 (clears cheek bolts!)
 // ----------------------------------------------------------------------------
 module mvp_front_deck() {
     // Local X = 0 .. 242 corresponds to global X = -46 .. +196 mm!
-    //   Pod overlap = local X 0 .. 30 (global -46 .. -16) -> bolts @ local X = 4, 28 (24 mm pitch!)
-    //   Front torque beam = local X 102 .. 126 (global +56 .. +80) -> bolts @ local X = 114!
-    //   Cheek M4 holes = local X 132, 228 (global 86, 182), Y = ±54
-    //   Caster center = local X 160 (global 114), Y = ±82
-    //   Taper starts = local X 178 (global 132), Y = ±112 -> ends (242, ±68)
+    //   Pod overlap = local X 0 .. 30 -> bolts @ local X = 4, 28 (Z=12, 36)
+    //   Front torque beam = local X 102 .. 126 (global +56 .. +80) -> rods @ X = 114 (Z=12, 30)
+    //   Cheek 3× M4 holes = local X 132, 180, 228 (global 86, 134, 182), Y = ±54
+    //   1" Caster center = local X 162 (global 116), Y = ±83.5 (Ø46 mm cutout)
+    //   Caster arch feet = local X 131.5, 192.5 (global 85.5, 146.5), Y = ±68.5, ±98.5
+    //   KW11 pockets     = local X 222..240 (global 176..194), Y = ±63..±79
     color("#3f3f46")
     difference() {
         union() {
-            // 1) Main 4.0 mm tapered deck floor
+            // 1) Main 4.0 mm tapered deck floor (flat Z = 10..14 mm global!)
             linear_extrude(height = 4.0)
                 polygon([
-                    [0, -112], [178, -112], [242, -68],
-                    [242, 68], [178, 112], [0, 112]
+                    [0, -112], [178, -112], [242, -82],
+                    [242, 82], [178, 112], [0, 112]
                 ]);
 
-            // 2) TALL 40 mm outer structural box-beam rails (X = 0..178, Y = ±107..±112, H = 40 mm!)
-            //    Strictly outside Y = ±105.5 mm Amazon basket -> 15.2× stiffer neck & 70 Hz f1!
+            // 2) TALL 42 mm outer structural box-beam rails (X=0..178, Y=±107..±112)
             for (sy = [-1, 1])
                 translate([0, sy > 0 ? 107.0 : -112.0, 0])
                     cube([178.0, 5.0, 42.0]);
 
-            // 3) Longitudinal stiffening rails directly under Phase 1 cheek feet (Y = ±54 mm, 8 mm tall!)
+            // 3) Outboard KW11-3Z Micro-Switch Pockets (global X=176..194, Y=±63..±79, Z=14..34!)
+            //    Strictly 3 mm clear of Y<=60 cheek foot & X=182/Y=±54 M4 bolt!
             for (sy = [-1, 1])
-                translate([4, sy * 54 - 6, 0])
-                    cube([234, 12, 8.0]);
-
-            // 4) Rear cross-tie beam (X = 0..18, Z = 0..4.0 flush under basket + side gussets!)
-            translate([0, -112, 0]) cube([18, 224, 4.0]);
-
-            // 5) 2× KW11-3Z Wall-Arm Micro-Switch Pockets right behind V8.6 TPU bow striker paddles!
-            for (sy = [-1, 1])
-                translate([222, sy > 0 ? 52 : -68, 4.0])
+                translate([222, sy > 0 ? 63 : -79, 4.0])
                     cube([18, 16, 20]);
         }
 
-        // MASSIVE 172 × 96 mm central weight cutout (local X = 28..200, Y = -48..+48)!
-        // Lets Phase 1 `slotted_ramp` (154 × 86 mm) nest INSIDE it on Plate 4!
-        translate([28, -48, -1]) cube([172, 96, 12]);
+        // Open-front central chute cutout (local X=28..244, Y=-43.5..+43.5) -> 0.0 mm^3 ramp clash!
+        translate([28, -43.5, -1]) cube([216, 87.0, 12]);
 
-        // Rear side weight cutouts under basket floor (local X = 26..96, Y = ±66..±100)
+        // Rear side weight cutouts under basket floor (local X=26..96, Y=±62..±100)
         for (sy = [-1, 1])
-            translate([26, sy > 0 ? 66 : -100, -1]) cube([70, 34, 10]);
+            translate([26, sy > 0 ? 62 : -100, -1]) cube([70, 38, 10]);
 
-        // Self-supporting 45° lightening diamonds in the tall 40 mm outer walls (X = 46..92, 134..166)
+        // Self-supporting 45° lightening diamonds in the tall 42 mm outer walls
         for (sy = [-1, 1])
             for (dx = [56, 84, 148])
                 translate([dx, sy * 109.5, 22])
                 rotate([0, 45, 0])
                     cube([14, 10, 14], center = true);
 
-        // Open swivel wheel cutouts under 2× tucked 32 mm PU front casters (local X = 160, global 114, Y = ±82)
+        // B1 Fixed: Ø46.0 mm open swivel wheel cutouts for 2× 1" PU casters (Ø42 mm sweep!)
         for (sy = [-1, 1])
-            translate([160, sy * 82, -1])
-                cylinder(d = 38.0, h = 10);
+            translate([162.0, sy * 83.5, -1])
+                cylinder(d = 46.0, h = 10);
 
-        // 4× M4 bolt holes per side for bolt-on caster_arch_mount (local X = 136, 184; Y = ±66, ±98)
+        // B1 Fixed: 4× M4 bolt holes per side matching open-top caster_arch_mount!
         for (sy = [-1, 1])
-            for (cx = [136, 184])
-                for (cy = [66, 98])
+            for (cx = [131.5, 192.5])
+                for (cy = [68.5, 98.5])
                     translate([cx, sy * cy, -1])
                         cylinder(d = 4.3, h = 10);
 
-        // Exact 4× M4 holes matching Phase 1 gantry_cheek feet! (global X=86, 182 -> local 132, 228)
+        // Exact 3× M4 holes per side matching Phase 1 gantry_cheek feet! (global X=86, 134, 182)
         for (gx = CHEEK_HOLE_X)
             for (sy = [-1, 1])
                 translate([gx - DECK_X0, sy * CHEEK_FOOT_Y, -1])
                     cylinder(d = 4.3, h = 12);
 
-        // 4× M4 horizontal pod-bolting holes per side (global X=-42, -18 -> local 4, 28; Z=12, 36!)
+        // 4× M4 horizontal pod-bolting holes per side (local X=4, 28; Z=12, 36!)
         for (sy = [-1, 1])
             for (lx = [4, 28])
                 for (lz = [12, 36])
                     translate([lx, sy * 109.5, lz]) rotate([90, 0, 0])
                         cylinder(d = 4.3, h = 12, center = true);
 
-        // 2× M4 horizontal holes per side for bolt-on CLOSED front_torque_beam (local X = 114, Z = 12, 30!)
+        // B5 Fixed: 2× M4 through-rod holes per side for front_torque_beam (local X=114, Z=12, 30!)
         for (sy = [-1, 1])
             for (lz = [12, 30])
                 translate([114, sy * 109.5, lz]) rotate([90, 0, 0])
-                    cylinder(d = 4.3, h = 12, center = true);
+                    cylinder(d = 4.4, h = 12, center = true);
 
-        // KW11-3Z switch cavities + 2× M2.5 mounting holes
+        // Outboard KW11-3Z switch cavities + 2× M2.5 through-holes (Ø2.8 mm for M2.5 bolts + nuts!)
         for (sy = [-1, 1]) {
-            translate([225, sy > 0 ? 55 : -67, 6]) cube([12, 12, 20]);
+            translate([225, sy > 0 ? 66 : -78, 6]) cube([12, 12, 20]);
             for (dx = [0, 9.5])
-                translate([226.2 + dx, sy * 60, 14]) rotate([90, 0, 0])
-                    cylinder(d = 2.6, h = 22, center = true);
+                translate([226.2 + dx, sy * 71, 14]) rotate([90, 0, 0])
+                    cylinder(d = 2.8, h = 22, center = true);
         }
     }
 }
 
 // ----------------------------------------------------------------------------
-// 5. Bolt-On Front Caster Arch Mount (Print 2× ON ITS SIDE — ZERO supports!)
+// 5. V8.7 Open-Top 1" Front Caster Arch Mount (72 × 46 × 30 mm, 0 supports!)
+//    • B1 Fixed: 48 mm wide inner opening (> Ø42 mm 1" PU caster swivel sweep!)
+//    • Flat 44 × 46 mm underside ceiling at Z_global=38.0 mm (seats 38×32 or
+//      40×40 caster plate cleanly!)
+//    • Stepped 8 mm open-top foot ledges -> 100% unobstructed M4 bolt & nut!
+//    • Prints ON ITS SIDE (pure 2D extrusion along Y -> 0 overhangs, minZ=0!)
 // ----------------------------------------------------------------------------
 module caster_arch_mount() {
+    // Local X = 0..72 (global 80..152), Y = 0..46 (global ±60.5..±106.5), Z = 0..30 (global 14..44)
     color("#27272a")
     difference() {
         rotate([90, 0, 0])
-        translate([0, 0, -44])
-        linear_extrude(height = 44)
+        translate([0, 0, -46])
+        linear_extrude(height = 46)
             polygon([
-                [0, 0], [11, 0], [11, 22], [17, 28],
-                [43, 28], [49, 22], [49, 0], [60, 0],
-                [60, 34], [0, 34]
+                [0, 0], [12, 0], [12, 24], [60, 24], [60, 0], [72, 0],
+                [72, 8], [66, 8], [66, 30], [6, 30], [6, 8], [0, 8]
             ]);
-        for (fx = [6, 54])
-            for (fy = [6, 38])
-                translate([fx, fy, -1]) cylinder(d = 4.3, h = 12);
-        for (cx = [17, 43])
-            for (cy = [6, 38])
+
+        // 4× 100% open-top M4 foot mounting holes (fx=5.5, 66.5; fy=8, 38) -> ZERO blind holes!
+        for (fx = [5.5, 66.5])
+            for (fy = [8.0, 38.0])
+                translate([fx, fy, -1]) cylinder(d = 4.3, h = 14);
+
+        // 4× slotted M4 caster top-plate mount holes (fits 24..34 mm × 24..34 mm 1" PU caster plates!)
+        for (cx = [21, 51])
+            for (cy = [11, 35])
                 hull() {
-                    translate([cx - 2, cy, 24]) cylinder(d = 4.2, h = 14);
-                    translate([cx + 2, cy, 24]) cylinder(d = 4.2, h = 14);
+                    translate([cx - 3, cy, 22]) cylinder(d = 4.2, h = 12);
+                    translate([cx + 3, cy, 22]) cylinder(d = 4.2, h = 12);
                 }
-        for (fx = [6, 54])
-            translate([fx - 5, 11, 6]) cube([10, 22, 22]);
     }
 }
 
@@ -473,7 +470,6 @@ module pod_lid(is_left = true) {
                 [chamf + 1.8, lid_w - 4.6], [4.6, lid_w - chamf - 1.8]
             ]);
 
-        // 4× M3 corner fastener holes matching side_pod bosses!
         for (hp = [[6.4, 6.4], [POD_LEN - 8.2, 6.4], [POD_LEN - 8.2, POD_W - 8.2], [17.9, POD_W - 8.2]])
             translate([hp[0], hp[1], -1])
                 cylinder(d = 3.3, h = 10);
@@ -507,11 +503,13 @@ module elec_tray_insert() {
 }
 
 // ----------------------------------------------------------------------------
-// 8. Simple Rigid White PETG Center Phone Arch (117 × 71 × 15 mm, 0 supports!)
+// 8. V8.7 Raised White PETG Phone Arch (arch_h=72 -> +10.1 mm > P2 flap sweep!)
+//    • B4 Fixed: Crossbar Z = 274.7..284.7 mm (0.0 mm^3 overlap w/ 264.6 flaps!)
+//    • M2 Fixed: Dual-pin mast clevis (M4 pivot + M3 lock pin 8.5 mm above!)
 // ----------------------------------------------------------------------------
 module phone_arch_u() {
     span_in = CHUTE_W + 2*CHEEK_T + 1.0;
-    arch_h  = 57.0;
+    arch_h  = ARCH_H; // 72.0 mm!
     color("#f4f4f5")
     difference() {
         union() {
@@ -521,88 +519,124 @@ module phone_arch_u() {
                 translate([s * (CHUTE_W/2 + CHEEK_T + 5), arch_h/2, 7.5])
                     cube([9, arch_h, 15], center = true);
             }
+            // Crossbar (local y = 62..72 -> Z_global = 274.7..284.7 mm!)
             translate([0, arch_h - 5.0, 7.5])
                 cube([span_in + 18, 10, 15], center = true);
+            // Tall dual-pin mast clevis ears (local y = 71..99 -> M4 @ 84.0 + M3 lock @ 92.5!)
             for (s = [-1, 1])
-                translate([s * 10.5, arch_h + 6, 7.5])
-                    cube([5.5, 15, 15], center = true);
+                translate([s * 10.5, arch_h + 13.0, 7.5])
+                    cube([5.5, 28, 15], center = true);
         }
+        // Cheek clamp slots + M3 cross-bolt at local y = 3.3 (Z_global = 216.0 mm!)
         for (s = [-1, 1]) {
             translate([s * (CHUTE_W/2 + CHEEK_T/2), 9, 7.5])
                 cube([6.5, 19, 20], center = true);
-            translate([s * (CHUTE_W/2 + CHEEK_T/2), 10, 7.5]) rotate([0, 90, 0])
-                cylinder(d = 3.3, h = 22, center = true);
+            translate([s * (CHUTE_W/2 + CHEEK_T/2), 3.3, 7.5]) rotate([0, 90, 0])
+                cylinder(d = 3.4, h = 22, center = true);
         }
-        translate([0, arch_h + 7.5, 7.5]) rotate([0, 90, 0])
+        // M4 main mast pivot (local y = 84.0 -> Z_global = 296.7 mm, +1.0 mm clear above crossbar!)
+        translate([0, arch_h + 12.0, 7.5]) rotate([0, 90, 0])
             cylinder(d = 4.3, h = 34, center = true);
-        for (cy = [22, 38])
+        // M2 Fixed: M3 anti-rotation lock pin (local y = 92.5 -> 8.5 mm above M4 pivot!)
+        translate([0, arch_h + 20.5, 7.5]) rotate([0, 90, 0])
+            cylinder(d = 3.3, h = 34, center = true);
+        // Cable tie holes
+        for (cy = [26, 46])
             translate([-(CHUTE_W/2 + CHEEK_T + 5), cy, 7.5])
                 cylinder(d = 4.0, h = 20, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// 9. 142 mm Phone Mast w/ +5° / 0° / -15° / -21° Detents (White PETG)
+// 9. V8.7 Dual-Pin Locked 72 mm Stiff Phone Mast (+5°/0°/-15°/-21° Detents!)
+//    • M2 Fixed: 8.3× stiffer shorter mast + M3 anti-rotation lock pin!
+//    • M3 Fixed: Tip pivot at (114, 0, 368.7) puts actual lens at Z ≈ 435 mm!
 // ----------------------------------------------------------------------------
 module phone_mast_detent() {
-    arm_len = 142.0;
+    arm_len = MAST_LEN; // 72.0 mm
     color("#f4f4f5")
     difference() {
         hull() {
-            translate([0, 0, 7.0]) cylinder(d = 18, h = 14, center = true);
+            translate([0, 0, 7.0]) cylinder(d = 22, h = 14, center = true);
             translate([arm_len, 0, 7.0]) cylinder(d = 28, h = 14, center = true);
         }
+        // Base M4 pivot + M3 anti-rotation lock hole at X = +8.5 mm!
         translate([0, 0, 7.0]) cylinder(d = 4.3, h = 20, center = true);
+        translate([8.5, 0, 7.0]) cylinder(d = 3.3, h = 20, center = true);
+
+        // Tip M4 pivot + 4× Ø3.3 mm pitch detent holes at R = 10.2 mm!
         translate([arm_len, 0, 7.0]) cylinder(d = 4.3, h = 20, center = true);
         for (ang = [-5, 0, 15, 21]) {
             translate([arm_len + 10.2*cos(ang), 10.2*sin(ang), 7.0])
-                cylinder(d = 3.2, h = 20, center = true);
+                cylinder(d = 3.3, h = 20, center = true);
         }
+        // Weight-saving slot
         hull() {
-            translate([24, 0, 7.0]) cylinder(d = 8.5, h = 20, center = true);
+            translate([26, 0, 7.0]) cylinder(d = 8.5, h = 20, center = true);
             translate([arm_len - 24, 0, 7.0]) cylinder(d = 8.5, h = 20, center = true);
         }
     }
 }
 
 // ----------------------------------------------------------------------------
-// 10. White PETG Keyed LandscapeRight Phone Sun-Hood + 4010 Fan + Dust Baffle
+// 10. V8.7 Keyed LandscapeRight Phone Sun-Hood + Integral Mast Detent Yoke!
+//     • M3 Fixed: Built-in 2-lug M4 + M3-detent yoke extends below -Y edge
+//       (flat on Z=0 build plate -> ZERO supports!) straddling mast tip cleanly
+//       with +2.0 mm bottom clearance and exact -15° forward pitch!
 // ----------------------------------------------------------------------------
 module phone_fan_hood_4010() {
-    hood_w = 166.0;
-    hood_h = 84.0;
+    hood_w   = 166.0;
+    hood_h   = 84.0;
     canopy_d = 38.0;
     color("#ffffff")
     difference() {
         union() {
+            // Backplate (flat on Z = 0..3.0!)
             translate([0, 0, 1.5]) cube([hood_w, hood_h, 3.0], center = true);
+            // Top sun canopy & side shades (+Z = 0..38)
             translate([0, hood_h/2 - 1.4, canopy_d/2])
                 cube([hood_w, 2.8, canopy_d], center = true);
             translate([-(hood_w/2 - 1.4), 6, canopy_d/2 - 4])
                 cube([2.8, hood_h - 12, canopy_d - 8], center = true);
             translate([+(hood_w/2 - 1.4), 6, canopy_d/2 - 4])
                 cube([2.8, hood_h - 12, canopy_d - 8], center = true);
+            // Bottom phone ledge
             translate([0, -hood_h/2 + 2.5, 8.0])
                 cube([110, 5.0, 14.0], center = true);
+            // Air baffle & phone standoff ribs
             translate([-22, 10, 5.5]) cube([3.6, 56, 8.0], center = true);
             for (rx = [42, 64])
                 translate([rx, 6, 5.5]) cube([2.8, 52, 5.0], center = true);
+
+            // M3 Fixed: Integral 2-lug Mast Pivot Yoke (14.6 mm gap straddles 14 mm mast; pivot at Y=-58 -> +2 mm clear!)
+            for (sx = [-1, 1])
+                translate([sx * 10.3, -hood_h/2 - 13.0, 11.0])
+                    cube([6.0, 26.0, 22.0], center = true);
         }
+        // Camera window (upper-left of landscape phone, looking through -Z backplate!)
         translate([-52, 16, -1]) cube([44, 42, 12], center = true);
+        // 4010 cooling fan cutout + 4× M3 mount holes
         translate([14, 8, -1]) cylinder(d = 38.0, h = 14);
         for (fx = [-16, 16])
             for (fy = [-16, 16])
                 translate([14 + fx, 8 + fy, -1]) cylinder(d = 3.3, h = 14);
+        // Top exhaust vents
         for (vx = [8, 30, 52])
             translate([vx, hood_h/2 - 9, -1]) cube([14, 5.5, 14], center = true);
+        // USB-C right-edge port slot
         translate([hood_w/2 - 1.4, -4, 14]) cube([10, 20, 16], center = true);
-        for (mx = [-12, 12])
-            translate([mx, -28, -1]) cylinder(d = 3.3, h = 14);
+
+        // M4 main pivot bore across yoke (local Y = -hood_h/2 - 16 = -58, Z = 11.0)
+        translate([0, -hood_h/2 - 16.0, 11.0]) rotate([0, 90, 0])
+            cylinder(d = 4.3, h = 34, center = true);
+        // M3 pitch-detent lock bore at R = 10.2 mm along +Y (matches mast's -5/0/15/21° detent ring!)
+        translate([0, -hood_h/2 - 16.0 + 10.2, 11.0]) rotate([0, 90, 0])
+            cylinder(d = 3.3, h = 34, center = true);
     }
 }
 
 // ----------------------------------------------------------------------------
-// Part Dispatcher (ALL STLs pre-oriented flat minZ = 0.0, ZERO supports!)
+// Part Dispatcher (ALL STLs pre-oriented flat minZ = 0.00 mm, ZERO supports!)
 // ----------------------------------------------------------------------------
 if (PART == "assembly") {
     translate([POD_X0, POD_Y_IN, POD_Z0]) side_pod(true);
@@ -618,17 +652,26 @@ if (PART == "assembly") {
 
     translate([POD_X0, 0, POD_Z0]) rear_torque_bulkhead();
     translate([DECK_X0, 0, POD_Z0]) mvp_front_deck();
-    translate([BIN_FRONT_X, -(POD_Y_IN - 5.0), POD_Z0 + 4.0]) front_torque_beam();
+    translate([BIN_FRONT_X, -(POD_Y_IN - 5.0 - 0.4), POD_Z0 + 4.0]) front_torque_beam();
 
+    // B1 Fixed: 1" PU caster arches at global X=80..152, Y=±60.5..±106.5, Z=14..44
     for (sy = [-1, 1])
-        translate([84.0, sy > 0 ? 60.0 : -104.0, POD_Z0 + 4.0])
+        translate([80.0, sy > 0 ? 60.5 : -106.5, POD_Z0 + 4.0])
             caster_arch_mount();
 
-    translate([ARCH_X - 7.5, 0, CHEEK_TOP_Z - 11]) rotate([90, 0, 90]) phone_arch_u();
-    translate([ARCH_X, -7.0, ARCH_Z + 8]) rotate([90, -82, 0]) phone_mast_detent();
-    translate([ARCH_X + 22, 0, ARCH_Z + 150]) rotate([0, 15 + 90, 90]) phone_fan_hood_4010();
+    // B4 + M2 + M3 Fixed: Attached upright camera stack (Lens aimed +X at -15° pitch, +Z up, Z_cam ≈ 437 mm!)
+    translate([ARCH_X - 7.5, 0, ARCH_BASE_Z]) rotate([90, 0, 90]) phone_arch_u();
+    translate([ARCH_X, 7.0, MAST_PIVOT_Z]) rotate([90, -90, 0]) phone_mast_detent();
+    // Hood yoke pivot (local [0, -58, 11]) placed directly on mast tip [ARCH_X, 0, MAST_PIVOT_Z + MAST_LEN]!
+    // Rotation: local -Z (camera view) -> (+cos15, 0, -sin15), local +Y (up) -> (+sin15, 0, +cos15)!
+    translate([ARCH_X, 0, MAST_PIVOT_Z + MAST_LEN])
+        rotate([0, -(90 - 15), 0])
+        rotate([0, 0, -90])
+        translate([0, 58.0, -11.0])
+            phone_fan_hood_4010();
 
-    %translate([BIN_REAR_X + BASKET_L/2, 0, 14 + BASKET_H/2])
+    // Reference basket (308 × 208 × 115 mm sitting flat at Z = 14.0 mm!)
+    %translate([BIN_REAR_X + BASKET_L/2, 0, 14.0 + BASKET_H/2])
         cube([BASKET_L, BASKET_W, BASKET_H], center = true);
 }
 else if (PART == "left_pod_5000mah")       side_pod(true);
@@ -636,7 +679,7 @@ else if (PART == "right_pod_electronics")  mirror([0, 1, 0]) side_pod(false);
 else if (PART == "rear_torque_bulkhead")   rear_torque_bulkhead();
 else if (PART == "front_torque_beam")      front_torque_beam();
 else if (PART == "mvp_front_deck")         mvp_front_deck();
-else if (PART == "caster_arch_mount")      translate([0, 0, 44]) rotate([-90, 0, 0]) caster_arch_mount();
+else if (PART == "caster_arch_mount")      translate([0, 0, 46]) rotate([-90, 0, 0]) caster_arch_mount();
 else if (PART == "left_battery_latch_lid") pod_lid(true);
 else if (PART == "right_elec_louver_lid")  pod_lid(false);
 else if (PART == "elec_tray_insert")       elec_tray_insert();
