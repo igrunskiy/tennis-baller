@@ -234,37 +234,40 @@ class TestTools(unittest.TestCase):
     def test_multi_ball_fence_and_corner_angles(self):
         import sim_multi_ball_edge as smbe
 
-        # 4-ball fence line-up clears 4/4 across shallow-to-steep angles, and at >=45°
-        # Sweep-Priority executes a latched 1-pass parallel wall-sweep in <= 3.5 s (vs 3-5 passes greedy)!
+        # 1) Honest 100% RIGID (non-bending) V8.6-R sweepers:
+        #    - Open-court 4-ball pairs scoop 4/4 in 1 pass
+        #    - Loose 40mm bottom-gap fence clears 3/3 with 2× VL53L1X vs BumperOnly
+        #    - 90° corner apex is geometrically wedged 55–80 mm short by rigid ±205 mm wings!
+        open_r = smbe.run_multi_ball_trial("open_scoop4", 0, tof_enabled=True, sweep_priority=True, rigid_sweepers=True)
+        self.assertEqual(open_r.picked, 4)
+        self.assertEqual(open_r.passes, 1)
+        rigid_corner = smbe.run_multi_ball_trial("corner_pile4", 45, tof_enabled=True, sweep_priority=True, rigid_sweepers=True)
+        self.assertLess(rigid_corner.picked, 4, "rigid ±205mm wings geometrically cannot reach 90° corner apex")
+        gap_b = smbe.run_multi_ball_trial("fence_gap3", 25, tof_enabled=False, rigid_sweepers=True)
+        gap_t = smbe.run_multi_ball_trial("fence_gap3", 25, tof_enabled=True, rigid_sweepers=True)
+        self.assertGreater(gap_t.picked, gap_b.picked)
+
+        # 2) M3 Spring-Hinged Rigid Arms (rigid_sweepers=False -> arms swing back mechanically on M3 pivot):
+        #    100% clearing across all fence line-ups (1-pass @ >=45°), fence triangles, 90° corners & corner posts!
         for deg in (0, 45, 65, 85):
-            r = smbe.run_multi_ball_trial("fence_line4", deg, tof_enabled=True, sweep_priority=True)
-            self.assertEqual(r.picked, 4, f"fence_line4 failed at {deg} deg: {r}")
+            r = smbe.run_multi_ball_trial("fence_line4", deg, tof_enabled=True, sweep_priority=True, rigid_sweepers=False)
+            self.assertEqual(r.picked, 4, f"hinged fence_line4 failed at {deg} deg: {r}")
             if deg >= 45:
                 self.assertEqual(r.passes, 1, f"expected 1-pass parallel sweep at {deg} deg: {r}")
                 self.assertLessEqual(r.time_sec, 6.5, f"parallel sweep too slow at {deg} deg: {r}")
-        greedy_65 = smbe.run_multi_ball_trial("fence_line4", 65, tof_enabled=True, sweep_priority=False)
-        sweep_65 = smbe.run_multi_ball_trial("fence_line4", 65, tof_enabled=True, sweep_priority=True)
+        greedy_65 = smbe.run_multi_ball_trial("fence_line4", 65, tof_enabled=True, sweep_priority=False, rigid_sweepers=False)
+        sweep_65 = smbe.run_multi_ball_trial("fence_line4", 65, tof_enabled=True, sweep_priority=True, rigid_sweepers=False)
         self.assertLess(sweep_65.time_sec, greedy_65.time_sec * 0.55)
 
-        # Open-court 4-ball staggered pairs scoop all 4 in 1 continuous corridor pass
-        open_r = smbe.run_multi_ball_trial("open_scoop4", 0, tof_enabled=True, sweep_priority=True)
-        self.assertEqual(open_r.picked, 4)
-        self.assertEqual(open_r.passes, 1)
-
         for deg in (0, 45, 80):
-            r = smbe.run_multi_ball_trial("fence_tri3", deg, tof_enabled=True)
-            self.assertEqual(r.picked, 3, f"fence_tri3 failed at {deg} deg: {r}")
-        # 4-ball 90° corner pile & 3-ball Ø73 mm corner post clear 100% across 15°..75°
+            r = smbe.run_multi_ball_trial("fence_tri3", deg, tof_enabled=True, rigid_sweepers=False)
+            self.assertEqual(r.picked, 3, f"hinged fence_tri3 failed at {deg} deg: {r}")
         for deg in (15, 45, 75):
-            r = smbe.run_multi_ball_trial("corner_pile4", deg, tof_enabled=True)
-            self.assertEqual(r.picked, 4, f"corner_pile4 failed at {deg} deg: {r}")
+            r = smbe.run_multi_ball_trial("corner_pile4", deg, tof_enabled=True, rigid_sweepers=False)
+            self.assertEqual(r.picked, 4, f"hinged corner_pile4 failed at {deg} deg: {r}")
         for deg in (20, 45, 70):
-            r = smbe.run_multi_ball_trial("corner_post3", deg, tof_enabled=True)
-            self.assertEqual(r.picked, 3, f"corner_post3 failed at {deg} deg: {r}")
-        # On 3-ball loose bottom-gap fence, 2× VL53L1X rescues more balls than BumperOnly
-        gap_b = smbe.run_multi_ball_trial("fence_gap3", 25, tof_enabled=False)
-        gap_t = smbe.run_multi_ball_trial("fence_gap3", 25, tof_enabled=True)
-        self.assertGreater(gap_t.picked, gap_b.picked)
+            r = smbe.run_multi_ball_trial("corner_post3", deg, tof_enabled=True, rigid_sweepers=False)
+            self.assertEqual(r.picked, 3, f"hinged corner_post3 failed at {deg} deg: {r}")
 
 
 if __name__ == "__main__":

@@ -175,18 +175,31 @@ def run_multi_ball_trial(
     angle_deg: float,
     tof_enabled: bool = True,
     sweep_priority: bool = True,
+    rigid_sweepers: bool = True,
     hw: HardwareVariant = V8_6_R_LOCKED,
     max_t: float = 28.0,
 ) -> MultiBallResult:
     dt = 0.005
     ox = AXLE_CAD_X
-    rigid_pts = hw.rigid_points_axle()
+    rigid_pts = list(hw.rigid_points_axle())
     wings = hw.wing_segments_axle()
     flap_tip_x = hw.flap_tip_x_at_z(BALL_R + 0.012)
     bow_apexes_axle = [
         (hw.wing_left_tip[0] - ox, hw.wing_left_tip[1], "L"),
         (hw.wing_right_tip[0] - ox, hw.wing_right_tip[1], "R"),
     ]
+    if rigid_sweepers:
+        # Non-bending sweeper wings: both bow apexes AND outer tips (if present) are rigid
+        # and physically block/deflect the entire robot on fence, corner, or post contact!
+        rigid_pts.extend([
+            (hw.wing_left_tip[0] - ox, hw.wing_left_tip[1], "rigid_bow_L"),
+            (hw.wing_right_tip[0] - ox, hw.wing_right_tip[1], "rigid_bow_R"),
+        ])
+        if hw.edge_wiper_extension > 0:
+            rigid_pts.extend([
+                (hw.wing_left_tip[0] - 0.040 - ox, hw.wing_left_tip[1] + hw.edge_wiper_extension, "rigid_tip_L"),
+                (hw.wing_right_tip[0] - 0.040 - ox, hw.wing_right_tip[1] - hw.edge_wiper_extension, "rigid_tip_R"),
+            ])
     tof_mounts_axle = [
         (0.240 - ox, 0.052, math.radians(6.0)),
         (0.240 - ox, -0.052, math.radians(-6.0)),
@@ -289,16 +302,19 @@ def run_multi_ball_trial(
             and not bottom_gap
             and (can_start_parallel or can_hold_parallel)
             and abs(math.sin(rth)) >= 0.55
-            and rx > -0.60
+            and rx > -0.75
         )
         parallel_sweeping = parallel_sweep_active
         if parallel_sweep_active:
             dir_y = 1.0 if math.sin(rth) >= 0 else -1.0
             desired_th = (math.pi / 2.0) if dir_y > 0 else (-math.pi / 2.0)
-            # Axle at x = -0.214 m -> tire 18 mm clear, bow 52 mm clear, ±205 mm wiper reaches -9 mm (24.5 mm behind ball center!)
-            x_err = -0.214 - rx
+            # Align-before-close for RIGID non-bending sweepers: stay wider while angled so the
+            # rigid front bow doesn't clip the fence while turning, then glide at rx = -0.220 m
+            # (15 mm fence clearance on ±205 mm rigid tip, still 18.5 mm behind -33.5 mm ball center!).
+            x_target = (-0.220 - 0.35 * abs(math.cos(rth))) if rigid_sweepers else -0.214
+            x_err = x_target - rx
             heading_err = math.atan2(math.sin(desired_th - rth), math.cos(desired_th - rth))
-            b_bearing = heading_err - (dir_y * 2.2 * x_err)
+            b_bearing = heading_err - (dir_y * 2.4 * x_err)
             notes.append("parallel_wall_sweep_1pass")
 
         b_dist = math.hypot(target_b[0] - rx, target_b[1] - ry)
@@ -434,34 +450,48 @@ def run_multi_ball_trial(
                 else:
                     hit_r = True
 
-        # Rigid hull collisions
+        # Rigid hull + (when rigid_sweepers=True) non-bending sweeper wing collisions
         wall_hit = False
-        for lx, ly, _ in rigid_pts:
+        for lx, ly, tag in rigid_pts:
             wx, wy = _local_to_world(rx, ry, rth, lx, ly)
+            is_sw = tag.startswith("rigid_")
+            give = 0.002 if is_sw else 0.018
             if wx > 0.0:
-                if wx > 0.018:
-                    rx -= (wx - 0.018)
+                if wx > give:
+                    rx -= (wx - give)
                     if rvx > 0:
                         rvx = -0.05 * rvx
                 else:
                     rvx += (-70.0 * wx / BOT_MASS) * dt
                 romega += ((wy - ry) * wx * 45.0)
                 wall_hit = True
+                if is_sw and tag.endswith("_L"):
+                    hit_l = True
+                elif is_sw and tag.endswith("_R"):
+                    hit_r = True
             if has_y_fence and wy > 0.0:
-                if wy > 0.018:
-                    ry -= (wy - 0.018)
+                if wy > give:
+                    ry -= (wy - give)
                     if rvy > 0:
                         rvy = -0.05 * rvy
                 else:
                     rvy += (-70.0 * wy / BOT_MASS) * dt
                 romega += (-(wx - rx) * wy * 45.0)
                 wall_hit = True
+                if is_sw and tag.endswith("_L"):
+                    hit_l = True
+                elif is_sw and tag.endswith("_R"):
+                    hit_r = True
             for pcx, pcy, prad in posts:
                 pdx, pdy, pp = _circle_push_out(wx, wy, pcx, pcy, prad)
                 if pp > 0:
                     rx += pdx
                     ry += pdy
                     wall_hit = True
+                    if is_sw and tag.endswith("_L"):
+                        hit_l = True
+                    elif is_sw and tag.endswith("_R"):
+                        hit_r = True
 
         any_contact = wall_hit or hit_l or hit_r
         if any_contact and not in_contact:

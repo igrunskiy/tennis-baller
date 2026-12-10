@@ -1,17 +1,19 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 23:41 PST
+- **Last Updated:** 2026-12-09 23:58 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 30 complete — Sweep-Priority Corridor Aiming + 1-Pass Parallel Wall-Sweep + Solid Body-vs-Ball Physics + Proximity Approach Slowdown (`80/82 = 97.6%` cleared):**
-1. **Sweep-Priority + Proximity Slowdown Core FSM (`packages/tennisbot_core/lib/src/fsm.dart`, `replay.dart`, `S14`):**
-   - Added `SweepTarget` + `BallChaseFsm.selectSweepTarget()` (`±145 mm` corridor midpoint aiming, post-bump single-ball disambiguation around `Ø73 mm` corner posts via `_lastFailedFenceBall`) and smooth **Proximity Approach Slowdown** (`0.75 m → 0.35 m` linear ramp down to `<= 42%` gentle scoop speed matched to belt flap speed!). Verified in **`S14`** (`15/15` Dart tests, `14/14` scenarios `S01`–`S14`).
-2. **Solid Robot Body/Tire Ball-Pushing + Low-Bounce TPU Wings (`tools/sim_multi_ball_edge.py` & `tennisbot_multiball_edge_sim.html`):**
-   - Added full 20-vertex solid robot chassis+tire+lower-cheek polygon collision against balls (with exact `v_bot + omega × r` point velocity, `e_body = 0.08`), deadened soft 95A TPU wings (`e_tpu = 0.05` vs unrealistic `0.25`), realistic capped outer flap brush (eliminating fake front pinball bounce), and smooth proximity ramp (`0.68 → 0.26 m/s`, parallel sweep `0.38 m/s`):
-   - **Overall `2× VL53L1X` Multi-Ball Clearing Rate jumped to `80/82 (97.6%)`** (`70/70 = 100%` standard fence & corner clusters + **`10/12 (83%)`** on loose 40 mm bottom-gap fence vs `2/12` BumperOnly — `5×` better!).
-   - `4-Ball Fence Line-Up @ 45°/65°/85°`: **`4/4` in `1` continuous pass (`5.2–5.6 s @ 0.26 m/s` — `2.0×–3.7×` faster than greedy `11–19 s`, zero bounce!)**; `4-Ball Open-Court Pairs`: **`4/4` in `1` pass**.
-3. **Interactive Visualizer Updated (`tennisbot_multiball_edge_sim.html`):** Live solid body-vs-ball pushing, proximity slowdown, `Sweep-Priority` vs `Single-Ball Greedy` toggle, `±145 mm` emerald Scoop Corridor + midpoint crosshair, and green 1-pass parallel wall-sweep trail.
+**Iteration 30b complete — Honest 100% Rigid (Non-Bending) Sweeper Physics & Hardware Trade-Study:**
+1. **Critical Physical Discovery (User Catch — `40 mm`-tall 95A TPU sweepers will NOT fold `85–95 mm` like rubber):**
+   - Exact rigid-body geometry proof (`x_axle + |y| <= 459.5 mm` required for `P1` belt flap at `412.1 mm` to reach a `90°` corner ball at `(-33.5, -33.5)`):
+     - Chassis cheeks (`428.8 mm`), deck (`402.0 mm`), and tires (`239.0 mm`) **ALREADY FIT** into 90° corners!
+     - **ONLY the rigid wide front sweepers** (`Right 514–517 mm`, `Left 536–539 mm`) wedge against both corner walls **`55–80 mm` short of the apex ball**!
+   - **Verified 3-Way Hardware Benchmark (`tools/sim_multi_ball_edge.py` & `tennisbot_multiball_edge_sim.html`):**
+     - **Current V8.6-R Rigid (`±205 mm`, NO bend — default in sim!):** `25/45 (55.6%)` — `8/8` open court, `13/16` fence line, `12/12` loose bottom-gap, but ONLY **`1/12` 90° corner pile** & **`3/9` corner post**!
+     - **Compact Swept-Back Rigid (`±125 mm @ X=215 mm`, NO bend):** `36/45 (80.0%)` — `12/12` 90° corner pile, `9/9` corner post, `8/8` open court, but drops to `7/16` parallel fence (narrower than `±196 mm` tires).
+     - **M3 Spring-Hinged Rigid Arms (`±205 mm`, rigid arms pivoting `0°–58°` on a `$0.50` vertical M3 pin + elastic return at `(204, ±44)`):** **`45/45 (100.0%)`** — `16/16` fence line (1-pass!), `12/12` 90° corner pile, `9/9` corner post, `8/8` open court! (Awaiting user decision before passing Round 6 CAD handoff to hardware thread.)
+2. **Shipped:** `rigid_sweepers=True` default in `tools/sim_multi_ball_edge.py`, dual rigid+hinged assertions in `tools/test_tools.py` (`10/10` pass), and `Rigid (Real Print — NO Bend!)` [default] vs `M3 Spring-Hinged Rigid Arms` toggle in `tennisbot_multiball_edge_sim.html`.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
