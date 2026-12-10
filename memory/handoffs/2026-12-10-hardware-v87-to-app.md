@@ -92,3 +92,19 @@
 2. **Low-bounce TPU restitution & ski glide:** `e_tpu ≈ 0.05`; outer ski friction `μ_ski ≈ 0.12` (with optional UHMW tape) or `0.45` (bare TPU 95A).
 3. **`KW11-3Z` trigger threshold:** Fires when sweeper rearward deflection exceeds `~5°–8°` (`~5–8 mm` striker stroke closing the `4 mm` rest gap).
 4. **1-Pass Parallel Fence Sweep READY:** Because the outer ski sits at **`±202 mm`** (`+6 mm/side` past `±196 mm` outer tires) AND the inner funnel wall is forward-swept at `17.8°` (inward contact normal), Iteration 30's `Sweep-Priority` 1-pass parallel fence sweep works natively without rubbing the tires!
+
+---
+
+## 4. TennisBot V8.8 Zero-Blindspot CAD Delta (Verified `35/35` CSG `0.00 mm³` — 2026-12-10)
+After an independent adversarial review caught 13 physical/kinematic blockers (`B1–B13`), 10 majors (`M1–M10`), and 6 minors (`m1–m6`), **V8.8** (`tools/check_cad_v88.py`: **35/35 exact CSG `0.00 mm³`**, B9 detent `0.000 mm` coaxial, `8/8` X1C plates `ALL OK`, `1,277 g` Dark ASA + White PETG + TPU, `27.9 h` @ `0.6 mm + TPU HF`) updates these exact software-facing parameters:
+
+| Parameter | V8.7-W | **V8.8 Verified** | Notes |
+| :--- | :---: | :---: | :--- |
+| **`funnel_half_width_m` / `wall_wiper_half_width_m`** | `0.202` (`404 mm`) | **`0.206` (`412 mm`)** | `+4–10 mm/side` past `24–26 mm` tires; **uniform `52 mm` height (`Z=4..56`)** across leaf & `44 mm` flat ski (kills vertical step/twist & net fishhook; `0.00 mm³` clash at `58°` corner tuck!) |
+| **`mount_height_m` (exact lens global)** | `0.437` `(143.8, 52.0, 437.3)` | **`0.439` `(143.8, 52.0, 438.6)`** | Exact `-15.0°` pitch, upright `+Z`, `0.000 mm` coaxial `-15°` mast/hood detent |
+| **`ramp_lip_forward_offset_m`** | `0.062` (`X=205.3 @ Z=2.5`) | **`0.055` (`X=199.2 @ Z=3.5`)** | Raised lip to `Z=3.5 mm` (`+2.81 mm` court clearance even on `36 mm` casters) |
+| **`intake_forward_offset_m`** | `0.178` (`X=321.7`) | **`0.178` (`X=321.5`)** | Unchanged within `0.2 mm` |
+| **Front `2× VL53L1X` poses** | `(240, ±52, 105)` | **`(238, ±58, 105)`** | Forward-facing (`+X`, `±6°` yaw) cheek flange + `6 mm` sun visor, slotted M2 fits both `GY-VL53L1X` & Pololu |
+| **`KW11-3Z` trigger mechanism** | S-fold bellows tip | **Direct `3.6 mm` TPU striker tongue** | Pushes open-front vertical `KW11-3Z` directly (`> 1.5–3.0 N`, `+1.2 mm` rest air gap); S-fold ribbon decoupled purely as closed return |
+| **`default_basket_capacity`** | `20` | **`20`** | Strict flat-bottom rigid basket `≤ 308×208×115 mm` |
+
