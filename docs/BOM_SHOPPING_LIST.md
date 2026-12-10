@@ -16,7 +16,7 @@
 | :--- | :---: | :--- | :--- | :--- |
 | **Dark Structural Filament** | 1–2 kg | **ASA (Recommended for outdoor courts >50°C)** or **PETG HF** (Matte Black / Charcoal) | Zero-support chassis, pods, deck, torque beams, slotted ramp, cheeks, pulleys, phone arch, net brow (`~972 g` ASA / `~1,154 g` PETG) | [Bambu Lab ASA](https://us.store.bambulab.com/products/asa) · [Bambu Lab PETG HF](https://us.store.bambulab.com/products/petg-hf) |
 | **White Shade Filament** | 1× (250g–1kg) | **White PETG HF** or **White ASA** | Sun-reflecting pod lids, stiff 72 mm mast, 4010 fan hood (`~131 g`) | [Bambu Lab White PETG HF](https://us.store.bambulab.com/products/petg-hf) |
-| **Flexible Filament** | 1× (250g–1kg) | **TPU 95A / 95A HF (Matte Black / Charcoal ONLY — Rear External Spool ONLY, NOT AMS!)** | 5× belt flaps + 2× 62 mm Twin-Tip Sideways-Ski sweepers + 4× arch dampers (`~180 g`) | [Bambu Lab TPU 95A HF](https://us.store.bambulab.com/products/tpu-95a-hf) · [Amazon Black TPU 95A Search](https://www.amazon.com/s?k=black+TPU+95A+1.75mm+filament) |
+| **Flexible Filament** | 1× (500g–1kg) | **TPU 95A / 95A HF (Matte Black / Charcoal ONLY — Rear External Spool ONLY, NOT AMS!)** | 5× belt flaps + 2× `404 mm` (`±202 mm`) wide 62 mm Twin-Tip Sideways-Ski sweepers + 4× arch dampers (`~269 g`) | [Bambu Lab TPU 95A HF](https://us.store.bambulab.com/products/tpu-95a-hf) · [Amazon Black TPU 95A Search](https://www.amazon.com/s?k=black+TPU+95A+1.75mm+filament) |
 
 ---
 

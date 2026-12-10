@@ -228,18 +228,22 @@ module motor_bracket() {
 }
 
 // ----------------------------------------------------------------------------
-// 7. V8.7 Twin-Tip Sideways-Ski Leaf-Spring + S-Fold Bellows TPU Sweeper
+// 7. V8.7-W Wide Twin-Tip Sideways-Ski Leaf-Spring + 3-Pleat S-Fold TPU Sweeper
 //    • 62 mm tall (Z = 4..66 mm) -> bridges 41.5 mm net squares (0 mm entry)
-//      and shrinks 2" chain-link diamond gap to 3.3 mm!
-//    • Mounts strictly on cheek OUTER face (Y = ±49.2..53.5 mm -> 0 mm^3 clash)
-//      + root fairing to X=268 eliminates the 70-81 mm ball-trap pocket!
-//    • 4.0 mm forward-swept cantilever funnel leaf ((268,±51)->(308+dx,±128))
-//      genuinely rolls balls INWARD into the chute & bends cleanly at ~2.4 N
-//      (no axial truss buckling, ~4% strain vs ~500% TPU 95A break!).
-//    • 55 mm twin-tip sideways ski at Y = ±136 mm (272 mm total < 392 mm tires)
-//      glides off fences forward & in reverse; optional UHMW tape for mu ~ 0.1.
-//    • 1.4 mm pre-curved S-fold closed return ribbon (0.2 N) closes the loop
-//      and presses KW11-3Z lever with 3 mm nominal air gap (0 mm^3 overlap!).
+//      and shrinks 2" chain-link diamond gap to <= 3.3 mm!
+//    • 404 mm front width (Y = ±202.0 mm, +6 mm past ±196 mm outer drive tires!)
+//      -> glides sideways along chain-link fences to sweep entire fence rows in
+//      1 continuous parallel pass while keeping tires clear of the fence!
+//    • Mounts strictly on cheek OUTER face (Y = ±49.2..53.6 mm -> 0 mm^3 clash)
+//      + root fairing to X=264+dx closes the cheek ball-trap pocket!
+//    • Tapered 6.6->5.4 mm cantilevered forward-swept funnel leaf (17.8° inward
+//      roll angle, L=151 mm): stays crisp (~4-8 mm) on 58 g balls, bends smoothly
+//      in pure cantilever (~1.3-2.6 N @ 40 mm, ~3.4-6.8 N @ 58° corner tuck,
+//      <= 4.1% strain vs 300-500% TPU 95A break — zero truss buckling!).
+//    • 62×55 mm twin-tip sideways ski (Y = ±202 mm) glides forward & in reverse;
+//      optional UHMW slick tape for mu ~ 0.12.
+//    • 1.6 mm 3-pleat pre-curved S-fold closed return ribbon (~0.2 N) closes the
+//      loop (zero reverse diamond snag) & clicks KW11-3Z striker (X=200, 4mm clear).
 //    IMPORTANT: Print in MATTE BLACK / CHARCOAL TPU (rear external spool ONLY!)
 // ----------------------------------------------------------------------------
 module funnel_wing(is_left = true) {
@@ -257,45 +261,48 @@ module funnel_wing(is_left = true) {
                         [226, s*53.6], [202, s*53.6]
                     ]);
 
-                    // 2) Root fairing hugging cheek outer face up to X=268 (closes ball-trap pocket!)
+                    // 2) Root fairing hugging cheek outer face up to X=264+dx (closes ball-trap pocket!)
                     hull() {
-                        translate([224, s*51.4]) circle(d = 4.2, $fn = 16);
-                        translate([268 + dx, s*51.4]) circle(d = 4.0, $fn = 16);
+                        translate([224, s*51.4]) circle(d = 4.4, $fn = 16);
+                        translate([264 + dx, s*52.5]) circle(d = 6.6, $fn = 16);
                     }
 
-                    // 3) 4.0 mm cantilevered forward-swept funnel leaf ((268+dx,51.4)->(308+dx,128))
+                    // 3) Tapered 6.6->5.4 mm cantilevered forward-swept funnel leaf (17.8° inward roll!)
                     hull() {
-                        translate([268 + dx, s*51.4]) circle(d = 4.0, $fn = 16);
-                        translate([308 + dx, s*128.0]) circle(d = 3.8, $fn = 16);
+                        translate([264 + dx, s*52.5]) circle(d = 6.6, $fn = 16);
+                        translate([310 + dx, s*195.0]) circle(d = 5.4, $fn = 16);
                     }
 
-                    // 4) Twin-Tip Sideways Ski (62 x 55 mm smooth outer rub face at Y = ±136 mm!)
-                    //    Leading curved ski tip -> flat 55 mm ski -> trailing curved ski tip
+                    // 4) Twin-Tip Sideways Ski (62 × 55 mm smooth outer rub face at Y = ±202.0 mm, +6 mm > tires!)
                     hull() {
-                        translate([308 + dx, s*128.0]) circle(d = 3.6, $fn = 16);
-                        translate([300 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
+                        translate([310 + dx, s*195.0]) circle(d = 4.4, $fn = 16);
+                        translate([302 + dx, s*200.4]) circle(d = 3.2, $fn = 16);
                     }
                     hull() {
-                        translate([300 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
-                        translate([245 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
+                        translate([302 + dx, s*200.4]) circle(d = 3.2, $fn = 16);
+                        translate([247 + dx, s*200.4]) circle(d = 3.2, $fn = 16);
                     }
                     hull() {
-                        translate([245 + dx, s*134.4]) circle(d = 3.2, $fn = 16);
-                        translate([233 + dx, s*124.0]) circle(d = 2.8, $fn = 16);
+                        translate([247 + dx, s*200.4]) circle(d = 3.2, $fn = 16);
+                        translate([235 + dx, s*192.0]) circle(d = 2.8, $fn = 16);
                     }
 
-                    // 5) 1.4 mm pre-curved S-fold bellows closing ribbon (zero axial truss, zero reverse hook!)
+                    // 5) 1.6 mm 3-pleat pre-curved S-fold bellows closing ribbon (zero axial truss, zero rev hook!)
                     hull() {
-                        translate([233 + dx, s*124.0]) circle(d = 1.6, $fn = 12);
-                        translate([214 + dx*0.5, s*108.0]) circle(d = 1.5, $fn = 12);
+                        translate([235 + dx, s*192.0]) circle(d = 1.6, $fn = 12);
+                        translate([212 + dx*0.5, s*160.0]) circle(d = 1.6, $fn = 12);
                     }
                     hull() {
-                        translate([214 + dx*0.5, s*108.0]) circle(d = 1.5, $fn = 12);
-                        translate([226, s*88.0]) circle(d = 1.5, $fn = 12);
+                        translate([212 + dx*0.5, s*160.0]) circle(d = 1.6, $fn = 12);
+                        translate([230, s*128.0]) circle(d = 1.6, $fn = 12);
                     }
                     hull() {
-                        translate([226, s*88.0]) circle(d = 1.5, $fn = 12);
-                        translate([200, s*73.0]) circle(d = 2.4, $fn = 14);
+                        translate([230, s*128.0]) circle(d = 1.6, $fn = 12);
+                        translate([208, s*98.0]) circle(d = 1.6, $fn = 12);
+                    }
+                    hull() {
+                        translate([208, s*98.0]) circle(d = 1.6, $fn = 12);
+                        translate([200, s*74.0]) circle(d = 2.6, $fn = 14);
                     }
 
                     // 6) KW11-3Z striker pad (X=198..201, Y=±65..±75 -> 4 mm clear ahead of X=194 pocket!)
@@ -303,7 +310,7 @@ module funnel_wing(is_left = true) {
                         translate([200, s*74.0]) circle(d = 3.4, $fn = 14);
                         translate([200, s*65.5]) circle(d = 3.4, $fn = 14);
                     }
-                    // Soft 1.4 mm return tie from striker to mounting flange root (keeps closed loop!)
+                    // Soft 1.6 mm return tie from striker to mounting flange root (keeps closed loop!)
                     hull() {
                         translate([200, s*65.5]) circle(d = 1.6, $fn = 12);
                         translate([204, s*52.0]) circle(d = 1.6, $fn = 12);
