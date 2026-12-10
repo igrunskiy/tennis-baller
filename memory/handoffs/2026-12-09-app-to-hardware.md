@@ -178,3 +178,28 @@ From `python3 tools/sim_fence_corner_physics.py` (chain-link `50 mm` galvanized 
 2. **Software fixes already shipped (Iteration 27, `packages/tennisbot_core`):**
    - **Compliant-Bow Creep (`+25%` drive during middle of `bumper_funnel_dwell`):** Because V8.6-R's compliant TPU bow clicks `KW11-3Z` ~`56–70 mm` before the rigid cheek/P1 reaches a 90° corner apex, freezing at `0%` drive missed `0/7` corner balls. Gentle `+25%` bow-creep smoothly compresses the soft TPU bow so `25°–65°`, `Ø73 mm` corner post, and double-ball corners all jump from **`0%` → `100%` pickup**.
    - **`L+R` Double-Bumper `120°` Corner Escape + Mid-Turn Self-Unstick Reflex + 2-Strike Fence-Behind Blacklist** (`S11` & `S12`, **12/12 closed-loop scenarios passing**).
+
+---
+
+## Round 5 Hardware Request — Optional `2× VL53L1X` IR ToF Sensor Mounts (Sim-Verified! 2026-12-09 19:38 PST)
+User approved passing `2× VL53L1X` down to hardware after physics verification in `python3 tools/sim_fence_corner_physics.py` (**non-oracle outdoor sun model, `0.95 m` max sun range**):
+
+### Verified Wins Over Bumper-Only (`$8–$12` total BOM)
+- **`fence_behind_ball` (outside chain-link):** **`0` bumps, `0.00 m/s` impact** (vs `1` bump @ `0.72 m/s`).
+- **`fence_bottom_gap` (non-oracle `40 mm` loose gap):** **`1/1` picked, `0` pushed under** (vs `0/1` pushed under for bumper-only — ToF detects ANY fence `<= 0.55 m` ahead and holds belt OFF until hook zone automatically!).
+- **`fence_line_post` & `fence_windscreen`:** **`1/1` picked, `0` bumps, `0.00 m/s` impact** (vs `0.32–0.48 m/s` bumps).
+- **`corner_90_post`, `corner_double_ball`, & `25°–65°` corners (`5/5`):** **`100%` picked + `OK` escape**, cutting fence impact velocity **`-51%` to `-59%` (`0.71 → 0.29 m/s`)**.
+
+### Critical Mounting Geometry Discovered in Simulation (DO NOT angle `±18°` outward!)
+> **Important:** Simulating `±18°` outward angles **FAILED (`0/7` corner pickups)** because outward beams hit side walls and falsely rejected valid corner & parallel-fence balls! Use **nearly-forward `±6°` + `15°` programmable ST SPAD ROI** instead:
+
+1. **Sensor Module:** `2×` **`GY-VL53L1X`** (or Pololu `VL53L1X` breakout, `13 × 10.5 mm`, `3.3 V` I2C, `~\$4–\$6` each). **Keep `KW11-3Z` bow bumpers as physical backup** (ToF complements them, does not replace them).
+2. **Exact Mounting Coordinates (Front Gantry Cheeks / `net_deflector_brow` side ears):**
+   - **`X_cad ≈ 240 mm`**, **`Y = ±52 mm`** (straddling the intake cheeks), **`Z = 95–110 mm`** (**strictly above `Ø67 mm` ball height** so balls pass cleanly underneath without triggering!).
+   - **Aim angle:** **`±6°` outward** from `+X` (nearly straight forward!), pitched **`0°` horizontal** (not tilted down into the court!).
+   - **Built-in Sun Shade Hood:** Recess the lens **`4–6 mm`** inside a matte-black PETG pocket/eyebrow (tucked right under `net_deflector_brow` side ears) to block overhead `940 nm` sunlight and keep outdoor range `>= 0.95 m`.
+   - **Optional 3rd Rear Boss (post-MVP / nice-to-have, `+\$4–\$6`):** `1×` horizontal pocket on `rear_torque_bulkhead` (`X_cad = -270 mm, Y = 0, Z = 105 mm`, facing `-X`) for blind-reverse fence protection.
+3. **Zero-Conflict ESP32-WROOM-32 Wiring (verified against `firmware/src/main.cpp`):**
+   - `GPIO 21` (`IntakeIn2`) & `GPIO 22` (`ThroatIr`) are already taken — wire I2C on **`GPIO 16` (`SDA`)**, **`GPIO 17` (`SCL`)**, plus **`GPIO 23` (`XSHUT_L`)** & **`GPIO 4` (`XSHUT_R`)** (`3.3 V` + `GND`), assigning unique I2C addresses `0x30` (L) and `0x31` (R) at boot and configuring ST's `15°` (`4×4` SPAD) narrow ROI.
+4. **Backwards-Compatible BLE Telemetry (Already Shipped in `packages/tennisbot_core`!):**
+   - Existing `6-byte` `TELEM` (MVP without ToF) continues working untouched; when `2× VL53L1X` are installed, ESP32 sends **`8-byte` `TELEM`** appending `[byte 6: tofLeftCm, byte 7: tofRightCm]` (`1..250 cm`, `0/255 = out-of-range`). Verified in **`S13`** (`13/13` scenarios passing).

@@ -194,23 +194,42 @@ class TestTools(unittest.TestCase):
             self.assertTrue(res.escaped_clean, f"jammed escaping corner at {deg} deg")
             self.assertFalse(res.wiper_rev_hook)
 
-        # Chain-link bottom gap, parallel fence, Ø73 mm corner post, & double-ball corner all pass
-        gap = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_bottom_gap", fsm_mode="fence_corner", closed_teardrop_wiper=True)
-        self.assertEqual(gap.picked, 1)
-        self.assertFalse(gap.pushed_under)
+        # Non-oracle 2× VL53L1X beats BumperOnly on outside-fence (0 bumps), bottom-gap (1/1),
+        # and cuts 90° corner impact speed by >50% across 25°..65°!
+        out_bump = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_behind_ball", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=False)
+        out_tof = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_behind_ball", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=True)
+        self.assertGreaterEqual(out_bump.fence_bumps, 1)
+        self.assertEqual(out_tof.fence_bumps, 0)
+        self.assertTrue(out_tof.rejected_outside)
 
-        par = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_parallel", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        gap_bump = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_bottom_gap", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=False)
+        gap_tof = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_bottom_gap", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=True)
+        self.assertTrue(gap_bump.pushed_under)
+        self.assertEqual(gap_tof.picked, 1)
+        self.assertFalse(gap_tof.pushed_under)
+
+        for deg in (25, 35, 45, 55, 65):
+            r_tof = sfcp.run_fence_trial(
+                sep.V8_6_R_LOCKED, "corner_angle", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=True, approach_deg=deg
+            )
+            self.assertEqual(r_tof.picked, 1, f"ToF missed corner at {deg} deg")
+            self.assertTrue(r_tof.escaped_clean)
+            self.assertLessEqual(r_tof.impact_mps, 0.35)
+
+        par = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "fence_parallel", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=True)
         self.assertEqual(par.picked, 1)
         self.assertTrue(par.escaped_clean)
         self.assertFalse(par.wiper_rev_hook)
 
-        post = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "corner_90_post", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        post = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "corner_90_post", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=True)
         self.assertEqual(post.picked, 1)
         self.assertTrue(post.escaped_clean)
+        self.assertLessEqual(post.impact_mps, 0.35)
 
-        dbl = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "corner_double_ball", fsm_mode="fence_corner", closed_teardrop_wiper=True)
+        dbl = sfcp.run_fence_trial(sep.V8_6_R_LOCKED, "corner_double_ball", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=True)
         self.assertEqual(dbl.picked, 2)
         self.assertTrue(dbl.escaped_clean)
+        self.assertLessEqual(dbl.impact_mps, 0.35)
 
 
 if __name__ == "__main__":

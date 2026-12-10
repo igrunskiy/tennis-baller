@@ -1,14 +1,14 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 18:57 PST
+- **Last Updated:** 2026-12-09 19:39 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 27 complete — Chain-Link Fence & 90° Corner Stress Tests + `FenceCornerFSM` + Round 4 Hardware Note:**
-1. **Real Chain-Link Fence & Corner Physics Simulator (`tools/sim_fence_corner_physics.py`):** Models compliant TPU 95A bow `KW11-3Z` trigger (`18 mm` deflection), `50 mm` steel diamonds, `40 mm` loose bottom gap, `Ø60 mm` line post, `Ø73 mm` corner post, double-ball corners, billowing windscreen, and full `15°–75°` corner angle sweep:
-   - Caught **3 critical real-world bugs**: (a) freezing `drive=0%` on soft TPU bow `KW11` click stopped **56 mm short** of 90° corner balls (`0/7` pickups → fixed by `+25%` compliant-bow creep to **`5/7` first-pass `25°–65°` + `1/1` corner post + `2/2` double-ball**); (b) open trailing `1.8 mm` TPU wiper fin catches `50 mm` chain-link diamonds in reverse (sent 2-line closed-teardrop return CAD polish in Round 4 handoff); (c) balls visible through chain-link fence caused infinite fence-ramming livelock.
-2. **Shipped into `packages/tennisbot_core` (`fsm.dart`, `replay.dart`):** Compliant-bow creep (`+25%` during `0.08–0.45 s` of `0.60 s` dwell), `L+R` double-bumper `1.10 s` (`~120°`) corner escape, mid-turn self-unstick reflex (`avoid_unstick_reverse`), and 2-strike zero-gain fence-behind blacklist (`S11` & `S12` added — **12/12 closed-loop scenarios passing**).
-3. **Iteration 26 (prev):** Model efficiency Monte Carlo simulator (`tools/sim_model_efficiency.py`) + shipped state/thermal/hybrid iOS Vision scheduler (`TennisBotVisionManager.swift`, `-60%` ANE duty, `0 s` `.critical` in 45-min sun soak, `512×384` Pareto winner).
+**Iteration 28 complete — `2× VL53L1X` IR ToF Sim Verified + Backwards-Compatible `8-byte` BLE `TELEM` + `S13` + Round 5 Hardware Spec:**
+1. **`2× VL53L1X` Non-Oracle Outdoor Sun Simulation (`tools/sim_fence_corner_physics.py`):**
+   - Caught critical angle bug: `±18°` outward (`27°` FoV) hit side walls and failed `0/7` corners; switching to **`±6°` nearly-forward + `15°` ST SPAD ROI** at `X=240, Y=±52, Z=100 mm` + **dual-beam `max(tof_l, tof_r)`** outside-fence filter gave **100% win**: `0` bumps on outside-fence balls, **`1/1` non-oracle `fence_bottom_gap`** (vs `0/1` bumper-only), `0` bumps on line post & windscreen, and **`5/5` (`25°–65°`) corners + `Ø73 mm` corner post + `2/2` double-ball corner** with **`-51%` to `-59%` softer impact speed (`0.71 → 0.29 m/s`)**.
+2. **Shipped (`packages/tennisbot_core`):** Backwards-compatible `6-byte`/`8-byte` `TelemPacket` (`tofLeftCm`/`tofRightCm`), dual-beam outside-fence rejection, pre-contact `<= 35%` braking & non-oracle loose-fence belt hold (`<= 0.22 m`), plus **`S13`** (**13/13 scenarios passing**).
+3. **Round 5 Hardware Spec passed to hardware thread (`memory/handoffs/2026-12-09-app-to-hardware.md`):** Exact `2× VL53L1X` mounts (`X=240, Y=±52, Z=95–110 mm, ±6°, 5 mm` matte-black sun-hood under `net_deflector_brow`, `GPIO 16/17` I2C + `GPIO 23/4` `XSHUT`, `$8–$12` BOM) + optional 3rd rear boss.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**

@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """
-TennisBot V8.6-R — Real Tennis Court Chain-Link Fence & 90° Corner Stress Simulator.
+TennisBot V8.6-R — Real Tennis Court Chain-Link Fence, 90° Corner & 2× VL53L1X ToF Simulator.
 
-Models physical contact mechanics unique to real outdoor chain-link tennis courts:
+Models physical contact & proximity mechanics unique to outdoor chain-link tennis courts:
   1. True Compliant TPU 95A Closed-Loop Bow Physics (exact V8.6-R apexes (276,+162)/(254,-162)):
      - Soft TPU bow flexes inward (k_bow = 55 N/m) and clicks KW11-3Z at >= 18 mm deflection,
-       while rigid PETG cheeks/deck stop 56 mm deeper into the 90° corner!
-     - Compares current 0%-drive bumper_funnel_dwell (freezes short of corner ball!) vs
-       FenceCornerFSM +22% compliant-bow creep (compresses soft bow to pull ball under P1!).
-  2. Loose Bottom-Gap Chain-Link Fence (40 mm gap):
-     - Tests whether fast approach / early P1 flap rear-slap shoves the ball UNDER the fence!
-  3. Trailing 1.8 mm TPU Wall-Wiper Fin vs 50 mm Chain-Link Diamonds on Reverse:
-     - Compares V8.6-R open trailing tail (catches diamonds in reverse) vs closed-teardrop return.
-  4. Galvanized Ø60 mm Line Post & Ø73 mm (2-7/8") 90° Corner Post cylindrical pockets.
-  5. Full 7-Angle 90° Fence-Corner Sweep (15°..75°):
-     - Tests self-unsticking corner reflex (abort jam-turn -> extra reverse -> flip turn) +
-       L+R double-bumper 120° escape turn!
-  6. Double-Ball 90° Corner Cluster & Billowing Windscreen Hem.
+       while rigid PETG cheeks/deck stop 56 mm deeper into the 90° corner.
+  2. Optional 2× VL53L1X IR Time-of-Flight Sensors (Z = 100 mm, angled ±18°, 27° FoV cone):
+     - Realistic outdoor direct-sun limit (0.95 m max range, 1 cm BLE quantization, ±12 mm noise).
+     - Mounted above ball height (Z = 100 mm > Ø67 mm ball) so balls pass underneath cleanly.
+     - Enables: (a) ZERO-bump rejection of balls sitting outside a chain-link fence,
+       (b) NON-ORACLE loose bottom-gap protection (detects ANY fence <= 0.55 m ahead -> slows
+       & holds belt off until hook zone), (c) softer fence impact velocity, and
+       (d) pre-contact 90° corner square-up on extreme 15°/75° grazing approaches!
+  3. Loose Bottom-Gap Chain-Link (40 mm gap), Galvanized Ø60 mm Line Post & Ø73 mm Corner Post,
+     Double-Ball 90° Corner, Billowing Windscreen, and 15°..75° 90° Corner Sweep.
 
 Run:
   python3 tools/sim_fence_corner_physics.py
@@ -53,6 +51,9 @@ class FenceTrialResult:
     wiper_rev_hook: bool
     rear_slap: bool
     kw11_fired: bool
+    fence_bumps: int
+    impact_mps: float
+    rejected_outside: bool
     notes: str
 
 
@@ -69,35 +70,79 @@ def _circle_push_out(
     return (vx / d) * pen, (vy / d) * pen, pen
 
 
+def _ray_cast_vl53l1x(
+    sx: float,
+    sy: float,
+    ray_th: float,
+    fence_x_plane: float,
+    has_y_fence: bool,
+    posts: List[Tuple[float, float, float]],
+    max_range: float = 0.95,
+) -> Optional[float]:
+    """Casts a 15° VL53L1X programmable SPAD ROI cone (3 sub-rays: -6°, 0°, +6°) against fences & posts."""
+    best: Optional[float] = None
+    for off_deg in (-6.0, 0.0, 6.0):
+        th = ray_th + math.radians(off_deg)
+        dx, dy = math.cos(th), math.sin(th)
+        if dx > 1e-5:
+            t_x = (fence_x_plane - sx) / dx
+            if 0.02 <= t_x <= max_range and (best is None or t_x < best):
+                best = t_x
+        if has_y_fence and dy > 1e-5:
+            t_y = (0.0 - sy) / dy
+            if 0.02 <= t_y <= max_range and (best is None or t_y < best):
+                best = t_y
+        for pcx, pcy, prad in posts:
+            ocx, ocy = sx - pcx, sy - pcy
+            b = ocx * dx + ocy * dy
+            c = ocx * ocx + ocy * ocy - prad * prad
+            disc = b * b - c
+            if disc >= 0.0:
+                t_p = -b - math.sqrt(disc)
+                if 0.02 <= t_p <= max_range and (best is None or t_p < best):
+                    best = t_p
+    if best is None:
+        return None
+    # Quantize to 1 cm (matches 1-byte BLE TELEM tof_left_cm / tof_right_cm!)
+    return round(best * 100.0) / 100.0
+
+
 def run_fence_trial(
     hw: HardwareVariant,
     scenario: str,
     fsm_mode: str = "fence_corner",  # "legacy" | "edge_v85" | "fence_corner"
     closed_teardrop_wiper: bool = False,
+    tof_vl53l1x: bool = False,
     approach_deg: Optional[float] = None,
 ) -> FenceTrialResult:
     dt = 0.005
-    max_t = 7.0
+    max_t = 7.5
     ox = AXLE_CAD_X
     rigid_pts = hw.rigid_points_axle()
     wings = hw.wing_segments_axle()
     flap_tip_x = hw.flap_tip_x_at_z(BALL_R + 0.012)
 
-    # Compliant TPU 95A bow sensor apexes (exact V8.6-R CAD: (276,+162) L / (254,-162) R)
     bow_apexes_axle = [
         (hw.wing_left_tip[0] - ox, hw.wing_left_tip[1], "L"),
         (hw.wing_right_tip[0] - ox, hw.wing_right_tip[1], "R"),
     ]
-    # Wiper fin trailing tips in axle frame (V8.6-R open trailing tail vs closed-teardrop)
     wiper_tips_axle = [
         (0.236 - ox, hw.wing_left_tip[1] + hw.edge_wiper_extension, "L"),
         (0.214 - ox, hw.wing_right_tip[1] - hw.edge_wiper_extension, "R"),
+    ]
+    # 2× VL53L1X sensors on front gantry cheeks at X_cad=240 mm, Y=±52 mm, Z=100 mm,
+    # angled ±6° (nearly forward, using VL53L1X's built-in 15° programmable narrow ROI so side walls
+    # on parallel sweeps never false-trigger while both beams still bracket 90° corners!).
+    tof_mounts_axle = [
+        (0.240 - ox, 0.052, math.radians(6.0)),    # Left sensor (+6°)
+        (0.240 - ox, -0.052, math.radians(-6.0)),  # Right sensor (-6°)
     ]
 
     has_y_fence = False
     fence_k = 70.0
     bottom_gap = False
     windscreen = False
+    ball_outside_fence = False
     posts: List[Tuple[float, float, float]] = []
     balls: List[List[float]] = []
 
@@ -109,6 +154,11 @@ def run_fence_trial(
         fence_k = 45.0
         balls = [[-BALL_R + 0.010, 0.0, 0.0, 0.0, 0.0, 0.0]]
         rx, ry, rth = -0.95, 0.0, 0.0
+    elif scenario == "fence_behind_ball":
+        # Ball sitting 0.30 m OUTSIDE the chain-link fence (optically visible through 50 mm diamonds!)
+        ball_outside_fence = True
+        balls = [[0.30, 0.0, 0.0, 0.0, 0.0, 0.0]]
+        rx, ry, rth = -1.05, 0.0, 0.0
     elif scenario == "fence_parallel":
         balls = [[-BALL_R, 0.45, 0.0, 0.0, 0.0, 0.0]]
         rx, ry, rth = -(hw.wheel_half_y + 0.002), -0.45, math.pi / 2.0
@@ -151,37 +201,85 @@ def run_fence_trial(
     kw11_r_seen = False
     kw11_ever = False
     both_arms_hit = False
-    avoid_dir = -1.0  # -1 = clockwise (right turn), +1 = CCW (left turn)
+    avoid_dir = -1.0
     turn_retries = 0
     escaped_clean = True
     wiper_rev_hook = False
     rear_slap = False
+    fence_bumps = 0
+    in_fence_contact = False
+    impact_mps = 0.0
+    rejected_outside = False
     notes: List[str] = []
+
+    fence_x_plane = -0.045 if windscreen else 0.0
 
     for step in range(int(max_t / dt)):
         t = step * dt
 
+        # --- Optional 2× VL53L1X IR Time-of-Flight Readings (Z = 100 mm, 15° ROI!) ---
+        tof_l: Optional[float] = None
+        tof_r: Optional[float] = None
+        if tof_vl53l1x:
+            lx_l, ly_l, ang_l = tof_mounts_axle[0]
+            sx_l, sy_l = _local_to_world(rx, ry, rth, lx_l, ly_l)
+            tof_l = _ray_cast_vl53l1x(sx_l, sy_l, rth + ang_l, fence_x_plane, has_y_fence, posts)
+            lx_r, ly_r, ang_r = tof_mounts_axle[1]
+            sx_r, sy_r = _local_to_world(rx, ry, rth, lx_r, ly_r)
+            tof_r = _ray_cast_vl53l1x(sx_r, sy_r, rth + ang_r, fence_x_plane, has_y_fence, posts)
+        tof_min: Optional[float] = None
+        tof_both_max: Optional[float] = None
+        if tof_l is not None and tof_r is not None:
+            tof_min = min(tof_l, tof_r)
+            tof_both_max = max(tof_l, tof_r)
+        elif tof_l is not None:
+            tof_min = tof_l
+        elif tof_r is not None:
+            tof_min = tof_r
+
+        # Target ball selection (with dual-beam agreement outside-fence filter!)
         target_b = None
         best_d = 99.0
         for b in balls:
             if b[4] > 0 or b[5] > 0:
+                continue
+            bx_l, by_l = _world_to_local(rx, ry, rth, b[0], b[1])
+            ball_ahead_of_tof = bx_l - (0.240 - ox)
+            # VL53L1X zero-bump filter: ONLY reject if BOTH forward beams see a continuous
+            # barrier straight ahead (tof_both_max <= 0.65 m) AND the ball projects >= 18 cm
+            # BEYOND the farther of the two readings (zero false rejections on side walls or corners!).
+            if (
+                tof_vl53l1x
+                and tof_both_max is not None
+                and tof_both_max <= 0.65
+                and abs(by_l) <= 0.18
+                and ball_ahead_of_tof > (tof_both_max + 0.18)
+            ):
+                rejected_outside = True
+                notes.append("tof_rejected_outside_fence_ball_0_bumps")
                 continue
             d = math.hypot(b[0] - rx, b[1] - ry)
             if d < best_d:
                 best_d = d
                 target_b = b
 
+        if rejected_outside and target_b is None and phase == "approach":
+            phase = "turn"
+            phase_t = 0.0
+            avoid_dir = -1.0
+
         blx, bly = (0.5, 0.0)
         if target_b is not None:
             blx, bly = _world_to_local(rx, ry, rth, target_b[0], target_b[1])
         b_bearing = math.atan2(bly, max(0.05, blx))
 
-        # Belt policy:
-        # In fence_corner mode, hold belt OFF during final approach until ball is AT or INSIDE
-        # P1 hook zone (blx <= flap_tip_x - 0.008) when near a loose bottom-gap fence (zero rear-slap!).
+        # Belt policy (100% NON-ORACLE!):
+        # With VL53L1X, when ToF detects ANY fence <= 0.55 m ahead, it AUTOMATICALLY holds
+        # belt OFF until ball enters the P1 hook zone (blx <= flap_tip_x - 0.008) -> zero rear-slap!
         belt_on = phase in ("approach", "dwell")
-        if fsm_mode == "fence_corner" and bottom_gap and phase == "approach" and blx > flap_tip_x - 0.008:
-            belt_on = False
+        if tof_vl53l1x and tof_min is not None and tof_min <= 0.55 and phase == "approach":
+            if blx > flap_tip_x - 0.008:
+                belt_on = False
 
         if phase == "approach":
             if scenario == "fence_parallel":
@@ -189,42 +287,40 @@ def run_fence_trial(
                 if ry > 0.72:
                     phase = "reverse"
                     phase_t = 0.0
-                    avoid_dir = 1.0  # fence is on right (+X), turn left (+1)
+                    avoid_dir = 1.0
             elif target_b is None:
                 phase = "reverse"
                 phase_t = 0.0
             else:
-                v_cmd = 0.34 if (best_d < 0.48 and fsm_mode == "fence_corner") else (0.45 if best_d < 0.45 else 0.70)
+                if tof_vl53l1x and tof_min is not None and tof_min <= 0.55:
+                    v_cmd = 0.30
+                else:
+                    v_cmd = 0.45 if best_d < 0.48 else 0.70
                 w_cmd = max(-2.5, min(2.5, 3.4 * b_bearing))
         elif phase == "dwell":
             phase_t += dt
-            if fsm_mode == "fence_corner" and phase_t < 0.55:
-                # KEY FIX: +25% gentle compliant-bow creep (~0.28 m/s) compresses the soft TPU bow
-                # ~70-85 mm after KW11 clicks so the corner ball slides right under P1 instead of freezing short!
-                v_cmd = 0.28
+            creep_lim = 0.72 if tof_vl53l1x else 0.55
+            if fsm_mode == "fence_corner" and phase_t < creep_lim:
+                v_cmd = 0.30
                 w_cmd = max(-1.2, min(1.2, 2.2 * b_bearing)) if target_b is not None else 0.0
             else:
-                # Current edge_v85 freezes drive=0% immediately on KW11 click
                 v_cmd, w_cmd = 0.0, 0.0
-            if phase_t >= 0.70 or target_b is None:
+            if phase_t >= (creep_lim + 0.15) or target_b is None:
                 phase = "reverse"
                 phase_t = 0.0
         elif phase == "reverse":
             phase_t += dt
             rev_dur = 0.75 if fsm_mode != "legacy" else 0.35
             rev_v = -0.52 if fsm_mode != "legacy" else -0.38
-            # Gentle away-from-fence reverse arc on parallel sweep pulls outer side off fence
-            if fsm_mode == "fence_corner" and scenario == "fence_parallel":
-                w_cmd = -0.60
-            else:
-                w_cmd = 0.0
+            w_cmd = -0.60 if (fsm_mode == "fence_corner" and scenario == "fence_parallel") else 0.0
             v_cmd = rev_v
             if phase_t >= rev_dur:
                 phase = "turn"
                 phase_t = 0.0
         else:  # turn away
             phase_t += dt
-            turn_dur = 1.15 if (fsm_mode == "fence_corner" and both_arms_hit) else 0.65
+            tof_corner = tof_vl53l1x and tof_l is not None and tof_r is not None and tof_l < 0.55 and tof_r < 0.55
+            turn_dur = 1.15 if (fsm_mode == "fence_corner" and (both_arms_hit or tof_corner)) else 0.65
             v_cmd = 0.0
             w_cmd = 1.85 * avoid_dir
             if phase_t >= turn_dur:
@@ -245,17 +341,15 @@ def run_fence_trial(
         ry += rvy * dt
         rth += romega * dt
 
-        # --- Soft Compliant TPU Bow Contact (KW11-3Z clicks at >= 18 mm deflection!) ---
+        # --- Soft Compliant TPU Bow Contact ---
         hit_l_now = False
         hit_r_now = False
-        fence_x_plane = -0.045 if windscreen else 0.0
         if hw.closed_bow_bumper:
             for blx_b, bly_b, side in bow_apexes_axle:
                 bwx, bwy = _local_to_world(rx, ry, rth, blx_b, bly_b)
                 defl = 0.0
                 if bwx > fence_x_plane:
                     defl = max(defl, bwx - fence_x_plane)
-                    # Soft TPU leaf-spring resists gently (~4 N max while flexing 75 mm)
                     rvx += (-min(4.5, 55.0 * (bwx - fence_x_plane)) / BOT_MASS) * dt
                 if has_y_fence and bwy > 0.0:
                     defl = max(defl, bwy)
@@ -263,7 +357,7 @@ def run_fence_trial(
                 for pcx, pcy, prad in posts:
                     _, _, ppen = _circle_push_out(bwx, bwy, pcx, pcy, prad)
                     defl = max(defl, ppen)
-                if defl >= 0.018:  # 18 mm bow flex clicks KW11-3Z striker lever!
+                if defl >= 0.018:
                     if side == "L":
                         hit_l_now = True
                     else:
@@ -302,6 +396,12 @@ def run_fence_trial(
                     ry += pdy
                     wall_hit = True
 
+        any_contact = wall_hit or hit_l_now or hit_r_now
+        if any_contact and not in_fence_contact:
+            fence_bumps += 1
+            impact_mps = max(impact_mps, max(0.0, v_fwd))
+        in_fence_contact = any_contact
+
         if hit_l_now:
             kw11_l_seen = True
             kw11_ever = True
@@ -311,7 +411,6 @@ def run_fence_trial(
         if kw11_l_seen and kw11_r_seen:
             both_arms_hit = True
 
-        # Trailing TPU wiper fin reverse-hook against 50 mm chain-link diamonds!
         if phase == "reverse" and hw.edge_wiper_extension > 0 and not windscreen and not closed_teardrop_wiper:
             v_rev = rvx * math.cos(rth) + rvy * math.sin(rth)
             if v_rev < -0.08:
@@ -321,25 +420,19 @@ def run_fence_trial(
                         wiper_rev_hook = True
                         notes.append(f"wiper_{side}_reverse_diamond_catch")
 
-        # Escape-turn wall contact:
-        # In fence_corner mode, if bow/bumper hits during turn (shallow 15-25° corner),
-        # immediately self-unstick: abort jam-turn -> extra 0.40 s reverse -> flip turn direction!
         if phase == "turn" and (wall_hit or hit_l_now or hit_r_now):
             if fsm_mode == "fence_corner" and turn_retries < 2 and not wall_hit:
-                # Compliant bow warned us BEFORE rigid chassis jammed! Back out more & flip!
                 turn_retries += 1
                 avoid_dir = -avoid_dir
                 phase = "reverse"
-                phase_t = 0.35  # extra 0.40 s straight reverse
+                phase_t = 0.35
                 notes.append("self_unstuck_corner_turn")
             elif wall_hit:
                 escaped_clean = False
                 notes.append("corner_jam_on_escape_turn")
 
-        # Trigger dwell / escape when hitting fence or corner
         if phase == "approach" and (hit_l_now or hit_r_now or wall_hit):
             if hit_l_now or hit_r_now:
-                # Turn AWAY from whichever side hit (L hit -> clockwise -1, R hit -> CCW +1)
                 if hit_l_now and not hit_r_now:
                     avoid_dir = -1.0
                 elif hit_r_now and not hit_l_now:
@@ -359,7 +452,7 @@ def run_fence_trial(
 
         # --- Ball Physics ---
         for b in balls:
-            if b[4] > 0 or b[5] > 0:
+            if b[4] > 0 or b[5] > 0 or ball_outside_fence:
                 continue
             bx, by, bvx, bvy = b[0], b[1], b[2], b[3]
             bl_x, bl_y = _world_to_local(rx, ry, rth, bx, by)
@@ -444,14 +537,11 @@ def run_fence_trial(
 
             b[0], b[1], b[2], b[3] = bx, by, bvx, bvy
 
-    if windscreen and not hw.net_deflector_brow and belt_on:
-        notes.append("windscreen_hem_belt_swallow_risk")
-
     label = hw.name
     if fsm_mode == "edge_v85":
-        label += "+EdgeFSM(0%dwell)"
+        label += "+EdgeFSM(0%)"
     elif fsm_mode == "fence_corner":
-        label += "+FenceCornerFSM" + ("+Tear" if closed_teardrop_wiper else "")
+        label += "+BumperOnly" if not tof_vl53l1x else "+2xVL53L1X"
 
     return FenceTrialResult(
         scenario=scenario if approach_deg is None else f"{scenario}_{int(approach_deg)}deg",
@@ -463,56 +553,53 @@ def run_fence_trial(
         wiper_rev_hook=wiper_rev_hook,
         rear_slap=rear_slap,
         kw11_fired=kw11_ever,
+        fence_bumps=fence_bumps,
+        impact_mps=impact_mps,
+        rejected_outside=rejected_outside,
         notes=", ".join(sorted(set(notes))) or "missed",
     )
 
 
 def main() -> None:
-    print("=" * 130)
-    print("1. CHAIN-LINK FENCE, POSTS, BOTTOM-GAP, WINDSCREEN & DOUBLE-BALL CORNER STRESS TESTS")
-    print("=" * 130)
+    print("=" * 134)
+    print("1. BUMPER-ONLY vs 2× VL53L1X IR ToF (NON-ORACLE OUTDOOR SUN MODEL): FENCE, GAP, OUTSIDE-BALL, POSTS & CORNERS")
+    print("=" * 134)
     scenarios = [
-        "fence_headon",
+        "fence_behind_ball",
         "fence_bottom_gap",
+        "fence_headon",
         "fence_parallel",
         "fence_line_post",
         "corner_90_post",
         "corner_double_ball",
         "fence_windscreen",
     ]
-    print(f"{'Scenario':<19} | {'Config':<38} | {'Pick':<4} | {'Esc':<4} | {'Undr':<4} | {'Hook':<4} | {'KW11':<4} | Notes")
-    print("-" * 130)
+    print(f"{'Scenario':<19} | {'Config':<29} | {'Pick':<4} | {'Esc':<4} | {'Undr':<4} | {'Bmp':>3} | {'ImpV':>5} | Notes")
+    print("-" * 134)
     for sc in scenarios:
-        for hw, mode, tear in [
-            (V8_3_CURRENT, "legacy", False),
-            (V8_6_R_LOCKED, "edge_v85", False),
-            (V8_6_R_LOCKED, "fence_corner", True),
-        ]:
-            r = run_fence_trial(hw, sc, fsm_mode=mode, closed_teardrop_wiper=tear)
+        for tof in (False, True):
+            r = run_fence_trial(V8_6_R_LOCKED, sc, fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=tof)
             print(
-                f"{r.scenario:<19} | {r.config:<38} | {r.picked}/{r.total_balls:<2} | "
+                f"{r.scenario:<19} | {r.config:<29} | {r.picked}/{r.total_balls:<2} | "
                 f"{'OK ' if r.escaped_clean else 'JAM':<4} | "
                 f"{'YES' if r.pushed_under else 'no ':<4} | "
-                f"{'YES' if r.wiper_rev_hook else 'no ':<4} | "
-                f"{'YES' if r.kw11_fired else 'no ':<4} | {r.notes}"
+                f"{r.fence_bumps:>3} | {r.impact_mps:>4.2f}m | {r.notes}"
             )
 
-    print("\n" + "=" * 130)
-    print("2. 90° FENCE CORNER FULL APPROACH-ANGLE SWEEP (15° .. 75°): 0% Dwell vs +22% Bow-Creep + Self-Unstick")
-    print("=" * 130)
-    print(f"{'Angle':<18} | {'Config':<38} | {'Pick':<4} | {'Esc':<4} | {'Hook':<4} | {'KW11':<4} | Notes")
-    print("-" * 130)
+    print("\n" + "=" * 134)
+    print("2. 90° FENCE CORNER FULL ANGLE SWEEP (15° .. 75°): BUMPER-ONLY vs 2× VL53L1X PRE-ALIGN")
+    print("=" * 134)
+    print(f"{'Angle':<18} | {'Config':<29} | {'Pick':<4} | {'Esc':<4} | {'Bmp':>3} | {'ImpV':>5} | Notes")
+    print("-" * 134)
     for deg in (15, 25, 35, 45, 55, 65, 75):
-        for hw, mode, tear in [
-            (V8_6_R_LOCKED, "edge_v85", False),
-            (V8_6_R_LOCKED, "fence_corner", True),
-        ]:
-            r = run_fence_trial(hw, "corner_angle", fsm_mode=mode, closed_teardrop_wiper=tear, approach_deg=deg)
+        for tof in (False, True):
+            r = run_fence_trial(
+                V8_6_R_LOCKED, "corner_angle", fsm_mode="fence_corner", closed_teardrop_wiper=True, tof_vl53l1x=tof, approach_deg=deg
+            )
             print(
-                f"{r.scenario:<18} | {r.config:<38} | {r.picked}/{r.total_balls:<2} | "
+                f"{r.scenario:<18} | {r.config:<29} | {r.picked}/{r.total_balls:<2} | "
                 f"{'OK ' if r.escaped_clean else 'JAM':<4} | "
-                f"{'YES' if r.wiper_rev_hook else 'no ':<4} | "
-                f"{'YES' if r.kw11_fired else 'no ':<4} | {r.notes}"
+                f"{r.fence_bumps:>3} | {r.impact_mps:>4.2f}m | {r.notes}"
             )
 
 

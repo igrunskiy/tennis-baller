@@ -100,6 +100,7 @@ List<ScenarioResult> runClosedLoopScenarios() {
     _scenarioS10BumperFunnelDwellAndEscape(),
     _scenarioS11FenceBehindBallAntiRam(),
     _scenarioS12CornerBowCreepAndSelfUnstick(),
+    _scenarioS13TofOutsideFenceAndSoftBrake(),
   ];
 }
 
@@ -942,6 +943,98 @@ ScenarioResult _scenarioS12CornerBowCreepAndSelfUnstick() {
     passed: ok,
     summary:
         'bowCreep=$sawBowCreep selfUnstick=$sawSelfUnstick turnTicks=$turnTicks scan=$returnedScan',
+  );
+}
+
+ScenarioResult _scenarioS13TofOutsideFenceAndSoftBrake() {
+  const pose = CameraPose(mountHeightM: 0.435, nominalPitchDownDeg: 15.0);
+  final fsm = BallChaseFsm(pose: pose);
+  const imu = ImuAttitude(pitchDownDeg: 15.0);
+  int nowMs = 1000;
+  fsm.startAutonomous(nowMs);
+
+  // Verify 8-byte TelemPacket encode/decode round-trip (backwards-compatible with 6-byte!)
+  const rawTelem = TelemPacket(
+    vbatMv: 11800,
+    switchMask: 0,
+    ballCount: 0,
+    statusFlags: 0,
+    seq: 1,
+    tofLeftCm: 42,
+    tofRightCm: 44,
+  );
+  final decoded = TelemPacket.decode(rawTelem.encode());
+  final codecOk = decoded.tofLeftCm == 42 && decoded.tofRightCm == 44;
+
+  // Part A: Ball sitting 0.85 m ahead while BOTH VL53L1X beams see chain-link fence at 0.42/0.44 m
+  // -> MUST be rejected immediately with ZERO chase ticks & ZERO fence bumps!
+  final ballOutsideFence = projectWorldToCamera(
+    cls: DetectionClass.tennisBall,
+    relForwardM: 0.85,
+    relRightM: 0.0,
+    pose: pose,
+    imu: imu,
+  )!;
+  int outsideChaseTicks = 0;
+  for (int i = 0; i < 6; i++) {
+    nowMs += 67;
+    final out = fsm.tick(FsmTickInput(
+      nowMs: nowMs,
+      bleConnected: true,
+      latestTelem: decoded,
+      latestTelemMs: nowMs,
+      latestVision: VisionFrame(
+        seq: i + 1,
+        timestampMs: nowMs,
+        imu: imu,
+        detections: [ballOutsideFence],
+      ),
+    ));
+    if (out.state == BotState.chase) outsideChaseTicks++;
+  }
+
+  // Part B: Valid ball ON OUR SIDE of fence (0.35 m ahead while fence is at 0.45 m)
+  // -> MUST chase gently (<= 35% speed) with belt OFF until <= 0.22 m (non-oracle bottom-gap safety!)
+  final ballInsideFence = projectWorldToCamera(
+    cls: DetectionClass.tennisBall,
+    relForwardM: 0.35,
+    relRightM: 0.0,
+    pose: pose,
+    imu: imu,
+  )!;
+  nowMs += 67;
+  final slowOut = fsm.tick(FsmTickInput(
+    nowMs: nowMs,
+    bleConnected: true,
+    latestTelem: const TelemPacket(
+      vbatMv: 11800,
+      switchMask: 0,
+      ballCount: 0,
+      statusFlags: 0,
+      seq: 10,
+      tofLeftCm: 45,
+      tofRightCm: 45,
+    ),
+    latestTelemMs: nowMs,
+    latestVision: VisionFrame(
+      seq: 10,
+      timestampMs: nowMs,
+      imu: imu,
+      detections: [ballInsideFence],
+    ),
+  ));
+
+  final gentleBrakeOk = slowOut.state == BotState.chase &&
+      slowOut.note == 'chase_tof_fence_slow' &&
+      slowOut.command.leftPct <= 35 &&
+      slowOut.command.intakePct == 0;
+
+  final ok = codecOk && outsideChaseTicks == 0 && gentleBrakeOk;
+  return ScenarioResult(
+    id: 'S13',
+    name: '2x VL53L1X ToF rejects outside-fence ball (0 bumps) & brakes gently with belt-hold',
+    passed: ok,
+    summary: 'codec=$codecOk outsideChase=$outsideChaseTicks gentleBrake=$gentleBrakeOk',
   );
 }
 

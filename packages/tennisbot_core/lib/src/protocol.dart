@@ -93,13 +93,16 @@ class CmdPacket {
       'Cmd(L=$leftPct, R=$rightPct, I=$intakePct, flags=0x${flags.toRadixString(16)})';
 }
 
-/// 6-byte telemetry packet notified from ESP32 -> phone at 4 Hz.
+/// 6-byte (or 8-byte with optional 2× VL53L1X ToF) telemetry packet notified ESP32 -> phone.
+/// Bytes 6-7 (optional): [tofLeftCm, tofRightCm] in cm (1..250 valid; 0 or 255 = absent/out-of-range).
 class TelemPacket {
   final int vbatMv; // uint16le
   final int switchMask; // uint8
   final int ballCount; // uint8
   final int statusFlags; // uint8
   final int seq; // uint8
+  final int? tofLeftCm; // optional uint8 (1..250 cm)
+  final int? tofRightCm; // optional uint8 (1..250 cm)
 
   const TelemPacket({
     required this.vbatMv,
@@ -107,6 +110,8 @@ class TelemPacket {
     required this.ballCount,
     required this.statusFlags,
     required this.seq,
+    this.tofLeftCm,
+    this.tofRightCm,
   });
 
   bool get leftArmHit => (switchMask & BleSpec.swLeftArm) != 0;
@@ -121,27 +126,59 @@ class TelemPacket {
   bool get basketFull => (statusFlags & BleSpec.statusBasketFull) != 0;
   bool get resetEpochAck => (statusFlags & BleSpec.statusResetEpochAck) != 0;
 
+  double? get tofLeftM =>
+      (tofLeftCm != null && tofLeftCm! >= 1 && tofLeftCm! <= 250)
+          ? tofLeftCm! / 100.0
+          : null;
+  double? get tofRightM =>
+      (tofRightCm != null && tofRightCm! >= 1 && tofRightCm! <= 250)
+          ? tofRightCm! / 100.0
+          : null;
+  double? get tofMinM {
+    final l = tofLeftM;
+    final r = tofRightM;
+    if (l != null && r != null) return l < r ? l : r;
+    return l ?? r;
+  }
+
+  /// Non-null ONLY when BOTH forward VL53L1X beams agree an obstacle is ahead (max of the two).
+  /// Prevents side walls during parallel sweeps or grazing corners from falsely rejecting valid balls.
+  double? get tofBothMaxM {
+    final l = tofLeftM;
+    final r = tofRightM;
+    if (l == null || r == null) return null;
+    return l > r ? l : r;
+  }
+
   Uint8List encode() {
-    final bd = ByteData(6);
+    final hasTof = tofLeftCm != null || tofRightCm != null;
+    final bd = ByteData(hasTof ? 8 : 6);
     bd.setUint16(0, vbatMv & 0xFFFF, Endian.little);
     bd.setUint8(2, switchMask & 0xFF);
     bd.setUint8(3, ballCount & 0xFF);
     bd.setUint8(4, statusFlags & 0xFF);
     bd.setUint8(5, seq & 0xFF);
+    if (hasTof) {
+      bd.setUint8(6, (tofLeftCm ?? 0) & 0xFF);
+      bd.setUint8(7, (tofRightCm ?? 0) & 0xFF);
+    }
     return bd.buffer.asUint8List();
   }
 
   static TelemPacket decode(Uint8List bytes) {
     if (bytes.length < 6) {
-      throw FormatException('TelemPacket requires 6 bytes, got ${bytes.length}');
+      throw FormatException('TelemPacket requires >= 6 bytes, got ${bytes.length}');
     }
     final bd = ByteData.sublistView(bytes);
+    int? parseTof(int raw) => (raw >= 1 && raw <= 250) ? raw : null;
     return TelemPacket(
       vbatMv: bd.getUint16(0, Endian.little),
       switchMask: bd.getUint8(2),
       ballCount: bd.getUint8(3),
       statusFlags: bd.getUint8(4),
       seq: bd.getUint8(5),
+      tofLeftCm: bytes.length >= 8 ? parseTof(bd.getUint8(6)) : null,
+      tofRightCm: bytes.length >= 8 ? parseTof(bd.getUint8(7)) : null,
     );
   }
 }

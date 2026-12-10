@@ -487,6 +487,7 @@ class BallChaseFsm {
       _lastNetSeenMs = nowMs;
     }
 
+    final tofBothMaxM = telem?.tofBothMaxM;
     for (final d in vf.detections) {
       if (d.cls != DetectionClass.tennisBall ||
           d.confidence < config.minBallConf ||
@@ -497,6 +498,15 @@ class BallChaseFsm {
       if (isBallBeyondOrInsideNet(d, nets)) continue;
       final gp = geometry.projectToGround(d.cx, d.bottom, vf.imu);
       if (gp == null || gp.forwardFromIntakeM < -0.10) continue;
+      // Optional 2× VL53L1X zero-bump outside-fence rejection:
+      // Only reject if BOTH nearly-forward (±6°, 15° ROI) beams agree a continuous fence/wall
+      // sits <= 0.65 m ahead AND the ball projects >= 18 cm beyond the farther beam.
+      if (tofBothMaxM != null &&
+          tofBothMaxM <= 0.65 &&
+          gp.lateralM.abs() <= 0.18 &&
+          gp.forwardFromIntakeM > (tofBothMaxM + 0.18)) {
+        continue;
+      }
       if (netBlacklist.isBlocked(gp, nowMs)) continue;
       balls.add(ProjectedBall(detection: d, ground: gp));
     }
@@ -745,13 +755,27 @@ class BallChaseFsm {
           _enterState(BotState.scan, nowMs);
           return zeroOutput(note: 'ball_lost');
         }
-        return _chaseBestBall(balls, speedCap, approachSpd, dtSec, buildFlags());
+        return _chaseBestBall(
+          balls,
+          speedCap,
+          approachSpd,
+          dtSec,
+          buildFlags(),
+          tofMinM: telem?.tofMinM,
+        );
 
       case BotState.scan:
         if (balls.isNotEmpty) {
           _pendingFarBearingRad = null;
           _enterState(BotState.chase, nowMs);
-          return _chaseBestBall(balls, speedCap, approachSpd, dtSec, buildFlags());
+          return _chaseBestBall(
+            balls,
+            speedCap,
+            approachSpd,
+            dtSec,
+            buildFlags(),
+            tofMinM: telem?.tofMinM,
+          );
         }
         if (vf.farBallBearingRad != null) {
           _pendingFarBearingRad = vf.farBallBearingRad;
@@ -771,21 +795,38 @@ class BallChaseFsm {
     int speedCap,
     int approachSpd,
     double dtSec,
-    int flags,
-  ) {
+    int flags, {
+    double? tofMinM,
+  }) {
     balls.sort(
         (a, b) => a.ground.distanceFromIntakeM.compareTo(b.ground.distanceFromIntakeM));
     final best = balls.first;
     _lastChasedBall = best.ground;
 
-    // Proportional steering from horizontal bearing (rad)
+    // Optional VL53L1X pre-contact fence/corner braking & non-oracle bottom-gap safety:
+    // When ToF sees a fence/wall <= 0.55 m ahead, cap drive to <=35% (soft 0.30 m/s arrival)
+    // and hold belt OFF until ball enters the close hook zone (<= 0.22 m) so spinning flaps
+    // never rear-slap balls under loose 40 mm bottom-gap chain-link fences!
+    final tofFenceNear = tofMinM != null && tofMinM <= 0.55;
+    final effCap = tofFenceNear ? math.min(35, speedCap) : speedCap;
     final steer = (best.ground.bearingRad * 65.0).clamp(-45.0, 45.0);
-    final base = best.ground.forwardFromIntakeM < 0.70 ? approachSpd : speedCap;
-    final left = (base + steer).round().clamp(-speedCap, speedCap);
-    final right = (base - steer).round().clamp(-speedCap, speedCap);
-    final intake = best.ground.forwardFromIntakeM < 1.2 ? 100 : 0;
+    final base = tofFenceNear
+        ? effCap
+        : (best.ground.forwardFromIntakeM < 0.70 ? approachSpd : effCap);
+    final left = (base + steer).round().clamp(-effCap, effCap);
+    final right = (base - steer).round().clamp(-effCap, effCap);
+    final intake = tofFenceNear
+        ? (best.ground.forwardFromIntakeM <= 0.22 ? 100 : 0)
+        : (best.ground.forwardFromIntakeM < 1.2 ? 100 : 0);
 
-    return _drive(left, right, intake, dtSec, flags, note: 'chase');
+    return _drive(
+      left,
+      right,
+      intake,
+      dtSec,
+      flags,
+      note: tofFenceNear ? 'chase_tof_fence_slow' : 'chase',
+    );
   }
 
   /// Stop-and-look scan (R13): turn briefly, pause 200 ms for blur-free frame,
