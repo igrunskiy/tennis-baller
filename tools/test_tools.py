@@ -231,6 +231,28 @@ class TestTools(unittest.TestCase):
         self.assertTrue(dbl.escaped_clean)
         self.assertLessEqual(dbl.impact_mps, 0.35)
 
+    def test_multi_ball_fence_and_corner_angles(self):
+        import sim_multi_ball_edge as smbe
+
+        # 4-ball fence line-up & 3-ball tight fence triangle clear 100% across shallow-to-steep angles
+        for deg in (0, 45, 85):
+            r = smbe.run_multi_ball_trial("fence_line4", deg, tof_enabled=True)
+            self.assertEqual(r.picked, 4, f"fence_line4 failed at {deg} deg: {r}")
+        for deg in (0, 45, 80):
+            r = smbe.run_multi_ball_trial("fence_tri3", deg, tof_enabled=True)
+            self.assertEqual(r.picked, 3, f"fence_tri3 failed at {deg} deg: {r}")
+        # 4-ball 90° corner pile & 3-ball Ø73 mm corner post clear 100% across 15°..75°
+        for deg in (15, 45, 75):
+            r = smbe.run_multi_ball_trial("corner_pile4", deg, tof_enabled=True)
+            self.assertEqual(r.picked, 4, f"corner_pile4 failed at {deg} deg: {r}")
+        for deg in (20, 45, 70):
+            r = smbe.run_multi_ball_trial("corner_post3", deg, tof_enabled=True)
+            self.assertEqual(r.picked, 3, f"corner_post3 failed at {deg} deg: {r}")
+        # On 3-ball loose bottom-gap fence, 2× VL53L1X rescues more balls than BumperOnly
+        gap_b = smbe.run_multi_ball_trial("fence_gap3", 25, tof_enabled=False)
+        gap_t = smbe.run_multi_ball_trial("fence_gap3", 25, tof_enabled=True)
+        self.assertGreater(gap_t.picked, gap_b.picked)
+
 
 if __name__ == "__main__":
     unittest.main()

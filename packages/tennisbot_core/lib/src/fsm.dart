@@ -649,6 +649,18 @@ class BallChaseFsm {
           }
           final turn = 45 * _avoidDirSign;
           return _drive(turn, -turn, 0, dtSec, buildFlags(), note: 'avoid_turn');
+        } else if (_avoidDwellSec > 0 &&
+            _avoidEnterBallCount != null &&
+            telem != null &&
+            telem.ballCount <= _avoidEnterBallCount! &&
+            !armHit &&
+            (telem.tofMinM == null || telem.tofMinM! >= 0.35) &&
+            revElapsed < _avoidReverseSec + _avoidTurnSec + 0.50) {
+          // Open-court step-out (sim_multi_ball_edge.py verified): after a zero-gain angled
+          // fence pass, drive ~0.35 m into open court so the next pass squares up perpendicular!
+          final stepSpd = math.min(55, speedCap);
+          return _drive(stepSpd, stepSpd, 0, dtSec, buildFlags(),
+              note: 'avoid_stepout_fwd');
         } else {
           // 2-strike fence/corner unreachable-ball blacklist:
           // If chasing a ball visible THROUGH a chain-link fence (or wedged behind a corner post)

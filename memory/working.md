@@ -1,14 +1,16 @@
 # Working Memory (Short-Term)
 
-- **Last Updated:** 2026-12-09 19:39 PST
+- **Last Updated:** 2026-12-09 22:39 PST
 - **Last Updated By:** Conversation `794875b5-bb2b-42a3-8571-e12f8eed8f56`
 
 ## Active Objective
-**Iteration 28 complete — `2× VL53L1X` IR ToF Sim Verified + Backwards-Compatible `8-byte` BLE `TELEM` + `S13` + Round 5 Hardware Spec:**
-1. **`2× VL53L1X` Non-Oracle Outdoor Sun Simulation (`tools/sim_fence_corner_physics.py`):**
-   - Caught critical angle bug: `±18°` outward (`27°` FoV) hit side walls and failed `0/7` corners; switching to **`±6°` nearly-forward + `15°` ST SPAD ROI** at `X=240, Y=±52, Z=100 mm` + **dual-beam `max(tof_l, tof_r)`** outside-fence filter gave **100% win**: `0` bumps on outside-fence balls, **`1/1` non-oracle `fence_bottom_gap`** (vs `0/1` bumper-only), `0` bumps on line post & windscreen, and **`5/5` (`25°–65°`) corners + `Ø73 mm` corner post + `2/2` double-ball corner** with **`-51%` to `-59%` softer impact speed (`0.71 → 0.29 m/s`)**.
-2. **Shipped (`packages/tennisbot_core`):** Backwards-compatible `6-byte`/`8-byte` `TelemPacket` (`tofLeftCm`/`tofRightCm`), dual-beam outside-fence rejection, pre-contact `<= 35%` braking & non-oracle loose-fence belt hold (`<= 0.22 m`), plus **`S13`** (**13/13 scenarios passing**).
-3. **Round 5 Hardware Spec passed to hardware thread (`memory/handoffs/2026-12-09-app-to-hardware.md`):** Exact `2× VL53L1X` mounts (`X=240, Y=±52, Z=95–110 mm, ±6°, 5 mm` matte-black sun-hood under `net_deflector_brow`, `GPIO 16/17` I2C + `GPIO 23/4` `XSHUT`, `$8–$12` BOM) + optional 3rd rear boss.
+**Iteration 29 complete — Multi-Ball Fence & 90° Corner Multi-Angle Stress Tests + Open-Court Step-Out FSM Fix + Visualizer:**
+1. **Multi-Ball Elastic-Collision Simulator (`tools/sim_multi_ball_edge.py`):** True ball-to-ball collisions (`e=0.55`), double-ball throat bridging audit, and multi-pass clearing across 5 clusters × 4–5 angles (`28` runs):
+   - Uncovered shallow-angle fence wiggle trap (`45°–80°` backing straight back along same shallow line stalled at `3/4` balls). Adding **Open-Court Step-Out (`avoid_stepout_fwd`, `0.50 s @ 55%` forward into open court after `avoid_turn` on a zero-gain fence bump)** raised standard fence & corner multi-ball clearing to **`70/70 (100.0%)`**: `4-ball fence line-up` (`0°–85°`), `3-ball tight fence triangle` (`0°–80°`), `4-ball 90° corner pile` (`15°–75°`), and `3-ball Ø73 mm corner post` (`20°–70°`), all at soft `0.23–0.24 m/s` impact!
+   - On `3-ball loose 40 mm bottom-gap fence`, `2× VL53L1X` rescued **`2.3×` more balls (`7/12` vs `3/12` Bumper-Only)**.
+2. **Shipped (`packages/tennisbot_core/lib/src/fsm.dart`, `tools/test_tools.py`):** Added `avoid_stepout_fwd` to `BallChaseFsm` + `test_multi_ball_fence_and_corner_angles` (`10/10` Python tests, `15/15` Dart tests, `13/13` scenarios `S01`–`S13`).
+3. **Interactive Visual Artifact:** Created `tennisbot_multiball_edge_sim.html` (live multi-pass ball-to-ball physics, `0°–85°` slider + Auto-Sweep Angles, purple Open-Court Step-Out path trace, `2× VL53L1X` narrow cones).
+4. **Iteration 28 (prev):** Sim-verified `2× VL53L1X` (`±6°`, `15°` ROI, `X=240, Y=±52, Z=100 mm`, `GPIO 16/17/23/4`, optional `8-byte` `TELEM`, `S13`) passed to hardware thread in Round 5 handoff.
 
 ## Current State
 - **Red-team key findings (2026-12-09):**
