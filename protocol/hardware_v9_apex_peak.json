@@ -13,7 +13,7 @@
     "STEEPER 59.0° 600-2GT RAMP (238 mm, exact C=250 mm, P1=(261.58, 70.40), P2=(132.82, 284.69), flap_r=58.66 mm): trims front length, lifts basket rim +15.5 mm to Z=210.5 mm, and keeps full 48-50 ball capacity inside a 32 mm shorter rear (-288 mm) with 32 mm rear corner chamfers (R_rear=210.4 mm, -47.7 mm tighter tail swing!).",
     "CLOSED-LOOP 1.5-2.0 mm HDPE/UHMW SLIDING-TAIL TEARDROP BOW (wing_root_x=205 mm, L 14° 151.5 mm / R 22° 158.5 mm, ±198 mm > ±196 mm tires, 0.07 Nm / 0.18 Nm/rad, 24° KW11 trigger): deletes open hinges, 304 SS torsion springs, M3 shear pins, and EPDM bollards — eliminates all 5 net spears & all 3 reverse chain-link fishhooks!",
     "NET-PROOF BROW (X=323.5 mm, ±20.0 mm, Z=72..131.5 mm): +3.26 mm solid net stand-off ahead of P1 flap X_max=320.24 mm (0% net swallow!) while keeping +18.6 mm 90° corner margin & 0 fence jams; HLK-LD2410C tucked flush inside brow + 2x VL53L1X toed inward at [262, ±36, 112] mm (±2° yaw) closing center net-strap blind tunnel.",
-    "8-CUT EXORAIL-19 SIMPLIFICATION + UHMW SKIDS: merged XBAR_MID + XBAR_FRONT into 1 bar at X=+104 mm with 0° vertical Al masts to Z=346 mm (2.20 m Al -> ONE 8-ft Home Depot stick, ~520 g ASA / 3 X1C plates / ~10 h!), moved axle to X=-118 mm (CG +31.6 mm ahead -> 4x wheelie margin at 6.4 kg), and swapped swivel casters for $2 domed UHMW-PE spherical skids (R_swiv=0, zero 40 mm wire snag, clay/wet glide)."
+    "8-CUT EXORAIL-19 SIMPLIFICATION + SHROUDED PU CASTERS: merged XBAR_MID + XBAR_FRONT into 1 bar at X=+104 mm with 0° vertical Al masts to Z=346 mm (2.20 m Al -> ONE 8-ft Home Depot stick, ~520 g ASA / 3 X1C plates / ~10 h!), moved axle to X=-118 mm (CG +31.6 mm ahead -> 4x wheelie margin at 5.85 kg), and upgraded front support to shrouded Ø50 mm matte PU swivel casters ($7/pr, 3D-printed ASA yoke wrap skirt blocks 40 mm fence-wire snag while rolling cleanly without scuffing silica acrylic courts)."
   ],
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -118,10 +118,11 @@
     "max_drive_traction_n": 18.0,
     "casters": {
       "count": 2,
-      "type": "$2 domed UHMW-PE spherical skids (zero swivel yoke, zero 40 mm wire snag, glides on wet acrylic & Har-Tru clay; same M4 pad optionally accepts Ø50 mm 608-2RS PU casters)",
-      "cad_xy_m": [[0.104, 0.098], [0.104, -0.098]],
+      "type": "Shrouded Ø50x18 mm matte PU swivel casters ($7/pr, 608-2RS hub) with 3D-printed Dark ASA wrap skirt around caster yoke (blocks 40 mm loose fence-wire snag while rolling smoothly on silica acrylic courts with zero paint scuffing)",
+      "cad_xy_m": [[0.104, 0.095], [0.104, -0.095]],
       "oah_m": 0.062,
-      "swivel_radius_m": 0.0,
+      "swivel_radius_m": 0.036,
+      "asa_yoke_shroud": true,
       "ground_clearance_under_frame_m": 0.067
     },
     "court_friction_mu": {
