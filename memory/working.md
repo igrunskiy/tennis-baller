@@ -1,15 +1,10 @@
 # TennisBot — Working Memory
 
-## Current Status (2026-12-10 08:09 PST)
-- **Active Architecture:** **TennisBot V9-G3\* "Apex-Peak" (Simple — No Basket Lift)** on **`ExoRail-19`** (`3/4"` hollow square Al tube, `12` straight cuts, closed A-frame side truss).
-- **Key Decisions Locked by User:**
-  1. **No Basket Lift:** Removed telescoping Sky-Rail / kickstand / `GPIO 35` interlock (`6.76 N·m` slide binding). Simple 48–50 ball wire basket (`208×348×180 mm`) on 4 rail U-hooks (lift straight out).
-  2. **Keep `ExoRail-19`:** Rejected 80/20 `1010` (`+$117–$207`, `+4.3 lb`, collides), `1515` (`2.7×` softer), and `2020` (`+546 g`, `+$21–$62`).
-  3. **JSON-First Software Sim Loop:** Paused 3D print STL generation until software sims + final spec are approved.
-- **Shipped to Software Team (`origin/main`):**
-  - `protocol/hardware_v9_apex_peak.json` — complete enriched machine-readable hardware/physics/sensor/camera/dynamics contract.
-  - `protocol/tennisbot_spec.json` — linked `hardware_profiles.v9_apex_peak_sim` (keeps `v8_8` default intact; `sync_spec.py --check` green).
-  - `memory/handoffs/2026-12-10-hardware-v9-apex-peak-to-app.md` — updated No-Lift handoff.
-- **Uncommitted Local Draft CAD (Paused per User):**
-  - `cad/v9_apex_peak.scad`, `cad/export_v9_stls.sh`, `cad/stl_v9_apex_peak/`, `tools/check_cad_v9.py` stay local & uncommitted until software sim confirms dimensions and user approves final print freeze (Round 2 reviewer fixes `R2-B1..B7`, `R2-M1..M4` already mapped and ready to apply in 1 pass when approved).
-- **ADHD Session Block:** Fresh 60-min block started `08:08 AM PST` → 50-min warning `08:58 AM`, forced 10-min break `09:08 AM`.
+## Current Status (2026-12-10 19:15 PST)
+- **Active Architecture:** **TennisBot V9-Compact-Peak (`protocol/hardware_v9_apex_peak.json` v2.2)** — converged 3-agent Net/Wall Hill-Climb + Structural Simplification + Anti-Stuck Red-Team winner.
+- **Verified Gains (`v2.1 → v2.2`):**
+  - **Physics (`122` balls + net + fence):** `120/122 → 122/122 (100%)`, `-22.7%` clear time (`308.3 → 238.2 s`), `-19.3%` passes (`114 → 92`), `0` net snags (was `5`), `0` reverse chain-link catches (was `3`), `0` push-under (was `2`), `0` jams, `+17–21 mm` 90° corner margin (`2×`), `R_rear = 210.4 mm` (`-47.7 mm`).
+  - **Build Simplification:** `8` Al cuts (`2.20 m` → ONE 8-ft Home Depot stick!), `~12` STLs, `~520 g` Dark ASA, `3` X1C plates (`~10 h`, down from `17.2 h`!), `~2.95 kg` dry mass (`-550 g`), `~55 min` assembly.
+  - **Key Anti-Stuck Upgrades:** `59.0°` ramp, closed-loop `1.5–2 mm` HDPE sliding-tail teardrop bow (deletes springs/pins/bollards), `323.5 mm` net-proof brow (`+3.3 mm` stand-off ahead of P1 flaps, `+18.6 mm` corner margin, `0` fence jams), `2°` toed-in `2× VL53L1X`, `$2` domed UHMW spherical skids, `AXLE_X = -118 mm` (`4×` wheelie margin), `32 mm` rear chamfers.
+- **Uncommitted Local Draft CAD (Paused per User):** `cad/v9_apex_peak.scad` & STLs stay local & paused until software team confirms v2.2 and user approves final STL build!
+- **ADHD Session Block:** Started `18:24 PST` → 50-min warning at `19:14 PST`, forced 10-min break at `19:24 PST`.

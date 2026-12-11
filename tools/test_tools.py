@@ -396,27 +396,27 @@ class TestTools(unittest.TestCase):
 
         v9_path = ROOT / "protocol" / "hardware_v9_apex_peak.json"
         raw = json.loads(v9_path.read_text(encoding="utf-8"))
-        self.assertAlmostEqual(float(raw["schema_version"]), 2.1, places=2)
+        self.assertAlmostEqual(float(raw["schema_version"]), 2.2, places=2)
         self.assertIn("MDD3A", raw["drivetrain_and_mobility"]["motor_driver"])
         self.assertAlmostEqual(float(raw["drivetrain_and_mobility"]["max_drive_traction_n"]), 18.0, places=2)
         self.assertAlmostEqual(float(raw["intake_and_blades"]["breakaway_blades"]["blade_friction_mu_fence"]), 0.15, places=2)
 
         v9 = sep.load_hardware_variant_json(v9_path)
         self.assertEqual(v9.name, "V9-G3*-ApexPeak-Simple")
-        self.assertAlmostEqual(v9.axle_cad_x, -0.110, places=4)
+        self.assertAlmostEqual(v9.axle_cad_x, -0.118, places=4)
         self.assertAlmostEqual(v9.wheel_radius_m, 0.050, places=4)
 
-        # JSON v2.1 as-submitted (zero overrides!) clears 100% dry (3.5 kg) & full (6.4 kg)
+        # JSON v2.2 as-submitted (zero overrides!) clears 100% dry (2.95 kg) & full (5.85 kg)
         for full in (False, True):
             r_w1 = sv9.run_v9_trial("W1_fence_line4", 65, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
             self.assertEqual(r_w1.picked, 4, f"V9 W1 failed (full={full}): {r_w1}")
             self.assertEqual(r_w1.passes, 1, f"V9 W1 expected 1-pass (full={full}): {r_w1}")
             self.assertEqual(r_w1.wall_bumps, 0, f"V9 W1 bumped fence (full={full}): {r_w1}")
             r_c = sv9.run_v9_trial("W2_corner_pile4", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
-            self.assertEqual(r_c.picked, 4, f"V9 JSON v2.1 corner failed (full={full}): {r_c}")
+            self.assertEqual(r_c.picked, 4, f"V9 JSON v2.2 corner failed (full={full}): {r_c}")
             self.assertEqual(r_c.passes, 1, f"V9 W2@45 expected 1-pass (full={full}): {r_c}")
             r_p = sv9.run_v9_trial("W3_corner_post3", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
-            self.assertEqual(r_p.picked, 3, f"V9 JSON v2.1 post failed (full={full}): {r_p}")
+            self.assertEqual(r_p.picked, 3, f"V9 JSON v2.2 post failed (full={full}): {r_p}")
             r_g = sv9.run_v9_trial("W4_fence_gap3", 25, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
             self.assertEqual(r_g.picked, 3, f"V9 W4 failed (full={full}): {r_g}")
             self.assertEqual(r_g.pushed_under, 0, f"V9 W4 pushed under (full={full}): {r_g}")
