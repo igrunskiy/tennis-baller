@@ -408,10 +408,25 @@ class TestTools(unittest.TestCase):
 
         # JSON v2.1 as-submitted (zero overrides!) clears 100% dry (3.5 kg) & full (6.4 kg)
         for full in (False, True):
+            r_w1 = sv9.run_v9_trial("W1_fence_line4", 65, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+            self.assertEqual(r_w1.picked, 4, f"V9 W1 failed (full={full}): {r_w1}")
+            self.assertEqual(r_w1.passes, 1, f"V9 W1 expected 1-pass (full={full}): {r_w1}")
+            self.assertEqual(r_w1.wall_bumps, 0, f"V9 W1 bumped fence (full={full}): {r_w1}")
             r_c = sv9.run_v9_trial("W2_corner_pile4", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
             self.assertEqual(r_c.picked, 4, f"V9 JSON v2.1 corner failed (full={full}): {r_c}")
+            self.assertEqual(r_c.passes, 1, f"V9 W2@45 expected 1-pass (full={full}): {r_c}")
             r_p = sv9.run_v9_trial("W3_corner_post3", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
             self.assertEqual(r_p.picked, 3, f"V9 JSON v2.1 post failed (full={full}): {r_p}")
+            r_g = sv9.run_v9_trial("W4_fence_gap3", 25, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+            self.assertEqual(r_g.picked, 3, f"V9 W4 failed (full={full}): {r_g}")
+            self.assertEqual(r_g.pushed_under, 0, f"V9 W4 pushed under (full={full}): {r_g}")
+        r_w5 = sv9.run_v9_trial("W5_outside_fence", 0, full_load=False, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+        self.assertTrue(r_w5.rejected_outside)
+        self.assertEqual(r_w5.wall_bumps, 0)
+        r_n1 = sv9.run_v9_trial("N1_net_stealth", 20, full_load=False, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+        self.assertEqual(r_n1.picked, 1)
+        self.assertEqual(r_n1.net_snags, 0)
+        self.assertTrue(r_n1.rejected_outside)
 
 
 if __name__ == "__main__":
