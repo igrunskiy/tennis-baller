@@ -53,6 +53,25 @@ class SafetyController {
                             uint8_t basket_capacity = kDefaultBasketCapacity)
       : usb_bench_mode_(usb_bench_mode), basket_capacity_(basket_capacity) {}
 
+  /// Boot-time pack auto-detection (V9-Compact-Peak universal XT60: 18V tool pack OR 3S LiPo).
+  /// Call once at boot with an averaged VBAT reading: > 13.5 V selects 18V pack LVC (15.5 V / 16.5 V);
+  /// otherwise keeps 3S LiPo LVC (9.9 V / 10.5 V).
+  void configure_battery_pack(uint16_t boot_vbat_mv) {
+    if (boot_vbat_mv > 13500) {
+      batt_cutoff_mv_ = 15500;
+      batt_recover_mv_ = 16500;
+      is_18v_pack_ = true;
+    } else {
+      batt_cutoff_mv_ = kBatteryCutoffMv;
+      batt_recover_mv_ = kBatteryRecoverMv;
+      is_18v_pack_ = false;
+    }
+  }
+
+  uint16_t batt_cutoff_mv() const { return batt_cutoff_mv_; }
+  uint16_t batt_recover_mv() const { return batt_recover_mv_; }
+  bool is_18v_pack() const { return is_18v_pack_; }
+
   void on_ble_cmd(const uint8_t bytes[4], uint32_t now_ms) {
     last_cmd_.left_pct = clamp_pct(static_cast<int8_t>(bytes[0]));
     last_cmd_.right_pct = clamp_pct(static_cast<int8_t>(bytes[1]));
@@ -89,8 +108,10 @@ class SafetyController {
   }
 
   /// Steps safety logic and returns safe motor outputs.
-  /// `intake_ma = 0` indicates no INA219 current sensor present (100% compatible with V8.8 main.cpp).
-  MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask, uint16_t intake_ma = 0) {
+  /// `intake_ma = 0` indicates no INA219 intake sensor present.
+  /// `total_ma >= 5500` sustained for >= 250 ms sets virtual bumper `kSwCurrentBump` (bit 5).
+  MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask,
+                uint16_t intake_ma = 0, uint16_t total_ma = 0) {
     last_vbat_mv_ = vbat_mv;
 
     // Compute step dt for drive slew ramp
@@ -109,19 +130,31 @@ class SafetyController {
     const bool eff_left = left_arm_.update(raw_left, now_ms);
     const bool eff_right = right_arm_.update(raw_right, now_ms);
 
+    // 0b. INA219 virtual drive bump (>= 5500 mA sustained for >= 250 ms -> kSwCurrentBump)
+    if (total_ma >= 5500) {
+      if (!drive_bump_active_) {
+        drive_bump_active_ = true;
+        drive_bump_start_ms_ = now_ms;
+      }
+    } else {
+      drive_bump_active_ = false;
+    }
+    const bool virtual_bump = drive_bump_active_ && ((now_ms - drive_bump_start_ms_) >= 250);
+
     uint8_t eff_switch_mask = switch_mask;
     if (left_arm_.quarantined) eff_switch_mask = static_cast<uint8_t>(eff_switch_mask & ~kSwLeftArm);
     if (right_arm_.quarantined) eff_switch_mask = static_cast<uint8_t>(eff_switch_mask & ~kSwRightArm);
+    if (virtual_bump) eff_switch_mask = static_cast<uint8_t>(eff_switch_mask | kSwCurrentBump);
     last_switch_mask_ = eff_switch_mask;
 
     const bool any_eff_arm = eff_left || eff_right;
     const bool basket_or_stand_open = (eff_switch_mask & kSwBasketOrStandOpen) != 0;
     const bool radar_close = (eff_switch_mask & kSwRadarClose) != 0;
 
-    // 1. Battery sag dwell (1000 ms) + 10.5 V hysteresis latch (R11)
+    // 1. Battery sag dwell (1000 ms) + hysteresis latch (9.9/10.5 V for 3S, 15.5/16.5 V for 18V)
     if (!usb_bench_mode_) {
       if (!low_batt_latched_) {
-        if (vbat_mv < kBatteryCutoffMv) {
+        if (vbat_mv < batt_cutoff_mv_) {
           if (!sag_active_) {
             sag_active_ = true;
             sag_start_ms_ = now_ms;
@@ -131,7 +164,7 @@ class SafetyController {
         } else {
           sag_active_ = false;
         }
-      } else if (vbat_mv >= kBatteryRecoverMv) {
+      } else if (vbat_mv >= batt_recover_mv_) {
         low_batt_latched_ = false;
         sag_active_ = false;
       }
@@ -315,6 +348,15 @@ class SafetyController {
     out[5] = t.seq;
   }
 
+  /// Backwards-compatible 8-byte telemetry packet appending optional 2x VL53L1X distances
+  /// in cm (1..250 valid; 0 or 255 = absent/OOR), matching packages/tennisbot_core/lib/src/protocol.dart.
+  static void encode_telemetry_with_tof(const TelemState& t, uint8_t tof_left_cm,
+                                        uint8_t tof_right_cm, uint8_t out[8]) {
+    encode_telemetry(t, out);
+    out[6] = tof_left_cm;
+    out[7] = tof_right_cm;
+  }
+
  private:
   struct ArmSwitchGuard {
     bool closed_active = false;
@@ -381,6 +423,9 @@ class SafetyController {
 
   bool usb_bench_mode_;
   uint8_t basket_capacity_;
+  uint16_t batt_cutoff_mv_ = kBatteryCutoffMv;
+  uint16_t batt_recover_mv_ = kBatteryRecoverMv;
+  bool is_18v_pack_ = false;
 
   RawCmd last_cmd_{};
   uint32_t last_cmd_ms_ = 0;
@@ -393,6 +438,8 @@ class SafetyController {
 
   ArmSwitchGuard left_arm_{};
   ArmSwitchGuard right_arm_{};
+  bool drive_bump_active_ = false;
+  uint32_t drive_bump_start_ms_ = 0;
 
   bool estop_latched_ = false;
   bool watchdog_stop_ = true;

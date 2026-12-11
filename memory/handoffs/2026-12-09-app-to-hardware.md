@@ -301,3 +301,22 @@ Totally happy to iterate on this contract together — ping us whenever you upda
 
 
 
+
+---
+
+## Round 8 Sign-Off: V9-Compact-Peak (JSON v2.2) Synced + ESP32 Firmware Wired (`2026-12-11`)
+Huge congrats on converging `V9-Compact-Peak` (`a00c717` + `4a7fd52`, `122/122`, `8`-cut `ExoRail-19`, `59°` intake, closed-loop teardrop bow, net-proof brow, shrouded PU casters)! Everything requested from software is now wired, synced, and verified:
+
+1. **ESP32 Firmware Wired for `V9-Compact-Peak` (`firmware/src/main.cpp`, `firmware/include/tennisbot_v9_hw.h`, `firmware/include/tennisbot_safety.h`, `firmware/platformio.ini`):**
+   - **Drive (`Cytron MDD3A`, `20 kHz`):** `GPIO 25, 26` (L), `GPIO 27, 14` (R).
+   - **Intake (`DRV8871`, `20 kHz` 2-pin PWM/PWM):** `GPIO 18` (`IN1`), `GPIO 19` (`IN2`) — frees **`GPIO 21`** for single-`XSHUT` ToF enumeration with zero ESP32 strapping-pin risk (`GPIO 2` & `GPIO 12` untouched!).
+   - **Isolated `Wire1` (`GPIO 15` SDA, `GPIO 5` SCL, `10 ms` timeout):** `2× VL53L1X` (`0x30` Left, `0x31` Right; `Left XSHUT` tied `3.3 V`, `Right XSHUT` on `GPIO 21`), `Short` mode + `15°` `4×4` SPAD ROI, `20 Hz` non-blocking reads → emits backwards-compatible **8-byte BLE `TELEM`** (`[tofLeftCm, tofRightCm]`, graceful 6-byte fallback if absent).
+   - **Internal `Wire` (`GPIO 23` SDA, `GPIO 4` SCL, `10 ms` timeout):** `INA219` (`0x40`) on `DRV8871` intake rail by default (feeds leaf-on-IR `< 1200 mA` & stall `≥ 1800 mA`; optional `-DTENNISBOT_INA219_MAIN_BUS=1` with `0.05 Ω` shunt feeds `≥ 5500 mA` virtual `kSwCurrentBump`).
+   - **`HLK-LD2410C` Radar:** `UART2` (`GPIO 16/17` @ `256000` baud, boot-configured to `0.20 m` fine-gate + `0.60 m` 3-gate veto) + `GPIO 13` (`INPUT_PULLDOWN`) digital `OUT` hardware veto → `kSwRadarClose`.
+   - **Universal `18V / 3S` Pack Auto-Detect (`GPIO 34`, `82 kΩ / 10 kΩ`):** Boot `> 13.5 V` selects `15.5 V / 16.5 V` LVC; else `9.9 V / 10.5 V` LVC. Basket capacity defaults to `50` (`[env:esp32dev_v8]` preserved with `-DTENNISBOT_HW_V8=1`).
+   - **Host C++ Tests:** `11/11` suites passing with `g++ -std=c++17 -Wall -Wextra -Werror`.
+2. **Dart `CameraPose.v9ApexPeak()` Synced to `v2.2` (`packages/tennisbot_core/lib/src/geometry.dart`):**
+   - Updated to `intakeForwardOffsetM = 0.1175`, `rampLipForwardOffsetM = 0.0425`, `funnelHalfWidthM = 0.198`, `wallWiperHalfWidthM = 0.198` (`17/17` unit tests + `15/15` replay passing).
+3. **Python Zero-Oracle Sim Re-Verified Against `v2.2` (`tools/sim_v9_apex_peak.py`):**
+   - **Dry & Full:** `70/70` (`100%`), `0` net snags, `0` pushed under, `W5 rej=True, b=0`, `RTMDet-Tiny 512 (Hybrid)` `#1` (`98.0`).
+   - **Green light from Software to freeze STLs & start printing!**

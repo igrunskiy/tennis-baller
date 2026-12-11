@@ -2,6 +2,7 @@
 #include <cstdio>
 
 #include "../include/tennisbot_safety.h"
+#include "../include/tennisbot_v9_hw.h"
 
 using namespace tennisbot;
 
@@ -285,6 +286,70 @@ int main() {
     assert(trip260.left_pct == 0 && trip260.right_pct == 0 && trip260.intake_pct == 0);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 9 SUITES PASSED\n");
+  // 10. V9-Compact-Peak 18V/3S pack auto-detect LVC + INA219 virtual drive bump (kSwCurrentBump)
+  {
+    // 18V tool pack boot (19.6 V) -> LVC 15.5 V / recover 16.5 V
+    SafetyController sc18(false, kV9BasketCapacity);
+    sc18.configure_battery_pack(19600);
+    assert(sc18.is_18v_pack());
+    assert(sc18.batt_cutoff_mv() == 15500 && sc18.batt_recover_mv() == 16500);
+    for (uint32_t t = 1000; t <= 2200; t += 200) {
+      send_cmd(sc18, 60, 60, 100, kCmdFlagAutoUnjamEn, t);
+      sc18.step(t, 15200, 0);
+    }
+    auto m_cut = sc18.step(2250, 15200, 0);
+    assert(m_cut.left_pct == 0 && m_cut.intake_pct == 0);
+    assert((sc18.build_telemetry().status_flags & kStatusLowBattLatched) != 0);
+    // Rebound to 16.0 V stays latched; >= 16.5 V recovers
+    send_cmd(sc18, 60, 60, 100, kCmdFlagAutoUnjamEn, 2400);
+    assert(sc18.step(2400, 16000, 0).left_pct == 0);
+    send_cmd(sc18, 60, 60, 100, kCmdFlagAutoUnjamEn, 2600);
+    assert(sc18.step(2600, 16600, 0).left_pct > 0);
+    assert((sc18.build_telemetry().status_flags & kStatusLowBattLatched) == 0);
+
+    // 3S LiPo boot (12.1 V) -> LVC 9.9 V / recover 10.5 V
+    SafetyController sc3s(false, kV9BasketCapacity);
+    sc3s.configure_battery_pack(12100);
+    assert(!sc3s.is_18v_pack());
+    assert(sc3s.batt_cutoff_mv() == 9900 && sc3s.batt_recover_mv() == 10500);
+
+    // INA219 virtual drive bump: total_ma >= 5500 mA for >= 250 ms sets kSwCurrentBump
+    send_cmd(sc3s, 60, 60, 100, kCmdFlagAutoUnjamEn, 1000);
+    sc3s.step(1000, 11800, 0, 0, 5600);
+    assert((sc3s.build_telemetry().switch_mask & kSwCurrentBump) == 0);
+    send_cmd(sc3s, 60, 60, 100, kCmdFlagAutoUnjamEn, 1200);
+    sc3s.step(1200, 11800, 0, 0, 5600);
+    assert((sc3s.build_telemetry().switch_mask & kSwCurrentBump) == 0);
+    send_cmd(sc3s, 60, 60, 100, kCmdFlagAutoUnjamEn, 1300);
+    sc3s.step(1300, 11800, 0, 0, 5600);
+    assert(sc3s.has_urgent_telem());
+    assert((sc3s.build_telemetry().switch_mask & kSwCurrentBump) != 0);
+  }
+
+  // 11. V9-Compact-Peak 8-byte ToF TELEM encoder, VL53L1X mm->cm clamp, 82k/10k ADC & LD2410C frames
+  {
+    TelemState ts{19450, kSwRadarClose, 12, kStatusResetEpochAck, 7};
+    uint8_t buf8[8] = {};
+    SafetyController::encode_telemetry_with_tof(
+        ts, tof_mm_to_telem_cm(426, true), tof_mm_to_telem_cm(2900, true), buf8);
+    assert(buf8[0] == (19450 & 0xFF) && buf8[1] == ((19450 >> 8) & 0xFF));
+    assert(buf8[2] == kSwRadarClose && buf8[3] == 12);
+    assert(buf8[4] == kStatusResetEpochAck && buf8[5] == 7);
+    assert(buf8[6] == 43);  // 426 mm -> 43 cm
+    assert(buf8[7] == 0);   // > 2500 mm -> 0 (OOR)
+    assert(tof_mm_to_telem_cm(30, true) == 0);    // < 40 mm invalid
+    assert(tof_mm_to_telem_cm(400, false) == 0);  // invalid/timeout
+
+    // 82k/10k divider: 21.0 V -> 2282.6 mV at GPIO 34 -> ~21000 mV decoded
+    const uint16_t vbat_21v = adc_mv_to_vbat_mv(2282.6f, kV9DividerRatio);
+    assert(vbat_21v >= 20990 && vbat_21v <= 21010);
+
+    // LD2410C frame header/trailer sanity
+    assert(kLd2410CmdSetFineGate020m[0] == 0xFD && kLd2410CmdSetFineGate020m[6] == 0xAA);
+    assert(kLd2410CmdSetVeto060m[6] == 0x60 && kLd2410CmdSetVeto060m[10] == 0x03 &&
+           kLd2410CmdSetVeto060m[16] == 0x03);
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 11 SUITES PASSED\n");
   return 0;
 }
