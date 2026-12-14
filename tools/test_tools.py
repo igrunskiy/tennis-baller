@@ -514,6 +514,53 @@ class TestTools(unittest.TestCase):
         self.assertEqual(opt["net_snags"], 0)
         self.assertLess(opt["time_s"], base["time_s"] * 0.70)
 
+    def test_halfcourt_v2_honest_physics_invariants(self) -> None:
+        """Adversarially-verified V2.1 zero-oracle half-court simulator invariants & determinism."""
+        import math
+        import sim_halfcourt_v2_honest as v2
+
+        geom = v2.load_v10_geom()
+        model = v2._rtmdet_hybrid_model()
+        th = v2.measure_thermal_and_safety(model)
+
+        balls, (bx, by) = v2.generate_honest_court(501)
+        self.assertEqual(len(balls), 50)
+        tags = [b["tag"] for b in balls]
+        self.assertEqual(tags.count("corner"), 12)
+        self.assertEqual(tags.count("wall"), 22)
+        self.assertEqual(tags.count("net"), 6)
+        self.assertEqual(tags.count("middle"), 6)
+        self.assertEqual(tags.count("basket_spill"), 4)
+
+        pol = v2.HonestPolicy(
+            name="R02_Winner",
+            transit_v=0.68, scoop_v=0.46, wall_creep_v=0.44, net_creep_v=0.26,
+            w_max=2.8, brake_dist_m=1.05, arc_turn_deg=60.0,
+            min_confirm_hits=1, memory_ttl_s=0.0, corridor_sweep=False,
+            tof_caution_m=0.35, tof_stop_m=0.14, net_stealth_hyst_s=0.25, net_backout_m=0.44,
+            tof_wall_align=False, obstacle_fp_veto=False, blocked_taboo_s=0.0,
+            basket_avoid_arc=False, basket_yaw_cap=3.6, perimeter_patrol=False,
+        )
+        r1 = v2.simulate_honest_50ball(pol, model, 501, geom=geom, thermal=th, has_basket_head=True, max_time_s=180.0)
+        r2 = v2.simulate_honest_50ball(pol, model, 501, geom=geom, thermal=th, has_basket_head=True, max_time_s=180.0)
+        # Strict cross-run determinism
+        self.assertEqual(r1["picked"], r2["picked"])
+        self.assertEqual(r1["dist_m"], r2["dist_m"])
+        self.assertEqual(r1["basket_tipovers"], r2["basket_tipovers"])
+        self.assertGreaterEqual(r1["picked"], 12)
+
+        # Physics invariants: zero balls OOB, inside Ø80 mm corner posts, or inside standing basket
+        obs_x, obs_y = r1["basket_xy"]
+        for x, y, _ in r1["balls"]:
+            self.assertGreaterEqual(x, v2.COURT_X_MIN - 0.01)
+            self.assertLessEqual(x, v2.COURT_X_MAX + 0.01)
+            self.assertGreaterEqual(y, v2.COURT_Y_MIN - 0.01)
+            self.assertLessEqual(y, v2.COURT_Y_MAX + 0.01)
+            self.assertGreaterEqual(math.hypot(x - obs_x, y - obs_y), v2.BASKET_RADIUS_M - 0.01)
+            for pcx, pcy, prad in v2.CORNER_POSTS:
+                self.assertGreaterEqual(math.hypot(x - pcx, y - pcy), prad + v2.BALL_R - 0.015)
+
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -1,0 +1,1612 @@
+#!/usr/bin/env python3
+"""
+TennisBot V10-Low-Fixed (v3.1) ZERO-ORACLE, PHYSICS-COUPLED 50-Ball USTA Half-Court Simulator (V2.1).
+
+Hardened through 2 rounds of ruthless Adversarial Simulation Audits — zero P0/P1 cheats:
+  1. STRICT ZERO-ORACLE CONTROLLER ISOLATION:
+     - Controller ONLY receives `SensorFrame` (one-shot ML/YCbCr detections in robot frame,
+       one-shot pinhole-noisy `net_lx` & optional 4th-class `basket_local`, 4 Hz VL53L1X 15° ROI,
+       4 Hz HLK-LD2410C 120° scalar radar, 4 Hz binary KW11-3Z, throat IR counter, open-loop
+       commanded `est_dv`, and iPhone CoreMotion gyro `est_dth`).
+     - NEVER reads ground-truth `b["zone"]`, `(bx_obs, by_obs)`, `COURT_*`, or `(rx, ry, rth)`.
+     - All YCbCr yellow-basket FP masking happens strictly inside `ZeroOracleController` using its
+       own noisy, dead-reckoned `self.known_basket`!
+  2. EXACT V10-LOW-FIXED v3.1 RIGID POLYGON-EDGE & PASSIVE BREAKAWAY BOW PHYSICS (`dt = 0.02 s`):
+     - 12-edge closed deck polygon + 4 wheel corners + `0.431 m` nose brow + `0.220 m` mast.
+     - True contact-point velocity `(v - w*hy, w*hx)` projected onto normal for basket tipovers,
+       bumps, and net snags (catches rotational brow/mast swipes during pivots!).
+     - Rigidly rotated breakaway HDPE bows (3-point sampling against fences, Ø80 mm corner posts,
+       and standing basket; torsion-spring yaw pushback; passive funneling scaling strictly with
+       `v_cur * cos(1.3 * tuck)` — zero conveyor-belt suction!).
+     - Real `86 mm` (`|ly| <= 0.044 m`) chute + REV roller hook (`0.305..0.421 m`, `v > 0.03`),
+       `0.22 s` transit cooldown, smooth quadratic slap curve (`v > 0.34 m/s`), `3.6%` bridge jam
+       (rising to `8%` + `7%` sill backpressure above 38 balls).
+     - Dynamic rolling balls with court drag, ball-ball collisions, unconditional court/post/basket
+       position clamps (zero clipping into Ø80 mm corner posts!).
+     - Continuous 35/36°C thermal FPS/speed scaling (zero step cliffs!).
+  3. HONEST STANDING WIRE BASKET OBSTACLE:
+     - `R = 0.28 m` wire hopper holding 60 yellow balls -> persistent yellow-ball FP magnet.
+     - 4 spilled balls in `0.36..0.70 m` annulus; tip-over impacts incur a 4.5 s physical wedge stall.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import math
+import random
+import statistics
+from dataclasses import dataclass, asdict
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from sim_v87_model_benchmark import (
+    CANDIDATE_MODELS,
+    YCBCR_FP_GLARE,
+    YCBCR_RECALL_CORNER,
+    YCBCR_RECALL_FAR_SHADED,
+    YCBCR_RECALL_FENCE,
+    YCBCR_RECALL_OPEN,
+    VisionModelSpec,
+    measure_thermal_and_safety,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+V10_JSON = ROOT / "protocol" / "hardware_v10_low.json"
+
+COURT_X_MIN = 0.0
+COURT_X_MAX = 18.30
+COURT_Y_MIN = -9.00
+COURT_Y_MAX = 9.00
+BALL_R = 0.0335
+
+BASKET_RADIUS_M = 0.28
+CORNER_POSTS = (
+    (COURT_X_MAX - 0.04, COURT_Y_MIN + 0.04, 0.040),
+    (COURT_X_MAX - 0.04, COURT_Y_MAX - 0.04, 0.040),
+)
+
+
+@dataclass(frozen=True)
+class V10Geom:
+    axle_cad_x: float
+    brow_front_x: float
+    p1_x: float
+    x_hook: float
+    ramp_lip_x: float
+    wing_root_x: float
+    wing_root_hy: float
+    wing_l_tip: Tuple[float, float]
+    wing_r_tip: Tuple[float, float]
+    wing_l_len: float
+    wing_r_len: float
+    wing_l_base_ang: float
+    wing_r_base_ang: float
+    funnel_hy: float
+    chute_hy: float
+    pod_rear_x: float
+    pod_hy: float
+    wheel_hy: float
+    lens_x: float
+    lens_z: float
+    blind_x: float
+    mast_x: float
+    tof_x: float
+    tof_hy: float
+    radar_x: float
+    v_hw_max: float
+    w_hw_max: float
+    poly_verts: Tuple[Tuple[float, float], ...]
+    hull_pts: Tuple[Tuple[float, float], ...]
+
+
+def load_v10_geom() -> V10Geom:
+    d = json.loads(V10_JSON.read_text(encoding="utf-8"))
+    sv = d["sim_hardware_variant"]
+    dm = d["drivetrain_and_mobility"]
+    ib = d["intake_and_blades"]
+    cs = d["camera_and_sensors"]["camera_pose_v10_low"]
+    ox = float(sv["axle_cad_x_m"])
+    p1_x = float(sv["p1_x_m"]) - ox
+    p1_z = float(sv["p1_z_m"])
+    flap_r = float(sv["flap_r_m"])
+    dz = max(0.0, p1_z - (BALL_R + 0.012))
+    x_hook = p1_x + math.sqrt(max(1e-5, flap_r * flap_r - dz * dz))
+    lens_x = float(cs["lens_cad_mm"][0]) / 1000.0 - ox
+    blind_x = lens_x + float(cs["near_ground_blind_dist_from_lens_m"])
+
+    poly_verts = tuple((float(p[0]) - ox, float(p[1])) for p in sv["deck_taper_pts_cad_m"])
+    wr = float(sv["wheel_radius_m"])
+    wy = float(sv["wheel_half_y_m"])
+    hull = poly_verts + ((wr, wy), (-wr, wy), (wr, -wy), (-wr, -wy))
+
+    w_rx = float(sv["wing_root_x_m"]) - ox
+    w_ry = float(sv["wing_root_half_y_m"])
+    wl_tip = (float(sv["wing_left_tip_m"][0]) - ox, float(sv["wing_left_tip_m"][1]))
+    wr_tip = (float(sv["wing_right_tip_m"][0]) - ox, float(sv["wing_right_tip_m"][1]))
+    wl_dx, wl_dy = wl_tip[0] - w_rx, wl_tip[1] - w_ry
+    wr_dx, wr_dy = wr_tip[0] - w_rx, wr_tip[1] + w_ry
+
+    return V10Geom(
+        axle_cad_x=ox,
+        brow_front_x=float(sv["brow_front_x_m"]) - ox,
+        p1_x=p1_x,
+        x_hook=x_hook,
+        ramp_lip_x=float(sv["ramp_lip_x_m"]) - ox,
+        wing_root_x=w_rx,
+        wing_root_hy=w_ry,
+        wing_l_tip=wl_tip,
+        wing_r_tip=wr_tip,
+        wing_l_len=math.hypot(wl_dx, wl_dy),
+        wing_r_len=math.hypot(wr_dx, wr_dy),
+        wing_l_base_ang=math.atan2(wl_dy, wl_dx),
+        wing_r_base_ang=math.atan2(wr_dy, wr_dx),
+        funnel_hy=float(sv["wing_effective_sweep_half_y_m"]),
+        chute_hy=0.5 * float(ib["chute_inner_width_m"]) + 0.001,
+        pod_rear_x=float(sv["pod_rear_x_m"]) - ox,
+        pod_hy=float(sv["pod_half_y_m"]),
+        wheel_hy=wy,
+        lens_x=lens_x,
+        lens_z=float(cs["mount_height_m"]),
+        blind_x=blind_x,
+        mast_x=0.105 - ox,
+        tof_x=0.262 - ox,
+        tof_hy=0.036,
+        radar_x=0.308 - ox,
+        v_hw_max=float(dm["max_linear_speed_mps"]),
+        w_hw_max=float(dm["max_yaw_rate_radps"]),
+        poly_verts=poly_verts,
+        hull_pts=hull,
+    )
+
+
+def _wrap(a: float) -> float:
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+@dataclass
+class HonestPolicy:
+    name: str
+    transit_v: float = 0.66
+    scoop_v: float = 0.44
+    wall_creep_v: float = 0.24
+    net_creep_v: float = 0.14
+    w_max: float = 2.60
+    brake_dist_m: float = 1.10
+    arc_turn_deg: float = 48.0
+    min_confirm_hits: int = 2
+    memory_ttl_s: float = 0.0
+    blind_coast_s: float = 0.90
+    corridor_sweep: bool = False
+    tof_caution_m: float = 0.80
+    tof_stop_m: float = 0.13
+    net_stealth_hyst_s: float = 0.85
+    net_backout_m: float = 0.45
+    tof_wall_align: bool = False
+    obstacle_fp_veto: bool = False
+    blocked_taboo_s: float = 0.0
+    basket_avoid_arc: bool = False
+    basket_yaw_cap: float = 1.40     # Cap yaw rate near basket to prevent rotational brow swipe!
+    perimeter_patrol: bool = False
+    patrol_v: float = 0.60
+    scan_w: float = 2.6
+
+
+@dataclass
+class SensorFrame:
+    t: float
+    detections: List[Tuple[float, float, bool]]
+    net_lx: Optional[float]                      # One-shot pinhole-noisy CNN net distance (None when no ML tick)
+    basket_local: Optional[Tuple[float, float]]  # One-shot pinhole-noisy 4th-class basket center (None when no ML tick)
+    tof_l: Optional[float]
+    tof_r: Optional[float]
+    radar_m: Optional[float]
+    kw_l: bool
+    kw_r: bool
+    ir_picked_total: int
+    est_dv: float                                # Open-loop commanded forward displacement (NO wheel encoders!)
+    est_dth: float                               # iPhone CoreMotion gyro yaw delta
+
+
+def generate_honest_court(seed: int) -> Tuple[List[Dict], Tuple[float, float]]:
+    rng = random.Random(seed)
+    spot = rng.choice(["baseline_side", "baseline_center", "service_side", "net_side"])
+    if spot == "baseline_side":
+        bx, by = rng.uniform(11.0, 13.8), rng.choice([-1.0, 1.0]) * rng.uniform(3.2, 6.2)
+    elif spot == "baseline_center":
+        bx, by = rng.uniform(11.4, 14.2), rng.uniform(-2.2, 2.2)
+    elif spot == "service_side":
+        bx, by = rng.uniform(5.5, 8.8), rng.choice([-1.0, 1.0]) * rng.uniform(3.8, 6.5)
+    else:
+        bx, by = rng.uniform(1.6, 3.4), rng.choice([-1.0, 1.0]) * rng.uniform(3.4, 6.0)
+
+    balls: List[Dict] = []
+
+    def valid_spot(x: float, y: float) -> bool:
+        if math.hypot(x - bx, y - by) < BASKET_RADIUS_M + BALL_R + 0.03:
+            return False
+        for pcx, pcy, pr in CORNER_POSTS:
+            if math.hypot(x - pcx, y - pcy) < pr + BALL_R + 0.01:
+                return False
+        return all(math.hypot(x - b["x"], y - b["y"]) >= 0.075 for b in balls)
+
+    def add_ball(x: float, y: float, tag: str) -> None:
+        x = max(COURT_X_MIN + 0.05, min(COURT_X_MAX - 0.04, x))
+        y = max(COURT_Y_MIN + 0.04, min(COURT_Y_MAX - 0.04, y))
+        for _ in range(25):
+            if valid_spot(x, y):
+                break
+            x = max(COURT_X_MIN + 0.05, min(COURT_X_MAX - 0.04, x + rng.uniform(-0.14, 0.14)))
+            y = max(COURT_Y_MIN + 0.04, min(COURT_Y_MAX - 0.04, y + rng.uniform(-0.14, 0.14)))
+        balls.append({"x": x, "y": y, "vx": 0.0, "vy": 0.0, "picked": False, "tag": tag})
+
+    for cy_sign in (-1.0, 1.0):
+        for _ in range(6):
+            add_ball(COURT_X_MAX - rng.uniform(0.05, 0.55), cy_sign * (COURT_Y_MAX - rng.uniform(0.05, 0.55)), "corner")
+    for _ in range(12):
+        add_ball(COURT_X_MAX - rng.uniform(0.04, 0.22), rng.uniform(-8.1, 8.1), "wall")
+    for _ in range(5):
+        add_ball(rng.uniform(1.5, 17.4), COURT_Y_MIN + rng.uniform(0.04, 0.22), "wall")
+    for _ in range(5):
+        add_ball(rng.uniform(1.5, 17.4), COURT_Y_MAX - rng.uniform(0.04, 0.22), "wall")
+    for _ in range(6):
+        add_ball(rng.uniform(0.06, 0.28), rng.uniform(-5.6, 5.6), "net")
+    for _ in range(6):
+        add_ball(rng.uniform(2.0, 15.5), rng.uniform(-6.5, 6.5), "middle")
+    for _ in range(4):
+        ang = rng.uniform(0.0, 2.0 * math.pi)
+        rad = rng.uniform(BASKET_RADIUS_M + 0.08, BASKET_RADIUS_M + 0.42)
+        add_ball(bx + rad * math.cos(ang), by + rad * math.sin(ang), "basket_spill")
+
+    return balls, (bx, by)
+
+
+def _ray_court_and_obstacles(
+    sx: float, sy: float, ray_th: float, half_fov_deg: float, n_rays: int,
+    min_r: float, max_r: float, basket_xy: Tuple[float, float],
+    detect_net: bool, basket_hit_prob: float, rng: random.Random,
+) -> Optional[float]:
+    best: Optional[float] = None
+    bx, by = basket_xy
+    for k in range(n_rays):
+        off = 0.0 if n_rays == 1 else (-half_fov_deg + (2.0 * half_fov_deg) * (k / (n_rays - 1)))
+        th = ray_th + math.radians(off)
+        dx, dy = math.cos(th), math.sin(th)
+        if dx > 1e-5:
+            t = (COURT_X_MAX - sx) / dx
+            if min_r <= t <= max_r and (best is None or t < best):
+                best = t
+        if dx < -1e-5:
+            t = (COURT_X_MIN - sx) / dx
+            net_cap = max_r if detect_net else min(max_r, 0.28)
+            if min_r <= t <= net_cap and (best is None or t < best):
+                best = t
+        if dy > 1e-5:
+            t = (COURT_Y_MAX - sy) / dy
+            if min_r <= t <= max_r and (best is None or t < best):
+                best = t
+        if dy < -1e-5:
+            t = (COURT_Y_MIN - sy) / dy
+            if min_r <= t <= max_r and (best is None or t < best):
+                best = t
+        for pcx, pcy, prad in CORNER_POSTS:
+            ocx, ocy = sx - pcx, sy - pcy
+            b = ocx * dx + ocy * dy
+            c = ocx * ocx + ocy * ocy - prad * prad
+            disc = b * b - c
+            if disc >= 0.0:
+                t = -b - math.sqrt(disc)
+                if min_r <= t <= max_r and (best is None or t < best):
+                    best = t
+        ocx, ocy = sx - bx, sy - by
+        b = ocx * dx + ocy * dy
+        c = ocx * ocx + ocy * ocy - BASKET_RADIUS_M * BASKET_RADIUS_M
+        disc = b * b - c
+        if disc >= 0.0:
+            t = -b - math.sqrt(disc)
+            if min_r <= t <= max_r:
+                if t <= 0.45 or rng.random() < basket_hit_prob:
+                    if best is None or t < best:
+                        best = t
+    return None if best is None else round(best, 3)
+
+
+def _occluded_by_basket(lx_s: float, ly_s: float, tx: float, ty: float, bx: float, by: float) -> bool:
+    vx, vy = tx - lx_s, ty - ly_s
+    seg2 = vx * vx + vy * vy
+    if seg2 < 1e-6:
+        return False
+    u = ((bx - lx_s) * vx + (by - ly_s) * vy) / seg2
+    if u <= 0.0 or u >= 1.0:
+        return False
+    px, py = lx_s + u * vx, ly_s + u * vy
+    return math.hypot(px - bx, py - by) < (BASKET_RADIUS_M * 0.90)
+
+
+def _pixel_limited_max_range(m: VisionModelSpec) -> float:
+    if not m.has_person_net_head:
+        return 5.0
+    if m.input_w <= 416:
+        return 8.5
+    if m.input_w <= 512:
+        return 10.8
+    return 12.0
+
+
+def _point_to_seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> Tuple[float, float, float]:
+    vx, vy = bx - ax, by - ay
+    l2 = vx * vx + vy * vy
+    if l2 < 1e-9:
+        return math.hypot(px - ax, py - ay), ax, ay
+    u = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / l2))
+    cx, cy = ax + u * vx, ay + u * vy
+    return math.hypot(px - cx, py - cy), cx, cy
+
+
+def _clamp_ball_world(b: Dict, bx_obs: float, by_obs: float, damp_vel: bool = False) -> None:
+    """Unconditionally keeps a ball outside fences, net, Ø80 mm corner posts, and standing basket."""
+    if b["x"] > COURT_X_MAX - BALL_R:
+        b["x"] = COURT_X_MAX - BALL_R
+        if damp_vel:
+            b["vx"] = -abs(b["vx"]) * 0.48
+    elif b["x"] < COURT_X_MIN + BALL_R:
+        b["x"] = COURT_X_MIN + BALL_R
+        if damp_vel:
+            b["vx"] = abs(b["vx"]) * 0.15
+    if b["y"] > COURT_Y_MAX - BALL_R:
+        b["y"] = COURT_Y_MAX - BALL_R
+        if damp_vel:
+            b["vy"] = -abs(b["vy"]) * 0.48
+    elif b["y"] < COURT_Y_MIN + BALL_R:
+        b["y"] = COURT_Y_MIN + BALL_R
+        if damp_vel:
+            b["vy"] = abs(b["vy"]) * 0.48
+
+    # Ø80 mm corner posts collision (prevents balls clipping inside solid posts!)
+    if b["x"] > COURT_X_MAX - 0.30 and abs(b["y"]) > COURT_Y_MAX - 0.30:
+        for pcx, pcy, prad in CORNER_POSTS:
+            dx, dy = b["x"] - pcx, b["y"] - pcy
+            d = math.hypot(dx, dy)
+            min_d = prad + BALL_R
+            if d < min_d:
+                ang = math.atan2(dy, dx) if d > 1e-5 else -2.35
+                b["x"] = pcx + (min_d + 0.002) * math.cos(ang)
+                b["y"] = pcy + (min_d + 0.002) * math.sin(ang)
+                if damp_vel:
+                    b["vx"] = 0.25 * math.cos(ang)
+                    b["vy"] = 0.25 * math.sin(ang)
+
+    # Standing basket cage collision
+    dx, dy = b["x"] - bx_obs, b["y"] - by_obs
+    if abs(dx) < BASKET_RADIUS_M + BALL_R + 0.05 and abs(dy) < BASKET_RADIUS_M + BALL_R + 0.05:
+        db = math.hypot(dx, dy)
+        min_db = BASKET_RADIUS_M + BALL_R
+        if db < min_db:
+            ang = math.atan2(dy, dx) if db > 1e-5 else 0.0
+            b["x"] = bx_obs + (min_db + 0.002) * math.cos(ang)
+            b["y"] = by_obs + (min_db + 0.002) * math.sin(ang)
+            if damp_vel:
+                b["vx"] = 0.35 * math.cos(ang)
+                b["vy"] = 0.35 * math.sin(ang)
+
+
+def _circle_vs_hull_edge_pen(
+    cx: float, cy: float, radius: float,
+    rx: float, ry: float, cos_n: float, sin_n: float,
+    geom: V10Geom,
+) -> Tuple[float, float, float, float]:
+    """
+    Exact circle-vs-closed-polygon-edges + wheel-corners collision check.
+    Returns (max_pen, push_ang, contact_local_x, contact_local_y) where contact_local is on the hull.
+    """
+    # Transform circle center into robot axle frame for fast exact segment checks!
+    dx, dy = cx - rx, cy - ry
+    clx = dx * cos_n + dy * sin_n
+    cly = -dx * sin_n + dy * cos_n
+
+    best_pen = 0.0
+    best_lx, best_ly = 0.0, 0.0
+    best_nx_l, best_ny_l = 0.0, 0.0
+
+    verts = geom.poly_verts
+    n_v = len(verts)
+    for i in range(n_v):
+        ax, ay = verts[i]
+        bx, by = verts[(i + 1) % n_v]
+        d, qx, qy = _point_to_seg_dist(clx, cly, ax, ay, bx, by)
+        if d < radius:
+            pen = radius - d
+            if pen > best_pen:
+                best_pen = pen
+                best_lx, best_ly = qx, qy
+                if d > 1e-6:
+                    best_nx_l, best_ny_l = (qx - clx) / d, (qy - cly) / d
+                else:
+                    best_nx_l, best_ny_l = (-clx, -cly)
+
+    # Also check outer wheel corners (stick out to Y = ±0.200 beyond pod_hy = ±0.170)
+    for wx_l, wy_l in geom.hull_pts[n_v:]:
+        d = math.hypot(wx_l - clx, wy_l - cly)
+        if d < radius:
+            pen = radius - d
+            if pen > best_pen:
+                best_pen = pen
+                best_lx, best_ly = wx_l, wy_l
+                if d > 1e-6:
+                    best_nx_l, best_ny_l = (wx_l - clx) / d, (wy_l - cly) / d
+                else:
+                    best_nx_l, best_ny_l = (-clx, -cly)
+
+    if best_pen <= 0.0:
+        return 0.0, 0.0, 0.0, 0.0
+    # Convert push normal back to world frame
+    wnx = best_nx_l * cos_n - best_ny_l * sin_n
+    wny = best_nx_l * sin_n + best_ny_l * cos_n
+    return best_pen, math.atan2(wny, wnx), best_lx, best_ly
+
+
+class ZeroOracleController:
+    """Strictly ZERO-ORACLE robot controller (SensorFrame in -> (v, w, roller_pwm) out)."""
+
+    def __init__(self, policy: HonestPolicy, geom: V10Geom) -> None:
+        self.p = policy
+        self.g = geom
+        self.tracks: List[List[float]] = []  # [lx, ly, hits, age_s, from_ml]
+        self.taboos: List[List[float]] = []  # [lx, ly, ttl_s]
+        self.escape_t: float = 0.0
+        self.escape_dir: float = 1.0
+        self.escape_back_t: float = 0.0
+        self.patrol_t: float = 0.0
+        self.patrol_arc_dir: float = 1.0
+        self.spin_accum: float = 0.0
+        self.prev_ir: int = 0
+        self.no_pick_stall_t: float = 0.0
+        self.stall_disp_x: float = 0.0
+        self.stall_disp_y: float = 0.0
+        self.net_stealth_t: float = 0.0
+        self.pred_net_lx: Optional[float] = None
+        self.blind_target: Optional[Tuple[float, float, float]] = None
+        self.known_basket: Optional[List[float]] = None  # [blx, bly, ttl_s] dead-reckoned!
+        self.prev_radar_m: Optional[float] = None
+        self.radar_closing: bool = False
+        self.prev_telem_rad_t: float = -1.0
+
+    def _propagate_local(self, dv: float, dth: float, dt: float) -> None:
+        c, s = math.cos(-dth), math.sin(-dth)
+        max_ttl = max(0.40, self.p.memory_ttl_s)
+        kept: List[List[float]] = []
+        for tr in self.tracks:
+            nx = (tr[0] - dv) * c - tr[1] * s
+            ny = (tr[0] - dv) * s + tr[1] * c
+            tr[0], tr[1] = nx, ny
+            tr[3] += dt
+            if nx < 0.25 and abs(ny) < 0.16 and tr[3] > 0.35:
+                continue
+            if tr[3] <= max_ttl and (nx * nx + ny * ny) < 169.0:
+                kept.append(tr)
+        self.tracks = kept
+
+        kept_tab: List[List[float]] = []
+        for tb in self.taboos:
+            nx = (tb[0] - dv) * c - tb[1] * s
+            ny = (tb[0] - dv) * s + tb[1] * c
+            tb[0], tb[1] = nx, ny
+            tb[2] -= dt
+            if tb[2] > 0.0 and (nx * nx + ny * ny) < 100.0:
+                kept_tab.append(tb)
+        self.taboos = kept_tab
+
+        if self.known_basket is not None:
+            bx, by, bttl = self.known_basket
+            nx = (bx - dv) * c - by * s
+            ny = (bx - dv) * s + by * c
+            bttl -= dt
+            if bttl <= 0.0 or (nx * nx + ny * ny) > 36.0:
+                self.known_basket = None
+            else:
+                self.known_basket = [nx, ny, bttl]
+
+        if self.blind_target is not None:
+            bx, by, ttl = self.blind_target
+            nx = (bx - dv) * c - by * s
+            ny = (bx - dv) * s + by * c
+            ttl -= dt
+            if ttl <= 0.0 or nx < 0.22:
+                self.blind_target = None
+            else:
+                self.blind_target = (nx, ny, ttl)
+
+        if self.pred_net_lx is not None:
+            self.pred_net_lx -= dv
+            if self.pred_net_lx > 3.5 or abs(dth) > 0.35:
+                self.pred_net_lx = None
+
+        sx = (self.stall_disp_x - dv) * c - self.stall_disp_y * s
+        sy = (self.stall_disp_x - dv) * s + self.stall_disp_y * c
+        self.stall_disp_x, self.stall_disp_y = sx, sy
+        if math.hypot(sx, sy) > 2.20:
+            self.stall_disp_x = self.stall_disp_y = 0.0
+            self.no_pick_stall_t = 0.0
+
+    def _ingest_detections(self, dets: List[Tuple[float, float, bool]]) -> None:
+        for lx, ly, from_ml in dets:
+            gate = 0.30 + 0.09 * math.hypot(lx, ly)
+            best_i = -1
+            best_d = gate
+            for i, tr in enumerate(self.tracks):
+                d = math.hypot(tr[0] - lx, tr[1] - ly)
+                if d < best_d:
+                    best_d = d
+                    best_i = i
+            if best_i >= 0:
+                tr = self.tracks[best_i]
+                alpha = 0.55 if from_ml else 0.30
+                tr[0] = (1.0 - alpha) * tr[0] + alpha * lx
+                tr[1] = (1.0 - alpha) * tr[1] + alpha * ly
+                tr[2] = min(10.0, tr[2] + (1.0 if from_ml else 0.55))
+                tr[3] = 0.0
+                if from_ml:
+                    tr[4] = 1.0
+            else:
+                self.tracks.append([lx, ly, 1.0 if from_ml else 0.55, 0.0, 1.0 if from_ml else 0.0])
+
+    def _add_taboo(self, lx: float, ly: float) -> None:
+        if self.p.blocked_taboo_s <= 0.0:
+            return
+        for tb in self.taboos:
+            if math.hypot(tb[0] - lx, tb[1] - ly) < 0.70:
+                tb[0], tb[1], tb[2] = lx, ly, self.p.blocked_taboo_s
+                return
+        self.taboos.append([lx, ly, self.p.blocked_taboo_s])
+
+    def step(self, sf: SensorFrame, dt: float) -> Tuple[float, float, int]:
+        self._propagate_local(sf.est_dv, sf.est_dth, dt)
+        self._ingest_detections(sf.detections)
+
+        # Fuse one-shot pinhole-noisy 4th-class basket detection into dead-reckoned self.known_basket!
+        if sf.basket_local is not None:
+            blx, bly = sf.basket_local
+            if self.known_basket is not None and math.hypot(self.known_basket[0] - blx, self.known_basket[1] - bly) < 1.2:
+                self.known_basket[0] = 0.55 * self.known_basket[0] + 0.45 * blx
+                self.known_basket[1] = 0.55 * self.known_basket[1] + 0.45 * bly
+                self.known_basket[2] = 4.0
+            else:
+                self.known_basket = [blx, bly, 4.0]
+        eff_basket = (self.known_basket[0], self.known_basket[1]) if self.known_basket is not None else None
+        near_basket = eff_basket is not None and math.hypot(eff_basket[0], eff_basket[1]) < 1.35
+
+        if sf.ir_picked_total > self.prev_ir:
+            self.prev_ir = sf.ir_picked_total
+            self.no_pick_stall_t = 0.0
+            self.stall_disp_x = self.stall_disp_y = 0.0
+            self.blind_target = None
+            self.tracks = [tr for tr in self.tracks if not (tr[0] < 0.58 and abs(tr[1]) < 0.22)]
+        else:
+            self.no_pick_stall_t += dt
+
+        if sf.t - self.prev_telem_rad_t >= 0.24:
+            self.prev_telem_rad_t = sf.t
+            if sf.radar_m is not None and self.prev_radar_m is not None:
+                self.radar_closing = (sf.radar_m - self.prev_radar_m) < -0.025
+            else:
+                self.radar_closing = sf.radar_m is not None and sf.radar_m < 0.85
+            self.prev_radar_m = sf.radar_m
+
+        tof_min = min([x for x in (sf.tof_l, sf.tof_r) if x is not None], default=None)
+        tof_ax_x = (self.g.tof_x + tof_min) if tof_min is not None else None
+
+        # Fuse one-shot pinhole-noisy net_lx into dead-reckoned self.pred_net_lx
+        if sf.net_lx is not None:
+            if self.pred_net_lx is not None and abs(self.pred_net_lx - sf.net_lx) < 0.8:
+                self.pred_net_lx = 0.45 * self.pred_net_lx + 0.55 * sf.net_lx
+            else:
+                self.pred_net_lx = sf.net_lx
+        eff_net_lx = self.pred_net_lx
+        radar_net_sig = (sf.radar_m is not None and sf.radar_m < 0.55 and tof_min is None and self.radar_closing)
+        if (eff_net_lx is not None and eff_net_lx < 1.85) or radar_net_sig:
+            self.net_stealth_t = self.p.net_stealth_hyst_s
+        else:
+            self.net_stealth_t = max(0.0, self.net_stealth_t - dt)
+            if self.net_stealth_t <= 0.0:
+                self.pred_net_lx = None
+        roller_pwm = 50 if self.net_stealth_t > 0.0 else 100
+
+        # Cap pivot yaw rate near basket or net so 0.431 m brow NEVER swipes into hopper legs or net mesh!
+        near_net = eff_net_lx is not None and eff_net_lx < 0.75
+        esc_w = self.p.basket_yaw_cap if near_basket else (0.90 if near_net else 2.2)
+
+        # Zero-oracle near-target stall breaker
+        if self.p.blocked_taboo_s > 0.0 and self.no_pick_stall_t > 7.0 and self.patrol_t <= 0.0:
+            self._add_taboo(0.65, 0.0)
+            if self.blind_target is not None:
+                self._add_taboo(self.blind_target[0], self.blind_target[1])
+            if eff_basket is not None and math.hypot(eff_basket[0], eff_basket[1]) < 2.20:
+                self._add_taboo(eff_basket[0], eff_basket[1])
+            for tr in self.tracks:
+                if -0.5 < tr[0] < 2.5 and abs(tr[1]) < 1.6:
+                    self._add_taboo(tr[0], tr[1])
+            self.no_pick_stall_t = 0.0
+            self.stall_disp_x = self.stall_disp_y = 0.0
+            self.escape_t = 1.45
+            self.escape_back_t = 0.60
+            self.escape_dir = -self.escape_dir
+            self.patrol_t = 3.2
+            return -0.24, 0.0, roller_pwm
+
+        # 1. Hard bumper / corner / close-obstacle escape (reverse clear BEFORE pivoting!)
+        if self.escape_t > 0.0:
+            self.escape_t -= dt
+            if self.escape_t > self.escape_back_t:
+                return -0.24, 0.0, roller_pwm
+            return 0.0, esc_w * self.escape_dir, roller_pwm
+
+        # Elliptical robot-frame basket safety barrier (reverses 20 cm clear before pivoting!)
+        if self.p.basket_avoid_arc and eff_basket is not None:
+            blx, bly = eff_basket
+            brow_risk = (-0.05 < blx < 0.85 and abs(bly) < 0.44)
+            mast_risk = (math.hypot(blx - self.g.mast_x, bly) < 0.48)
+            side_risk = (-0.22 < blx < 0.50 and abs(bly) < 0.58)
+            if brow_risk or mast_risk or side_risk:
+                if self.no_pick_stall_t > 2.2:
+                    self._add_taboo(blx, bly)
+                self.escape_t = 1.30
+                self.escape_back_t = 0.45  # 0.85 s reverse (~20 cm) -> completely clear before pivot!
+                self.escape_dir = -1.0 if bly >= 0.0 else 1.0
+                return -0.24, 0.0, roller_pwm
+
+        # Frontal ToF / dual KW11 hard stop
+        if (sf.kw_l and sf.kw_r) or (tof_min is not None and tof_min < self.p.tof_stop_m):
+            if self.no_pick_stall_t > 2.2 and tof_ax_x is not None:
+                self._add_taboo(tof_ax_x + 0.16, 0.0)
+            self.escape_t = 0.90
+            self.escape_back_t = 0.36
+            if sf.tof_l is not None and sf.tof_r is not None:
+                self.escape_dir = -1.0 if sf.tof_l < sf.tof_r else 1.0
+            elif sf.kw_l and not sf.kw_r:
+                self.escape_dir = -1.0
+            else:
+                self.escape_dir = 1.0
+            return -0.22, 0.0, roller_pwm
+
+        # 2. Filter confirmed tracks (ALL basket-FP masking happens strictly here using noisy eff_basket!)
+        confirmed: List[List[float]] = []
+        for tr in self.tracks:
+            d = math.hypot(tr[0], tr[1])
+            req_hits = 1.0 if (d < 2.4 and tr[4] > 0.5) else float(self.p.min_confirm_hits)
+            if tr[2] < req_hits:
+                continue
+            if eff_net_lx is not None and tr[0] > eff_net_lx + 0.06:
+                continue
+            if eff_basket is not None:
+                blx, bly = eff_basket
+                if math.hypot(tr[0] - blx, tr[1] - bly) < 0.45 or (tr[0] > blx - 0.05 and tr[0] < blx + 0.85 and abs(tr[1] - bly) < 0.42):
+                    continue
+            if self.p.obstacle_fp_veto and tof_ax_x is not None and tof_min is not None and tof_min < 0.90:
+                if tr[0] > tof_ax_x + 0.12 and abs(tr[1]) < 0.44:
+                    continue
+            if self.taboos and any(math.hypot(tr[0] - tb[0], tr[1] - tb[1]) < 0.95 for tb in self.taboos):
+                continue
+            confirmed.append(tr)
+
+        # Net-stealth boundary backout: reverse 20 cm straight back BEFORE pivoting so brow NEVER swipes net!
+        if self.net_stealth_t > 0.0 and (confirmed or self.blind_target is not None or self.patrol_t > 0.0):
+            if (eff_net_lx is not None and eff_net_lx < self.p.net_backout_m) or (
+                sf.radar_m is not None and sf.radar_m <= 0.16 and self.radar_closing
+            ):
+                self.escape_t = 1.30
+                self.escape_back_t = 0.45  # 0.85 s straight reverse (~20 cm) -> zero rotational net swipe!
+                self.escape_dir = 1.0 if (sf.tof_r or 1.0) < (sf.tof_l or 1.0) else -1.0
+                self.pred_net_lx = None
+                self.patrol_t = 0.0
+                return -0.24, 0.0, 50
+
+        # 3. Target Selection
+        tx, ty = None, None
+        if confirmed:
+            best_tr = min(
+                confirmed,
+                key=lambda tr: math.hypot(tr[0] - self.g.p1_x, tr[1]) + (0.60 if tr[0] < 0.25 else 0.0) + 0.12 * tr[3],
+            )
+            tx, ty = best_tr[0], best_tr[1]
+            if self.p.corridor_sweep:
+                dt_b = math.hypot(tx, ty)
+                if dt_b > 0.55:
+                    ux, uy = tx / dt_b, ty / dt_b
+                    for other in confirmed:
+                        if other is best_tr:
+                            continue
+                        along = other[0] * ux + other[1] * uy
+                        lat = abs(-other[0] * uy + other[1] * ux)
+                        if abs(along - dt_b) <= 0.30 and lat <= self.g.funnel_hy - 0.04:
+                            tx = 0.5 * (tx + other[0])
+                            ty = 0.5 * (ty + other[1])
+                            break
+            if 0.35 <= tx <= 0.90 and abs(ty) < 0.32:
+                self.blind_target = (tx, ty, self.p.blind_coast_s)
+        elif self.blind_target is not None:
+            tx, ty = self.blind_target[0], self.blind_target[1]
+
+        # 4. Smooth tangential detour around noisy eff_basket if blocking path
+        if self.p.basket_avoid_arc and eff_basket is not None and tx is not None:
+            blx, bly = eff_basket
+            if 0.10 < blx < min(1.95, tx + 0.25):
+                seg_l = math.hypot(tx, ty)
+                if seg_l > 0.2:
+                    ux, uy = tx / seg_l, ty / seg_l
+                    proj = blx * ux + bly * uy
+                    perp = -blx * uy + bly * ux
+                    if 0.0 < proj < seg_l + 0.30 and abs(perp) < 0.85:
+                        side = -1.0 if perp >= 0.0 else 1.0
+                        tx = blx - uy * side * 0.95
+                        ty = bly + ux * side * 0.95
+
+        # 5. Search / Patrol Mode
+        if tx is None:
+            self.spin_accum += abs(sf.est_dth)
+            scan_rate = min(self.p.basket_yaw_cap if near_basket else self.p.w_max, self.p.scan_w)
+            if not self.p.perimeter_patrol:
+                if self.spin_accum > 2.0 * math.pi:
+                    self.patrol_t = 2.5
+                    self.spin_accum = 0.0
+                if self.patrol_t > 0.0:
+                    self.patrol_t -= dt
+                    if (tof_min is not None and tof_min < 0.65) or (eff_net_lx is not None and eff_net_lx < 0.85):
+                        self.patrol_t = 0.0
+                        return 0.0, esc_w * self.patrol_arc_dir, roller_pwm
+                    v_p = 0.18 if (sf.radar_m is not None and sf.radar_m < 1.15 and self.radar_closing) else 0.42
+                    return v_p, 0.20 * self.patrol_arc_dir, roller_pwm
+                return 0.0, scan_rate, roller_pwm
+            else:
+                if self.patrol_t > 0.0:
+                    self.patrol_t -= dt
+                    if (
+                        (tof_min is not None and tof_min < 0.60)
+                        or (eff_net_lx is not None and eff_net_lx < 0.85)
+                        or (sf.radar_m is not None and sf.radar_m < 0.50 and self.radar_closing)
+                        or (eff_basket is not None and math.hypot(eff_basket[0], eff_basket[1]) < 1.15 and eff_basket[0] > 0.0)
+                    ):
+                        self.patrol_t = 0.0
+                        self.spin_accum = 1.25 * math.pi
+                        self.patrol_arc_dir = -1.0 if (sf.tof_l or 1.0) < (sf.tof_r or 1.0) else 1.0
+                        return 0.0, esc_w * self.patrol_arc_dir, roller_pwm
+                    v_p = self.p.patrol_v
+                    if (tof_min is not None and tof_min < 0.92) or (sf.radar_m is not None and sf.radar_m < 1.20 and self.radar_closing):
+                        v_p = min(v_p, 0.18)
+                    return v_p, 0.07 * self.patrol_arc_dir, roller_pwm
+                if self.spin_accum >= 1.42 * math.pi:
+                    if (tof_min is None or tof_min > 0.75) and (eff_net_lx is None or eff_net_lx > 1.10):
+                        self.patrol_t = 14.0
+                        self.spin_accum = 0.0
+                        self.patrol_arc_dir = -self.patrol_arc_dir
+                return 0.0, scan_rate, roller_pwm
+
+        self.spin_accum = 0.0
+        self.patrol_t = 0.0
+
+        # 6. Target Pursuit Control
+        dist = math.hypot(tx - self.g.p1_x, ty)
+        ang = math.atan2(ty, max(0.05, tx - 0.12)) if tx > 0.12 else math.atan2(ty, tx)
+        w_lim = min(self.p.w_max, self.p.basket_yaw_cap) if near_basket else self.p.w_max
+        w_cmd = max(-w_lim, min(w_lim, 3.8 * ang))
+
+        if self.p.tof_wall_align and sf.tof_l is not None and sf.tof_r is not None:
+            if min(sf.tof_l, sf.tof_r) < 0.42 and dist < 0.72:
+                diff = sf.tof_l - sf.tof_r
+                w_cmd = max(-w_lim, min(w_lim, w_cmd + 1.2 * diff))
+
+        if sf.kw_l and not sf.kw_r:
+            w_cmd = min(w_cmd, -0.7)
+        elif sf.kw_r and not sf.kw_l:
+            w_cmd = max(w_cmd, 0.7)
+
+        if self.net_stealth_t > 0.0:
+            v_des = self.p.net_creep_v
+        elif dist > self.p.brake_dist_m:
+            v_des = self.p.transit_v
+        else:
+            frac = max(0.0, min(1.0, (dist - 0.35) / max(0.15, self.p.brake_dist_m - 0.35)))
+            v_des = self.p.scoop_v + frac * (self.p.transit_v - self.p.scoop_v)
+
+        # 2-stage 4 Hz obstacle braking
+        if tof_min is not None:
+            if tof_min < 0.46:
+                v_des = min(v_des, self.p.wall_creep_v)
+            elif tof_min < self.p.tof_caution_m:
+                v_des = min(v_des, max(self.p.wall_creep_v, 0.42))
+        if sf.radar_m is not None and self.radar_closing:
+            if sf.radar_m < 0.62:
+                v_des = min(v_des, 0.20)
+            elif sf.radar_m < 1.15:
+                v_des = min(v_des, 0.44)
+        if near_basket:
+            v_des = min(v_des, 0.14)
+
+        arc_rad = math.radians(self.p.arc_turn_deg)
+        if abs(ang) > arc_rad:
+            v_cmd = (0.14 if (dist > 1.5 and abs(ang) < 1.45 and not near_basket) else 0.0)
+        else:
+            v_cmd = v_des * max(0.25, math.cos(ang))
+
+        if dist < 0.68:
+            w_cmd = max(-1.50, min(1.50, w_cmd))
+        if self.net_stealth_t > 0.0:
+            w_cmd = max(-1.20, min(1.20, w_cmd))  # Prevent fast rotational brow swipe into net!
+
+        return v_cmd, w_cmd, roller_pwm
+
+
+def simulate_honest_50ball(
+    policy: HonestPolicy,
+    model: VisionModelSpec,
+    seed: int,
+    geom: Optional[V10Geom] = None,
+    thermal: Optional[Dict[str, float]] = None,
+    surface_mu: float = 0.75,
+    has_basket_head: bool = True,
+    hot_36c: bool = False,
+    max_time_s: float = 540.0,
+    record_trace: bool = False,
+) -> Dict:
+    if geom is None:
+        geom = load_v10_geom()
+    if thermal is None:
+        thermal = measure_thermal_and_safety(model)
+
+    model_seed = sum(ord(c) * (i + 1) for i, c in enumerate(model.name))
+    rng = random.Random(seed * 10007 + (model_seed % 9973) + (17 if has_basket_head else 0))
+    balls, basket_xy = generate_honest_court(seed)
+    bx_obs, by_obs = basket_xy
+
+    rx, ry, rth = 9.0, 0.0, 0.0
+    if math.hypot(rx - bx_obs, ry - by_obs) < 1.4:
+        ry = 1.8 if by_obs <= 0.0 else -1.8
+
+    v_cur, w_cur = 0.0, 0.0
+    v_open_loop = 0.0  # Software-expected open-loop speed (NO wheel encoders!)
+    dt = 0.02
+    steps = int(max_time_s / dt)
+    t = 0.0
+    dist_traveled = 0.0
+    picked = 0
+    t45: Optional[float] = None
+    net_snags = 0
+    basket_bumps = 0
+    basket_tipovers = 0
+    bridge_jams = 0
+    slap_misses = 0
+    fp_detections = 0
+
+    chute_busy_t = 0.0
+    jam_recover_t = 0.0
+    snag_recover_t = 0.0
+    tip_recover_t = 0.0
+    tuck_l = 0.0
+    tuck_r = 0.0
+
+    # Encoder-less open-loop calibration drift + iPhone CoreMotion gyro scale/bias
+    odom_v_scale = rng.uniform(0.92, 1.08)
+    odom_yaw_bias = rng.uniform(-0.022, 0.022)
+    odom_turn_scale = rng.uniform(0.96, 1.04)
+
+    # P1-4: Smooth continuous thermal FPS & speed scaling (NO hard 600 s step cliff!)
+    crit_s = float(thermal.get("critical_36_sec" if hot_36c else "critical_35_sec", 0.0))
+    crit_frac = min(1.0, crit_s / 2700.0)
+    hot_scale = max(0.35, float(thermal.get("hot_fps_scale", 1.0)) * (1.0 - 0.55 * crit_frac))
+    thermal_speed_cap = max(0.75, 1.0 - 0.28 * crit_frac)
+
+    eff_ml_hz = model.coreml_hz * hot_scale
+    eff_yc_hz = model.ycbcr_assist_hz * hot_scale
+    ml_period = (1.0 / eff_ml_hz) if eff_ml_hz > 0.1 else 1e9
+    yc_period = (1.0 / eff_yc_hz) if eff_yc_hz > 0.1 else 1e9
+    max_opt_range = _pixel_limited_max_range(model)
+
+    next_ml_t = 0.0
+    next_yc_t = 0.0
+    next_ctrl_t = 0.0
+    next_telem_t = 0.0
+
+    telem_tof_l: Optional[float] = None
+    telem_tof_r: Optional[float] = None
+    telem_radar: Optional[float] = None
+    telem_kw_l = False
+    telem_kw_r = False
+    telem_ir = 0
+
+    cmd_v, cmd_w, cmd_roller = 0.0, 0.0, 100
+    pending_cmd = (0.0, 0.0, 100)
+
+    ctrl = ZeroOracleController(policy, geom)
+    pending_dets: List[Tuple[float, float, bool]] = []
+    pending_net_lx: Optional[float] = None
+    pending_basket_local: Optional[Tuple[float, float]] = None
+    accum_est_dv = 0.0
+    accum_est_dth = 0.0
+    trace: List[List] = []
+
+    for step_i in range(steps):
+        t = step_i * dt
+        if picked >= 50:
+            break
+
+        cos_t, sin_t = math.cos(rth), math.sin(rth)
+
+        # A. 4 Hz ESP32 Telemetry
+        if t >= next_telem_t - 1e-6:
+            next_telem_t = t + 0.25
+            tl_sx = rx + geom.tof_x * cos_t - geom.tof_hy * sin_t
+            tl_sy = ry + geom.tof_x * sin_t + geom.tof_hy * cos_t
+            tr_sx = rx + geom.tof_x * cos_t + geom.tof_hy * sin_t
+            tr_sy = ry + geom.tof_x * sin_t - geom.tof_hy * cos_t
+            telem_tof_l = _ray_court_and_obstacles(
+                tl_sx, tl_sy, rth - math.radians(2.0), 7.5, 3, 0.04, 0.95, basket_xy, False, 0.55, rng
+            )
+            telem_tof_r = _ray_court_and_obstacles(
+                tr_sx, tr_sy, rth + math.radians(2.0), 7.5, 3, 0.04, 0.95, basket_xy, False, 0.55, rng
+            )
+            rad_sx = rx + geom.radar_x * cos_t
+            rad_sy = ry + geom.radar_x * sin_t
+            telem_radar = _ray_court_and_obstacles(
+                rad_sx, rad_sy, rth, 60.0, 9, 0.15, 1.50, basket_xy, True, 0.95, rng
+            )
+            telem_kw_l = tuck_l >= math.radians(24.0)
+            telem_kw_r = tuck_r >= math.radians(24.0)
+            telem_ir = picked
+
+        # B. Dual-Cadence Camera Perception (ALL outputs are one-shot pinhole-noisy events!)
+        is_ml = t >= next_ml_t - 1e-6
+        is_yc = t >= next_yc_t - 1e-6
+        if is_ml:
+            next_ml_t = t + ml_period
+        if is_yc:
+            next_yc_t = t + yc_period
+
+        if is_ml or is_yc:
+            lens_wx = rx + geom.lens_x * cos_t
+            lens_wy = ry + geom.lens_x * sin_t
+            pitch_err = rng.gauss(0.0, math.radians(0.32))
+
+            for b in balls:
+                if b["picked"]:
+                    continue
+                dxw, dyw = b["x"] - lens_wx, b["y"] - lens_wy
+                if abs(dxw) > max_opt_range or abs(dyw) > max_opt_range:
+                    continue
+                lx_lens = dxw * cos_t + dyw * sin_t
+                if lx_lens <= 0.05:
+                    continue
+                lx_ax = lx_lens + geom.lens_x
+                if lx_ax < geom.blind_x:
+                    continue
+                ly_lens = -dxw * sin_t + dyw * cos_t
+                d_lens = math.hypot(lx_lens, ly_lens)
+                if d_lens > max_opt_range:
+                    continue
+                if abs(math.atan2(ly_lens, lx_lens)) > math.radians(53.0):
+                    continue
+                if _occluded_by_basket(lens_wx, lens_wy, b["x"], b["y"], bx_obs, by_obs):
+                    continue
+
+                near_wall = (
+                    b["x"] >= COURT_X_MAX - 0.30
+                    or b["y"] <= COURT_Y_MIN + 0.30
+                    or b["y"] >= COURT_Y_MAX - 0.30
+                )
+                near_corner = b["x"] >= COURT_X_MAX - 0.65 and abs(b["y"]) >= COURT_Y_MAX - 0.65
+                if is_ml:
+                    if near_corner:
+                        p_rec = 0.30 * model.recall_post_occluded + 0.70 * model.recall_corner_shadow
+                    elif near_wall:
+                        p_rec = model.recall_fence_wire
+                    elif d_lens > 4.5:
+                        p_rec = model.recall_far_shaded
+                    else:
+                        p_rec = model.recall_open
+                else:
+                    if near_corner:
+                        p_rec = YCBCR_RECALL_CORNER
+                    elif near_wall:
+                        p_rec = YCBCR_RECALL_FENCE
+                    elif d_lens > 4.5:
+                        p_rec = YCBCR_RECALL_FAR_SHADED
+                    else:
+                        p_rec = YCBCR_RECALL_OPEN
+
+                if d_lens > 0.55 * max_opt_range:
+                    frac = (d_lens - 0.55 * max_opt_range) / max(0.5, 0.45 * max_opt_range)
+                    p_rec *= max(0.10, 1.0 - 0.85 * frac)
+
+                if rng.random() < p_rec:
+                    theta_true = math.atan2(geom.lens_z, d_lens)
+                    px_err = rng.gauss(0.0, math.radians(0.18 if is_ml else 0.32))
+                    theta_meas = theta_true + pitch_err + px_err
+                    if theta_meas < 0.015:
+                        continue
+                    d_meas = min(max_opt_range + 2.0, geom.lens_z / math.tan(theta_meas))
+                    scale = d_meas / d_lens
+                    lat_j = rng.gauss(0.0, model.bbox_jitter_m * (d_lens / 2.0))
+                    pending_dets.append((geom.lens_x + lx_lens * scale, ly_lens * scale + lat_j, is_ml))
+
+            # P0-1 FIX: Standing Basket pinhole-noisy 4th-class detection + UNSUPPRESSED YCbCr yellow-ball FPs!
+            bdxw, bdyw = bx_obs - lens_wx, by_obs - lens_wy
+            blx_lens = bdxw * cos_t + bdyw * sin_t
+            bly_lens = -bdxw * sin_t + bdyw * cos_t
+            bd_lens = math.hypot(blx_lens, bly_lens)
+            basket_in_fov = (
+                blx_lens > 0.35
+                and bd_lens < max_opt_range
+                and abs(math.atan2(bly_lens, blx_lens)) <= math.radians(53.0)
+            )
+            if basket_in_fov:
+                if is_ml and has_basket_head and rng.random() < 0.92:
+                    # Front-leg ground contact at bd_lens - 0.22 m projected through pinhole homography!
+                    d_front = max(0.35, bd_lens - 0.22)
+                    theta_b = math.atan2(geom.lens_z, d_front) + pitch_err + rng.gauss(0.0, math.radians(0.24))
+                    if theta_b >= 0.015:
+                        d_meas_b = min(max_opt_range + 1.5, geom.lens_z / math.tan(theta_b)) + 0.22 + rng.gauss(0.0, 0.08)
+                        sc_b = d_meas_b / max(0.35, bd_lens)
+                        lat_b = rng.gauss(0.0, 0.03 * (bd_lens / 2.0))
+                        pending_basket_local = (geom.lens_x + blx_lens * sc_b, bly_lens * sc_b + lat_b)
+
+                # Always generate honest yellow-ball FPs on the standing wire basket on YCbCr ticks (and on 3-class ML ticks)!
+                # 4-class ML itself suppresses balls inside its own CNN basket box; YCbCr NEVER has sim-side suppression!
+                if is_yc:
+                    if rng.random() < (0.72 if not model.has_person_net_head else 0.55):
+                        pending_dets.append((
+                            geom.lens_x + blx_lens + rng.uniform(0.10, 0.52),
+                            bly_lens + rng.uniform(-0.22, 0.22),
+                            False,
+                        ))
+                        fp_detections += 1
+                elif is_ml and (not has_basket_head):
+                    if rng.random() < 0.28:
+                        pending_dets.append((
+                            geom.lens_x + blx_lens + rng.uniform(0.10, 0.52),
+                            bly_lens + rng.uniform(-0.22, 0.22),
+                            True,
+                        ))
+                        fp_detections += 1
+
+            fp_glare = model.fp_fence_glare_rate if is_ml else YCBCR_FP_GLARE
+            if rng.random() < fp_glare * 0.22:
+                glx = rng.uniform(1.5, min(6.5, max_opt_range))
+                gly = rng.uniform(-glx * 0.6, glx * 0.6)
+                pending_dets.append((glx, gly, is_ml))
+                fp_detections += 1
+
+            # P1-3 FIX: CNN tennis_net class checks y_hit inside court bounds AND uses pinhole d^2/h noise!
+            if is_ml and model.has_person_net_head and cos_t < -0.15:
+                d_net = (lens_wx - COURT_X_MIN) / (-cos_t)
+                y_hit = lens_wy + d_net * sin_t
+                if 0.20 <= d_net <= 6.0 and abs(y_hit) <= COURT_Y_MAX and rng.random() < 0.94:
+                    th_net = math.atan2(geom.lens_z, d_net) + pitch_err + rng.gauss(0.0, math.radians(0.22))
+                    if th_net >= 0.015:
+                        d_net_m = min(7.5, geom.lens_z / math.tan(th_net))
+                        pending_net_lx = geom.lens_x + d_net_m
+
+        # C. 15 Hz BLE Control Loop (67 ms latency; one-shot event delivery!)
+        if t >= next_ctrl_t - 1e-6:
+            ctrl_dt = 1.0 / 15.0
+            next_ctrl_t = t + ctrl_dt
+            cmd_v, cmd_w, cmd_roller = pending_cmd
+            sf = SensorFrame(
+                t=t,
+                detections=pending_dets,
+                net_lx=pending_net_lx,
+                basket_local=pending_basket_local,
+                tof_l=telem_tof_l,
+                tof_r=telem_tof_r,
+                radar_m=telem_radar,
+                kw_l=telem_kw_l,
+                kw_r=telem_kw_r,
+                ir_picked_total=telem_ir,
+                est_dv=accum_est_dv,
+                est_dth=accum_est_dth,
+            )
+            # Clear ALL one-shot perception events immediately after delivery!
+            pending_dets = []
+            pending_net_lx = None
+            pending_basket_local = None
+            accum_est_dv = 0.0
+            accum_est_dth = 0.0
+            pending_cmd = ctrl.step(sf, ctrl_dt)
+
+        # D. Hardware Overrides (Bridge Jam / Net Snag / Basket Tip-Over Wedge)
+        if chute_busy_t > 0.0:
+            chute_busy_t -= dt
+        eff_v_cmd, eff_w_cmd, eff_roller = cmd_v * thermal_speed_cap, cmd_w, cmd_roller
+        if tip_recover_t > 0.0:
+            tip_recover_t -= dt
+            eff_v_cmd = -0.18 if tip_recover_t > 2.2 else 0.0
+            eff_w_cmd = 0.0 if tip_recover_t > 2.2 else 1.2
+            eff_roller = 0
+        elif jam_recover_t > 0.0:
+            jam_recover_t -= dt
+            eff_v_cmd, eff_w_cmd, eff_roller = (-0.18 if jam_recover_t > 0.6 else 0.0), 0.0, -80
+        elif snag_recover_t > 0.0:
+            snag_recover_t -= dt
+            eff_v_cmd = -0.25 if snag_recover_t > 1.2 else 0.0
+            eff_w_cmd = 0.0 if snag_recover_t > 1.2 else 1.8
+            eff_roller = 0
+
+        # E. Dynamics + Encoder-Less Open-Loop Odometry Estimation (P0-3 FIX!)
+        mass = 3.05 + 0.058 * picked
+        iz = 0.062 + 0.048 * (picked / 50.0)
+        traction_scale = min(1.0, surface_mu / 0.65)
+        a_max = 1.65 * (3.05 / mass) * traction_scale
+        w_acc = 7.5 * (0.062 / iz) * traction_scale
+
+        eff_v_cmd = max(-0.40, min(geom.v_hw_max, eff_v_cmd))
+        eff_w_cmd = max(-geom.w_hw_max, min(geom.w_hw_max, eff_w_cmd))
+        v_cur += max(-a_max * dt, min(a_max * dt, eff_v_cmd - v_cur))
+        w_cur += max(-w_acc * dt, min(w_acc * dt, eff_w_cmd - w_cur))
+        # Software open-loop speed estimate (no wheel encoders: unaware of wall stops or clay slip!)
+        v_open_loop += max(-1.35 * dt, min(1.35 * dt, max(-0.40, min(geom.v_hw_max, cmd_v)) - v_open_loop))
+        slip_w = rng.gauss(0.0, 0.08 * (1.0 - traction_scale) * abs(w_cur))
+
+        dth_true = (w_cur + slip_w) * dt
+        dv_true = v_cur * dt
+        rth = _wrap(rth + dth_true)
+        nx = rx + dv_true * math.cos(rth)
+        ny = ry + dv_true * math.sin(rth)
+        dist_traveled += abs(dv_true)
+
+        # Open-loop est_dv from commanded speed (NO ground-truth dv_true leak!); gyro est_dth from CoreMotion!
+        accum_est_dv += v_open_loop * dt * odom_v_scale
+        accum_est_dth += dth_true * odom_turn_scale + abs(v_open_loop * dt) * odom_yaw_bias
+
+        # F. Exact Rigid-Body Polygon-Edge & Contact-Velocity Collisions (P0-2 & P1-1 FIX!)
+        cos_n, sin_n = math.cos(rth), math.sin(rth)
+        near_boundary = nx < 0.52 or nx > COURT_X_MAX - 0.52 or ny < COURT_Y_MIN + 0.52 or ny > COURT_Y_MAX - 0.52
+        if near_boundary:
+            pen_xmax = pen_xmin = pen_ymax = pen_ymin = 0.0
+            net_contact_v = 0.0
+            for hx, hy in geom.hull_pts:
+                wx = nx + hx * cos_n - hy * sin_n
+                wy = ny + hx * sin_n + hy * cos_n
+                if wx > COURT_X_MAX:
+                    pen_xmax = max(pen_xmax, wx - COURT_X_MAX)
+                if wx < COURT_X_MIN:
+                    if COURT_X_MIN - wx > pen_xmin:
+                        pen_xmin = COURT_X_MIN - wx
+                        # True contact-point velocity into net (-X normal) including w_cur x r!
+                        v_lx = v_cur - w_cur * hy
+                        v_ly = w_cur * hx
+                        v_wx = v_lx * cos_n - v_ly * sin_n
+                        net_contact_v = max(net_contact_v, -v_wx, math.hypot(v_lx, v_ly) * 0.65)
+                if wy > COURT_Y_MAX:
+                    pen_ymax = max(pen_ymax, wy - COURT_Y_MAX)
+                if wy < COURT_Y_MIN:
+                    pen_ymin = max(pen_ymin, COURT_Y_MIN - wy)
+            if pen_xmax > 0.0:
+                nx -= pen_xmax
+                v_cur *= max(0.0, abs(sin_n) - 0.18 * abs(cos_n))
+            if pen_ymax > 0.0:
+                ny -= pen_ymax
+                v_cur *= max(0.0, abs(cos_n) - 0.18 * abs(sin_n))
+            if pen_ymin > 0.0:
+                ny += pen_ymin
+                v_cur *= max(0.0, abs(cos_n) - 0.18 * abs(sin_n))
+            if pen_xmin > 0.0:
+                nx += pen_xmin
+                if snag_recover_t <= 0.0 and (net_contact_v > 0.18 or eff_roller > 55):
+                    net_snags += 1
+                    snag_recover_t = 2.6
+                v_cur = 0.0
+
+            # Exact polygon-edge collision against Ø80 mm corner posts!
+            if nx > COURT_X_MAX - 0.65 and abs(ny) > COURT_Y_MAX - 0.65:
+                for pcx, pcy, prad in CORNER_POSTS:
+                    pen, pang, _, _ = _circle_vs_hull_edge_pen(pcx, pcy, prad, nx, ny, cos_n, sin_n, geom)
+                    if pen > 0.0:
+                        nx += (pen + 0.005) * math.cos(pang)
+                        ny += (pen + 0.005) * math.sin(pang)
+                        v_cur *= 0.2
+
+        # Exact polygon-edge + phone-mast collision against standing wire basket (P0-2 & P1-1 FIX!)
+        if abs(nx - bx_obs) < 0.85 and abs(ny - by_obs) < 0.85:
+            pen, push_ang, clx, cly = _circle_vs_hull_edge_pen(bx_obs, by_obs, BASKET_RADIUS_M, nx, ny, cos_n, sin_n, geom)
+            mast_hit = False
+            mwx = nx + geom.mast_x * cos_n
+            mwy = ny + geom.mast_x * sin_n
+            md = math.hypot(mwx - bx_obs, mwy - by_obs)
+            if md < BASKET_RADIUS_M + 0.03:
+                m_pen = BASKET_RADIUS_M + 0.03 - md
+                if m_pen >= pen:
+                    pen = m_pen
+                    push_ang = math.atan2(mwy - by_obs, mwx - bx_obs)
+                    clx, cly = geom.mast_x, 0.0
+                    mast_hit = True
+            if pen > 0.0:
+                # True contact-point velocity INCLUDING rotational w_cur x r swing!
+                v_lx = v_cur - w_cur * cly
+                v_ly = w_cur * clx
+                v_wx = v_lx * cos_n - v_ly * sin_n
+                v_wy = v_lx * sin_n + v_ly * cos_n
+                # Inward normal speed toward basket + tangential swipe factor
+                v_into = -(v_wx * math.cos(push_ang) + v_wy * math.sin(push_ang))
+                impact_v = max(v_into, 0.55 * math.hypot(v_lx, v_ly))
+                nx += (pen + 0.01) * math.cos(push_ang)
+                ny += (pen + 0.01) * math.sin(push_ang)
+                if tip_recover_t <= 0.0:
+                    if impact_v > 0.25 or (mast_hit and impact_v > 0.12):
+                        basket_tipovers += 1
+                        tip_recover_t = 4.5  # Realistic physical hopper wedge/tangle stall!
+                    elif impact_v > 0.06:
+                        basket_bumps += 1
+                v_cur = 0.0
+                w_cur *= 0.2
+
+        rx, ry = nx, ny
+
+        # P1-2 FIX: Rigidly rotated breakaway HDPE bows (3-point sampling against fences, posts, basket + torsion spring!)
+        l_root = (geom.wing_root_x, geom.wing_root_hy)
+        r_root = (geom.wing_root_x, -geom.wing_root_hy)
+        if near_boundary or (abs(rx - bx_obs) < 0.85 and abs(ry - by_obs) < 0.85):
+            def _bow_tuck_3pt(root_l: Tuple[float, float], base_ang: float, wlen: float, side_s: float) -> float:
+                max_t = 0.0
+                for frac in (0.45, 0.75, 1.0):
+                    px_l = root_l[0] + frac * wlen * math.cos(base_ang)
+                    py_l = root_l[1] + frac * wlen * math.sin(base_ang)
+                    wx = rx + px_l * cos_n - py_l * sin_n
+                    wy = ry + px_l * sin_n + py_l * cos_n
+                    pen = max(
+                        0.0,
+                        wx - COURT_X_MAX,
+                        COURT_X_MIN - wx,
+                        wy - COURT_Y_MAX,
+                        COURT_Y_MIN - wy,
+                        BASKET_RADIUS_M - math.hypot(wx - bx_obs, wy - by_obs),
+                    )
+                    for pcx, pcy, prad in CORNER_POSTS:
+                        pen = max(pen, prad - math.hypot(wx - pcx, wy - pcy))
+                    if pen > 0.0:
+                        max_t = max(max_t, pen / max(0.05, frac * wlen))
+                return min(math.radians(65.0), max_t)
+
+            tuck_l = _bow_tuck_3pt(l_root, geom.wing_l_base_ang, geom.wing_l_len, 1.0)
+            tuck_r = _bow_tuck_3pt(r_root, geom.wing_r_base_ang, geom.wing_r_len, -1.0)
+            # Torsion spring yaw pushback torque (k_pre=0.07, k_spr=0.18 Nm/rad)
+            if tuck_l > 0.05:
+                w_cur -= ((0.07 + 0.18 * tuck_l) / iz) * dt * 0.25
+            if tuck_r > 0.05:
+                w_cur += ((0.07 + 0.18 * tuck_r) / iz) * dt * 0.25
+        else:
+            tuck_l = tuck_r = 0.0
+
+        # Exact rigid rotation of bow tips around root (preserves true 155.4/162.3 mm bow length!)
+        l_ang = geom.wing_l_base_ang + tuck_l
+        r_ang = geom.wing_r_base_ang - tuck_r
+        l_tip = (l_root[0] + geom.wing_l_len * math.cos(l_ang), l_root[1] + geom.wing_l_len * math.sin(l_ang))
+        r_tip = (r_root[0] + geom.wing_r_len * math.cos(r_ang), r_root[1] + geom.wing_r_len * math.sin(r_ang))
+
+        # G. Dynamic Ball Physics (passive wing funnel, smooth quadratic slap, unconditional world clamps!)
+        moving_or_near: List[Dict] = []
+        for b in balls:
+            if b["picked"]:
+                continue
+            sp = math.hypot(b["vx"], b["vy"])
+            if sp > 1e-4:
+                drag = (0.45 if surface_mu > 0.6 else 0.65) * dt
+                ns = max(0.0, sp - drag)
+                b["vx"] *= ns / sp
+                b["vy"] *= ns / sp
+                b["x"] += b["vx"] * dt
+                b["y"] += b["vy"] * dt
+                _clamp_ball_world(b, bx_obs, by_obs, damp_vel=True)
+                moving_or_near.append(b)
+
+            dxw, dyw = b["x"] - rx, b["y"] - ry
+            if abs(dxw) > 0.62 or abs(dyw) > 0.62:
+                continue
+            if sp <= 1e-4:
+                moving_or_near.append(b)
+            lx = dxw * cos_n + dyw * sin_n
+            ly = -dxw * sin_n + dyw * cos_n
+
+            # Real 86 mm chute + REV roller hook + smooth quadratic slap curve (P1-4 FIX!)
+            if (
+                geom.ramp_lip_x - 0.010 <= lx <= geom.x_hook
+                and abs(ly) <= geom.chute_hy + 0.006
+                and v_cur > 0.03
+                and eff_roller > 0
+                and jam_recover_t <= 0.0
+                and tip_recover_t <= 0.0
+                and chute_busy_t <= 0.0
+            ):
+                p_slap = 0.04 + 1.8 * (max(0.0, v_cur - 0.34) ** 2) + (0.07 if picked >= 38 else 0.0)
+                if rng.random() < p_slap:
+                    slap_misses += 1
+                    kick_v = max(0.55, v_cur * 1.45)
+                    b["vx"] = kick_v * cos_n + rng.uniform(-0.18, 0.18)
+                    b["vy"] = kick_v * sin_n + rng.uniform(-0.18, 0.18)
+                    b["x"] += 0.05 * cos_n
+                    b["y"] += 0.05 * sin_n
+                    _clamp_ball_world(b, bx_obs, by_obs, damp_vel=True)
+                    continue
+                p_jam = 0.08 if picked >= 38 else 0.036
+                crowded = sum(
+                    1 for b2 in balls if (not b2["picked"]) and (b2 is not b)
+                    and abs(b2["x"] - b["x"]) < 0.16 and abs(b2["y"] - b["y"]) < 0.16
+                )
+                if crowded > 0 and rng.random() < p_jam:
+                    bridge_jams += 1
+                    jam_recover_t = 1.35
+                    continue
+                b["picked"] = True
+                picked += 1
+                if picked >= 45 and t45 is None:
+                    t45 = t
+                chute_busy_t = 0.22
+                continue
+
+            # P1-2 FIX: Passive wing funnel scales strictly with forward speed & remaining rake (no conveyor suction!)
+            funneled = False
+            for side_sign, root_pt, tip_pt, tuck_ang in ((1.0, l_root, l_tip, tuck_l), (-1.0, r_root, r_tip, tuck_r)):
+                dist_s, cx, cy = _point_to_seg_dist(lx, ly, root_pt[0], root_pt[1], tip_pt[0], tip_pt[1])
+                if dist_s < BALL_R + 0.012:
+                    rake_eff = max(0.0, math.cos(tuck_ang * 1.3))
+                    if lx >= cx - 0.012 and v_cur > 0.03 and v_cur <= 0.56 and abs(w_cur) <= 1.85 and rake_eff > 0.15:
+                        slide = min(0.022, v_cur * dt * 1.45 * rake_eff)
+                        new_ly = ly - side_sign * slide
+                        new_lx = max(geom.ramp_lip_x, lx - 0.35 * slide)
+                        b["x"] = rx + new_lx * cos_n - new_ly * sin_n
+                        b["y"] = ry + new_lx * sin_n + new_ly * cos_n
+                        _clamp_ball_world(b, bx_obs, by_obs, damp_vel=False)
+                    else:
+                        punt_v = max(0.42, abs(v_cur) * 1.3 + abs(w_cur) * 0.28)
+                        ang_out = math.atan2(ly - cy, lx - cx)
+                        b["vx"] = punt_v * math.cos(rth + ang_out)
+                        b["vy"] = punt_v * math.sin(rth + ang_out)
+                        b["x"] += 0.022 * math.cos(rth + ang_out)
+                        b["y"] += 0.022 * math.sin(rth + ang_out)
+                        _clamp_ball_world(b, bx_obs, by_obs, damp_vel=True)
+                    funneled = True
+                    break
+            if funneled:
+                continue
+
+            # Solid chassis/caster/wheel push-out
+            if -0.18 <= lx <= geom.wing_root_x and abs(ly) <= geom.wheel_hy + BALL_R:
+                if abs(ly) > geom.chute_hy or lx < geom.ramp_lip_x - 0.02:
+                    side_out = 1.0 if ly >= 0.0 else -1.0
+                    push_ly = side_out * (geom.wheel_hy + BALL_R + 0.012)
+                    b["x"] = rx + lx * cos_n - push_ly * sin_n
+                    b["y"] = ry + lx * sin_n + push_ly * cos_n
+                    b["vx"] = 0.45 * (-sin_n * side_out)
+                    b["vy"] = 0.45 * (cos_n * side_out)
+                    _clamp_ball_world(b, bx_obs, by_obs, damp_vel=True)
+
+        # Ball-to-ball elastic collisions + unconditional post/fence/basket clamp!
+        if moving_or_near:
+            for b1 in moving_or_near:
+                if b1["picked"]:
+                    continue
+                for b2 in balls:
+                    if b2["picked"] or b2 is b1:
+                        continue
+                    dx, dy = b2["x"] - b1["x"], b2["y"] - b1["y"]
+                    if abs(dx) > 0.07 or abs(dy) > 0.07:
+                        continue
+                    d = math.hypot(dx, dy)
+                    if 1e-5 < d < 2.0 * BALL_R:
+                        nx_c, ny_c = dx / d, dy / d
+                        ov = 0.5 * (2.0 * BALL_R - d + 0.002)
+                        b1["x"] -= ov * nx_c
+                        b1["y"] -= ov * ny_c
+                        b2["x"] += ov * nx_c
+                        b2["y"] += ov * ny_c
+                        rvx, rvy = b2["vx"] - b1["vx"], b2["vy"] - b1["vy"]
+                        vn = rvx * nx_c + rvy * ny_c
+                        if vn < 0.0:
+                            imp = -0.8 * vn
+                            b1["vx"] -= imp * nx_c
+                            b1["vy"] -= imp * ny_c
+                            b2["vx"] += imp * nx_c
+                            b2["vy"] += imp * ny_c
+                        _clamp_ball_world(b1, bx_obs, by_obs, damp_vel=False)
+                        _clamp_ball_world(b2, bx_obs, by_obs, damp_vel=False)
+
+        if record_trace and (step_i % 25 == 0 or picked >= 50):
+            trace.append([
+                round(t, 2), round(rx, 2), round(ry, 2), round(rth, 2), picked,
+                [i for i, b in enumerate(balls) if b["picked"]],
+            ])
+
+    return {
+        "time_s": round(t, 2),
+        "t45_s": round(t45 if t45 is not None else max_time_s, 2),
+        "picked": picked,
+        "dist_m": round(dist_traveled, 1),
+        "net_snags": net_snags,
+        "basket_bumps": basket_bumps,
+        "basket_tipovers": basket_tipovers,
+        "bridge_jams": bridge_jams,
+        "slap_misses": slap_misses,
+        "fp_detections": fp_detections,
+        "basket_xy": [round(bx_obs, 2), round(by_obs, 2)],
+        "balls": [[round(b["x"], 2), round(b["y"], 2), b["tag"][0]] for b in balls],
+        "trace": trace,
+    }
+
+
+def _rtmdet_hybrid_model() -> VisionModelSpec:
+    for m in CANDIDATE_MODELS:
+        if m.name == "RTMDet-Tiny 512 (Hybrid)":
+            return m
+    return CANDIDATE_MODELS[0]
+
+
+def evaluate_policy_v2(
+    policy: HonestPolicy,
+    seeds: List[int],
+    model: VisionModelSpec,
+    geom: V10Geom,
+    thermal: Dict[str, float],
+    has_basket_head: bool = True,
+    surface_mu: float = 0.75,
+    hot_36c: bool = False,
+) -> Dict:
+    res = [
+        simulate_honest_50ball(
+            policy, model, s, geom=geom, thermal=thermal,
+            surface_mu=surface_mu, has_basket_head=has_basket_head, hot_36c=hot_36c,
+        )
+        for s in seeds
+    ]
+    ts = sorted(r["time_s"] for r in res)
+    t45s = sorted(r["t45_s"] for r in res)
+    picks = [r["picked"] for r in res]
+    dists = [r["dist_m"] for r in res]
+    tips = sum(r["basket_tipovers"] for r in res)
+    clean_runs = sum(1 for r in res if r["basket_tipovers"] == 0)
+    bumps = sum(r["basket_bumps"] for r in res)
+    snags = sum(r["net_snags"] for r in res)
+    jams = sum(r["bridge_jams"] for r in res)
+    slaps = sum(r["slap_misses"] for r in res)
+    unpicked = sum(50 - p for p in picks) / len(seeds)
+    cost = (
+        0.5 * statistics.mean(ts)
+        + 0.5 * statistics.mean(t45s)
+        + 24.0 * unpicked
+        + 60.0 * (tips / len(seeds))
+        + 22.0 * (snags / len(seeds))
+        + 6.0 * (bumps / len(seeds))
+    )
+    return {
+        "name": policy.name,
+        "cost": round(cost, 2),
+        "mean_t": round(statistics.mean(ts), 2),
+        "mean_t45": round(statistics.mean(t45s), 2),
+        "p95_t": round(ts[min(len(ts) - 1, int(round(0.95 * (len(ts) - 1))))], 2),
+        "mean_dist": round(statistics.mean(dists), 1),
+        "mean_picked": round(statistics.mean(picks), 2),
+        "all_50": sum(1 for p in picks if p == 50),
+        "ge_45": sum(1 for p in picks if p >= 45),
+        "clean_runs": clean_runs,
+        "n_courts": len(seeds),
+        "tipovers": tips,
+        "bumps": bumps,
+        "snags": snags,
+        "jams": jams,
+        "slaps": slaps,
+    }
+
+
+def run_honest_hillclimb(n_train: int = 8, n_val: int = 12) -> Tuple[HonestPolicy, List[Dict], Dict]:
+    geom = load_v10_geom()
+    model = _rtmdet_hybrid_model()
+    th = measure_thermal_and_safety(model)
+    train_seeds = list(range(101, 101 + n_train))
+    val_seeds = list(range(501, 501 + n_val))
+
+    base = HonestPolicy(
+        name="V21_R00_Naive_Baseline",
+        transit_v=0.68, scoop_v=0.62, wall_creep_v=0.44, net_creep_v=0.26,
+        w_max=3.6, brake_dist_m=0.65, arc_turn_deg=60.0,
+        min_confirm_hits=1, memory_ttl_s=0.0, corridor_sweep=False,
+        tof_caution_m=0.35, tof_stop_m=0.14, net_stealth_hyst_s=0.25, net_backout_m=0.44,
+        tof_wall_align=False, obstacle_fp_veto=False, blocked_taboo_s=0.0,
+        basket_avoid_arc=False, basket_yaw_cap=3.6, perimeter_patrol=False,
+    )
+    best = copy.deepcopy(base)
+    best_res = evaluate_policy_v2(best, train_seeds, model, geom, th, has_basket_head=True)
+    history = [{"round": 0, **best_res, "accepted": True, "params": asdict(best)}]
+    print(
+        f"R00 | {best.name:31s} | cost {best_res['cost']:6.1f} | t45 {best_res['mean_t45']:5.1f}s "
+        f"| {best_res['mean_picked']:5.2f}/50 (>45:{best_res['ge_45']}/{n_train}) "
+        f"| cln:{best_res['clean_runs']}/{n_train} tip:{best_res['tipovers']:2d} bmp:{best_res['bumps']:2d} sng:{best_res['snags']:2d} slp:{best_res['slaps']:3d} | BASE",
+        flush=True,
+    )
+
+    candidates: List[Tuple[str, Dict]] = [
+        ("R01_Safe_BasketYawCap_120", {"basket_yaw_cap": 1.20}),
+        ("R02_Safe_Scoop_046_Brake105", {"scoop_v": 0.46, "brake_dist_m": 1.05, "w_max": 2.8}),
+        ("R03_NetStealth_015_Hyst095", {"net_creep_v": 0.15, "net_stealth_hyst_s": 0.95, "net_backout_m": 0.44}),
+        ("R04_2Stage_ToF_Caution078", {"wall_creep_v": 0.24, "tof_caution_m": 0.78, "tof_stop_m": 0.11}),
+        ("R05_Basket_FP_Veto_Taboo28s", {"min_confirm_hits": 2, "obstacle_fp_veto": True, "blocked_taboo_s": 28.0}),
+        ("R06_Elliptical_Basket_Detour", {"basket_avoid_arc": True}),
+        ("R07_Perimeter_Sweep_Patrol", {"perimeter_patrol": True, "patrol_v": 0.62, "scan_w": 2.8}),
+        ("R08_Short_Drifted_Mem_4s", {"memory_ttl_s": 4.0}),
+        ("R09_Long_Drifted_Mem_15s_Test", {"memory_ttl_s": 15.0}),
+        ("R10_ToF_WallAlign_And_Corridor", {"tof_wall_align": True, "corridor_sweep": True}),
+        ("R11_Fast_Open_Transit_074", {"transit_v": 0.74, "brake_dist_m": 1.15}),
+        ("R12_Push_Scoop_056_TestSlap", {"scoop_v": 0.56, "wall_creep_v": 0.32}),
+        ("R13_NetStealth_014_Hyst110_B048", {"net_creep_v": 0.14, "net_stealth_hyst_s": 1.10, "net_backout_m": 0.48}),
+        ("R14_SafeBasketYaw080_Brake095", {"basket_yaw_cap": 0.80, "brake_dist_m": 0.95, "tof_caution_m": 0.80}),
+        ("R15_SweetSpot_Scoop048_Arc56", {"scoop_v": 0.48, "arc_turn_deg": 56.0, "blind_coast_s": 1.0}),
+        ("R16_FastPatrol066_Wall028", {"patrol_v": 0.66, "wall_creep_v": 0.28, "scan_w": 2.9}),
+    ]
+
+    for idx, (cname, delta) in enumerate(candidates, 1):
+        cand = copy.deepcopy(best)
+        cand.name = cname
+        for k, v in delta.items():
+            setattr(cand, k, v)
+        res = evaluate_policy_v2(cand, train_seeds, model, geom, th, has_basket_head=True)
+        accepted = res["cost"] < best_res["cost"]
+        tag = "KEEP ✓" if accepted else "REJECT"
+        print(
+            f"R{idx:02d} | {cname:31s} | cost {res['cost']:6.1f} | t45 {res['mean_t45']:5.1f}s "
+            f"| {res['mean_picked']:5.2f}/50 (>45:{res['ge_45']}/{n_train}) "
+            f"| cln:{res['clean_runs']}/{n_train} tip:{res['tipovers']:2d} bmp:{res['bumps']:2d} sng:{res['snags']:2d} slp:{res['slaps']:3d} | {tag}",
+            flush=True,
+        )
+        history.append({"round": idx, **res, "accepted": accepted, "params": asdict(cand)})
+        if accepted:
+            best = cand
+            best_res = res
+
+    print("\n=== HELD-OUT UNSEEN VALIDATION COURTS (12 NEW SEEDS) ===", flush=True)
+    val_base = evaluate_policy_v2(base, val_seeds, model, geom, th, has_basket_head=True)
+    val_win_4cls = evaluate_policy_v2(best, val_seeds, model, geom, th, has_basket_head=True)
+    val_win_3cls = evaluate_policy_v2(best, val_seeds, model, geom, th, has_basket_head=False)
+    val_win_clay = evaluate_policy_v2(best, val_seeds, model, geom, th, has_basket_head=True, surface_mu=0.38)
+    for label, vr in (
+        ("VAL_Baseline (4-class, dry)", val_base),
+        ("VAL_Winner   (4-class, dry)", val_win_4cls),
+        ("VAL_Winner   (3-class NO bsk)", val_win_3cls),
+        ("VAL_Winner   (4-class, clay)", val_win_clay),
+    ):
+        print(
+            f"{label:31s} | t45 {vr['mean_t45']:5.1f}s | {vr['mean_picked']:5.2f}/50 (>45:{vr['ge_45']:2d}/{n_val}, 50:{vr['all_50']:2d}) "
+            f"| cln:{vr['clean_runs']:2d}/{n_val} tip:{vr['tipovers']:2d} bmp:{vr['bumps']:2d} sng:{vr['snags']:2d} jam:{vr['jams']:2d}",
+            flush=True,
+        )
+
+    return best, history, {
+        "val_base": val_base,
+        "val_win_4cls": val_win_4cls,
+        "val_win_3cls": val_win_3cls,
+        "val_win_clay": val_win_clay,
+    }
+
+
+def run_honest_vision_benchmark(policy: HonestPolicy, n_courts: int = 12) -> List[Dict]:
+    geom = load_v10_geom()
+    seeds = list(range(801, 801 + n_courts))
+    print(f"\n=== HONEST V2.1 VISION MODEL BENCHMARK ({n_courts} UNSEEN COURTS, 36°C HOT COURT) ===", flush=True)
+    rows = []
+    configs = [(m, False, m.name) for m in CANDIDATE_MODELS] + [
+        (_rtmdet_hybrid_model(), True, "RTMDet-Tiny 512 (Hyb+4thCls)"),
+        ([m for m in CANDIDATE_MODELS if m.name == "YOLOX-Tiny 512 (Hybrid)"][0], True, "YOLOX-Tiny 512 (Hyb+4thCls)"),
+    ]
+    for m, bhead, label in configs:
+        th = measure_thermal_and_safety(m)
+        vr = evaluate_policy_v2(policy, seeds, m, geom, th, has_basket_head=bhead, hot_36c=True)
+        vr["name"] = label
+        vr["crit_36_s"] = round(th["critical_36_sec"], 0)
+        rows.append(vr)
+    rows.sort(key=lambda r: r["cost"])
+    for r in rows:
+        print(
+            f"{r['name']:29s} | cost {r['cost']:6.1f} | t45 {r['mean_t45']:5.1f}s "
+            f"| {r['mean_picked']:5.2f}/50 (>45:{r['ge_45']:2d}/{n_courts}) "
+            f"| cln:{r['clean_runs']:2d}/{n_courts} tip:{r['tipovers']:2d} sng:{r['snags']:2d} | 36C:{r['crit_36_s']:4.0f}s",
+            flush=True,
+        )
+    return rows
+
+
+if __name__ == "__main__":
+    winner, _, _ = run_honest_hillclimb(n_train=8, n_val=12)
+    run_honest_vision_benchmark(winner, n_courts=12)

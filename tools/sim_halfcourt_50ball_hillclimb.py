@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """
-TennisBot V10-Low-Fixed (JSON v3.1) Full Half-Court 50-Ball Hill-Climbing Optimizer.
+[SUPERSEDED BY tools/sim_halfcourt_v2_honest.py (V2.1 Zero-Oracle Physics Simulator)]
+Legacy V1 Kinematic Half-Court 50-Ball Hill-Climber (contains idealized SLAM memory &
+kinematic capture box — kept only for historical comparison; use sim_halfcourt_v2_honest.py
+for adversarially verified zero-oracle physics, perception, and standing-basket benchmarks).
+
 
 Simulates a real USTA/ITF fenced half-court:
   - Playing half-court: 10.97 m wide (doubles) x 11.885 m deep (net to baseline)

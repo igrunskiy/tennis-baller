@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """
-TennisBot V10-Low-Fixed (v3.1) 50-Ball USTA Half-Court + Standing Ball Basket Obstacle:
+[SUPERSEDED BY tools/sim_halfcourt_v2_honest.py (V2.1 Zero-Oracle Physics Simulator)]
+Legacy V1 Kinematic Vision & Basket Stress Script (contains oracle basket avoidance &
+idealized SLAM — kept only for historical comparison; use sim_halfcourt_v2_honest.py).
+
   1) 100-Court Stress Test of R16 Winner (w/ Basket Avoidance) vs R00 Baseline (10,000 pickups)
   2) Head-to-Head 50-Court Vision Model Benchmark across all 8 permissive-license models
      (400 full 50-ball runs = 20,000 pickups!) with realistic per-model:
