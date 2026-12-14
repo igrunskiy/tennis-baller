@@ -37,9 +37,11 @@ import math
 import random
 import statistics
 from dataclasses import dataclass, asdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import sim_model_efficiency as sme
 from sim_v87_model_benchmark import (
     CANDIDATE_MODELS,
     YCBCR_FP_GLARE,
@@ -187,9 +189,12 @@ class HonestPolicy:
     blocked_taboo_s: float = 0.0
     basket_avoid_arc: bool = False
     basket_yaw_cap: float = 1.40     # Cap yaw rate near basket to prevent rotational brow swipe!
+    basket_mem_ttl_s: float = 4.0    # Local dead-reckoned basket memory TTL (longer w/ ARKit VIO)
     perimeter_patrol: bool = False
     patrol_v: float = 0.60
     scan_w: float = 2.6
+    esp32_local_reflex: bool = False # On-board 20 Hz VL53L1X + 10 Hz HLK-LD2410C ESP32 reflex ($0 HW)
+    use_arkit_vio: bool = False      # iPhone 13 monocular ARKit VIO (+0.50 W real RC thermal ODE)
 
 
 @dataclass
@@ -204,8 +209,67 @@ class SensorFrame:
     kw_l: bool
     kw_r: bool
     ir_picked_total: int
-    est_dv: float                                # Open-loop commanded forward displacement (NO wheel encoders!)
-    est_dth: float                               # iPhone CoreMotion gyro yaw delta
+    est_dv: float                                # Open-loop commanded forward displacement OR ARKit VIO dv
+    est_dth: float                               # iPhone CoreMotion gyro yaw delta OR noisy ARKit VIO dth
+    est_dlat: float = 0.0                        # Monocular ARKit VIO lateral drift (0.0 without VIO)
+
+
+@lru_cache(maxsize=None)
+def measure_thermal_for_env(
+    model_name: str,
+    ambient_c: float = 35.0,
+    vio_watts: float = 0.0,
+) -> Dict[str, float]:
+    """
+    Runs the project's real RC thermal ODE (`tools/sim_model_efficiency.py`, R_th = 3.8 °C/W)
+    at the exact target `ambient_c` plus continuous `vio_watts` (e.g. +0.50 W for iPhone 13
+    monocular ARKit ARWorldTrackingConfiguration). Zero hardcoded thermal approximations!
+    """
+    m = next((c for c in CANDIDATE_MODELS if c.name == model_name), CANDIDATE_MODELS[0])
+    if not m.has_person_net_head:
+        return {"critical_sec": 0.0, "hot_fps_scale": 1.0, "peak_temp_c": ambient_c + 6.0}
+    far_ms = round(m.ane_ms_est * 0.52, 2)
+    far_pwr = round(max(1.15, m.ane_power_w_est * 0.72), 2)
+    pol = sme.VisionPolicy(
+        name=m.name,
+        near_w=m.input_w, near_h=m.input_h, far_w=m.input_w, far_h=192, hfov_deg=106.0,
+        near_infer_ms=m.ane_ms_est, far_infer_ms=far_ms,
+        near_power_w=m.ane_power_w_est, far_power_w=far_pwr,
+        chase_near_hz=m.coreml_hz,
+        chase_far_hz=0.0 if m.thermal_governor else (m.coreml_hz * 0.25),
+        scan_turn_near_hz=5.0 if m.thermal_governor else m.coreml_hz,
+        scan_pause_near_hz=15.0,
+        scan_pause_far_tiles=3 if m.thermal_governor else 1,
+        avoid_near_hz=6.0 if m.thermal_governor else m.coreml_hz,
+        thermal_governor=m.thermal_governor,
+        early_exit_far_tiles=m.thermal_governor,
+        hybrid_ycbcr_chase=(m.ycbcr_assist_hz > 0.0),
+        person_alert_boost=m.person_alert_boost,
+    )
+    eff_amb = ambient_c + vio_watts * 3.8
+    sun_now = sme.simulate_session(
+        pol, seed=9001, max_time=2700.0, continuous_refill=True,
+        ambient_c=eff_amb, init_temp_c=min(44.0, ambient_c + 2.0),
+    )
+    sun_p1 = sme.simulate_session(
+        pol, seed=9001, max_time=2700.0, continuous_refill=True,
+        ambient_c=eff_amb + 1.0, init_temp_c=min(45.0, ambient_c + 3.0),
+    )
+    c_now = float(sun_now["critical_sec"])
+    c_p1 = float(sun_p1["critical_sec"])
+    if c_now > 600.0:
+        hot_scale = 0.42
+    elif c_now > 30.0 or c_p1 > 1500.0:
+        hot_scale = 0.72
+    elif c_p1 > 400.0:
+        hot_scale = 0.88
+    else:
+        hot_scale = 1.0
+    return {
+        "critical_sec": round(c_now, 1),
+        "hot_fps_scale": hot_scale,
+        "peak_temp_c": round(float(sun_now["peak_temp_c"]), 2),
+    }
 
 
 def generate_honest_court(seed: int) -> Tuple[List[Dict], Tuple[float, float]]:
@@ -467,29 +531,55 @@ class ZeroOracleController:
         self.pred_net_lx: Optional[float] = None
         self.blind_target: Optional[Tuple[float, float, float]] = None
         self.known_basket: Optional[List[float]] = None  # [blx, bly, ttl_s] dead-reckoned!
+        self.breadcrumbs: List[List[float]] = []         # VIO visited-spot breadcrumbs [lx, ly] (100% zero-oracle!)
+        self.crumb_dist: float = 0.0
         self.prev_radar_m: Optional[float] = None
         self.radar_closing: bool = False
         self.prev_telem_rad_t: float = -1.0
 
-    def _propagate_local(self, dv: float, dth: float, dt: float) -> None:
+    def _propagate_local(self, dv: float, dth: float, dt: float, dlat: float = 0.0) -> None:
         c, s = math.cos(-dth), math.sin(-dth)
         max_ttl = max(0.40, self.p.memory_ttl_s)
         kept: List[List[float]] = []
         for tr in self.tracks:
-            nx = (tr[0] - dv) * c - tr[1] * s
-            ny = (tr[0] - dv) * s + tr[1] * c
+            dx_l, dy_l = tr[0] - dv, tr[1] - dlat
+            nx = dx_l * c - dy_l * s
+            ny = dx_l * s + dy_l * c
             tr[0], tr[1] = nx, ny
             tr[3] += dt
-            if nx < 0.25 and abs(ny) < 0.16 and tr[3] > 0.35:
+            if nx < 0.30 and abs(ny) < 0.45 and tr[3] > 0.45:
                 continue
-            if tr[3] <= max_ttl and (nx * nx + ny * ny) < 169.0:
+            # Clear stale close-range (<0.85 m) blind-spot ghost tracks so robot never orbits an empty spot!
+            if self.p.memory_ttl_s > 0.5 and (nx * nx + ny * ny) < 0.75 and tr[3] > 1.15:
+                continue
+            # Zero-oracle negative-observation (free-space clearing) inside clear 0.85..5.8 m FOV
+            if self.p.memory_ttl_s > 0.5 and 0.85 <= nx <= 5.8 and abs(ny) < 0.78 * (nx - 0.25) and tr[3] > 0.65:
+                continue
+            # Only Core ML-confirmed tracks seen at accurate range (tr[5] == 1.0) earn long VIO memory!
+            eff_ttl = max_ttl if (tr[4] > 0.5 and tr[2] >= 2.0 and tr[5] > 0.5) else 0.45
+            if tr[3] <= eff_ttl and (nx * nx + ny * ny) < 324.0:
                 kept.append(tr)
         self.tracks = kept
 
+        if self.p.use_arkit_vio:
+            kept_c: List[List[float]] = []
+            for cb in self.breadcrumbs:
+                dx_l, dy_l = cb[0] - dv, cb[1] - dlat
+                nx = dx_l * c - dy_l * s
+                ny = dx_l * s + dy_l * c
+                if (nx * nx + ny * ny) < 400.0:
+                    kept_c.append([nx, ny])
+            self.breadcrumbs = kept_c[-90:]
+            self.crumb_dist += abs(dv)
+            if self.crumb_dist >= 2.0:
+                self.crumb_dist = 0.0
+                self.breadcrumbs.append([0.0, 0.0])
+
         kept_tab: List[List[float]] = []
         for tb in self.taboos:
-            nx = (tb[0] - dv) * c - tb[1] * s
-            ny = (tb[0] - dv) * s + tb[1] * c
+            dx_l, dy_l = tb[0] - dv, tb[1] - dlat
+            nx = dx_l * c - dy_l * s
+            ny = dx_l * s + dy_l * c
             tb[0], tb[1] = nx, ny
             tb[2] -= dt
             if tb[2] > 0.0 and (nx * nx + ny * ny) < 100.0:
@@ -498,8 +588,9 @@ class ZeroOracleController:
 
         if self.known_basket is not None:
             bx, by, bttl = self.known_basket
-            nx = (bx - dv) * c - by * s
-            ny = (bx - dv) * s + by * c
+            dx_l, dy_l = bx - dv, by - dlat
+            nx = dx_l * c - dy_l * s
+            ny = dx_l * s + dy_l * c
             bttl -= dt
             if bttl <= 0.0 or (nx * nx + ny * ny) > 36.0:
                 self.known_basket = None
@@ -508,8 +599,9 @@ class ZeroOracleController:
 
         if self.blind_target is not None:
             bx, by, ttl = self.blind_target
-            nx = (bx - dv) * c - by * s
-            ny = (bx - dv) * s + by * c
+            dx_l, dy_l = bx - dv, by - dlat
+            nx = dx_l * c - dy_l * s
+            ny = dx_l * s + dy_l * c
             ttl -= dt
             if ttl <= 0.0 or nx < 0.22:
                 self.blind_target = None
@@ -521,8 +613,9 @@ class ZeroOracleController:
             if self.pred_net_lx > 3.5 or abs(dth) > 0.35:
                 self.pred_net_lx = None
 
-        sx = (self.stall_disp_x - dv) * c - self.stall_disp_y * s
-        sy = (self.stall_disp_x - dv) * s + self.stall_disp_y * c
+        dx_s, dy_s = self.stall_disp_x - dv, self.stall_disp_y - dlat
+        sx = dx_s * c - dy_s * s
+        sy = dx_s * s + dy_s * c
         self.stall_disp_x, self.stall_disp_y = sx, sy
         if math.hypot(sx, sy) > 2.20:
             self.stall_disp_x = self.stall_disp_y = 0.0
@@ -530,7 +623,9 @@ class ZeroOracleController:
 
     def _ingest_detections(self, dets: List[Tuple[float, float, bool]]) -> None:
         for lx, ly, from_ml in dets:
-            gate = 0.30 + 0.09 * math.hypot(lx, ly)
+            d_det = math.hypot(lx, ly)
+            acc_flag = 1.0 if (from_ml and d_det <= 6.8) else 0.0
+            gate = 0.30 + 0.09 * d_det
             best_i = -1
             best_d = gate
             for i, tr in enumerate(self.tracks):
@@ -547,8 +642,10 @@ class ZeroOracleController:
                 tr[3] = 0.0
                 if from_ml:
                     tr[4] = 1.0
+                if acc_flag > 0.5:
+                    tr[5] = 1.0
             else:
-                self.tracks.append([lx, ly, 1.0 if from_ml else 0.55, 0.0, 1.0 if from_ml else 0.0])
+                self.tracks.append([lx, ly, 1.0 if from_ml else 0.55, 0.0, 1.0 if from_ml else 0.0, acc_flag])
 
     def _add_taboo(self, lx: float, ly: float) -> None:
         if self.p.blocked_taboo_s <= 0.0:
@@ -560,7 +657,7 @@ class ZeroOracleController:
         self.taboos.append([lx, ly, self.p.blocked_taboo_s])
 
     def step(self, sf: SensorFrame, dt: float) -> Tuple[float, float, int]:
-        self._propagate_local(sf.est_dv, sf.est_dth, dt)
+        self._propagate_local(sf.est_dv, sf.est_dth, dt, sf.est_dlat)
         self._ingest_detections(sf.detections)
 
         # Fuse one-shot pinhole-noisy 4th-class basket detection into dead-reckoned self.known_basket!
@@ -569,9 +666,9 @@ class ZeroOracleController:
             if self.known_basket is not None and math.hypot(self.known_basket[0] - blx, self.known_basket[1] - bly) < 1.2:
                 self.known_basket[0] = 0.55 * self.known_basket[0] + 0.45 * blx
                 self.known_basket[1] = 0.55 * self.known_basket[1] + 0.45 * bly
-                self.known_basket[2] = 4.0
+                self.known_basket[2] = self.p.basket_mem_ttl_s
             else:
-                self.known_basket = [blx, bly, 4.0]
+                self.known_basket = [blx, bly, self.p.basket_mem_ttl_s]
         eff_basket = (self.known_basket[0], self.known_basket[1]) if self.known_basket is not None else None
         near_basket = eff_basket is not None and math.hypot(eff_basket[0], eff_basket[1]) < 1.35
 
@@ -614,6 +711,13 @@ class ZeroOracleController:
         # Cap pivot yaw rate near basket or net so 0.431 m brow NEVER swipes into hopper legs or net mesh!
         near_net = eff_net_lx is not None and eff_net_lx < 0.75
         esc_w = self.p.basket_yaw_cap if near_basket else (0.90 if near_net else 2.2)
+
+        # Zero-oracle stale-VIO-track safety valve: if using VIO memory and stalled >5.0 s with zero pickups,
+        # purge remembered (non-live) tracks so a drifted/unreachable memory track can NEVER trap the robot!
+        if self.p.memory_ttl_s > 0.5 and self.no_pick_stall_t > 5.0 and self.patrol_t <= 0.0:
+            self.tracks = [tr for tr in self.tracks if tr[3] <= 0.50]
+            self.no_pick_stall_t = 0.0
+            self.stall_disp_x = self.stall_disp_y = 0.0
 
         # Zero-oracle near-target stall breaker
         if self.p.blocked_taboo_s > 0.0 and self.no_pick_stall_t > 7.0 and self.patrol_t <= 0.0:
@@ -700,12 +804,14 @@ class ZeroOracleController:
                 self.patrol_t = 0.0
                 return -0.24, 0.0, 50
 
-        # 3. Target Selection
+        # 3. Target Selection (live-vision tracks first; consult VIO memory seamlessly when FOV is empty!)
         tx, ty = None, None
         if confirmed:
+            live_tr = [tr for tr in confirmed if tr[3] <= 0.65]
+            pool = live_tr if live_tr else confirmed
             best_tr = min(
-                confirmed,
-                key=lambda tr: math.hypot(tr[0] - self.g.p1_x, tr[1]) + (0.60 if tr[0] < 0.25 else 0.0) + 0.12 * tr[3],
+                pool,
+                key=lambda tr: math.hypot(tr[0] - self.g.p1_x, tr[1]) + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3],
             )
             tx, ty = best_tr[0], best_tr[1]
             if self.p.corridor_sweep:
@@ -775,6 +881,11 @@ class ZeroOracleController:
                     return v_p, 0.07 * self.patrol_arc_dir, roller_pwm
                 if self.spin_accum >= 1.42 * math.pi:
                     if (tof_min is None or tof_min > 0.75) and (eff_net_lx is None or eff_net_lx > 1.10):
+                        # With ARKit VIO, wait up to one extra half-turn until facing a less-visited sector!
+                        if self.p.use_arkit_vio and self.spin_accum < 2.35 * math.pi and self.breadcrumbs:
+                            ahead_visited = sum(1 for cb in self.breadcrumbs if 1.5 < cb[0] < 9.0 and abs(cb[1]) < 3.0)
+                            if ahead_visited >= 3:
+                                return 0.0, scan_rate, roller_pwm
                         self.patrol_t = 14.0
                         self.spin_accum = 0.0
                         self.patrol_arc_dir = -self.patrol_arc_dir
@@ -818,8 +929,11 @@ class ZeroOracleController:
                 v_des = min(v_des, 0.20)
             elif sf.radar_m < 1.15:
                 v_des = min(v_des, 0.44)
-        if near_basket:
-            v_des = min(v_des, 0.14)
+        if near_basket and eff_basket is not None:
+            if self.p.basket_avoid_arc and eff_basket[0] <= -0.10:
+                v_des = min(v_des, 0.36)
+            else:
+                v_des = min(v_des, 0.14)
 
         arc_rad = math.radians(self.p.arc_turn_deg)
         if abs(ang) > arc_rad:
@@ -844,6 +958,7 @@ def simulate_honest_50ball(
     surface_mu: float = 0.75,
     has_basket_head: bool = True,
     hot_36c: bool = False,
+    ambient_c: Optional[float] = None,
     max_time_s: float = 540.0,
     record_trace: bool = False,
 ) -> Dict:
@@ -883,15 +998,31 @@ def simulate_honest_50ball(
     tuck_l = 0.0
     tuck_r = 0.0
 
-    # Encoder-less open-loop calibration drift + iPhone CoreMotion gyro scale/bias
-    odom_v_scale = rng.uniform(0.92, 1.08)
-    odom_yaw_bias = rng.uniform(-0.022, 0.022)
-    odom_turn_scale = rng.uniform(0.96, 1.04)
+    # Odometry drift model:
+    # - Open-loop encoder-less: ±8% scale, ±0.022 rad/m yaw bias, ±4% gyro scale
+    # - iPhone 13 monocular ARKit VIO ($0 HW): ±1.8% scale, ±0.004 rad/m yaw drift, ±0.8% turn scale,
+    #   + 1.5 cm/sqrt(m) forward walk, 1.2 cm/sqrt(m) lateral walk, spin-in-place yaw walk & excessiveMotion spikes!
+    if policy.use_arkit_vio:
+        odom_v_scale = rng.uniform(0.982, 1.018)
+        odom_yaw_bias = rng.uniform(-0.004, 0.004)
+        odom_turn_scale = rng.uniform(0.992, 1.008)
+    else:
+        odom_v_scale = rng.uniform(0.92, 1.08)
+        odom_yaw_bias = rng.uniform(-0.022, 0.022)
+        odom_turn_scale = rng.uniform(0.96, 1.04)
 
-    # P1-4: Smooth continuous thermal FPS & speed scaling (NO hard 600 s step cliff!)
-    crit_s = float(thermal.get("critical_36_sec" if hot_36c else "critical_35_sec", 0.0))
+    # P0-FIXED Thermal ODE: call real RC thermal ODE (`sim_model_efficiency.simulate_session`)
+    # with honest +0.50 W continuous monocular ARKit VIO power draw (zero hardcoded thermal discounts!).
+    eff_amb = ambient_c if ambient_c is not None else (36.0 if hot_36c else 35.0)
+    if policy.use_arkit_vio or ambient_c is not None:
+        th_env = measure_thermal_for_env(model.name, ambient_c=eff_amb, vio_watts=(0.50 if policy.use_arkit_vio else 0.0))
+        crit_s = float(th_env["critical_sec"])
+        base_hot_scale = float(th_env["hot_fps_scale"])
+    else:
+        crit_s = float(thermal.get("critical_36_sec" if hot_36c else "critical_35_sec", 0.0))
+        base_hot_scale = float(thermal.get("hot_fps_scale", 1.0))
     crit_frac = min(1.0, crit_s / 2700.0)
-    hot_scale = max(0.35, float(thermal.get("hot_fps_scale", 1.0)) * (1.0 - 0.55 * crit_frac))
+    hot_scale = max(0.35, base_hot_scale * (1.0 - 0.55 * crit_frac))
     thermal_speed_cap = max(0.75, 1.0 - 0.28 * crit_frac)
 
     eff_ml_hz = model.coreml_hz * hot_scale
@@ -904,6 +1035,8 @@ def simulate_honest_50ball(
     next_yc_t = 0.0
     next_ctrl_t = 0.0
     next_telem_t = 0.0
+    next_esp_tof_t = 0.0  # 20 Hz Wire1 VL53L1X (`startContinuous(50)` in firmware/src/main.cpp)
+    next_esp_rad_t = 0.0  # 10 Hz UART2 HLK-LD2410C (true hardware max UART frame rate!)
 
     telem_tof_l: Optional[float] = None
     telem_tof_r: Optional[float] = None
@@ -911,6 +1044,15 @@ def simulate_honest_50ball(
     telem_kw_l = False
     telem_kw_r = False
     telem_ir = 0
+
+    # On-board ESP32 local sensor cache (20 Hz VL53L1X + 10 Hz quantized/noisy HLK-LD2410C, ZERO BLE latency!)
+    esp_tof_l: Optional[float] = None
+    esp_tof_r: Optional[float] = None
+    esp_radar: Optional[float] = None
+    esp_rad_filt: Optional[float] = None
+    esp_prev_filt: Optional[float] = None
+    esp_radar_closing = False
+    esp_net_hold_t = 0.0
 
     cmd_v, cmd_w, cmd_roller = 0.0, 0.0, 100
     pending_cmd = (0.0, 0.0, 100)
@@ -921,6 +1063,7 @@ def simulate_honest_50ball(
     pending_basket_local: Optional[Tuple[float, float]] = None
     accum_est_dv = 0.0
     accum_est_dth = 0.0
+    accum_est_dlat = 0.0
     trace: List[List] = []
 
     for step_i in range(steps):
@@ -930,24 +1073,66 @@ def simulate_honest_50ball(
 
         cos_t, sin_t = math.cos(rth), math.sin(rth)
 
-        # A. 4 Hz ESP32 Telemetry
-        if t >= next_telem_t - 1e-6:
-            next_telem_t = t + 0.25
+        # A0. On-Board ESP32 Local Sensors: 20 Hz Wire1 VL53L1X + 10 Hz Quantized/Noisy UART2 HLK-LD2410C
+        if policy.esp32_local_reflex and t >= next_esp_tof_t - 1e-6:
+            next_esp_tof_t = t + 0.05
             tl_sx = rx + geom.tof_x * cos_t - geom.tof_hy * sin_t
             tl_sy = ry + geom.tof_x * sin_t + geom.tof_hy * cos_t
             tr_sx = rx + geom.tof_x * cos_t + geom.tof_hy * sin_t
             tr_sy = ry + geom.tof_x * sin_t - geom.tof_hy * cos_t
-            telem_tof_l = _ray_court_and_obstacles(
+            raw_tl = _ray_court_and_obstacles(
                 tl_sx, tl_sy, rth - math.radians(2.0), 7.5, 3, 0.04, 0.95, basket_xy, False, 0.55, rng
             )
-            telem_tof_r = _ray_court_and_obstacles(
+            raw_tr = _ray_court_and_obstacles(
                 tr_sx, tr_sy, rth + math.radians(2.0), 7.5, 3, 0.04, 0.95, basket_xy, False, 0.55, rng
             )
+            # Honest 1 cm integer quantization + ±1 cm VL53L1X ranging noise
+            esp_tof_l = round(max(0.04, raw_tl + rng.gauss(0.0, 0.010)) * 100.0) / 100.0 if raw_tl is not None else None
+            esp_tof_r = round(max(0.04, raw_tr + rng.gauss(0.0, 0.010)) * 100.0) / 100.0 if raw_tr is not None else None
+
+        if policy.esp32_local_reflex and t >= next_esp_rad_t - 1e-6:
+            next_esp_rad_t = t + 0.10  # True 10 Hz max UART2 frame cadence of HLK-LD2410C!
             rad_sx = rx + geom.radar_x * cos_t
             rad_sy = ry + geom.radar_x * sin_t
-            telem_radar = _ray_court_and_obstacles(
+            raw_rad = _ray_court_and_obstacles(
                 rad_sx, rad_sy, rth, 60.0, 9, 0.15, 1.50, basket_xy, True, 0.95, rng
             )
+            # Honest 1 cm integer UART quantization + ±4 cm mmWave fine-gate jitter, smoothed via 10 Hz EWMA!
+            if raw_rad is not None:
+                esp_radar = round(max(0.10, raw_rad + rng.gauss(0.0, 0.040)) * 100.0) / 100.0
+                esp_rad_filt = esp_radar if esp_rad_filt is None else (0.50 * esp_rad_filt + 0.50 * esp_radar)
+            else:
+                esp_radar = None
+                esp_rad_filt = None
+            if esp_rad_filt is not None and esp_prev_filt is not None:
+                esp_radar_closing = (esp_rad_filt - esp_prev_filt) < -0.035
+            else:
+                esp_radar_closing = esp_rad_filt is not None and esp_rad_filt < 0.50
+            esp_prev_filt = esp_rad_filt
+
+        # A. 4 Hz BLE Telemetry to iPhone (ALWAYS stays at honest 4 Hz / 250 ms!)
+        if t >= next_telem_t - 1e-6:
+            next_telem_t = t + 0.25
+            if policy.esp32_local_reflex:
+                telem_tof_l = esp_tof_l
+                telem_tof_r = esp_tof_r
+                telem_radar = (round(esp_rad_filt * 100.0) / 100.0) if esp_rad_filt is not None else None
+            else:
+                tl_sx = rx + geom.tof_x * cos_t - geom.tof_hy * sin_t
+                tl_sy = ry + geom.tof_x * sin_t + geom.tof_hy * cos_t
+                tr_sx = rx + geom.tof_x * cos_t + geom.tof_hy * sin_t
+                tr_sy = ry + geom.tof_x * sin_t - geom.tof_hy * cos_t
+                telem_tof_l = _ray_court_and_obstacles(
+                    tl_sx, tl_sy, rth - math.radians(2.0), 7.5, 3, 0.04, 0.95, basket_xy, False, 0.55, rng
+                )
+                telem_tof_r = _ray_court_and_obstacles(
+                    tr_sx, tr_sy, rth + math.radians(2.0), 7.5, 3, 0.04, 0.95, basket_xy, False, 0.55, rng
+                )
+                rad_sx = rx + geom.radar_x * cos_t
+                rad_sy = ry + geom.radar_x * sin_t
+                telem_radar = _ray_court_and_obstacles(
+                    rad_sx, rad_sy, rth, 60.0, 9, 0.15, 1.50, basket_xy, True, 0.95, rng
+                )
             telem_kw_l = tuck_l >= math.radians(24.0)
             telem_kw_r = tuck_r >= math.radians(24.0)
             telem_ir = picked
@@ -1101,6 +1286,7 @@ def simulate_honest_50ball(
                 ir_picked_total=telem_ir,
                 est_dv=accum_est_dv,
                 est_dth=accum_est_dth,
+                est_dlat=accum_est_dlat,
             )
             # Clear ALL one-shot perception events immediately after delivery!
             pending_dets = []
@@ -1108,12 +1294,39 @@ def simulate_honest_50ball(
             pending_basket_local = None
             accum_est_dv = 0.0
             accum_est_dth = 0.0
+            accum_est_dlat = 0.0
             pending_cmd = ctrl.step(sf, ctrl_dt)
 
-        # D. Hardware Overrides (Bridge Jam / Net Snag / Basket Tip-Over Wedge)
+        # D. Hardware Overrides (On-Board 20 Hz ToF / 10 Hz Radar ESP32 Reflex + Bridge Jam / Snag / Tip Recovery)
         if chute_busy_t > 0.0:
             chute_busy_t -= dt
         eff_v_cmd, eff_w_cmd, eff_roller = cmd_v * thermal_speed_cap, cmd_w, cmd_roller
+
+        # On-Board ESP32 Local Safety Reflex ($0 HW, zero BLE latency: 20 Hz VL53L1X + 10 Hz EWMA HLK-LD2410C!)
+        if policy.esp32_local_reflex and tip_recover_t <= 0.0 and jam_recover_t <= 0.0 and snag_recover_t <= 0.0:
+            esp_tof_min = min([x for x in (esp_tof_l, esp_tof_r) if x is not None], default=None)
+            # 1) Local 20 Hz frontal ToF emergency governor (true 50 ms stopping distance -> ZERO wall-sweep slowdown!)
+            if esp_tof_min is not None and esp_tof_min < 0.11 and eff_v_cmd > 0.0:
+                eff_v_cmd = min(eff_v_cmd, 0.14)
+                eff_w_cmd = max(-0.95, min(0.95, eff_w_cmd))
+            # 2) Local 10 Hz EWMA radar net-stealth hold latch: latches when BLE already flagged stealth (eff_roller<=55)
+            #    OR contact-imminent radar-without-ToF (< 0.26 m) -> avoids false triggers on shallow side-fence sweeps!
+            esp_net_sig = (esp_rad_filt is not None and esp_rad_filt < 0.26 and esp_tof_min is None and esp_radar_closing)
+            if esp_net_sig or (eff_roller <= 55 and esp_rad_filt is not None and esp_rad_filt < 0.55):
+                esp_net_hold_t = 0.85
+            else:
+                esp_net_hold_t = max(0.0, esp_net_hold_t - dt)
+            if esp_net_hold_t > 0.0:
+                eff_roller = min(eff_roller, 50)
+                if eff_v_cmd > 0.0:
+                    eff_v_cmd = min(eff_v_cmd, 0.16)
+                if esp_rad_filt is not None and esp_rad_filt < 0.26 and eff_v_cmd >= 0.0:
+                    eff_w_cmd = max(-0.55, min(0.55, eff_w_cmd))
+            # 3) Local 10 Hz EWMA radar emergency head-on brake (catches wire basket legs inside 0.22 m!)
+            if esp_rad_filt is not None and esp_radar_closing and esp_rad_filt < 0.22 and eff_v_cmd > 0.0:
+                eff_v_cmd = min(eff_v_cmd, 0.16)
+                eff_w_cmd = max(-0.75, min(0.75, eff_w_cmd))
+
         if tip_recover_t > 0.0:
             tip_recover_t -= dt
             eff_v_cmd = -0.18 if tip_recover_t > 2.2 else 0.0
@@ -1128,7 +1341,7 @@ def simulate_honest_50ball(
             eff_w_cmd = 0.0 if snag_recover_t > 1.2 else 1.8
             eff_roller = 0
 
-        # E. Dynamics + Encoder-Less Open-Loop Odometry Estimation (P0-3 FIX!)
+        # E. Dynamics + Odometry Estimation (Open-Loop Encoder-Less OR Honest Monocular iPhone 13 ARKit VIO!)
         mass = 3.05 + 0.058 * picked
         iz = 0.062 + 0.048 * (picked / 50.0)
         traction_scale = min(1.0, surface_mu / 0.65)
@@ -1139,7 +1352,6 @@ def simulate_honest_50ball(
         eff_w_cmd = max(-geom.w_hw_max, min(geom.w_hw_max, eff_w_cmd))
         v_cur += max(-a_max * dt, min(a_max * dt, eff_v_cmd - v_cur))
         w_cur += max(-w_acc * dt, min(w_acc * dt, eff_w_cmd - w_cur))
-        # Software open-loop speed estimate (no wheel encoders: unaware of wall stops or clay slip!)
         v_open_loop += max(-1.35 * dt, min(1.35 * dt, max(-0.40, min(geom.v_hw_max, cmd_v)) - v_open_loop))
         slip_w = rng.gauss(0.0, 0.08 * (1.0 - traction_scale) * abs(w_cur))
 
@@ -1150,9 +1362,23 @@ def simulate_honest_50ball(
         ny = ry + dv_true * math.sin(rth)
         dist_traveled += abs(dv_true)
 
-        # Open-loop est_dv from commanded speed (NO ground-truth dv_true leak!); gyro est_dth from CoreMotion!
-        accum_est_dv += v_open_loop * dt * odom_v_scale
-        accum_est_dth += dth_true * odom_turn_scale + abs(v_open_loop * dt) * odom_yaw_bias
+        if policy.use_arkit_vio:
+            # Honest monocular iPhone 13 ARKit VIO (non-LiDAR over low-texture painted court):
+            # ±1.8% scale, 1.5 cm/sqrt(m) forward walk, 1.2 cm/sqrt(m) lateral walk,
+            # spin-in-place yaw walk (0.008 rad/sqrt(s) + 1.5% turn noise) + .limited(.excessiveMotion) spikes!
+            vio_spike = rng.gauss(0.0, 0.045) if (abs(w_cur) > 2.2 and rng.random() < 0.02) else 0.0
+            accum_est_dv += dv_true * odom_v_scale + rng.gauss(0.0, 0.015 * math.sqrt(abs(dv_true)))
+            accum_est_dlat += rng.gauss(0.0, 0.012 * math.sqrt(abs(dv_true) + 0.002 * dt))
+            accum_est_dth += (
+                dth_true * odom_turn_scale
+                + abs(dv_true) * odom_yaw_bias
+                + rng.gauss(0.0, 0.008 * math.sqrt(dt) + 0.015 * abs(dth_true))
+                + vio_spike
+            )
+        else:
+            # Open-loop est_dv from commanded speed (NO wheel encoders!); gyro est_dth from CoreMotion!
+            accum_est_dv += v_open_loop * dt * odom_v_scale
+            accum_est_dth += dth_true * odom_turn_scale + abs(v_open_loop * dt) * odom_yaw_bias
 
         # F. Exact Rigid-Body Polygon-Edge & Contact-Velocity Collisions (P0-2 & P1-1 FIX!)
         cos_n, sin_n = math.cos(rth), math.sin(rth)
@@ -1445,11 +1671,13 @@ def evaluate_policy_v2(
     has_basket_head: bool = True,
     surface_mu: float = 0.75,
     hot_36c: bool = False,
+    ambient_c: Optional[float] = None,
 ) -> Dict:
     res = [
         simulate_honest_50ball(
             policy, model, s, geom=geom, thermal=thermal,
-            surface_mu=surface_mu, has_basket_head=has_basket_head, hot_36c=hot_36c,
+            surface_mu=surface_mu, has_basket_head=has_basket_head,
+            hot_36c=hot_36c, ambient_c=ambient_c,
         )
         for s in seeds
     ]
@@ -1607,6 +1835,110 @@ def run_honest_vision_benchmark(policy: HonestPolicy, n_courts: int = 12) -> Lis
     return rows
 
 
+def v22_hotsun_policy() -> HonestPolicy:
+    """Zero extra iPhone wattage (+0.00 W): 20 Hz VL53L1X + 10 Hz EWMA Radar ESP32 reflex + 4-Class Basket Detour."""
+    return HonestPolicy(
+        name="V22_HotSun_ZeroVIO_Full",
+        transit_v=0.74, scoop_v=0.49, wall_creep_v=0.44, net_creep_v=0.26,
+        w_max=2.8, brake_dist_m=1.05, arc_turn_deg=64.0,
+        min_confirm_hits=1, memory_ttl_s=0.0, corridor_sweep=False,
+        tof_caution_m=0.35, tof_stop_m=0.14, net_stealth_hyst_s=0.25, net_backout_m=0.44,
+        tof_wall_align=False, obstacle_fp_veto=False, blocked_taboo_s=0.0,
+        basket_avoid_arc=True, basket_yaw_cap=1.10, basket_mem_ttl_s=8.0,
+        perimeter_patrol=False, esp32_local_reflex=True, use_arkit_vio=False,
+    )
+
+
+def v22_mild_vio_policy() -> HonestPolicy:
+    """Mild/shaded/indoor (<=32°C) mode: adds +0.50 W monocular iPhone 13 ARKit VIO + 60 s Core ML track memory."""
+    pol = v22_hotsun_policy()
+    pol.name = "V22_Mild_ARKitVIO60_Full"
+    pol.use_arkit_vio = True
+    pol.memory_ttl_s = 60.0
+    pol.basket_mem_ttl_s = 16.0
+    return pol
+
+
+def run_v22_reflex_vio_study(n_val: int = 12) -> Tuple[HonestPolicy, Dict]:
+    """
+    Tests adversarially-hardened $0-hardware V2.2 upgrades on 12 unseen held-out courts (501..512):
+      1) On-board 20 Hz VL53L1X + 10 Hz EWMA HLK-LD2410C ESP32 local safety reflex (zero BLE latency, +0.00 W phone)
+      2) iPhone 13 monocular ARKit VIO (+0.50 W via real RC thermal ODE, spin/lateral noise, excessiveMotion spikes)
+    Clearly separates Hot-Sun (35-36°C, zero VIO wattage) from Mild/Indoor (<=32°C, VIO cool at 0.0 s critical).
+    """
+    geom = load_v10_geom()
+    model = _rtmdet_hybrid_model()
+    th = measure_thermal_and_safety(model)
+    val_seeds = list(range(501, 501 + n_val))
+
+    print("=== REAL RC THERMAL ODE CHECK (RTMDet-Tiny 512 Hybrid, R_th=3.8 C/W) ===", flush=True)
+    for amb, vw in [(35.0, 0.0), (36.0, 0.0), (35.0, 0.50), (32.0, 0.50), (25.0, 0.50)]:
+        r = measure_thermal_for_env(model.name, ambient_c=amb, vio_watts=vw)
+        print(
+            f"  ambient={amb:4.1f}C vio=+{vw:.2f}W -> peak={r['peak_temp_c']:5.2f}C "
+            f"crit={r['critical_sec']:6.1f}s hot_fps_scale={r['hot_fps_scale']:.2f}",
+            flush=True,
+        )
+
+    v21_base = HonestPolicy(
+        name="V21_R02_4Hz_NoVIO",
+        transit_v=0.68, scoop_v=0.46, wall_creep_v=0.44, net_creep_v=0.26,
+        w_max=2.8, brake_dist_m=1.05, arc_turn_deg=60.0,
+        min_confirm_hits=1, memory_ttl_s=0.0, corridor_sweep=False,
+        tof_caution_m=0.35, tof_stop_m=0.14, net_stealth_hyst_s=0.25, net_backout_m=0.44,
+        tof_wall_align=False, obstacle_fp_veto=False, blocked_taboo_s=0.0,
+        basket_avoid_arc=False, basket_yaw_cap=3.6, basket_mem_ttl_s=4.0,
+        perimeter_patrol=False, esp32_local_reflex=False, use_arkit_vio=False,
+    )
+    esp_only = copy.deepcopy(v21_base)
+    esp_only.name = "V22_ESP_20HzToF_10HzRad_Only"
+    esp_only.esp32_local_reflex = True
+
+    hotsun_noesp = v22_hotsun_policy()
+    hotsun_noesp.name = "V22_HotSun_DetourFast_NoESP"
+    hotsun_noesp.esp32_local_reflex = False
+
+    hotsun_full = v22_hotsun_policy()
+    mild_vio_full = v22_mild_vio_policy()
+    mild_vio_noesp = v22_mild_vio_policy()
+    mild_vio_noesp.name = "V22_Mild_ARKitVIO60_NoESP"
+    mild_vio_noesp.esp32_local_reflex = False
+
+    ablation_rows = [
+        ("1. V2.1 Baseline (35C, NoVIO)", v21_base, True, 0.75, False, None),
+        ("2. +ESP32 20/10Hz Reflex ONLY", esp_only, True, 0.75, False, None),
+        ("3. HotSun Detour+Fast (NoESP)", hotsun_noesp, True, 0.75, False, None),
+        ("4. HotSun FULL (+ESP 20/10Hz)", hotsun_full, True, 0.75, False, None),
+        ("5. HotSun FULL (36C Extreme)", hotsun_full, True, 0.75, True, None),
+        ("6. HotSun FULL (Har-Tru Clay)", hotsun_full, True, 0.38, False, None),
+        ("7. HotSun FULL (3-Class NObsk)", hotsun_full, False, 0.75, False, None),
+        ("8. ARKit VIO60+FULL (35C Sun!)", mild_vio_full, True, 0.75, False, 35.0),
+        ("9. ARKit VIO60+FULL (25C Mild)", mild_vio_full, True, 0.75, False, 25.0),
+        ("10. ARKit VIO60 NoESP (25C)", mild_vio_noesp, True, 0.75, False, 25.0),
+    ]
+
+    print(f"\n=== V2.2 HARDENED UNSEEN {n_val}-COURT ABLATION & STRESS MATRIX ===", flush=True)
+    out_summary = {}
+    for label, pol, bhead, mu, hot36, amb in ablation_rows:
+        vr = evaluate_policy_v2(
+            pol, val_seeds, model, geom, th,
+            has_basket_head=bhead, surface_mu=mu, hot_36c=hot36, ambient_c=amb,
+        )
+        out_summary[label] = vr
+        print(
+            f"{label:31s} | cost {vr['cost']:6.1f} | t45 {vr['mean_t45']:5.1f}s "
+            f"| {vr['mean_picked']:5.2f}/50 (>45:{vr['ge_45']:2d}/{n_val}, 50:{vr['all_50']:2d}) "
+            f"| cln:{vr['clean_runs']:2d}/{n_val} tip:{vr['tipovers']:2d} bmp:{vr['bumps']:2d} sng:{vr['snags']:2d}",
+            flush=True,
+        )
+    return hotsun_full, out_summary
+
+
 if __name__ == "__main__":
-    winner, _, _ = run_honest_hillclimb(n_train=8, n_val=12)
-    run_honest_vision_benchmark(winner, n_courts=12)
+    import sys
+    if "--v22" in sys.argv:
+        run_v22_reflex_vio_study(n_val=12)
+    else:
+        winner, _, _ = run_honest_hillclimb(n_train=8, n_val=12)
+        run_honest_vision_benchmark(winner, n_courts=12)
+

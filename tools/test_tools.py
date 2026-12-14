@@ -560,6 +560,41 @@ class TestTools(unittest.TestCase):
             for pcx, pcy, prad in v2.CORNER_POSTS:
                 self.assertGreaterEqual(math.hypot(x - pcx, y - pcy), prad + v2.BALL_R - 0.015)
 
+    def test_halfcourt_v22_reflex_and_arkit_vio_thermal_ode(self) -> None:
+        """Verifies V2.2 $0-HW upgrades: 20 Hz ToF / 10 Hz EWMA radar reflex, ARKit VIO, and real RC thermal ODE."""
+        import math
+        import sim_halfcourt_v2_honest as v2
+
+        geom = v2.load_v10_geom()
+        model = v2._rtmdet_hybrid_model()
+        th = v2.measure_thermal_and_safety(model)
+
+        # Real RC thermal ODE must show +0.50 W ARKit VIO stays cool at <=32°C and honestly throttles in 35°C sun
+        th_25_vio = v2.measure_thermal_for_env(model.name, ambient_c=25.0, vio_watts=0.50)
+        th_35_vio = v2.measure_thermal_for_env(model.name, ambient_c=35.0, vio_watts=0.50)
+        th_35_novio = v2.measure_thermal_for_env(model.name, ambient_c=35.0, vio_watts=0.0)
+        self.assertEqual(th_25_vio["critical_sec"], 0.0)
+        self.assertEqual(th_35_novio["critical_sec"], 0.0)
+        self.assertGreater(th_35_vio["critical_sec"], 1500.0)
+        self.assertLess(th_35_vio["hot_fps_scale"], 0.50)
+
+        # Both V2.2 policies must be strictly deterministic and preserve all ball/basket/post invariants
+        for pol, amb in ((v2.v22_hotsun_policy(), 35.0), (v2.v22_mild_vio_policy(), 25.0)):
+            r1 = v2.simulate_honest_50ball(pol, model, 501, geom=geom, thermal=th, ambient_c=amb, max_time_s=180.0)
+            r2 = v2.simulate_honest_50ball(pol, model, 501, geom=geom, thermal=th, ambient_c=amb, max_time_s=180.0)
+            self.assertEqual(r1["picked"], r2["picked"])
+            self.assertEqual(r1["dist_m"], r2["dist_m"])
+            self.assertEqual(r1["basket_tipovers"], 0)
+            self.assertEqual(r1["basket_bumps"], 0)
+            self.assertGreaterEqual(r1["picked"], 10)
+            obs_x, obs_y = r1["basket_xy"]
+            for x, y, _ in r1["balls"]:
+                self.assertGreaterEqual(x, v2.COURT_X_MIN - 0.01)
+                self.assertLessEqual(x, v2.COURT_X_MAX + 0.01)
+                self.assertGreaterEqual(y, v2.COURT_Y_MIN - 0.01)
+                self.assertLessEqual(y, v2.COURT_Y_MAX + 0.01)
+                self.assertGreaterEqual(math.hypot(x - obs_x, y - obs_y), v2.BASKET_RADIUS_M - 0.01)
+
 
 if __name__ == "__main__":
     unittest.main()
