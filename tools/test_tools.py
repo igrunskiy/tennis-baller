@@ -435,9 +435,14 @@ class TestTools(unittest.TestCase):
 
         v10_path = ROOT / "protocol" / "hardware_v10_low.json"
         raw = json.loads(v10_path.read_text(encoding="utf-8"))
-        self.assertAlmostEqual(float(raw["schema_version"]), 3.1, places=2)
+        self.assertAlmostEqual(float(raw["schema_version"]), 3.2, places=2)
         self.assertEqual(raw["profile_id"], "v10_low_fixed")
         self.assertIn("MDD3A", raw["drivetrain_and_mobility"]["motor_driver"])
+        enc = raw["drivetrain_and_mobility"]["wheel_encoders"]
+        self.assertTrue(enc["present"])
+        self.assertEqual(enc["mode"], "single_phase")
+        self.assertEqual(int(enc["pins"]["left_a_gpio"]), 36)
+        self.assertEqual(int(enc["pins"]["right_a_gpio"]), 39)
         self.assertEqual(int(raw["camera_and_sensors"]["front_tof"]["count"]), 2)
         self.assertEqual(int(raw["power_and_thermal"]["pack_18v_autodetect_threshold_mv"]), 15200)
 

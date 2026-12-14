@@ -1,12 +1,10 @@
 # Working Memory — TennisBot Hardware Thread
 
-- **Last Updated:** `2026-12-13 18:03 PST`
-- **Active Candidate Profile:** **`TennisBot V10-Low-Fixed`** (`protocol/hardware_v10_low.json`, `schema_version: 3.0`, `profile_id: "v10_low_fixed"`)
-  - **Core Architecture:** Underslung `4 mm` matte-black Dibond/ACM deck (`22 mm` clearance, `35 mm` rear chamfers `R_rear = 217.1 mm`), **`+18 mm` spring-floating `REV 4" 30A` flap roller** (`6× REV-21-2704-PK4`, `1/2"` hex shaft) + **`18°` ramp / `75 mm` sill** + **`JGB37-520` `370–400 RPM`** + `240 mm` rear black mesh catch hood, outboard `Ø100 mm` PU wheels (`±200 mm`) + wheel-arch notched `51`-ball wire basket (`80%` rear drive traction), centered inboard `12.8V 6Ah LiFePO4` (no `10 A` buck), shrouded `Ø50 mm` PU casters in `+36 mm` top-hat pockets.
-  - **Mandatory Stress-Tested Retentions:** `2× VL53L1X` ToF (`±2°` toe-in), `HLK-LD2410C` 24 GHz radar, `2× KW11-3Z` closed-loop teardrop bows (`38.3 mm` stagger, `±202 mm`), `1×` sill-crest IR ball counter (`INA219` reserved for `≥1800 mA` jam/auto-reverse), `5015` 5V phone blower + reflective Al visor with `35 mm` side sun skirts.
-- **Synced to Software (`origin/main`, Round 9):**
-  - `protocol/hardware_v10_low.json` (`v3.0`) + registered in `protocol/tennisbot_spec.json` (`v9` preserved untouched).
-  - `firmware/include/tennisbot_safety.h` & `test_safety.cpp`: Fixed `4S 12.8V LiFePO4` boot auto-detect (`>15.2 V` = 18V, `>12.75 V` = LiFePO4 `10.8/11.4 V`, `<=12.75 V` = 3S LiPo `9.9/10.5 V`).
-  - `packages/tennisbot_core/lib/src/geometry.dart` & `run_all.dart`: Added `CameraPose.v10Low()`.
-  - `memory/handoffs/2026-12-13-hardware-v10-low-to-app.md`: Full Round 9 handoff requesting `50%` PWM net-approach throttle & multi-seed check.
-- **STLs:** Paused per user (`"Do not waste time building 3d print files until final version is approved"`). Do NOT export/commit STLs until user explicitly approves `"Freeze & Build STLs"`.
+- **Last Updated:** `2026-12-14 12:50 PST`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v3.2`** (`protocol/hardware_v10_low.json`, `schema_version: 3.2`, `140/140` + `V2.3` `12/12` courts)
+  - **Core Architecture:** Underslung `4 mm` matte-black Dibond/ACM deck (`22 mm` clearance, `35 mm` rear chamfers `R_rear = 217.1 mm`), **`+18 mm` spring-floating `REV 4" 30A` flap roller** (`6× REV-21-2704-PK4`, `1/2"` hex shaft, rest `p1_z = 72 mm`) + **`22.6°` ramp (`ramp_lip_x = 200 mm`) / `75 mm` sill** + **`JGB37-520` `370–400 RPM`** + `240 mm` rear black mesh catch hood, outboard `Ø100 mm` PU wheels (`±200 mm`) + `2× JGB37-520 135–150 RPM` w/ **built-in rear Hall encoders (`GPIO 36/39` Option A, `3.3 V` + `10 kΩ` pull-ups)** + `68×65×45 mm` wheel-arch notched `50`-ball wire basket (`80%` rear drive traction), shrouded `Ø50 mm` PU casters in `+36 mm` top-hat pockets.
+  - **Day-1 Cheapest Physical MVP:** User's existing **Ryobi `18V ONE+` heavy-duty pack** (`18V → 12V/10A` buck, `82k/10k` VBAT tapped before buck on `GPIO 34`) + `4` boards (`ESP32`, `MDD3A`, `DRV8871`, `HLK-LD2410C` net radar) + built-in motor Hall encoders (`GPIO 36/39`). Phase-2 sensors (`2× VL53L1X`, `2× KW11`, `1× IR`, `INA219`, `5015` fan) remain supported on exact pinned GPIOs.
+- **Synced to Software (`origin/main`, Round 11):**
+  - `protocol/hardware_v10_low.json` (`v3.2`) + `tools/test_tools.py` + `memory/handoffs/2026-12-14-hardware-v10-low-r11-encoders.md`.
+  - Software cleared to wire ESP32 `PCNT` (`GPIO 36/39`) + closed-loop velocity PI + `12`-byte `TELEM` + Dart/Flutter odometry fusion.
+- **STLs:** Awaiting explicit `"Freeze & Build STLs"` confirmation for `V10-Low-Fixed v3.2` minimal MVP mounts.

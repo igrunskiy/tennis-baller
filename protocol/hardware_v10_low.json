@@ -1,13 +1,18 @@
 {
-  "schema_version": 3.1,
+  "schema_version": 3.2,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed (Flat Dibond Deck, +18mm Floating REV 4\" 30A Flap Roll, 22.6°/75mm Sill, Native 12.8V LiFePO4)",
-  "status": "sim_verified_140_of_140_wall_sweep_fixed_pre_stl_freeze",
+  "display_name": "TennisBot V10-Low-Fixed (Flat Dibond Deck, +18mm Floating REV 4\" 30A Flap Roll, 22.6°/75mm Sill, Built-In Hall Encoders)",
+  "status": "sim_verified_140_of_140_r11_encoders_approved_pre_stl_freeze",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.115 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
     "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; lens is centered at Y=0.0 mm so intake_lateral_offset_m = 0.000 m in both conventions."
   },
+  "changelog_vs_v3_1": [
+    "ROUND 11 WHEEL ENCODERS APPROVED (OPTION A — 2-PIN GPIO 36/39, +0.00 W PHONE HEAT): upgraded 2x JGB37-520 12V 135-150 RPM drive motors to built-in rear AB Hall encoder version (+$6-$10, zero extra board). Uses single-phase ESP32 PCNT on GPIO 36 (VP, Left A) and GPIO 39 (VN, Right A) powered at 3.3 V with external 10 kOhm pull-ups — preserves ALL 18 existing pins including GPIO 34 VBAT for both 12.8V LiFePO4 and MVP Ryobi 18V ONE+ packs!",
+    "MECHANICAL CLEARANCE VERIFIED: +18 mm rear Hall cap + PH2.0 bend radius extends motor tails inboard from Y=±106 mm to Y=±88 mm (176 mm clear gap between L/R motors, zero collision with X=-280..-215 mm rear battery). Basket wheel-arch notches widen 52 -> 68 mm (68x65x45 mm, -0.094 L = <0.4 balls -> 13.24 L / 50 balls, 80% rear drive traction).",
+    "BACKWARDS-COMPATIBLE 12-BYTE BLE TELEM APPROVED: appends int16_le left_enc_ticks_delta + int16_le right_enc_ticks_delta (bytes 8..11) with graceful 6/8-byte fallback for minimal MVP bench builds."
+  ],
   "changelog_vs_v3_0": [
     "CRITICAL WALL-SWEEP V-TRAP FIX (ramp_lip_x_m 0.245 -> 0.200 m, 22.6 deg / 174 mm ramp): pulling the ramp lip 5 mm behind wing_root_x_m = 0.205 m eliminates the 40 mm protruding cheek V-trap that wedged balls at Y=-76 mm and turned W1_fence_line4@65 deg into a 3-pass 13.8 s snowplow; now clears 4/4 in 1 pass (3.1 s, 0 bumps) both dry & full!",
     "ROLLER REST-HEIGHT REAR-SLAP FIX (p1_z_m 0.078 -> 0.072 m, keeps +18 mm upward float): eliminates the 420-430 mm rear-slap zone on the Ø102 mm REV 30A roller so balls hook on first contact; improves static 90 deg corner margin +11.7 -> +16.0 mm with wing tips L (241.7, +202) / R (264.4, -202) mm."
@@ -75,7 +80,7 @@
   "mass_and_inertia": {
     "dry_mass_kg": 3.05,
     "ball_mass_kg": 0.058,
-    "basket_capacity_balls": 51,
+    "basket_capacity_balls": 50,
     "basket_nominal_target_balls": 50,
     "full_50_ball_mass_kg": 5.95,
     "cg_dry_cad_m": [-0.088, 0.000, 0.078],
@@ -93,8 +98,8 @@
       "z_min": 0.026,
       "z_max": 0.154,
       "rear_mesh_catch_hood_z_max_m": 0.240,
-      "wheel_arch_notch_mm": [52, 65, 45],
-      "volume_l": 13.33,
+      "wheel_arch_notch_mm": [68, 65, 45],
+      "volume_l": 13.24,
       "removal_mode": "manual_lift_out_top_handle",
       "basket_lift_present": false
     }
@@ -111,8 +116,28 @@
     "estimated_assembly_min": 40
   },
   "drivetrain_and_mobility": {
-    "drive_motors": "2x JGB37-520 12V DC gearmotor (outboard wheels Y=±200 mm, motors inboard Y=±106..±176 mm inside wheel-arch shrouds)",
-    "motor_driver": "Cytron MDD3A (dual 3A continuous / 5A peak, native 12.8V LiFePO4 bus)",
+    "drive_motors": "2x JGB37-520 12V 135-150 RPM DC gearmotor WITH built-in rear AB Hall encoder (outboard wheels Y=±200 mm, motor+encoder tails inboard Y=±88..±176 mm inside 68 mm wheel-arch notches)",
+    "motor_driver": "Cytron MDD3A (dual 3A continuous / 5A peak, native 12.8V LiFePO4 or regulated 12V MVP Ryobi 18V bus)",
+    "wheel_encoders": {
+      "present": true,
+      "mode": "single_phase",
+      "option_selected": "Option A (2-pin ESP32 PCNT, zero changes to existing 18 pins)",
+      "motor_shaft_ppr": 11,
+      "gear_ratio_nominal": 64,
+      "ticks_per_wheel_rev": 374,
+      "resolution_mm_per_tick": 0.84,
+      "vcc_v": 3.3,
+      "external_pullup_ohm": 10000,
+      "tail_length_added_mm": 18.0,
+      "inboard_tail_y_m": 0.088,
+      "pins": {
+        "left_a_gpio": 36,
+        "right_a_gpio": 39
+      },
+      "telem_extension_bytes": 12,
+      "telem_fields": ["int16_le left_enc_ticks_delta", "int16_le right_enc_ticks_delta"],
+      "graceful_fallback_without_encoders": true
+    },
     "no_load_rpm_range": [135, 150],
     "max_linear_speed_mps": 0.74,
     "cruise_speed_mps": 0.59,
