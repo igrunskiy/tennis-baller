@@ -1,13 +1,18 @@
 {
-  "schema_version": 3.2,
+  "schema_version": 3.3,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed (Flat Dibond Deck, +18mm Floating REV 4\" 30A Flap Roll, 22.6°/75mm Sill, Built-In Hall Encoders)",
-  "status": "sim_verified_140_of_140_r11_encoders_approved_pre_stl_freeze",
+  "display_name": "TennisBot V10-Low-Fixed (Flat Dibond Deck, +18mm Floating REV 4\" 30A Flap Roll, 19.5°/65mm Sill, AXLE -150mm, Hall Encoders)",
+  "status": "sim_verified_140_of_140_r12_v33_antiwheelie_pre_stl_freeze",
   "cad_frame_convention": {
-    "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.115 m)",
+    "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
     "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; lens is centered at Y=0.0 mm so intake_lateral_offset_m = 0.000 m in both conventions."
   },
+  "changelog_vs_v3_2": [
+    "RYOBI 18V HEAVY-DUTY ANTI-WHEELIE FIX (axle_cad_x_m -0.115 -> -0.150 m, -35 mm aft): dedicated v3.2 CG stress test caught that a rear-bay Ryobi 18V 4Ah/6Ah pack (0.85-1.05 kg) left full-50-ball CG only +3.3..+7.6 mm ahead of the -115 mm axle (wheelie >0.3-0.8 m/s²!). Shifting the axle to X=-150 mm moves full-load CG to +38.3..+42.6 mm ahead (wheelie >4.0-4.4 m/s²), locks 79-85% rear drive traction, shrinks rear tail swing R_rear 217.1 -> 197.2 mm (-20 mm!), keeps 29.5 mm motor-to-Ryobi clearance, and preserves +16.0 mm 90 deg corner margin.",
+    "LOW-SILL BALL CAPTURE BOOST (sill_height_m 0.075 -> 0.065 m, 19.5 deg / 171 mm ramp @ ramp_lip_x=200 mm): lifts Monte Carlo capture from 97.2% -> 99.0% dry, 99.0% -> 99.8% wet, and 84-87.5% -> 88.2-92.0% bald/flat while keeping v3.1's zero-V-trap ramp_lip_x=200 mm.",
+    "HALL ENCODER EMI HARDENING: adds recommended 10 us ESP32 PCNT hardware glitch filter on GPIO 36/39 (935 Hz max @ 150 RPM, 1.32 us rise w/ 10 kOhm) to reject 20 kHz MDD3A motor PWM noise."
+  ],
   "changelog_vs_v3_1": [
     "ROUND 11 WHEEL ENCODERS APPROVED (OPTION A — 2-PIN GPIO 36/39, +0.00 W PHONE HEAT): upgraded 2x JGB37-520 12V 135-150 RPM drive motors to built-in rear AB Hall encoder version (+$6-$10, zero extra board). Uses single-phase ESP32 PCNT on GPIO 36 (VP, Left A) and GPIO 39 (VN, Right A) powered at 3.3 V with external 10 kOhm pull-ups — preserves ALL 18 existing pins including GPIO 34 VBAT for both 12.8V LiFePO4 and MVP Ryobi 18V ONE+ packs!",
     "MECHANICAL CLEARANCE VERIFIED: +18 mm rear Hall cap + PH2.0 bend radius extends motor tails inboard from Y=±106 mm to Y=±88 mm (176 mm clear gap between L/R motors, zero collision with X=-280..-215 mm rear battery). Basket wheel-arch notches widen 52 -> 68 mm (68x65x45 mm, -0.094 L = <0.4 balls -> 13.24 L / 50 balls, 80% rear drive traction).",
@@ -19,15 +24,15 @@
   ],
   "changelog_vs_v9_v2_2": [
     "SINGLE-AXIS FLOATING REV 4\" 30A FLAP ROLLER (DELETES 59° DUAL-600-2GT BELT TOWER): replaces ~80-part toothed-belt elevator with 1x horizontal 1/2\" hex shaft carrying 6x staggered REV 4\" soft 30A TPR 2-flap wheels (REV-21-2704-PK4, Ø102 mm, 76 mm wide) on +18 mm spring-loaded floating pivot arms (~12 N preload) driven by 1x JGB37-520 12V 370-400 RPM (0.52 Nm @ 2.0 A, DRV8871). Monte Carlo verified: 100% dry & wet, 92-94% flat/bald, double-ball bridge jam cut 6.4x (24% -> 3.6%), debris auto-reverse clear 98.8-99.4%!",
-    "UNDERSLUNG 22 mm FLAT 4 mm DIBOND/ACM DECK + 22.6° / 75 mm LOW SILL: deletes 8-cut ExoRail-19 spaceframe; drops intake sill 210.5 mm -> 75 mm (-42% lift energy), cutting roller speed to 360 RPM cruise / 180 RPM (50% PWM) radar-net throttle + soft 240 mm rear black mesh catch hood (100% retention). Keeps 35 mm 45° rear deck chamfers (R_rear=217.1 mm), Ø50 mm shrouded PU casters in +36 mm top-hat pockets, and countersunk underside M4 screws.",
-    "OUTBOARD WHEELS + WHEEL-ARCH STEPPED BASKET + INBOARD 12.8V LiFePO4: Ø100x24 mm drive wheels outboard at Y=±200 mm (track 376 mm) with two 52x65x45 mm bottom wheel-arch notches in the 300x355x128 mm wire basket (13.33 L / 51 balls, 80% rear drive weight / 17.6 N clay traction). Native 12.8V 6Ah LiFePO4 pack sits transversely INBOARD at X=-280..-215 mm (Y <= ±75.5 mm, zero side overhang, deletes 12V/10A motor buck!).",
+    "UNDERSLUNG 22 mm FLAT 4 mm DIBOND/ACM DECK + 19.5° / 65 mm LOW SILL: deletes 8-cut ExoRail-19 spaceframe; drops intake sill 210.5 mm -> 65 mm, cutting roller speed to 360 RPM cruise / 180 RPM (50% PWM) radar-net throttle + soft 240 mm rear black mesh catch hood (100% retention). Keeps 35 mm 45° rear deck chamfers (R_rear=197.2 mm @ AXLE -150 mm), Ø50 mm shrouded PU casters in +36 mm top-hat pockets, and countersunk underside M4 screws.",
+    "OUTBOARD WHEELS + WHEEL-ARCH STEPPED BASKET + INBOARD BATTERY: Ø100x24 mm drive wheels outboard at Y=±200 mm (track 376 mm) with two 68x65x45 mm bottom wheel-arch notches in the 300x355x128 mm wire basket (13.24 L / 50 balls, 79-85% rear drive weight). Fits both native 12.8V 6Ah LiFePO4 and MVP Ryobi 18V ONE+ (4Ah/6Ah) transversely INBOARD at X=-280..-198 mm.",
     "STRESS-TESTED SENSORS & COOLING RETAINED (ZERO REGRESSIONS): keeps 2x toed-in (±2°) VL53L1X ToF on Wire1 (prevents 48.9% center net-strap chew & restores 100% 90° corner escape), keeps 1x sill-crest break-beam IR counter (prevents ±21 ball INA219 drift; INA219 reserved for >=1800 mA jam/auto-reverse), keeps HLK-LD2410C 24 GHz radar inside brow, and keeps 5015 5V blower + reflective Al visor with NEW 35 mm side sun skirts (blocks <49° sun & eliminates 35-40°C thermal shutdown).",
     "FIRMWARE BATTERY AUTO-DETECT FIX FOR 12.8V LiFePO4: raises 18V-pack boot threshold from 13.5 V -> 15.2 V so freshly charged 4S LiFePO4 (13.6-14.6 V) never false-trips 18V LVC (15.5 V)!"
   ],
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
     "name": "V10-Low-Fixed",
-    "axle_cad_x_m": -0.115,
+    "axle_cad_x_m": -0.150,
     "outrigger_front_x_m": 0.205,
     "outrigger_half_y_m": 0.065,
     "wheel_half_y_m": 0.200,
@@ -43,12 +48,12 @@
     "p1_x_m": 0.262,
     "p1_z_m": 0.072,
     "p2_x_m": 0.039,
-    "p2_z_m": 0.075,
+    "p2_z_m": 0.065,
     "flap_r_m": 0.051,
     "ramp_lip_x_m": 0.200,
     "ramp_lip_z_m": 0.008,
     "ramp_crest_x_m": 0.039,
-    "ramp_crest_z_m": 0.075,
+    "ramp_crest_z_m": 0.065,
     "wing_root_x_m": 0.205,
     "wing_root_half_y_m": 0.051,
     "wing_left_tip_m": [0.2417, 0.2020],
@@ -83,9 +88,9 @@
     "basket_capacity_balls": 50,
     "basket_nominal_target_balls": 50,
     "full_50_ball_mass_kg": 5.95,
-    "cg_dry_cad_m": [-0.088, 0.000, 0.078],
-    "cg_full_50_cad_m": [-0.095, 0.000, 0.092],
-    "rear_drive_weight_fraction": 0.80,
+    "cg_dry_cad_m": [-0.104, 0.000, 0.080],
+    "cg_full_50_cad_m": [-0.112, 0.000, 0.095],
+    "rear_drive_weight_fraction": 0.82,
     "iz_dry_kg_m2": 0.062,
     "iz_full_50_kg_m2": 0.110,
     "static_rear_tip_margin_deg": 48.0,
@@ -116,7 +121,7 @@
     "estimated_assembly_min": 40
   },
   "drivetrain_and_mobility": {
-    "drive_motors": "2x JGB37-520 12V 135-150 RPM DC gearmotor WITH built-in rear AB Hall encoder (outboard wheels Y=±200 mm, motor+encoder tails inboard Y=±88..±176 mm inside 68 mm wheel-arch notches)",
+    "drive_motors": "2x JGB37-520 12V 135-150 RPM DC gearmotor WITH built-in rear AB Hall encoder (axle X=-150 mm, outboard wheels Y=±200 mm, motor+encoder tails inboard Y=±88..±176 mm inside 68 mm wheel-arch notches, 29.5 mm clear ahead of rear battery)",
     "motor_driver": "Cytron MDD3A (dual 3A continuous / 5A peak, native 12.8V LiFePO4 or regulated 12V MVP Ryobi 18V bus)",
     "wheel_encoders": {
       "present": true,
@@ -128,6 +133,7 @@
       "resolution_mm_per_tick": 0.84,
       "vcc_v": 3.3,
       "external_pullup_ohm": 10000,
+      "pcnt_glitch_filter_us": 10,
       "tail_length_added_mm": 18.0,
       "inboard_tail_y_m": 0.088,
       "pins": {
@@ -168,9 +174,9 @@
     "roller_od_m": 0.102,
     "roller_floating_travel_m": 0.018,
     "roller_floating_preload_n": 12.0,
-    "ramp_angle_deg": 22.6,
-    "ramp_length_m": 0.174,
-    "sill_height_m": 0.075,
+    "ramp_angle_deg": 19.5,
+    "ramp_length_m": 0.171,
+    "sill_height_m": 0.065,
     "chute_inner_width_m": 0.086,
     "nominal_gap_ramp_to_roller_m": 0.054,
     "rear_mesh_catch_hood_height_m": 0.240,
@@ -239,11 +245,11 @@
     },
     "bumper_switches": {
       "part": "2x KW11-3Z microswitch (NC fail-safe)",
-      "actuation": "closed-loop bow striker triggers at >= 24 deg deflection on both L (12 deg) and R (25 deg) sides",
+      "actuation": "closed-loop bow striker triggers at >= 24 deg deflection on both L (13.7 deg) and R (21.5 deg) sides",
       "telem_switch_bits": {"left_arm": 1, "right_arm": 2}
     },
     "throat_ir_counter": {
-      "location": "across 75 mm sill crest (X=39 mm, Z=95 mm)",
+      "location": "across 65 mm sill crest (X=39 mm, Z=85 mm)",
       "ball_pulse_ms_range": [45, 110],
       "debounce_ms": 180,
       "leaf_foul_timeout_s": 2.5,
@@ -258,6 +264,7 @@
   },
   "power_and_thermal": {
     "battery_primary": "12.8V 6Ah 4S LiFePO4 (151x65x94 mm, 0.85 kg, centered transversely INBOARD at X=-280..-215 mm, Y<=±75.5 mm) + 15 A blade fuse",
+    "battery_mvp_option": "Ryobi 18V ONE+ 4Ah/6Ah heavy-duty pack (82x138x102-122 mm, 0.85-1.05 kg, flat transverse in rear bay X=-280..-198 mm, 29.5 mm clear of X=-150 mm axle motors) + 15 A blade fuse + waterproof 18V->12V/10A buck (VBAT 82k/10k divider tapped BEFORE buck on GPIO 34)",
     "battery_voltage_range_v": [10.8, 14.6],
     "lvc_cutoff_mv": 10800,
     "lvc_recover_mv": 11400,

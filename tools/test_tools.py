@@ -435,7 +435,7 @@ class TestTools(unittest.TestCase):
 
         v10_path = ROOT / "protocol" / "hardware_v10_low.json"
         raw = json.loads(v10_path.read_text(encoding="utf-8"))
-        self.assertAlmostEqual(float(raw["schema_version"]), 3.2, places=2)
+        self.assertAlmostEqual(float(raw["schema_version"]), 3.3, places=2)
         self.assertEqual(raw["profile_id"], "v10_low_fixed")
         self.assertIn("MDD3A", raw["drivetrain_and_mobility"]["motor_driver"])
         enc = raw["drivetrain_and_mobility"]["wheel_encoders"]
@@ -443,18 +443,21 @@ class TestTools(unittest.TestCase):
         self.assertEqual(enc["mode"], "single_phase")
         self.assertEqual(int(enc["pins"]["left_a_gpio"]), 36)
         self.assertEqual(int(enc["pins"]["right_a_gpio"]), 39)
+        self.assertEqual(int(enc["pcnt_glitch_filter_us"]), 10)
+        self.assertAlmostEqual(float(raw["intake_and_blades"]["sill_height_m"]), 0.065, places=3)
         self.assertEqual(int(raw["camera_and_sensors"]["front_tof"]["count"]), 2)
         self.assertEqual(int(raw["power_and_thermal"]["pack_18v_autodetect_threshold_mv"]), 15200)
 
         v10 = sep.load_hardware_variant_json(v10_path)
         self.assertEqual(v10.name, "V10-Low-Fixed")
+        self.assertAlmostEqual(v10.axle_cad_x, -0.150, places=4)
         g = sep.analyze_static_geometry(v10)
         self.assertGreater(g["corner_margin_mm"], 12.0)
         self.assertLessEqual(g["parallel_wall_miss_mm"], 0.0)
         self.assertTrue(g["kw11_triggers_on_wall"])
         self.assertFalse(g["net_wing_snag_risk"])
         self.assertFalse(g["net_belt_swallow_risk"])
-        self.assertLessEqual(g["rear_swing_r_mm"], 220.0)
+        self.assertLessEqual(g["rear_swing_r_mm"], 200.0)
 
         orig_json = sv9.V9_JSON
         sv9._load_v9_contract.cache_clear()

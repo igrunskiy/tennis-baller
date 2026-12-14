@@ -25,3 +25,16 @@
   - **Populated on Day-1 MVP:** `ESP32-WROOM-32`, `Cytron MDD3A`, `DRV8871`, `HLK-LD2410C` net radar (`GPIO 16/17/13`), **`2×` built-in Hall wheel encoders (`GPIO 36/39`)**.
   - **Added in Phase 2 (after day-1 court tests):** `2× VL53L1X` ToF, `2× KW11`, `1×` IR beam, `INA219`, `5015` fan.
 - **Green light for Software to immediately wire ESP32 `PCNT` (`GPIO 36/39`) + closed-loop velocity PI + 12-byte `TELEM` + Dart/Flutter odometry fusion!** (Please keep graceful degradation when `VL53L1X` / `KW11` / `IR` / `INA219` aren't populated yet in Day-1 MVP mode.)
+
+---
+
+## 4. Round 12 Pre-STL Hardware Stress-Test Fix (`v3.3` — Ryobi `18V` Anti-Wheelie + `65 mm` Sill + `10 µs` PCNT Filter)
+Our dedicated `v3.2` + Ryobi `18V` + 4-board MVP stress test (`2,000+` Monte Carlo trials + `18` unseen 50-ball courts + 3D CG & EMI audit) caught a real backward-wheelie bug with heavy-duty rear batteries and validated 3 clean upgrades in `protocol/hardware_v10_low.json` (`v3.3`):
+
+1. **`axle_cad_x_m`: `-0.115 → -0.150 m` (`-35 mm` aft) — Kills Ryobi `18V` Wheelies!**
+   - At `-115 mm`, a rear-bay `Ryobi 18V 4Ah/6Ah` (`0.85–1.05 kg`) left full-50-ball CG only `+3.3..+7.6 mm` ahead of the axle (`wheelie > 0.3–0.8 m/s²`).
+   - At **`-150 mm`**, full-load CG jumps to **`+38.3..+42.6 mm`** (`wheelie > 4.0–4.4 m/s²`), rear drive traction locks at **`79–85%`**, rear tail swing shrinks **`217.1 → 197.2 mm` (`-20 mm` tighter wall turns!)**, `29.5 mm` motor-to-Ryobi clearance stays open, and `+16.0 mm` 90° corner margin is preserved!
+2. **`sill_height_m`: `0.075 → 0.065 m` (`19.5°` / `171 mm` ramp @ `ramp_lip_x = 200 mm`):**
+   - Lifts Monte Carlo pickup `97.2% → 99.0%` dry, `99.0% → 99.8%` wet, and `84–87.5% → 88.2–92.0%` bald/flat while keeping `v3.1`'s exact `ramp_lip_x = 200 mm` V-trap fix.
+3. **ESP32 `PCNT` `10 µs` Hardware Glitch Filter (`wheel_encoders.pcnt_glitch_filter_us = 10`):**
+   - Max encoder pulse rate @ `150 RPM` is `935 Hz` (`535 µs` half-period; `1.32 µs` rise time w/ `10 kΩ` pull-up); please enable ESP32's built-in `10 µs` `PCNT` glitch filter on `GPIO 36/39` to reject `20 kHz` `MDD3A` motor PWM EMI.
