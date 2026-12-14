@@ -479,6 +479,41 @@ class TestTools(unittest.TestCase):
             sv9.V9_JSON = orig_json
             sv9._load_v9_contract.cache_clear()
 
+    def test_halfcourt_50ball_hillclimb(self):
+        import sim_halfcourt_50ball_hillclimb as hc
+
+        balls = hc.generate_50_balls(101)
+        self.assertEqual(len(balls), 50)
+        zones = [b["zone"] for b in balls]
+        self.assertEqual(zones.count("corner"), 12)
+        self.assertEqual(zones.count("net"), 6)
+        self.assertEqual(zones.count("middle"), 8)
+        self.assertEqual(sum(1 for z in zones if z.startswith("wall_")), 24)
+
+        v10 = hc.load_v10_specs()
+        base = hc.simulate_50ball_court(hc.PolicyParams(name="base"), 101, v10)
+        opt = hc.simulate_50ball_court(
+            hc.PolicyParams(
+                name="opt",
+                transit_v=0.74,
+                open_scoop_v=0.72,
+                wall_sweep_v=0.74,
+                corner_v=0.34,
+                net_v=0.28,
+                w_max=3.90,
+                corridor_sweep=True,
+                use_memory_map=True,
+                initial_survey_scan=True,
+                use_2opt_tour=True,
+                arc_turn_thresh_deg=65.0,
+            ),
+            101,
+            v10,
+        )
+        self.assertEqual(opt["picked"], 50)
+        self.assertEqual(opt["net_snags"], 0)
+        self.assertLess(opt["time_s"], base["time_s"] * 0.70)
+
 
 if __name__ == "__main__":
     unittest.main()
