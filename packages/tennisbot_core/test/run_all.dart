@@ -754,6 +754,81 @@ void main() {
         'v10Low centered projection valid');
   });
 
+  test('V10-Low-Fixed throttles intake_pct to 50% within 0.85 m of net (R9)', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 15.0);
+    final fsm = BallChaseFsm(pose: pose);
+    fsm.startAutonomous(0);
+    // Open-court ball at ~0.70 m (no net): intake ramps to 100%
+    var openMaxIntake = 0;
+    for (int i = 1; i <= 12; i++) {
+      final out = fsm.tick(FsmTickInput(
+        nowMs: i * 67,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: i * 67,
+        latestVision: VisionFrame(
+          seq: i,
+          timestampMs: i * 67,
+          imu: imu,
+          detections: const [
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: 0.47,
+              top: 0.65,
+              right: 0.53,
+              bottom: 0.71,
+              confidence: 0.9,
+            ),
+          ],
+        ),
+      ));
+      if (out.command.intakePct > openMaxIntake) openMaxIntake = out.command.intakePct;
+    }
+    expect(openMaxIntake == 100, 'open-court intake reaches 100% (got $openMaxIntake)');
+
+    // Ball in front of net with net at ~0.75 m (<= 0.85 m): intake throttled to 50%
+    final fsmNet = BallChaseFsm(pose: pose);
+    fsmNet.startAutonomous(0);
+    var netDrawOrChaseIntake = 0;
+    for (int i = 1; i <= 12; i++) {
+      final out = fsmNet.tick(FsmTickInput(
+        nowMs: i * 67,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: i * 67,
+        latestVision: VisionFrame(
+          seq: i,
+          timestampMs: i * 67,
+          imu: imu,
+          detections: const [
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: 0.46,
+              top: 0.88,
+              right: 0.54,
+              bottom: 0.96,
+              confidence: 0.9,
+            ),
+            Detection(
+              cls: DetectionClass.tennisNet,
+              left: 0.05,
+              top: 0.62,
+              right: 0.95,
+              bottom: 0.74,
+              confidence: 0.9,
+            ),
+          ],
+        ),
+      ));
+      if (out.command.intakePct > netDrawOrChaseIntake) {
+        netDrawOrChaseIntake = out.command.intakePct;
+      }
+    }
+    expect(netDrawOrChaseIntake == 50,
+        'near-net intake throttled to 50% (got $netDrawOrChaseIntake)');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

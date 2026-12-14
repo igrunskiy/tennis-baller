@@ -57,6 +57,7 @@ class FsmConfig {
   final double netAvoidDistM;
   final double netStealthMinDistM;
   final double netDrawSec;
+  final int netIntakeThrottlePct;
   final double netBallBlacklistSec;
   final double blindCoastTriggerM;
   final double blindCoastSec;
@@ -91,6 +92,7 @@ class FsmConfig {
     this.netAvoidDistM = 0.85,
     this.netStealthMinDistM = 0.28,
     this.netDrawSec = 0.65,
+    this.netIntakeThrottlePct = 50,
     this.netBallBlacklistSec = 8.0,
     this.blindCoastTriggerM = 0.45,
     this.blindCoastSec = 0.45,
@@ -733,10 +735,11 @@ class BallChaseFsm {
 
       case BotState.netStealth:
         // Phase B: Belt-ON stationary/tiny-reverse draw off flexible net!
+        // V10-Low-Fixed: throttle intake_pct = 50 (~180 RPM) to cut billowing-net snag KE by -75%.
         if (_netDrawStartedMs != null) {
           final drawSec = (nowMs - _netDrawStartedMs!) / 1000.0;
           if (drawSec < config.netDrawSec) {
-            return _drive(-5, -5, 100, dtSec, buildFlags(),
+            return _drive(-5, -5, config.netIntakeThrottlePct, dtSec, buildFlags(),
                 note: 'net_stealth_draw');
           }
           // Done drawing ball off net -> extended straight reverse away from net!
@@ -755,7 +758,7 @@ class BallChaseFsm {
           if (_lastChasedBall != null &&
               _lastChasedBall!.forwardFromIntakeM <= 0.28) {
             _netDrawStartedMs = nowMs;
-            return _drive(-5, -5, 100, dtSec, buildFlags(),
+            return _drive(-5, -5, config.netIntakeThrottlePct, dtSec, buildFlags(),
                 note: 'net_stealth_draw');
           }
           _avoidDirSign = -1;
@@ -773,7 +776,7 @@ class BallChaseFsm {
         if (netBall.ground.forwardFromIntakeM <= 0.18 ||
             (closestNetM != null && closestNetM <= config.netStealthMinDistM + 0.04)) {
           _netDrawStartedMs = nowMs;
-          return _drive(-5, -5, 100, dtSec, buildFlags(),
+          return _drive(-5, -5, config.netIntakeThrottlePct, dtSec, buildFlags(),
               note: 'net_stealth_draw');
         }
         final nCap = math.min(config.driveSlowSpeedPct, speedCap);
@@ -818,6 +821,7 @@ class BallChaseFsm {
           dtSec,
           buildFlags(),
           tofMinM: telem?.tofMinM,
+          closestNetM: closestNetM,
           allowSweepMidpoint: _lastFailedFenceBall == null ||
               (nowMs - _lastFailedFenceMs) >= 8000,
         );
@@ -833,6 +837,7 @@ class BallChaseFsm {
             dtSec,
             buildFlags(),
             tofMinM: telem?.tofMinM,
+            closestNetM: closestNetM,
             allowSweepMidpoint: _lastFailedFenceBall == null ||
                 (nowMs - _lastFailedFenceMs) >= 8000,
           );
@@ -947,6 +952,7 @@ class BallChaseFsm {
     double dtSec,
     int flags, {
     double? tofMinM,
+    double? closestNetM,
     bool allowSweepMidpoint = true,
   }) {
     // After a zero-gain bump (e.g. a Ø73 mm steel corner post sitting between 2 balls),
@@ -987,9 +993,15 @@ class BallChaseFsm {
 
     final left = (base + steer).round().clamp(-effCap, effCap);
     final right = (base - steer).round().clamp(-effCap, effCap);
+    // V10-Low-Fixed: within 0.85 m of a detected net (or ToF < 0.50 m near net),
+    // throttle roller to 50% (~180 RPM) for -75% billowing-net snag kinetic energy.
+    final nearNetThrottle = closestNetM != null &&
+        (closestNetM <= config.netAvoidDistM ||
+            (tofMinM != null && tofMinM < 0.50));
+    final maxIntake = nearNetThrottle ? config.netIntakeThrottlePct : 100;
     final intake = tofFenceNear
-        ? (fwdM <= 0.22 ? 100 : 0)
-        : (fwdM < 1.2 ? 100 : 0);
+        ? (fwdM <= 0.22 ? maxIntake : 0)
+        : (fwdM < 1.2 ? maxIntake : 0);
 
     final note = tofFenceNear
         ? 'chase_tof_fence_slow'

@@ -397,10 +397,19 @@ class CourtVisionTestTab extends StatelessWidget {
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    onPressed: ctrl.cycleHardwareProfile,
+                    child: Text('Bot: ${ctrl.settings.hardwareProfile.label}'),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     onPressed: () {
                       final isTall = ctrl.settings.mountHeightM >= 0.36;
                       ctrl.setMountPreset(
-                        heightM: isTall ? 0.30 : 0.439,
+                        heightM: isTall
+                            ? 0.30
+                            : ctrl.settings.hardwareProfile.defaultMountHeightM,
                         pitchDownDeg: isTall ? 21.0 : 15.0,
                       );
                     },

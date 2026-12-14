@@ -407,6 +407,7 @@ def run_v9_trial(
     hot_fps_scale: float = 1.0,
     radar_enabled: bool = True,
     max_t: float = 24.0,
+    trace_out: Optional[List[Dict]] = None,
 ) -> V9TrialResult:
     """
     Runs a 100% zero-oracle closed-loop physics trial on V9-G3* Apex-Peak (JSON v2.1).
@@ -1349,6 +1350,24 @@ def run_v9_trial(
                             bvx += 0.48 * c_th * dt * 10
                             bvy += 0.48 * s_th * dt * 10
             b[0], b[1], b[2], b[3] = bx, by, bvx, bvy
+
+        if trace_out is not None and (step_i % 8 == 0):
+            trace_out.append({
+                "t": round(t, 2),
+                "x": round(rx, 4),
+                "y": round(ry, 4),
+                "th": round(rth, 4),
+                "hl": round(hinge_l, 3),
+                "hr": round(hinge_r, 3),
+                "kl": int(kw_l),
+                "kr": int(kw_r),
+                "b": int(belt_on),
+                "ph": phase,
+                "tl": None if tof_l is None else round(tof_l, 3),
+                "tr": None if tof_r is None else round(tof_r, 3),
+                "rd": None if radar_dist is None else round(radar_dist, 3),
+                "bl": [[round(bb[0], 3), round(bb[1], 3), int(bb[4]), int(bb[5]), int(bb[6])] for bb in balls],
+            })
 
     return V9TrialResult(
         scenario, angle_deg, int(sum(1 for b in balls if b[4] > 0)), valid_n,

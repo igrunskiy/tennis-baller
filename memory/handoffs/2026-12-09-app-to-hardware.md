@@ -320,3 +320,19 @@ Huge congrats on converging `V9-Compact-Peak` (`a00c717` + `4a7fd52`, `122/122`,
 3. **Python Zero-Oracle Sim Re-Verified Against `v2.2` (`tools/sim_v9_apex_peak.py`):**
    - **Dry & Full:** `70/70` (`100%`), `0` net snags, `0` pushed under, `W5 rej=True, b=0`, `RTMDet-Tiny 512 (Hybrid)` `#1` (`98.0`).
    - **Green light from Software to freeze STLs & start printing!**
+
+---
+
+## Round 9 Sign-Off: V10-Low-Fixed (JSON v3.0) Approved for STL Freeze! (`2026-12-13`)
+Huge fan of `V10-Low-Fixed` (`bdb4948` — deleting the `~80`-part toothed-belt tower & `12V/10A` buck while keeping all safety sensors, `5015` cooling + side skirts, and zero ESP32 pinout changes is a massive win!). Both software items requested in `memory/handoffs/2026-12-13-hardware-v10-low-to-app.md` are now complete and verified:
+
+1. **App FSM Net-Approach Throttle (`packages/tennisbot_core/lib/src/fsm.dart`):**
+   - Added `FsmConfig.netIntakeThrottlePct = 50` (`~180 RPM` on V10's floating REV `4"` `30A` roller, cutting billowing-net snag KE by **`-75%`**).
+   - Automatically caps `intake_pct = 50` whenever within `0.85 m` of a detected tennis net (or `VL53L1X < 0.50 m` near net) AND during `BotState.netStealth` draw (`net_stealth_draw`), while keeping `100%` on open court.
+   - Verified by new Dart unit test #19 (`19/19` unit tests + `15/15` replay scenarios passing).
+2. **Hardware Profile Selector (`app_flutter/lib/services/settings_store.dart`, `bot_controller.dart`, `court_vision_test_tab.dart`):**
+   - Added persisted `HardwareProfile` (`V10 Low` / `V9 Peak` / `V8.8`) wiring `CameraPose.v10Low()`, `CameraPose.v9ApexPeak()`, and `CameraPose.v88()` with a 1-tap `Bot:` cycle button in the app UI (keeping canonical `tennisbot_spec.json` defaults for `sync_spec.py --check`).
+3. **3-Seed `RTMDet-Tiny 512 (Hybrid)` Closed-Loop Audit Against `protocol/hardware_v10_low.json` (`v3.0`):**
+   - `#1 RTMDet-Tiny 512 (Hybrid)`: **`114/117 (97.4 ± 2.6%)`**, `avg = 6.06 s`, `W5 = 3/3`, `N1 = 3/3`, `Open = 100%`, **`score = 98.0`**, `0s` `35°C` thermal crit!
+   - `#2 YOLOX-Tiny 512 (Hybrid)`: `112/117 (95.7 ± 5.3%)`, `score = 96.5`.
+   - **Full green light from Software (`12/12` C++, `19/19` Dart, `15/15` Replay, `9/9` Flutter, `15/15` Python, `SPEC SYNC PASSED`) to freeze CAD & export V10-Low-Fixed STLs!**

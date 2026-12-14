@@ -3,8 +3,47 @@ import 'dart:io';
 
 import 'package:tennisbot_core/tennisbot_core.dart';
 
+/// Supported TennisBot physical chassis / camera-pose profiles.
+enum HardwareProfile {
+  v10Low,
+  v9ApexPeak,
+  v88;
+
+  String get label => switch (this) {
+        HardwareProfile.v10Low => 'V10 Low',
+        HardwareProfile.v9ApexPeak => 'V9 Peak',
+        HardwareProfile.v88 => 'V8.8',
+      };
+
+  double get defaultMountHeightM => switch (this) {
+        HardwareProfile.v10Low => 0.445,
+        HardwareProfile.v9ApexPeak => 0.4517,
+        HardwareProfile.v88 => 0.439,
+      };
+
+  int get defaultBasketCapacity => switch (this) {
+        HardwareProfile.v10Low => 50,
+        HardwareProfile.v9ApexPeak => 50,
+        HardwareProfile.v88 => 20,
+      };
+
+  HardwareProfile get next => switch (this) {
+        HardwareProfile.v10Low => HardwareProfile.v9ApexPeak,
+        HardwareProfile.v9ApexPeak => HardwareProfile.v88,
+        HardwareProfile.v88 => HardwareProfile.v10Low,
+      };
+
+  static HardwareProfile fromName(String? name) => switch (name) {
+        'v10Low' => HardwareProfile.v10Low,
+        'v9ApexPeak' => HardwareProfile.v9ApexPeak,
+        'v88' => HardwareProfile.v88,
+        _ => HardwareProfile.v88,
+      };
+}
+
 /// Persisted user & DIY hardware calibration settings (zero external plugins).
 class AppSettings {
+  final HardwareProfile hardwareProfile;
   final MotorPolarity polarity;
   final double mountHeightM;
   final double nominalPitchDownDeg;
@@ -12,6 +51,7 @@ class AppSettings {
   final int driveMaxSpeedPct;
 
   const AppSettings({
+    this.hardwareProfile = HardwareProfile.v88,
     this.polarity = const MotorPolarity(),
     this.mountHeightM = 0.439,
     this.nominalPitchDownDeg = 15.0,
@@ -19,12 +59,33 @@ class AppSettings {
     this.driveMaxSpeedPct = 80,
   });
 
-  CameraPose toCameraPose() => CameraPose.v88(
-        mountHeightM: mountHeightM,
-        nominalPitchDownDeg: nominalPitchDownDeg,
-      );
+  CameraPose toCameraPose({
+    double hfovDeg = 106.0,
+    double vfovDeg = 86.0,
+  }) =>
+      switch (hardwareProfile) {
+        HardwareProfile.v10Low => CameraPose.v10Low(
+            mountHeightM: mountHeightM,
+            nominalPitchDownDeg: nominalPitchDownDeg,
+            hfovDeg: hfovDeg,
+            vfovDeg: vfovDeg,
+          ),
+        HardwareProfile.v9ApexPeak => CameraPose.v9ApexPeak(
+            mountHeightM: mountHeightM,
+            nominalPitchDownDeg: nominalPitchDownDeg,
+            hfovDeg: hfovDeg,
+            vfovDeg: vfovDeg,
+          ),
+        HardwareProfile.v88 => CameraPose.v88(
+            mountHeightM: mountHeightM,
+            nominalPitchDownDeg: nominalPitchDownDeg,
+            hfovDeg: hfovDeg,
+            vfovDeg: vfovDeg,
+          ),
+      };
 
   AppSettings copyWith({
+    HardwareProfile? hardwareProfile,
     MotorPolarity? polarity,
     double? mountHeightM,
     double? nominalPitchDownDeg,
@@ -32,6 +93,7 @@ class AppSettings {
     int? driveMaxSpeedPct,
   }) =>
       AppSettings(
+        hardwareProfile: hardwareProfile ?? this.hardwareProfile,
         polarity: polarity ?? this.polarity,
         mountHeightM: mountHeightM ?? this.mountHeightM,
         nominalPitchDownDeg: nominalPitchDownDeg ?? this.nominalPitchDownDeg,
@@ -41,6 +103,7 @@ class AppSettings {
       );
 
   Map<String, Object?> toJson() => {
+        'hardwareProfile': hardwareProfile.name,
         'invertLeft': polarity.invertLeft,
         'invertRight': polarity.invertRight,
         'invertIntake': polarity.invertIntake,
@@ -50,19 +113,25 @@ class AppSettings {
         'driveMaxSpeedPct': driveMaxSpeedPct,
       };
 
-  static AppSettings fromJson(Map<String, dynamic> m) => AppSettings(
-        polarity: MotorPolarity(
-          invertLeft: (m['invertLeft'] as bool?) ?? false,
-          invertRight: (m['invertRight'] as bool?) ?? false,
-          invertIntake: (m['invertIntake'] as bool?) ?? false,
-        ),
-        mountHeightM: (m['mountHeightM'] as num?)?.toDouble() ?? 0.439,
-        nominalPitchDownDeg:
-            (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 15.0,
-        basketCapacity: (m['basketCapacity'] as num?)?.toInt() ?? 20,
-        driveMaxSpeedPct:
-            ((m['driveMaxSpeedPct'] as num?)?.toInt() ?? 80).clamp(30, 100),
-      );
+  static AppSettings fromJson(Map<String, dynamic> m) {
+    final prof = HardwareProfile.fromName(m['hardwareProfile'] as String?);
+    return AppSettings(
+      hardwareProfile: prof,
+      polarity: MotorPolarity(
+        invertLeft: (m['invertLeft'] as bool?) ?? false,
+        invertRight: (m['invertRight'] as bool?) ?? false,
+        invertIntake: (m['invertIntake'] as bool?) ?? false,
+      ),
+      mountHeightM:
+          (m['mountHeightM'] as num?)?.toDouble() ?? prof.defaultMountHeightM,
+      nominalPitchDownDeg:
+          (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 15.0,
+      basketCapacity:
+          (m['basketCapacity'] as num?)?.toInt() ?? prof.defaultBasketCapacity,
+      driveMaxSpeedPct:
+          ((m['driveMaxSpeedPct'] as num?)?.toInt() ?? 80).clamp(30, 100),
+    );
+  }
 }
 
 /// Zero-dependency JSON file store (uses iOS sandbox `$HOME/Documents/`).

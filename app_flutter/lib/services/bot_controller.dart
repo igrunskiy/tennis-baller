@@ -212,12 +212,28 @@ class BotController extends ChangeNotifier {
   int get sunSoakSampleCount => _sunSoakSamples.length;
   String exportSunSoakJsonl() => _sunSoakSamples.join('\n');
 
-  CameraPose get activeCameraPose => CameraPose.v88(
-        mountHeightM: _settings.mountHeightM,
-        nominalPitchDownDeg: _settings.nominalPitchDownDeg,
+  CameraPose get activeCameraPose => _settings.toCameraPose(
         hfovDeg: _liveHfovDeg,
         vfovDeg: _liveVfovDeg,
       );
+
+  void cycleHardwareProfile() {
+    final next = _settings.hardwareProfile.next;
+    _settings = _settings.copyWith(
+      hardwareProfile: next,
+      mountHeightM: next.defaultMountHeightM,
+      basketCapacity: next.defaultBasketCapacity,
+    );
+    fsm = BallChaseFsm(
+      pose: _settings.toCameraPose(),
+      config: FsmConfig(
+        basketCapacity: _settings.basketCapacity,
+        driveMaxSpeedPct: _settings.driveMaxSpeedPct,
+      ),
+    );
+    settingsStore?.saveSync(_settings);
+    notifyListeners();
+  }
 
   Future<void> toggleStandaloneVision() async {
     if (_visionRunning) {
