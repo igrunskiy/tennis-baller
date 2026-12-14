@@ -5,6 +5,11 @@
 #ifndef TENNISBOT_HW_V8
 #include <Adafruit_INA219.h>
 #include <VL53L1X.h>
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+#include <driver/pulse_cnt.h>
+#else
+#include <driver/pcnt.h>
+#endif
 #endif
 
 #include "tennisbot_protocol.h"
@@ -14,8 +19,11 @@
 using namespace tennisbot;
 
 // =============================================================================
-// TennisBot ESP32-WROOM-32 Firmware — V9-Compact-Peak (JSON v2.2) Default
-// Build with -DTENNISBOT_HW_V8=1 for legacy V8.8 (TB6612 + 47k/10k divider).
+// TennisBot ESP32-WROOM-32 Firmware — V10-Low-Fixed (v3.2) & V9 (v2.2) Default
+// Build flags:
+//   -DTENNISBOT_MVP_DAY1=1  Day-1 4-board + Hall encoders MVP (Ryobi 18V ONE+)
+//   -DTENNISBOT_USB_BENCH=1 USB bench mode (disables VBAT LVC)
+//   -DTENNISBOT_HW_V8=1     Legacy V8.8 (TB6612 + 47k/10k divider)
 // =============================================================================
 
 // Drive: Cytron MDD3A (dual 3A cont / 5A peak, 20 kHz PWM/PWM)
@@ -32,7 +40,7 @@ constexpr int kPinIntakeIn2 = 21;
 constexpr float kDividerRatio = kV8DividerRatio;
 constexpr uint8_t kBasketCap = kDefaultBasketCapacity;
 #else
-// V9-Compact-Peak Intake: 1x DRV8871 on regulated 12V bus (2.0A HW chop, 20 kHz PWM/PWM)
+// V9/V10 Intake: 1x DRV8871 on regulated 12V / native 12.8V bus (2.0A HW chop, 20 kHz PWM/PWM)
 // Frees GPIO 21 for VL53L1X XSHUT_R with zero strapping-pin risk!
 constexpr int kPinIntakeIn1 = 18;
 constexpr int kPinIntakeIn2 = 19;
@@ -82,6 +90,17 @@ static bool g_tof_l_ok = false;
 static bool g_tof_r_ok = false;
 static uint8_t g_tof_l_cm = 0;
 static uint8_t g_tof_r_cm = 0;
+
+// V10-Low-Fixed v3.2 Option A Hall wheel encoders (GPIO 36 VP Left / GPIO 39 VN Right)
+static WheelEncoderTracker g_enc;
+static WheelVelocityPI g_vel_pi;
+static int8_t g_applied_left_pct = 0;
+static int8_t g_applied_right_pct = 0;
+static uint32_t g_last_loop_ms = 0;
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+static pcnt_unit_handle_t g_pcnt_left = nullptr;
+static pcnt_unit_handle_t g_pcnt_right = nullptr;
+#endif
 #endif
 
 // Cross-compatible LEDC helpers for ESP32 Arduino Core 2.x and 3.x
@@ -231,6 +250,93 @@ static uint16_t read_ina219_ma() {
   if (!isfinite(ma) || ma <= 0.0f) return 0;
   return (ma >= 65535.0f) ? 65535 : static_cast<uint16_t>(ma);
 }
+
+// V10-Low-Fixed v3.2 Option A Hall wheel encoders: ESP32 hardware PCNT on GPIO 36 (VP) & 39 (VN).
+// Both pins are input-only with external 10 kOhm pull-ups to 3.3 V; 10-12.5 us hardware glitch
+// filter rejects 20 kHz motor PWM EMI while passing max ~935 Hz Hall pulses with >80x margin.
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+static void init_single_pcnt(int pin, pcnt_unit_handle_t& out_unit) {
+  pinMode(pin, INPUT);
+  pcnt_unit_config_t ucfg = {};
+  ucfg.high_limit = 30000;
+  ucfg.low_limit = -30000;
+  if (pcnt_new_unit(&ucfg, &out_unit) != ESP_OK) {
+    out_unit = nullptr;
+    return;
+  }
+  pcnt_glitch_filter_config_t fcfg = {};
+  fcfg.max_glitch_ns = 10000;  // 10 us glitch rejection
+  pcnt_unit_set_glitch_filter(out_unit, &fcfg);
+
+  pcnt_chan_config_t ccfg = {};
+  ccfg.edge_gpio_num = pin;
+  ccfg.level_gpio_num = -1;
+  pcnt_channel_handle_t chan = nullptr;
+  if (pcnt_new_channel(out_unit, &ccfg, &chan) == ESP_OK) {
+    pcnt_channel_set_edge_action(
+        chan, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_HOLD);
+  }
+  pcnt_unit_enable(out_unit);
+  pcnt_unit_clear_count(out_unit);
+  pcnt_unit_start(out_unit);
+}
+
+static uint16_t drain_single_pcnt(pcnt_unit_handle_t unit) {
+  if (!unit) return 0;
+  int cnt = 0;
+  pcnt_unit_get_count(unit, &cnt);
+  pcnt_unit_clear_count(unit);
+  return cnt > 0 ? static_cast<uint16_t>(cnt) : 0;
+}
+
+static void init_wheel_encoders_pcnt() {
+  init_single_pcnt(kPinEncLeftA, g_pcnt_left);
+  init_single_pcnt(kPinEncRightA, g_pcnt_right);
+}
+
+static void drain_wheel_encoders_pcnt(uint16_t& raw_l, uint16_t& raw_r) {
+  raw_l = drain_single_pcnt(g_pcnt_left);
+  raw_r = drain_single_pcnt(g_pcnt_right);
+}
+#else
+static void init_single_pcnt(int pin, pcnt_unit_t unit) {
+  pinMode(pin, INPUT);
+  pcnt_config_t cfg = {};
+  cfg.pulse_gpio_num = pin;
+  cfg.ctrl_gpio_num = PCNT_PIN_NOT_USED;
+  cfg.channel = PCNT_CHANNEL_0;
+  cfg.unit = unit;
+  cfg.pos_mode = PCNT_COUNT_INC;
+  cfg.neg_mode = PCNT_COUNT_DIS;
+  cfg.lctrl_mode = PCNT_MODE_KEEP;
+  cfg.hctrl_mode = PCNT_MODE_KEEP;
+  cfg.counter_h_lim = 30000;
+  cfg.counter_l_lim = -30000;
+  pcnt_unit_config(&cfg);
+  pcnt_set_filter_value(unit, 1000);  // ~12.5 us glitch filter @ 80 MHz APB
+  pcnt_filter_enable(unit);
+  pcnt_counter_pause(unit);
+  pcnt_counter_clear(unit);
+  pcnt_counter_resume(unit);
+}
+
+static uint16_t drain_single_pcnt(pcnt_unit_t unit) {
+  int16_t cnt = 0;
+  pcnt_get_counter_value(unit, &cnt);
+  pcnt_counter_clear(unit);
+  return cnt > 0 ? static_cast<uint16_t>(cnt) : 0;
+}
+
+static void init_wheel_encoders_pcnt() {
+  init_single_pcnt(kPinEncLeftA, PCNT_UNIT_0);
+  init_single_pcnt(kPinEncRightA, PCNT_UNIT_1);
+}
+
+static void drain_wheel_encoders_pcnt(uint16_t& raw_l, uint16_t& raw_r) {
+  raw_l = drain_single_pcnt(PCNT_UNIT_0);
+  raw_r = drain_single_pcnt(PCNT_UNIT_1);
+}
+#endif
 #endif
 
 class ServerCallbacks : public NimBLEServerCallbacks {
@@ -242,6 +348,11 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer*) override {
     g_ble_connected = false;
     g_safety.on_ble_disconnect();
+#ifndef TENNISBOT_HW_V8
+    g_vel_pi.reset();
+    g_applied_left_pct = 0;
+    g_applied_right_pct = 0;
+#endif
     NimBLEDevice::startAdvertising();
   }
 };
@@ -257,9 +368,11 @@ class CmdCallbacks : public NimBLECharacteristicCallbacks {
 
 void setup() {
   Serial.begin(115200);
+#ifndef TENNISBOT_MVP_DAY1
   pinMode(kPinSwLeftArm, INPUT_PULLUP);
   pinMode(kPinSwRightArm, INPUT_PULLUP);
   pinMode(kPinThroatIr, INPUT_PULLUP);
+#endif
   analogSetPinAttenuation(kPinVbatAdc, ADC_11db);
 
   // 20 kHz quiet PWM channels (Core 2.x and 3.x compatible)
@@ -281,8 +394,11 @@ void setup() {
   g_safety.configure_battery_pack(read_vbat_mv());
 
   init_ld2410c_radar();
+  init_wheel_encoders_pcnt();
+#ifndef TENNISBOT_MVP_DAY1
   init_ina219();
   init_dual_tof_wire1();
+#endif
 #endif
 
   NimBLEDevice::init(kDeviceName);
@@ -309,17 +425,31 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
   uint8_t sw = 0;
+#ifndef TENNISBOT_MVP_DAY1
   if (digitalRead(kPinSwLeftArm) == LOW) sw |= kSwLeftArm;
   if (digitalRead(kPinSwRightArm) == LOW) sw |= kSwRightArm;
   if (digitalRead(kPinThroatIr) == LOW) sw |= kSwThroatIr;
+#endif
 
   uint16_t intake_ma = 0;
   uint16_t total_ma = 0;
+  bool enc_stall_bump = false;
 #ifndef TENNISBOT_HW_V8
-  // No-Lift V9 deletes basket switch (kSwBasketOrStandOpen stays 0).
+  const uint32_t dt_ms = (g_last_loop_ms == 0) ? 10 : (now - g_last_loop_ms);
+  g_last_loop_ms = now;
+
+  // Drain hardware PCNT wheel encoder counts and attribute signed direction from previous motor drive
+  uint16_t raw_l = 0;
+  uint16_t raw_r = 0;
+  drain_wheel_encoders_pcnt(raw_l, raw_r);
+  g_enc.update(now, raw_l, raw_r, g_applied_left_pct, g_applied_right_pct);
+  enc_stall_bump = g_enc.wheel_stalled();
+
+  // No-Lift V9/V10 deletes basket switch (kSwBasketOrStandOpen stays 0).
   // HLK-LD2410C digital OUT hardware veto -> kSwRadarClose (instant forward cut, reverse allowed)
   if (digitalRead(kPinRadarOut) == HIGH) sw |= kSwRadarClose;
 
+#ifndef TENNISBOT_MVP_DAY1
   // Non-blocking sensor polls (10 ms I2C timeouts guarantee 100 Hz safety loop never stalls)
   poll_dual_tof();
 #ifdef TENNISBOT_INA219_MAIN_BUS
@@ -330,15 +460,25 @@ void loop() {
   intake_ma = read_ina219_ma();
 #endif
 #endif
+#endif
 
   const uint16_t vbat_mv = read_vbat_mv();
-  const MotorOut out = g_safety.step(now, vbat_mv, sw, intake_ma, total_ma);
+  const MotorOut out = g_safety.step(now, vbat_mv, sw, intake_ma, total_ma, enc_stall_bump);
 
+#ifdef TENNISBOT_HW_V8
   write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, out.left_pct);
   write_pwm_bridge(kPinDriveR1, 2, kPinDriveR2, 3, out.right_pct);
-#ifdef TENNISBOT_HW_V8
   write_intake_tb6612(out.intake_pct);
 #else
+  // Closed-loop velocity PI trim (auto-passthrough when encoders are unpopulated; 0% safety stop stays 0%)
+  const bool enc_live = g_enc.has_encoder_feedback();
+  g_applied_left_pct = g_vel_pi.step_channel(
+      out.left_pct, g_enc.last_signed_left(), dt_ms, enc_live, enc_stall_bump, true);
+  g_applied_right_pct = g_vel_pi.step_channel(
+      out.right_pct, g_enc.last_signed_right(), dt_ms, enc_live, enc_stall_bump, false);
+
+  write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, g_applied_left_pct);
+  write_pwm_bridge(kPinDriveR1, 2, kPinDriveR2, 3, g_applied_right_pct);
   write_pwm_bridge(kPinIntakeIn1, 4, kPinIntakeIn2, 5, out.intake_pct);
 #endif
 
@@ -349,7 +489,20 @@ void loop() {
     g_last_telem_ms = now;
     const TelemState ts = g_safety.build_telemetry();
 #ifndef TENNISBOT_HW_V8
-    if (g_tof_l_ok || g_tof_r_ok) {
+    int16_t enc_dl = 0;
+    int16_t enc_dr = 0;
+    g_enc.consume_telem_deltas(enc_dl, enc_dr);
+#ifdef TENNISBOT_MVP_DAY1
+    const bool send_12b = true;
+#else
+    const bool send_12b = g_enc.has_encoder_feedback();
+#endif
+    if (send_12b) {
+      uint8_t buf[kTelemLenV32];
+      SafetyController::encode_telemetry_with_tof_and_enc(
+          ts, g_tof_l_cm, g_tof_r_cm, enc_dl, enc_dr, buf);
+      g_telem_char->setValue(buf, sizeof(buf));
+    } else if (g_tof_l_ok || g_tof_r_ok) {
       uint8_t buf[8];
       SafetyController::encode_telemetry_with_tof(ts, g_tof_l_cm, g_tof_r_cm, buf);
       g_telem_char->setValue(buf, sizeof(buf));

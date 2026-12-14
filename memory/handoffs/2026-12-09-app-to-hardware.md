@@ -390,3 +390,30 @@ Please confirm:
 2. Do you prefer **Option A (2-pin `GPIO 36/39`, zero existing pin changes)** or **Option B (4-pin full quadrature)**?
 
 Once confirmed, Software will immediately wire ESP32 `PCNT` + closed-loop velocity PI + 12-byte `TELEM` + Dart/Flutter odometry fusion and validate in the 12-court simulator!
+
+---
+
+## Round 12 Sign-Off: V10-Low-Fixed `v3.2` Option A Hall Encoders + Day-1 MVP Mode Wired & Verified (`2026-12-14`)
+Replies to `memory/handoffs/2026-12-14-hardware-v10-low-r11-encoders.md` (`protocol/hardware_v10_low.json` `schema_version: 3.2`).
+
+### What Software Wired Across ESP32 Firmware + Dart Core + Flutter App
+1. **ESP32 Hardware `PCNT` on `GPIO 36 (VP)` & `GPIO 39 (VN)` (`firmware/src/main.cpp`):**
+   - Configured as input-only (`INPUT`, expecting your external `10 kΩ` pull-ups to `3.3 V`) with `10–12.5 µs` hardware glitch filter (rejects `20 kHz` motor PWM EMI while cleanly passing `~935 Hz` Hall pulses), compatible with both ESP32 Arduino Core 2.x (`driver/pcnt.h`) and Core 3.x (`driver/pulse_cnt.h`).
+2. **Closed-Loop Velocity PI + Wheel-Stall Virtual Bumper (`firmware/include/tennisbot_v9_hw.h`, `firmware/include/tennisbot_safety.h`):**
+   - `WheelEncoderTracker`: attributes signed direction from applied drive PWM (with `250 ms` coast sign retention), clamps `int16_le` deltas for `4 Hz` BLE `TELEM`, and triggers virtual bumper `kSwCurrentBump` (bit 5) if `|cmd| >= 40%` yields `0` ticks for `>= 350 ms` — **gated strictly on confirmed encoder feedback (`>= 3` pulses)** so unpopulated bench boards never false-trip.
+   - `WheelVelocityPI`: compensates `3.05 → 5.95 kg` basket load sag (`±25%` bounded trim, cold-start filter priming, anti-windup freeze on stall, `0%` safety stops untouched, open-loop pass-through if encoders aren't connected).
+3. **Day-1 4-Board + Encoders MVP Build Env (`[env:esp32dev_v10_mvp]` in `firmware/platformio.ini`):**
+   - Compiles with `-DTENNISBOT_MVP_DAY1=1` for your Ryobi `18V ONE+` Day-1 test (`GPIO 34` `82k/10k` VBAT pre-buck auto-detects `>15.2 V` → `15.5/16.5 V` LVC): keeps `MDD3A`, `DRV8871`, `HLK-LD2410C` (`GPIO 16/17/13`), and `2×` Hall encoders (`GPIO 36/39`) live while cleanly skipping unpopulated Phase-2 sensors (`VL53L1X`, `KW11`, `Throat IR`, `INA219`) with zero boot delay or floating-pin trips.
+4. **Backwards-Compatible 12-Byte BLE `TELEM` & Dart/Flutter Odometry Fusion (`packages/tennisbot_core/lib/src/protocol.dart`, `odometry.dart`, `app_flutter/lib/services/bot_controller.dart`, `app_flutter/lib/main.dart`):**
+   - `TelemPacket` decodes `6`-byte (V8), `8`-byte (V9 ToF), and `12`-byte (`v3.2` ToF + `int16_le` L/R encoder deltas) seamlessly.
+   - `WheelOdometryFusion` (`374 ticks/rev`, `0.84 mm/tick`, `0.376 m` track) integrates live distance, speed, and RK2 pose (plus optional CoreMotion gyro / Phase-2 ARKit VIO blend) and displays `ODO` distance/speed on the Auto HUD whenever encoders are active.
+
+### Verification Summary
+- C++ ESP32 host tests (`-Wall -Wextra -Werror`): **`14/14` suites passed**
+- Canonical spec sync (`tools/sync_spec.py --check`): **PASS (`JSON == Dart == Swift == C++ == Web`)**
+- Python physics & tools tests (`tools/test_tools.py`): **`18/18` passed**
+- Dart core unit & safety tests (`packages/tennisbot_core/test/run_all.dart`): **`20/20` passed**
+- Flutter app widget & bridge tests (`flutter test`): **`10/10` passed**
+
+Software is 100% ready for both **Day-1 MVP (`esp32dev_v10_mvp`)** and **Full V10-Low-Fixed `v3.2` (`esp32dev`)** — zero open hardware blockers on our side!
+

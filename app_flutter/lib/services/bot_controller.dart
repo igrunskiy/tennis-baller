@@ -97,6 +97,7 @@ class BotController extends ChangeNotifier {
   final SettingsStore? settingsStore;
   BallChaseFsm fsm;
   final FlightRecorder recorder;
+  final WheelOdometryFusion odometry;
   final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
@@ -137,6 +138,7 @@ class BotController extends ChangeNotifier {
     SettingsStore? settingsStore,
     BallChaseFsm? fsm,
     FlightRecorder? recorder,
+    WheelOdometryFusion? odometry,
     this.onSpeak,
   })  : transport = transport ??
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
@@ -157,10 +159,14 @@ class BotController extends ChangeNotifier {
                         .driveMaxSpeedPct,
               ),
             ),
-        recorder = recorder ?? FlightRecorder() {
+        recorder = recorder ?? FlightRecorder(),
+        odometry = odometry ?? WheelOdometryFusion() {
     _telemSub = this.transport.telemetryStream.listen((t) {
+      final now = _nowMs();
+      final dtS = _latestTelemMs != null ? (now - _latestTelemMs!) / 1000.0 : null;
       _latestTelem = t;
-      _latestTelemMs = _nowMs();
+      _latestTelemMs = now;
+      this.odometry.integrateTelem(t, dtS: dtS);
       notifyListeners();
     });
     _visionSub = this.visionBridge?.frames().listen((ev) {
@@ -190,6 +196,9 @@ class BotController extends ChangeNotifier {
       negotiatedProtocolVersion != null &&
       negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
+  bool get hasWheelEncoders => odometry.hasEncoderLock;
+  double get odometryDistanceM => odometry.totalDistanceM;
+  double get odometrySpeedMps => odometry.lastSpeedMps;
   VisionFrame? get latestVision => _latestVision;
   FsmTickOutput? get lastOutput => _lastOutput;
   AppSettings get settings => _settings;

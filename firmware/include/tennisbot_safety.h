@@ -119,9 +119,11 @@ class SafetyController {
 
   /// Steps safety logic and returns safe motor outputs.
   /// `intake_ma = 0` indicates no INA219 intake sensor present.
-  /// `total_ma >= 5500` sustained for >= 250 ms sets virtual bumper `kSwCurrentBump` (bit 5).
+  /// `total_ma >= 5500` sustained for >= 250 ms or `enc_stall_bump` (V10 Hall encoders)
+  /// sets virtual bumper `kSwCurrentBump` (bit 5).
   MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask,
-                uint16_t intake_ma = 0, uint16_t total_ma = 0) {
+                uint16_t intake_ma = 0, uint16_t total_ma = 0,
+                bool enc_stall_bump = false) {
     last_vbat_mv_ = vbat_mv;
 
     // Compute step dt for drive slew ramp
@@ -140,7 +142,7 @@ class SafetyController {
     const bool eff_left = left_arm_.update(raw_left, now_ms);
     const bool eff_right = right_arm_.update(raw_right, now_ms);
 
-    // 0b. INA219 virtual drive bump (>= 5500 mA sustained for >= 250 ms -> kSwCurrentBump)
+    // 0b. Virtual drive bump: INA219 (>= 5500 mA for >= 250 ms) OR V10 Hall wheel stall -> kSwCurrentBump
     if (total_ma >= 5500) {
       if (!drive_bump_active_) {
         drive_bump_active_ = true;
@@ -149,7 +151,8 @@ class SafetyController {
     } else {
       drive_bump_active_ = false;
     }
-    const bool virtual_bump = drive_bump_active_ && ((now_ms - drive_bump_start_ms_) >= 250);
+    const bool virtual_bump =
+        enc_stall_bump || (drive_bump_active_ && ((now_ms - drive_bump_start_ms_) >= 250));
 
     uint8_t eff_switch_mask = switch_mask;
     if (left_arm_.quarantined) eff_switch_mask = static_cast<uint8_t>(eff_switch_mask & ~kSwLeftArm);
@@ -365,6 +368,23 @@ class SafetyController {
     encode_telemetry(t, out);
     out[6] = tof_left_cm;
     out[7] = tof_right_cm;
+  }
+
+  /// Backwards-compatible 12-byte V10-Low-Fixed v3.2 telemetry packet appending signed
+  /// int16_le wheel encoder tick deltas (bytes 8..11) after the 8-byte header+ToF payload.
+  /// When VL53L1X ToF sensors are unpopulated (Day-1 MVP), pass 0 for tof_left_cm/tof_right_cm.
+  static void encode_telemetry_with_tof_and_enc(const TelemState& t, uint8_t tof_left_cm,
+                                                uint8_t tof_right_cm,
+                                                int16_t left_enc_delta,
+                                                int16_t right_enc_delta,
+                                                uint8_t out[12]) {
+    encode_telemetry_with_tof(t, tof_left_cm, tof_right_cm, out);
+    const uint16_t l_u16 = static_cast<uint16_t>(left_enc_delta);
+    const uint16_t r_u16 = static_cast<uint16_t>(right_enc_delta);
+    out[8] = static_cast<uint8_t>(l_u16 & 0xFF);
+    out[9] = static_cast<uint8_t>((l_u16 >> 8) & 0xFF);
+    out[10] = static_cast<uint8_t>(r_u16 & 0xFF);
+    out[11] = static_cast<uint8_t>((r_u16 >> 8) & 0xFF);
   }
 
  private:

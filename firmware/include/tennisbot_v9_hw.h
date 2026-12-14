@@ -83,4 +83,234 @@ inline uint8_t tof_mm_to_telem_cm(uint16_t dist_mm, bool valid) {
   return static_cast<uint8_t>(cm);
 }
 
+// -----------------------------------------------------------------------------
+// V10-Low-Fixed (JSON v3.2) Option A Built-In Hall Wheel Encoders (GPIO 36/39)
+// -----------------------------------------------------------------------------
+// 2x JGB37-520 12V 135-150 RPM built-in rear AB Hall encoders wired in 2-pin
+// single-phase PCNT mode (3.3V VCC, external 10 kOhm pull-ups on input-only VP/VN).
+constexpr int kPinEncLeftA = 36;   // ESP32 VP (input-only, external 10 kOhm pull-up)
+constexpr int kPinEncRightA = 39;  // ESP32 VN (input-only, external 10 kOhm pull-up)
+constexpr uint16_t kV10EncTicksPerWheelRev = 374;
+constexpr float kV10EncMmPerTick = 0.84f;      // pi * 100 mm / 374 ticks
+constexpr float kV10TrackWidthM = 0.376f;
+constexpr float kV10MaxLinearSpeedMps = 0.74f; // ~141 RPM on 100 mm wheels
+constexpr float kV10MaxTicksPerSec = (kV10MaxLinearSpeedMps * 1000.0f) / kV10EncMmPerTick;
+constexpr uint8_t kTelemLenV32 = 12;
+
+// Wheel-stall virtual bumper thresholds (active ONLY once encoder feedback is confirmed)
+constexpr int8_t kEncStallMinCmdPct = 40;
+constexpr uint32_t kEncStallDwellMs = 350;
+constexpr uint32_t kEncCoastSignWindowMs = 250;
+
+inline int16_t clamp_i16(int32_t v) {
+  if (v < -32768) return -32768;
+  if (v > 32767) return 32767;
+  return static_cast<int16_t>(v);
+}
+
+/// Pure, host-testable single-phase Hall wheel encoder tracker for V10-Low-Fixed v3.2.
+/// - Attributes signed direction from commanded motor polarity (preserving coasting sign for 250 ms)
+/// - Accumulates signed int16_le deltas for 12-byte BLE TELEM
+/// - Detects wheel stalls (|cmd| >= 40% with 0 ticks for >= 350 ms) ONLY when encoders are confirmed live
+/// - Degrades gracefully (zero false trips, open-loop passthrough) if encoders are unpopulated.
+class WheelEncoderTracker {
+ public:
+  void update(uint32_t now_ms, uint16_t raw_left_ticks, uint16_t raw_right_ticks,
+              int8_t applied_left_pct, int8_t applied_right_pct) {
+    if (raw_left_ticks > 0) {
+      total_raw_left_ += raw_left_ticks;
+    }
+    if (raw_right_ticks > 0) {
+      total_raw_right_ += raw_right_ticks;
+    }
+
+    const int8_t sign_l = resolve_sign(applied_left_pct, now_ms, last_sign_l_, last_nonzero_l_ms_);
+    const int8_t sign_r = resolve_sign(applied_right_pct, now_ms, last_sign_r_, last_nonzero_r_ms_);
+
+    last_signed_l_ = static_cast<int32_t>(raw_left_ticks) * sign_l;
+    last_signed_r_ = static_cast<int32_t>(raw_right_ticks) * sign_r;
+    telem_acc_l_ += last_signed_l_;
+    telem_acc_r_ += last_signed_r_;
+
+    // Stall detection per wheel (gated on confirmed encoder presence >= 3 raw ticks)
+    const bool enc_live = has_encoder_feedback();
+    stall_l_ = update_wheel_stall(enc_live, now_ms, raw_left_ticks, applied_left_pct,
+                                  stall_l_active_, stall_l_start_ms_);
+    stall_r_ = update_wheel_stall(enc_live, now_ms, raw_right_ticks, applied_right_pct,
+                                  stall_r_active_, stall_r_start_ms_);
+  }
+
+  /// True once at least 3 pulses have been observed on either wheel (proves encoders are wired).
+  bool has_encoder_feedback() const {
+    return (total_raw_left_ >= 3) || (total_raw_right_ >= 3);
+  }
+
+  bool wheel_stalled() const { return stall_l_ || stall_r_; }
+  int32_t last_signed_left() const { return last_signed_l_; }
+  int32_t last_signed_right() const { return last_signed_r_; }
+  uint32_t total_raw_left() const { return total_raw_left_; }
+  uint32_t total_raw_right() const { return total_raw_right_; }
+
+  /// Drains accumulated signed ticks into clamped int16_t deltas for 12-byte BLE TELEM.
+  void consume_telem_deltas(int16_t& out_left, int16_t& out_right) {
+    out_left = clamp_i16(telem_acc_l_);
+    out_right = clamp_i16(telem_acc_r_);
+    telem_acc_l_ = 0;
+    telem_acc_r_ = 0;
+  }
+
+  void reset() {
+    total_raw_left_ = 0;
+    total_raw_right_ = 0;
+    telem_acc_l_ = 0;
+    telem_acc_r_ = 0;
+    last_signed_l_ = 0;
+    last_signed_r_ = 0;
+    last_sign_l_ = 1;
+    last_sign_r_ = 1;
+    last_nonzero_l_ms_ = 0;
+    last_nonzero_r_ms_ = 0;
+    stall_l_active_ = false;
+    stall_r_active_ = false;
+    stall_l_ = false;
+    stall_r_ = false;
+  }
+
+ private:
+  static int8_t resolve_sign(int8_t applied_pct, uint32_t now_ms,
+                             int8_t& last_sign, uint32_t& last_nonzero_ms) {
+    if (applied_pct > 0) {
+      last_sign = 1;
+      last_nonzero_ms = now_ms;
+      return 1;
+    }
+    if (applied_pct < 0) {
+      last_sign = -1;
+      last_nonzero_ms = now_ms;
+      return -1;
+    }
+    // Coasting shortly after stop retains last commanded polarity
+    if (last_nonzero_ms > 0 && (now_ms - last_nonzero_ms) <= kEncCoastSignWindowMs) {
+      return last_sign;
+    }
+    return 1;
+  }
+
+  static bool update_wheel_stall(bool enc_live, uint32_t now_ms, uint16_t raw_ticks,
+                                 int8_t applied_pct, bool& active, uint32_t& start_ms) {
+    const int abs_pct = (applied_pct < 0) ? -static_cast<int>(applied_pct)
+                                          : static_cast<int>(applied_pct);
+    if (!enc_live || abs_pct < kEncStallMinCmdPct || raw_ticks > 0) {
+      active = false;
+      return false;
+    }
+    if (!active) {
+      active = true;
+      start_ms = now_ms;
+      return false;
+    }
+    return (now_ms - start_ms) >= kEncStallDwellMs;
+  }
+
+  uint32_t total_raw_left_ = 0;
+  uint32_t total_raw_right_ = 0;
+  int32_t telem_acc_l_ = 0;
+  int32_t telem_acc_r_ = 0;
+  int32_t last_signed_l_ = 0;
+  int32_t last_signed_r_ = 0;
+  int8_t last_sign_l_ = 1;
+  int8_t last_sign_r_ = 1;
+  uint32_t last_nonzero_l_ms_ = 0;
+  uint32_t last_nonzero_r_ms_ = 0;
+  bool stall_l_active_ = false;
+  uint32_t stall_l_start_ms_ = 0;
+  bool stall_r_active_ = false;
+  uint32_t stall_r_start_ms_ = 0;
+  bool stall_l_ = false;
+  bool stall_r_ = false;
+};
+
+/// Pure, host-testable closed-loop wheel velocity PI compensator (V10-Low-Fixed v3.2).
+/// Keeps linear speed & straight-line heading locked from 3.05 kg dry -> 5.95 kg full (50 balls).
+/// Safety guarantees:
+/// - Passes through cmd_pct untouched when encoders are unpopulated (graceful Day-1/bench fallback)
+/// - Never overrides a 0% safety stop and never flips the sign of cmd_pct
+/// - Freezes integrator on wheel stall to prevent windup against walls/nets.
+class WheelVelocityPI {
+ public:
+  static constexpr float kKp = 0.045f;          // % PWM per (ticks/s) error
+  static constexpr float kKi = 0.120f;          // % PWM per tick integrated error
+  static constexpr float kMaxTrimPct = 25.0f;   // bounded authority (+/-25% PWM)
+  static constexpr float kMaxIntegPct = 20.0f;  // anti-windup clamp
+  static constexpr float kVelFilterAlpha = 0.25f;
+
+  int8_t step_channel(int8_t cmd_pct, int32_t signed_ticks, uint32_t dt_ms,
+                      bool encoders_live, bool stalled, bool is_left) {
+    float& filt_tps = is_left ? filt_tps_l_ : filt_tps_r_;
+    float& integ = is_left ? integ_l_ : integ_r_;
+    bool& primed = is_left ? primed_l_ : primed_r_;
+
+    if (cmd_pct == 0) {
+      filt_tps = 0.0f;
+      integ = 0.0f;
+      primed = false;
+      return 0;
+    }
+    if (!encoders_live || dt_ms == 0) {
+      return cmd_pct;
+    }
+
+    const float dt_s = static_cast<float>(dt_ms) * 0.001f;
+    const float raw_tps = static_cast<float>(signed_ticks) / dt_s;
+    if (!primed) {
+      filt_tps = raw_tps;
+      primed = true;
+    } else {
+      filt_tps = filt_tps + kVelFilterAlpha * (raw_tps - filt_tps);
+    }
+
+    const float target_tps = (static_cast<float>(cmd_pct) / 100.0f) * kV10MaxTicksPerSec;
+    const float err_tps = target_tps - filt_tps;
+
+    if (!stalled) {
+      integ += kKi * err_tps * dt_s;
+      if (integ > kMaxIntegPct) integ = kMaxIntegPct;
+      if (integ < -kMaxIntegPct) integ = -kMaxIntegPct;
+    }
+
+    float trim = kKp * err_tps + integ;
+    if (trim > kMaxTrimPct) trim = kMaxTrimPct;
+    if (trim < -kMaxTrimPct) trim = -kMaxTrimPct;
+
+    int out = static_cast<int>(std::lround(static_cast<float>(cmd_pct) + trim));
+    // Never reverse sign or stop a nonzero commanded channel via PI trim alone
+    if (cmd_pct > 0) {
+      if (out < 1) out = 1;
+      if (out > 100) out = 100;
+    } else {
+      if (out > -1) out = -1;
+      if (out < -100) out = -100;
+    }
+    return static_cast<int8_t>(out);
+  }
+
+  void reset() {
+    filt_tps_l_ = 0.0f;
+    filt_tps_r_ = 0.0f;
+    integ_l_ = 0.0f;
+    integ_r_ = 0.0f;
+    primed_l_ = false;
+    primed_r_ = false;
+  }
+
+ private:
+  float filt_tps_l_ = 0.0f;
+  float filt_tps_r_ = 0.0f;
+  float integ_l_ = 0.0f;
+  float integ_r_ = 0.0f;
+  bool primed_l_ = false;
+  bool primed_r_ = false;
+};
+
 }  // namespace tennisbot
+

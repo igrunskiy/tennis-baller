@@ -379,6 +379,107 @@ int main() {
     assert((sc_lfp.build_telemetry().status_flags & kStatusLowBattLatched) == 0);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 12 SUITES PASSED\n");
+  // 13. V10-Low-Fixed v3.2 Option A Hall encoders (GPIO 36/39), 12-byte TELEM, stall bump & MVP fallback
+  {
+    WheelEncoderTracker enc;
+    // Graceful unpopulated fallback: 0 ticks since boot -> NEVER reports live or false wheel stall!
+    for (uint32_t t = 100; t <= 1200; t += 50) {
+      enc.update(t, 0, 0, 65, 65);
+      assert(!enc.has_encoder_feedback());
+      assert(!enc.wheel_stalled());
+    }
+
+    // Forward, reverse, pivot, and <=250 ms coasting sign attribution
+    enc.update(1300, 10, 12, 60, 60);    // +10, +12
+    assert(enc.has_encoder_feedback());
+    enc.update(1350, 4, 3, 0, 0);        // coast forward (+4, +3) within 250 ms
+    enc.update(1400, 8, 9, -50, 50);     // pivot left (-8, +9)
+    enc.update(1450, 2, 2, 0, 0);        // coast pivot (-2, +2) within 250 ms
+    int16_t dl = 0, dr = 0;
+    enc.consume_telem_deltas(dl, dr);
+    assert(dl == (10 + 4 - 8 - 2));      // +4
+    assert(dr == (12 + 3 + 9 + 2));      // +26
+
+    // Reverse negative int16_le round-trip in 12-byte TELEM (with Day-1 MVP tof=0,0)
+    enc.update(1500, 120, 95, -70, -70);
+    enc.consume_telem_deltas(dl, dr);
+    assert(dl == -120 && dr == -95);
+    TelemState ts{18450, kSwRadarClose, 0, kStatusResetEpochAck, 11};
+    uint8_t buf12[kTelemLenV32] = {};
+    SafetyController::encode_telemetry_with_tof_and_enc(ts, 0, 0, dl, dr, buf12);
+    assert(buf12[6] == 0 && buf12[7] == 0);
+    const int16_t dec_l = static_cast<int16_t>(
+        static_cast<uint16_t>(buf12[8]) | (static_cast<uint16_t>(buf12[9]) << 8));
+    const int16_t dec_r = static_cast<int16_t>(
+        static_cast<uint16_t>(buf12[10]) | (static_cast<uint16_t>(buf12[11]) << 8));
+    assert(dec_l == -120 && dec_r == -95);
+
+    // Saturation clamping to int16_t bounds
+    enc.update(1600, 40000, 40000, -80, 80);
+    enc.consume_telem_deltas(dl, dr);
+    assert(dl == -32768 && dr == 32767);
+
+    // Live encoder wheel-stall virtual bumper (>= 350 ms at |cmd| >= 40% with 0 ticks -> kSwCurrentBump)
+    SafetyController sc_mvp(false, kV9BasketCapacity);
+    sc_mvp.configure_battery_pack(19400);  // Ryobi 18V ONE+ MVP pack
+    assert(sc_mvp.is_18v_pack());
+    send_cmd(sc_mvp, 60, 60, 100, kCmdFlagAutoUnjamEn, 2000);
+    sc_mvp.step(2000, 19200, 0, 0, 0, false);
+    sc_mvp.build_telemetry();
+
+    enc.update(2000, 0, 5, 60, 60);  // left wheel stalled at t=2000, right still rolling
+    assert(!enc.wheel_stalled());
+    enc.update(2300, 0, 5, 60, 60);  // 300 ms < 350 ms
+    assert(!enc.wheel_stalled());
+    enc.update(2360, 0, 5, 60, 60);  // 360 ms >= 350 ms -> stall!
+    assert(enc.wheel_stalled());
+
+    send_cmd(sc_mvp, 60, 60, 100, kCmdFlagAutoUnjamEn, 2360);
+    sc_mvp.step(2360, 19200, 0, 0, 0, enc.wheel_stalled());
+    assert(sc_mvp.has_urgent_telem());
+    assert((sc_mvp.build_telemetry().switch_mask & kSwCurrentBump) != 0);
+
+    // Resume ticks immediately clears stall
+    enc.update(2400, 3, 5, 60, 60);
+    assert(!enc.wheel_stalled());
+  }
+
+  // 14. WheelVelocityPI closed-loop load compensation & safety invariants
+  {
+    WheelVelocityPI pi;
+    // Unpopulated encoders -> exact open-loop passthrough
+    assert(pi.step_channel(55, 0, 10, false, false, true) == 55);
+    assert(pi.step_channel(-40, 0, 10, false, false, false) == -40);
+
+    // Heavy 50-ball load sag: cmd=50% (~440.5 ticks/s target), wheel only yields 3 ticks / 10 ms (300 ticks/s)
+    int8_t last_out = 50;
+    for (int i = 0; i < 40; i++) {
+      last_out = pi.step_channel(50, 3, 10, true, false, true);
+    }
+    assert(last_out > 55 && last_out <= 75);  // boosted smoothly, bounded by +25% max trim
+
+    // 0% safety stop immediately returns 0% and resets integrator
+    assert(pi.step_channel(0, 0, 10, true, false, true) == 0);
+    // Fresh restart after reset starts near baseline without stale windup
+    const int8_t fresh = pi.step_channel(50, 4, 10, true, false, true);
+    assert(fresh >= 45 && fresh <= 60);
+
+    // Never flips sign even on steep downhill overshoot
+    const int8_t over = pi.step_channel(10, 40, 10, true, false, true);
+    assert(over >= 1 && over <= 10);
+    const int8_t over_rev = pi.step_channel(-10, -40, 10, true, false, false);
+    assert(over_rev <= -1 && over_rev >= -10);
+
+    // Stalled wheel freezes integrator (no runaway windup against wall)
+    pi.reset();
+    const int8_t s1 = pi.step_channel(50, 0, 10, true, true, true);
+    int8_t s_after = s1;
+    for (int i = 0; i < 100; i++) {
+      s_after = pi.step_channel(50, 0, 10, true, true, true);
+    }
+    assert(s_after == s1);
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 14 SUITES PASSED\n");
   return 0;
 }

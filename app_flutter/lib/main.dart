@@ -175,6 +175,20 @@ class _AutoHudTab extends StatelessWidget {
                 ),
               ),
             ),
+            if (ctrl.hasWheelEncoders)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Center(
+                  child: Text(
+                    'ODO ${ctrl.odometryDistanceM.toStringAsFixed(1)} m • ${ctrl.odometrySpeedMps.toStringAsFixed(2)} m/s',
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
             if (ctrl.fsm.faultReason != FaultReason.none)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

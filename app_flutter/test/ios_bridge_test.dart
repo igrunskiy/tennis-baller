@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tennisbot_app/services/bot_controller.dart';
@@ -134,4 +136,40 @@ void main() {
 
     expect(calls.map((c) => c.method).toList(), ['connect', 'sendCmd', 'disconnect']);
   });
+
+  test('BotController integrates 12-byte V10 v3.2 TELEM into live WheelOdometryFusion', () async {
+    final transport = _EncMockTransport();
+    final ctrl = BotController(transport: transport);
+    addTearDown(ctrl.dispose);
+
+    expect(ctrl.hasWheelEncoders, isFalse);
+    transport.emit(const TelemPacket(
+      vbatMv: 19400,
+      switchMask: 0,
+      ballCount: 0,
+      statusFlags: 0,
+      seq: 1,
+      leftEncTicksDelta: 374,
+      rightEncTicksDelta: 374,
+    ));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(ctrl.hasWheelEncoders, isTrue);
+    expect(ctrl.odometryDistanceM, closeTo(0.31416, 1e-4));
+  });
+}
+
+class _EncMockTransport extends MockBotTransport {
+  final _ctrl = StreamController<TelemPacket>.broadcast();
+
+  @override
+  Stream<TelemPacket> get telemetryStream => _ctrl.stream;
+
+  void emit(TelemPacket pkt) => _ctrl.add(pkt);
+
+  @override
+  void dispose() {
+    _ctrl.close();
+    super.dispose();
+  }
 }

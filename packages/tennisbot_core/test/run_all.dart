@@ -829,6 +829,116 @@ void main() {
         'near-net intake throttled to 50% (got $netDrawOrChaseIntake)');
   });
 
+  test('V10-Low-Fixed v3.2 12-byte BLE TELEM & WheelOdometryFusion (R11)', () {
+    // 1. 6-byte and 8-byte legacy fallback leave encoder deltas null
+    const legacy6 = TelemPacket(
+      vbatMv: 11900,
+      switchMask: 0,
+      ballCount: 2,
+      statusFlags: 0,
+      seq: 1,
+    );
+    final b6 = legacy6.encode();
+    expect(b6.length == 6, 'legacy 6B TELEM length == 6');
+    final d6 = TelemPacket.decode(b6);
+    expect(!d6.hasEncoders && d6.leftEncTicksDelta == null && d6.rightEncTicksDelta == null,
+        'legacy 6B TELEM has null encoder deltas');
+
+    const legacy8 = TelemPacket(
+      vbatMv: 12800,
+      switchMask: 0,
+      ballCount: 4,
+      statusFlags: 0,
+      seq: 2,
+      tofLeftCm: 45,
+      tofRightCm: 47,
+    );
+    final b8 = legacy8.encode();
+    expect(b8.length == 8, 'legacy 8B TELEM length == 8');
+    final d8 = TelemPacket.decode(b8);
+    expect(!d8.hasEncoders && d8.tofLeftCm == 45 && d8.tofRightCm == 47,
+        'legacy 8B TELEM preserves ToF with null encoder deltas');
+
+    // 2. 12-byte Day-1 MVP packet (no ToF, signed negative + positive int16_le ticks)
+    const mvp12 = TelemPacket(
+      vbatMv: 19350,
+      switchMask: BleSpec.swRadarClose,
+      ballCount: 0,
+      statusFlags: BleSpec.statusResetEpochAck,
+      seq: 7,
+      leftEncTicksDelta: -145,
+      rightEncTicksDelta: 210,
+    );
+    final b12 = mvp12.encode();
+    expect(b12.length == 12, 'V10 v3.2 TELEM length == 12');
+    final d12 = TelemPacket.decode(b12);
+    expect(d12.vbatMv == 19350 && d12.radarClose, '12B header round-trips');
+    expect(d12.tofLeftCm == null && d12.tofRightCm == null,
+        'Day-1 MVP absent ToF decodes as null');
+    expect(d12.hasEncoders && d12.leftEncTicksDelta == -145 && d12.rightEncTicksDelta == 210,
+        '12B signed int16_le encoder deltas round-trip');
+
+    // 3. WheelOdometryFusion: graceful legacy fallback, straight drive, in-place pivot, and AR/gyro fusion
+    final odo = WheelOdometryFusion();
+    final legacyDelta = odo.integrateTelem(d6, dtS: 0.25);
+    expect(!legacyDelta.valid && !odo.hasEncoderLock && odo.totalDistanceM == 0.0,
+        'legacy 6B TELEM leaves WheelOdometryFusion inactive');
+
+    // Straight forward 1 full wheel rev (374 ticks * 0.84 mm = 0.31416 m) in 0.50 s
+    final fwdDelta = odo.integrateTelem(
+      const TelemPacket(
+        vbatMv: 19300,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: 8,
+        leftEncTicksDelta: 374,
+        rightEncTicksDelta: 374,
+      ),
+      dtS: 0.50,
+    );
+    expect(fwdDelta.valid && odo.hasEncoderLock, '12B TELEM locks encoder odometry');
+    expect((odo.pose.xM - 0.31416).abs() < 1e-4 && odo.pose.yM.abs() < 1e-6,
+        'straight 1-rev odometry x=${odo.pose.xM}');
+    expect((fwdDelta.speedMps - 0.62832).abs() < 1e-3,
+        'speedMps=${fwdDelta.speedMps} matches 0.628 m/s');
+
+    // Pure CCW pivot: left -100 ticks, right +100 ticks -> ds == 0, dth = 200*0.00084/0.376 = +0.4468 rad
+    final pivDelta = odo.integrateTelem(
+      const TelemPacket(
+        vbatMv: 19300,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: 9,
+        leftEncTicksDelta: -100,
+        rightEncTicksDelta: 100,
+      ),
+      dtS: 0.25,
+    );
+    expect(pivDelta.linearDispM.abs() < 1e-9, 'pure pivot has zero linear disp');
+    expect((pivDelta.dThetaRad - (200 * 0.00084 / 0.376)).abs() < 1e-4,
+        'pure pivot yaw=${pivDelta.dThetaRad}');
+
+    // Gyro/ARKit yaw fusion overrides clay wheel-slip heading drift
+    final odoFused = WheelOdometryFusion();
+    final slipStep = odoFused.integrateTelem(
+      const TelemPacket(
+        vbatMv: 12800,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: 10,
+        leftEncTicksDelta: 100,
+        rightEncTicksDelta: 150, // clay slip suggests +0.1117 rad turn
+      ),
+      dtS: 0.25,
+      gyroDthRad: 0.0, // gyro proves robot drove straight
+    );
+    expect(slipStep.dThetaRad.abs() < 0.02,
+        'gyro heading fusion suppresses clay wheel-slip yaw (got ${slipStep.dThetaRad})');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }
