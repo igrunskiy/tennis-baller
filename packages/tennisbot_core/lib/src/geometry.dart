@@ -67,6 +67,24 @@ class CameraPose {
     this.wallWiperHalfWidthM = 0.198,
   });
 
+  /// Next-generation TennisBot V10-Low-Fixed (flat 4 mm Dibond deck, +18 mm floating REV 4" 30A
+  /// flap roller, 75 mm sill, native 12.8V LiFePO4) CAD camera pose
+  /// (sourced from protocol/hardware_v10_low.json v3.0):
+  /// Centered lens at CAD (135.0, 0.0, 445.0) mm @ -15.0 deg, ±0.202 m staggered HDPE bow,
+  /// intake_forward_offset_m = 0.127 m, ramp_lip_forward_offset_m = 0.110 m, lateral = 0.000 m.
+  const CameraPose.v10Low({
+    this.mountHeightM = 0.445,
+    this.nominalPitchDownDeg = 15.0,
+    this.pitchToleranceDeg = 3.0,
+    this.hfovDeg = 106.0,
+    this.vfovDeg = 86.0,
+    this.intakeForwardOffsetM = 0.127,
+    this.rampLipForwardOffsetM = 0.110,
+    this.intakeLateralOffsetM = 0.0,
+    this.funnelHalfWidthM = 0.202,
+    this.wallWiperHalfWidthM = 0.202,
+  });
+
   /// Legacy TennisBot V8.7-W CAD camera pose (kept for backward compatibility):
   /// LandscapeRight 0.5x lens at CAD (143.8, +52.0, 437.3) mm @ -15.0 deg, ±0.202 m ski.
   const CameraPose.v87w({

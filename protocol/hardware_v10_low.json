@@ -1,0 +1,257 @@
+{
+  "schema_version": 3.0,
+  "profile_id": "v10_low_fixed",
+  "display_name": "TennisBot V10-Low-Fixed (Flat Dibond Deck, +18mm Floating REV 4\" 30A Flap Roll, 75mm Sill, Native 12.8V LiFePO4)",
+  "status": "stress_tested_pre_stl_freeze",
+  "cad_frame_convention": {
+    "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.115 m)",
+    "axes": "+X forward, +Y left (CAD left-positive), +Z up",
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; lens is centered at Y=0.0 mm so intake_lateral_offset_m = 0.000 m in both conventions."
+  },
+  "changelog_vs_v9_v2_2": [
+    "SINGLE-AXIS FLOATING REV 4\" 30A FLAP ROLLER (DELETES 59° DUAL-600-2GT BELT TOWER): replaces ~80-part toothed-belt elevator with 1x horizontal 1/2\" hex shaft carrying 6x staggered REV 4\" soft 30A TPR 2-flap wheels (REV-21-2704-PK4, Ø102 mm, 76 mm wide) on +18 mm spring-loaded floating pivot arms (~12 N preload) driven by 1x JGB37-520 12V 370-400 RPM (0.52 Nm @ 2.0 A, DRV8871). Monte Carlo verified: 100% dry & wet, 92-94% flat/bald, double-ball bridge jam cut 6.4x (24% -> 3.6%), debris auto-reverse clear 98.8-99.4%!",
+    "UNDERSLUNG 22 mm FLAT 4 mm DIBOND/ACM DECK + 18° / 75 mm LOW SILL: deletes 8-cut ExoRail-19 spaceframe; drops intake sill 210.5 mm -> 75 mm (-42% lift energy), cutting roller speed to 360 RPM cruise / 180 RPM (50% PWM) radar-net throttle + soft 240 mm rear black mesh catch hood (100% retention). Keeps 35 mm 45° rear deck chamfers (R_rear=217.1 mm), Ø50 mm shrouded PU casters in +36 mm top-hat pockets, and countersunk underside M4 screws.",
+    "OUTBOARD WHEELS + WHEEL-ARCH STEPPED BASKET + INBOARD 12.8V LiFePO4: Ø100x24 mm drive wheels outboard at Y=±200 mm (track 376 mm) with two 52x65x45 mm bottom wheel-arch notches in the 300x355x128 mm wire basket (13.33 L / 51 balls, 80% rear drive weight / 17.6 N clay traction). Native 12.8V 6Ah LiFePO4 pack sits transversely INBOARD at X=-280..-215 mm (Y <= ±75.5 mm, zero side overhang, deletes 12V/10A motor buck!).",
+    "STRESS-TESTED SENSORS & COOLING RETAINED (ZERO REGRESSIONS): keeps 2x toed-in (±2°) VL53L1X ToF on Wire1 (prevents 48.9% center net-strap chew & restores 100% 90° corner escape), keeps 1x sill-crest break-beam IR counter (prevents ±21 ball INA219 drift; INA219 reserved for >=1800 mA jam/auto-reverse), keeps HLK-LD2410C 24 GHz radar inside brow, and keeps 5015 5V blower + reflective Al visor with NEW 35 mm side sun skirts (blocks <49° sun & eliminates 35-40°C thermal shutdown).",
+    "FIRMWARE BATTERY AUTO-DETECT FIX FOR 12.8V LiFePO4: raises 18V-pack boot threshold from 13.5 V -> 15.2 V so freshly charged 4S LiFePO4 (13.6-14.6 V) never false-trips 18V LVC (15.5 V)!"
+  ],
+  "sim_hardware_variant": {
+    "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
+    "name": "V10-Low-Fixed",
+    "axle_cad_x_m": -0.115,
+    "outrigger_front_x_m": 0.205,
+    "outrigger_half_y_m": 0.065,
+    "wheel_half_y_m": 0.200,
+    "wheel_radius_m": 0.050,
+    "wheel_width_m": 0.024,
+    "track_width_m": 0.376,
+    "pod_rear_x_m": -0.285,
+    "pod_half_y_m": 0.170,
+    "rear_chamfer_m": 0.035,
+    "rear_bulkhead_x_m": -0.280,
+    "cheek_front_x_m": 0.272,
+    "cheek_half_y_m": 0.065,
+    "p1_x_m": 0.262,
+    "p1_z_m": 0.078,
+    "p2_x_m": 0.039,
+    "p2_z_m": 0.075,
+    "flap_r_m": 0.051,
+    "ramp_lip_x_m": 0.245,
+    "ramp_lip_z_m": 0.008,
+    "ramp_crest_x_m": 0.039,
+    "ramp_crest_z_m": 0.075,
+    "wing_root_x_m": 0.205,
+    "wing_root_half_y_m": 0.051,
+    "wing_left_tip_m": [0.2371, 0.2020],
+    "wing_right_tip_m": [0.2754, -0.2020],
+    "wing_effective_sweep_half_y_m": 0.202,
+    "kw11_x_m": 0.199,
+    "kw11_half_y_m": 0.061,
+    "closed_bow_bumper": true,
+    "net_deflector_brow": true,
+    "brow_front_x_m": 0.316,
+    "brow_front_half_y_m": 0.020,
+    "brow_z_range_m": [0.068, 0.132],
+    "edge_wiper_extension_m": 0.0,
+    "deck_taper_pts_cad_m": [
+      [-0.285,  0.135],
+      [-0.250,  0.170],
+      [ 0.110,  0.170],
+      [ 0.110,  0.065],
+      [ 0.272,  0.065],
+      [ 0.316,  0.020],
+      [ 0.316, -0.020],
+      [ 0.272, -0.065],
+      [ 0.110, -0.065],
+      [ 0.110, -0.170],
+      [-0.250, -0.170],
+      [-0.285, -0.135]
+    ]
+  },
+  "mass_and_inertia": {
+    "dry_mass_kg": 3.05,
+    "ball_mass_kg": 0.058,
+    "basket_capacity_balls": 51,
+    "basket_nominal_target_balls": 50,
+    "full_50_ball_mass_kg": 5.95,
+    "cg_dry_cad_m": [-0.088, 0.000, 0.078],
+    "cg_full_50_cad_m": [-0.095, 0.000, 0.092],
+    "rear_drive_weight_fraction": 0.80,
+    "iz_dry_kg_m2": 0.062,
+    "iz_full_50_kg_m2": 0.110,
+    "static_rear_tip_margin_deg": 48.0,
+    "static_front_tip_margin_deg": 46.0,
+    "basket_envelope_cad_m": {
+      "x_min": -0.280,
+      "x_max": 0.039,
+      "y_min": -0.150,
+      "y_max": 0.150,
+      "z_min": 0.026,
+      "z_max": 0.154,
+      "rear_mesh_catch_hood_z_max_m": 0.240,
+      "wheel_arch_notch_mm": [52, 65, 45],
+      "volume_l": 13.33,
+      "removal_mode": "manual_lift_out_top_handle",
+      "basket_lift_present": false
+    }
+  },
+  "structure_and_print": {
+    "frame_profile": "4 mm matte-black Dibond/ACM flat deck (340 x 520 mm overall, 35 mm 45-deg rear chamfers, countersunk M4 underside fasteners)",
+    "deck_z_range_m": [0.022, 0.026],
+    "ground_clearance_m": 0.022,
+    "mast_profile": "1x slim vertical anodized Al tube at X=+105 mm, Y=0 mm (to Z=345 mm)",
+    "estimated_unique_stls": 8,
+    "estimated_dark_asa_g": 360,
+    "estimated_x1c_plates": 2,
+    "estimated_print_hours_06mm": 7.0,
+    "estimated_assembly_min": 40
+  },
+  "drivetrain_and_mobility": {
+    "drive_motors": "2x JGB37-520 12V DC gearmotor (outboard wheels Y=±200 mm, motors inboard Y=±106..±176 mm inside wheel-arch shrouds)",
+    "motor_driver": "Cytron MDD3A (dual 3A continuous / 5A peak, native 12.8V LiFePO4 bus)",
+    "no_load_rpm_range": [135, 150],
+    "max_linear_speed_mps": 0.74,
+    "cruise_speed_mps": 0.59,
+    "slow_approach_speed_mps": 0.22,
+    "max_yaw_rate_radps": 3.94,
+    "stall_torque_per_wheel_nm": 1.35,
+    "max_drive_traction_n": 18.0,
+    "clay_drive_traction_n": 17.6,
+    "casters": {
+      "count": 2,
+      "type": "Shrouded Ø50x18 mm matte PU swivel casters ($7/pr, 608-2RS hub) recessed in +36 mm ASA top-hat pockets above 22 mm deck",
+      "cad_xy_m": [[0.105, 0.100], [0.105, -0.100]],
+      "oah_m": 0.062,
+      "swivel_radius_m": 0.036,
+      "asa_yoke_shroud": true,
+      "ground_clearance_under_frame_m": 0.022
+    },
+    "court_friction_mu": {
+      "acrylic_hard_dry": 0.75,
+      "acrylic_hard_wet": 0.45,
+      "har_tru_clay": 0.38,
+      "artificial_grass": 0.55
+    }
+  },
+  "intake_and_blades": {
+    "architecture": "single_axis_floating_flap_roller",
+    "roller_part": "6x staggered REV ION 4\" Soft 30A TPR 2-Flap Wheels (REV-21-2704-PK4) on 1/2\" hex shaft (76 mm wide, 60 deg phase stagger)",
+    "roller_od_m": 0.102,
+    "roller_floating_travel_m": 0.018,
+    "roller_floating_preload_n": 12.0,
+    "ramp_angle_deg": 18.0,
+    "ramp_length_m": 0.217,
+    "sill_height_m": 0.075,
+    "chute_inner_width_m": 0.086,
+    "nominal_gap_ramp_to_roller_m": 0.054,
+    "rear_mesh_catch_hood_height_m": 0.240,
+    "intake_motor": "1x JGB37-520 12V 370-400 RPM (0.52 Nm @ 2.0 A)",
+    "intake_driver": "DRV8871 (2.0 A hardware current limit)",
+    "roller_rpm_cruise": 360,
+    "roller_rpm_net_throttle": 180,
+    "roller_net_throttle_pwm_pct": 50,
+    "roller_tip_speed_cruise_mps": 1.92,
+    "ball_transit_time_s": 0.22,
+    "breakaway_blades": {
+      "material": "1.5-2.0 mm closed-loop flexible HDPE/UHMW teardrop sliding-tail bow",
+      "height_m": 0.052,
+      "z_range_m": [0.004, 0.056],
+      "length_m": {"left": 0.1544, "right": 0.1666},
+      "stagger_base_angle_from_y_deg": {"left": 12.0, "right": 25.0},
+      "singulator_lead_m": 0.0383,
+      "blade_friction_mu_fence": 0.15,
+      "hinge_mechanism": "closed_loop_sliding_tail_teardrop_bow (anchored @ X=205 mm, blunt R>=25 mm nose, trailing ribbon slides in front rail guide slot)",
+      "max_tuck_deg": 65.0,
+      "spring_preload_nm": 0.07,
+      "spring_stiffness_nm_per_rad": 0.18,
+      "kw11_trigger_tuck_deg": 24.0,
+      "tip_deflection_force_at_15deg_n": 0.92
+    }
+  },
+  "camera_and_sensors": {
+    "camera_pose_v10_low": {
+      "lens_cad_mm": [135.0, 0.0, 445.0],
+      "mount_height_m": 0.445,
+      "pitch_down_deg": 15.0,
+      "pitch_detent_options_deg": [5.0, 0.0, -15.0, -21.0],
+      "intake_forward_offset_m": 0.127,
+      "ramp_lip_forward_offset_m": 0.110,
+      "funnel_half_width_m": 0.202,
+      "wall_wiper_half_width_m": 0.202,
+      "intake_lateral_offset_m": 0.000,
+      "hfov_deg": 106.0,
+      "vfov_deg": 86.0,
+      "near_ground_blind_dist_from_lens_m": 0.372,
+      "near_ground_blind_dist_from_p1_m": 0.245,
+      "matches_dart_preset": "CameraPose.v10Low()"
+    },
+    "front_tof": {
+      "part": "2x VL53L1X (dedicated Wire1 I2C bus: 0x30 left / 0x31 right, 4x4 SPAD 15 deg ROI, isolated from INA219)",
+      "count": 2,
+      "pose_cad_mm": [262.0, 0.0, 108.0],
+      "poses_cad_mm": [[262.0, 36.0, 108.0], [262.0, -36.0, 108.0]],
+      "yaw_deg": 2.0,
+      "yaws_deg": [-2.0, 2.0],
+      "yaw_note": "Slight 2-deg inward toe-in closes center net-strap blind tunnel (kills 48.9% chew risk) while preserving 100% 90-deg corner L/R differential.",
+      "fov_deg": 15.0,
+      "range_m": [0.04, 1.30],
+      "outdoor_sun_range_m": 0.95,
+      "sun_shade_recess_mm": 5.0,
+      "rate_hz": 20
+    },
+    "front_radar": {
+      "part": "HLK-LD2410C 24 GHz mmWave (tucked flush inside 2.0 mm ASA brow fairing, UART2 + GPIO 13 digital OUT clamp)",
+      "pose_cad_mm": [308.0, 0.0, 102.0],
+      "yaw_deg": 0.0,
+      "fov_deg": 120.0,
+      "net_and_fence_detect_range_m": [0.15, 1.50],
+      "hw_veto_range_m": 0.60,
+      "telem_switch_bit": 16
+    },
+    "bumper_switches": {
+      "part": "2x KW11-3Z microswitch (NC fail-safe)",
+      "actuation": "closed-loop bow striker triggers at >= 24 deg deflection on both L (12 deg) and R (25 deg) sides",
+      "telem_switch_bits": {"left_arm": 1, "right_arm": 2}
+    },
+    "throat_ir_counter": {
+      "location": "across 75 mm sill crest (X=39 mm, Z=95 mm)",
+      "ball_pulse_ms_range": [45, 110],
+      "debounce_ms": 180,
+      "leaf_foul_timeout_s": 2.5,
+      "telem_switch_bit": 4,
+      "note": "Mandatory $1.50 IR beam for accurate 50-ball counting (INA219-only counting drifts +/-21 balls); INA219 is dedicated to >=1800 mA jam/auto-reverse."
+    },
+    "basket_interlock": {
+      "present": false,
+      "telem_switch_bit_deprecated": 8,
+      "note": "No basket lift / kickstand in V10-Low-Fixed; firmware treats bit 3 as always-closed (0)."
+    }
+  },
+  "power_and_thermal": {
+    "battery_primary": "12.8V 6Ah 4S LiFePO4 (151x65x94 mm, 0.85 kg, centered transversely INBOARD at X=-280..-215 mm, Y<=±75.5 mm) + 15 A blade fuse",
+    "battery_voltage_range_v": [10.8, 14.6],
+    "lvc_cutoff_mv": 10800,
+    "lvc_recover_mv": 11400,
+    "pack_18v_autodetect_threshold_mv": 15200,
+    "regulators": {
+      "motor_bus": "Direct native 12.8V LiFePO4 bus (DELETES external 12V/10A buck!)",
+      "logic_bus": "5V / 3A buck (ESP32 + 5015 blower + sensors)"
+    },
+    "current_budget_a_at_12_8v": {
+      "idle_electronics_plus_blower": 0.45,
+      "cruise_drive_plus_intake": 2.15,
+      "wet_ball_pickup_peak": 3.85,
+      "hard_stall_drv8871_clamped": 6.20
+    },
+    "safety_thresholds": {
+      "intake_stall_ma": 1800,
+      "ir_foul_max_ma": 1200,
+      "drive_bump_ma": 5500,
+      "watchdog_ms": 250
+    },
+    "phone_parasol": {
+      "construction": "Dark ASA vented cradle + reflective Al flashing roof (174x98 mm) + 35 mm side sun skirts (blocks <49 deg sun) + 5015 5V blower",
+      "estimated_ambient_operating_max_c": 42.0
+    }
+  }
+}

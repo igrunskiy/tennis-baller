@@ -1,12 +1,12 @@
-# TennisBot — Working Memory
+# Working Memory — TennisBot Hardware Thread
 
-## Current Status (2026-12-10 19:15 PST)
-- **Active Architecture:** **TennisBot V9-Compact-Peak (`protocol/hardware_v9_apex_peak.json` v2.2)** — converged 3-agent Net/Wall Hill-Climb + Structural Simplification + Anti-Stuck Red-Team winner.
-- **Verified Gains (`v2.1 → v2.2`):**
-  - **Physics (`122` balls + net + fence):** `120/122 → 122/122 (100%)`, `-22.7%` clear time (`308.3 → 238.2 s`), `-19.3%` passes (`114 → 92`), `0` net snags (was `5`), `0` reverse chain-link catches (was `3`), `0` push-under (was `2`), `0` jams, `+17–21 mm` 90° corner margin (`2×`), `R_rear = 210.4 mm` (`-47.7 mm`).
-  - **Build Simplification:** `8` Al cuts (`2.20 m` → ONE 8-ft Home Depot stick!), `~12` STLs, `~520 g` Dark ASA, `3` X1C plates (`~10 h`, down from `17.2 h`!), `~2.95 kg` dry mass (`-550 g`), `~55 min` assembly.
-  - **Key Anti-Stuck Upgrades:** `59.0°` ramp, closed-loop `1.5–2 mm` HDPE sliding-tail teardrop bow (deletes springs/pins/bollards), `323.5 mm` net-proof brow (`+3.3 mm` stand-off ahead of P1 flaps, `+18.6 mm` corner margin, `0` fence jams), `2°` toed-in `2× VL53L1X`, **shrouded `Ø50 mm` matte PU swivel casters (`$7/pr`, ASA yoke wrap skirt)**, `AXLE_X = -118 mm` (`4×` wheelie margin), `32 mm` rear chamfers.
-- **Pushed to `origin/main`:** `140/140` on software's new zero-oracle suite (`14caac0`), `122/122` (`237.1 s`), `8/8` fence (`0` jams), `4/4` billowing net (`0` snags/swallows), `14/14` unit tests OK.
-- **Uncommitted Local Draft CAD (Paused per User):** `cad/v9_apex_peak.scad` & STLs stay local & paused until software team confirms v2.2 and user approves final STL build!
-- **Renders Fixed (`23:18 PST`):** Both 2-angle spec-exact Nano Banana court photos (Front-Left 3/4 + Rear-Right 3/4, compact `< 200 KB` inline viewer) AND WebGL2 driving animation updated to shrouded `Ø50 mm` PU swivel casters, smooth Bezier teardrop bows, connected iPhone cradle, and overhead silver Al-foil parasol.
-- **ADHD Override Active:** 30-min extension ends at **`23:30 PST` (`11:30 PM` hard stop)**.
+- **Last Updated:** `2026-12-13 18:03 PST`
+- **Active Candidate Profile:** **`TennisBot V10-Low-Fixed`** (`protocol/hardware_v10_low.json`, `schema_version: 3.0`, `profile_id: "v10_low_fixed"`)
+  - **Core Architecture:** Underslung `4 mm` matte-black Dibond/ACM deck (`22 mm` clearance, `35 mm` rear chamfers `R_rear = 217.1 mm`), **`+18 mm` spring-floating `REV 4" 30A` flap roller** (`6× REV-21-2704-PK4`, `1/2"` hex shaft) + **`18°` ramp / `75 mm` sill** + **`JGB37-520` `370–400 RPM`** + `240 mm` rear black mesh catch hood, outboard `Ø100 mm` PU wheels (`±200 mm`) + wheel-arch notched `51`-ball wire basket (`80%` rear drive traction), centered inboard `12.8V 6Ah LiFePO4` (no `10 A` buck), shrouded `Ø50 mm` PU casters in `+36 mm` top-hat pockets.
+  - **Mandatory Stress-Tested Retentions:** `2× VL53L1X` ToF (`±2°` toe-in), `HLK-LD2410C` 24 GHz radar, `2× KW11-3Z` closed-loop teardrop bows (`38.3 mm` stagger, `±202 mm`), `1×` sill-crest IR ball counter (`INA219` reserved for `≥1800 mA` jam/auto-reverse), `5015` 5V phone blower + reflective Al visor with `35 mm` side sun skirts.
+- **Synced to Software (`origin/main`, Round 9):**
+  - `protocol/hardware_v10_low.json` (`v3.0`) + registered in `protocol/tennisbot_spec.json` (`v9` preserved untouched).
+  - `firmware/include/tennisbot_safety.h` & `test_safety.cpp`: Fixed `4S 12.8V LiFePO4` boot auto-detect (`>15.2 V` = 18V, `>12.75 V` = LiFePO4 `10.8/11.4 V`, `<=12.75 V` = 3S LiPo `9.9/10.5 V`).
+  - `packages/tennisbot_core/lib/src/geometry.dart` & `run_all.dart`: Added `CameraPose.v10Low()`.
+  - `memory/handoffs/2026-12-13-hardware-v10-low-to-app.md`: Full Round 9 handoff requesting `50%` PWM net-approach throttle & multi-seed check.
+- **STLs:** Paused per user (`"Do not waste time building 3d print files until final version is approved"`). Do NOT export/commit STLs until user explicitly approves `"Freeze & Build STLs"`.

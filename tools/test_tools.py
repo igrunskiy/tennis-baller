@@ -428,6 +428,56 @@ class TestTools(unittest.TestCase):
         self.assertEqual(r_n1.net_snags, 0)
         self.assertTrue(r_n1.rejected_outside)
 
+    def test_v10_low_json_contract_and_physics(self):
+        import json
+        import sim_edge_physics as sep
+        import sim_v9_apex_peak as sv9
+
+        v10_path = ROOT / "protocol" / "hardware_v10_low.json"
+        raw = json.loads(v10_path.read_text(encoding="utf-8"))
+        self.assertAlmostEqual(float(raw["schema_version"]), 3.0, places=2)
+        self.assertEqual(raw["profile_id"], "v10_low_fixed")
+        self.assertIn("MDD3A", raw["drivetrain_and_mobility"]["motor_driver"])
+        self.assertEqual(int(raw["camera_and_sensors"]["front_tof"]["count"]), 2)
+        self.assertEqual(int(raw["power_and_thermal"]["pack_18v_autodetect_threshold_mv"]), 15200)
+
+        v10 = sep.load_hardware_variant_json(v10_path)
+        self.assertEqual(v10.name, "V10-Low-Fixed")
+        g = sep.analyze_static_geometry(v10)
+        self.assertGreater(g["corner_margin_mm"], 0.0)
+        self.assertLessEqual(g["parallel_wall_miss_mm"], 0.0)
+        self.assertTrue(g["kw11_triggers_on_wall"])
+        self.assertFalse(g["net_wing_snag_risk"])
+        self.assertFalse(g["net_belt_swallow_risk"])
+        self.assertLessEqual(g["rear_swing_r_mm"], 220.0)
+
+        orig_json = sv9.V9_JSON
+        sv9._load_v9_contract.cache_clear()
+        sv9.V9_JSON = v10_path
+        try:
+            for full in (False, True):
+                r_w1 = sv9.run_v9_trial("W1_fence_line4", 65, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+                self.assertEqual(r_w1.picked, 4, f"V10 W1 failed (full={full}): {r_w1}")
+                self.assertEqual(r_w1.passes, 1)
+                self.assertEqual(r_w1.wall_bumps, 0)
+                r_c = sv9.run_v9_trial("W2_corner_pile4", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+                self.assertEqual(r_c.picked, 4, f"V10 W2 failed (full={full}): {r_c}")
+                r_p = sv9.run_v9_trial("W3_corner_post3", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+                self.assertEqual(r_p.picked, 3, f"V10 W3 failed (full={full}): {r_p}")
+                r_g = sv9.run_v9_trial("W4_fence_gap3", 25, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+                self.assertEqual(r_g.picked, 3, f"V10 W4 failed (full={full}): {r_g}")
+                self.assertEqual(r_g.pushed_under, 0)
+            r_w5 = sv9.run_v9_trial("W5_outside_fence", 0, full_load=False, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+            self.assertTrue(r_w5.rejected_outside)
+            self.assertEqual(r_w5.wall_bumps, 0)
+            r_n1 = sv9.run_v9_trial("N1_net_stealth", 20, full_load=False, apply_pre_stl_fixes=False, dual_tof_l1x=True)
+            self.assertEqual(r_n1.picked, 1)
+            self.assertEqual(r_n1.net_snags, 0)
+            self.assertTrue(r_n1.rejected_outside)
+        finally:
+            sv9.V9_JSON = orig_json
+            sv9._load_v9_contract.cache_clear()
+
 
 if __name__ == "__main__":
     unittest.main()

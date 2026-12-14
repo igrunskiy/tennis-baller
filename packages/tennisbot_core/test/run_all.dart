@@ -741,6 +741,19 @@ void main() {
     expect(returnedScan, 'returns cleanly to scan after step-out');
   });
 
+  test('CameraPose.v10Low matches protocol/hardware_v10_low.json v3.0', () {
+    const pose = CameraPose.v10Low();
+    expect((pose.mountHeightM - 0.445).abs() < 1e-6, 'v10Low mountHeightM');
+    expect((pose.intakeForwardOffsetM - 0.127).abs() < 1e-6, 'v10Low intakeForwardOffsetM');
+    expect((pose.rampLipForwardOffsetM - 0.110).abs() < 1e-6, 'v10Low rampLipForwardOffsetM');
+    expect(pose.intakeLateralOffsetM == 0.0, 'v10Low centered lens');
+    expect((pose.funnelHalfWidthM - 0.202).abs() < 1e-6, 'v10Low funnelHalfWidthM');
+    final geom = CourtGeometry(pose);
+    final pt = geom.projectToGround(0.5, 0.70, const ImuAttitude(pitchDownDeg: 15.0));
+    expect(pt != null && pt.lateralM.abs() < 1e-6 && pt.forwardFromIntakeM > 0.3,
+        'v10Low centered projection valid');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

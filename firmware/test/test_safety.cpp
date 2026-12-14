@@ -350,6 +350,35 @@ int main() {
            kLd2410CmdSetVeto060m[16] == 0x03);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 11 SUITES PASSED\n");
+  // 12. V10-Low-Fixed 4S 12.8V LiFePO4 auto-detect (13.6-14.6 V full charge must NOT trip 18V LVC!)
+  {
+    SafetyController sc_lfp(false, kV9BasketCapacity);
+    sc_lfp.configure_battery_pack(14200);
+    assert(!sc_lfp.is_18v_pack());
+    assert(sc_lfp.is_lifepo4_pack());
+    assert(sc_lfp.batt_cutoff_mv() == 10800 && sc_lfp.batt_recover_mv() == 11400);
+    // Nominal 12.8 V runs cleanly without false LVC
+    for (uint32_t t = 1000; t <= 2400; t += 200) {
+      send_cmd(sc_lfp, 60, 60, 100, kCmdFlagAutoUnjamEn, t);
+      auto m_ok = sc_lfp.step(t, 12800, 0);
+      assert(m_ok.intake_pct == 100);
+      if (t > 1000) assert(m_ok.left_pct > 0);
+    }
+    assert((sc_lfp.build_telemetry().status_flags & kStatusLowBattLatched) == 0);
+    // Sustained >1000 ms sag < 10.8 V trips & latches until >= 11.4 V
+    for (uint32_t t = 2600; t <= 3800; t += 200) {
+      send_cmd(sc_lfp, 60, 60, 100, kCmdFlagAutoUnjamEn, t);
+      sc_lfp.step(t, 10600, 0);
+    }
+    assert(sc_lfp.step(3850, 10600, 0).left_pct == 0);
+    assert((sc_lfp.build_telemetry().status_flags & kStatusLowBattLatched) != 0);
+    send_cmd(sc_lfp, 60, 60, 100, kCmdFlagAutoUnjamEn, 4000);
+    assert(sc_lfp.step(4000, 11100, 0).left_pct == 0);
+    send_cmd(sc_lfp, 60, 60, 100, kCmdFlagAutoUnjamEn, 4200);
+    assert(sc_lfp.step(4200, 11500, 0).left_pct > 0);
+    assert((sc_lfp.build_telemetry().status_flags & kStatusLowBattLatched) == 0);
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 12 SUITES PASSED\n");
   return 0;
 }

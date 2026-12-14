@@ -277,7 +277,7 @@ void setup() {
     pwm_init(pins[ch], ch);
   }
 
-  // Boot-time 18V / 3S pack auto-detection (82k/10k divider -> 15.5V/16.5V vs 9.9V/10.5V LVC)
+  // Boot-time 18V / 4S 12.8V LiFePO4 / 3S LiPo pack auto-detection (82k/10k divider: >15.2V=18V, >12.75V=LiFePO4 10.8/11.4V, else 3S 9.9/10.5V)
   g_safety.configure_battery_pack(read_vbat_mv());
 
   init_ld2410c_radar();

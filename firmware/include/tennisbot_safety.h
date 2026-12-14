@@ -53,24 +53,34 @@ class SafetyController {
                             uint8_t basket_capacity = kDefaultBasketCapacity)
       : usb_bench_mode_(usb_bench_mode), basket_capacity_(basket_capacity) {}
 
-  /// Boot-time pack auto-detection (V9-Compact-Peak universal XT60: 18V tool pack OR 3S LiPo).
-  /// Call once at boot with an averaged VBAT reading: > 13.5 V selects 18V pack LVC (15.5 V / 16.5 V);
-  /// otherwise keeps 3S LiPo LVC (9.9 V / 10.5 V).
+  /// Boot-time universal pack auto-detection (18V tool pack, 4S 12.8V LiFePO4, or 3S LiPo).
+  /// Call once at boot with an averaged VBAT reading:
+  ///   > 15.20 V -> 5S 18V tool pack LVC (15.5 V / 16.5 V)
+  ///   > 12.75 V -> 4S 12.8V LiFePO4 LVC (10.8 V / 11.4 V; safe for 13.6-14.6 V full charge!)
+  ///   <=12.75 V -> 3S LiPo LVC (9.9 V / 10.5 V)
   void configure_battery_pack(uint16_t boot_vbat_mv) {
-    if (boot_vbat_mv > 13500) {
+    if (boot_vbat_mv > 15200) {
       batt_cutoff_mv_ = 15500;
       batt_recover_mv_ = 16500;
       is_18v_pack_ = true;
+      is_lifepo4_pack_ = false;
+    } else if (boot_vbat_mv > 12750) {
+      batt_cutoff_mv_ = 10800;
+      batt_recover_mv_ = 11400;
+      is_18v_pack_ = false;
+      is_lifepo4_pack_ = true;
     } else {
       batt_cutoff_mv_ = kBatteryCutoffMv;
       batt_recover_mv_ = kBatteryRecoverMv;
       is_18v_pack_ = false;
+      is_lifepo4_pack_ = false;
     }
   }
 
   uint16_t batt_cutoff_mv() const { return batt_cutoff_mv_; }
   uint16_t batt_recover_mv() const { return batt_recover_mv_; }
   bool is_18v_pack() const { return is_18v_pack_; }
+  bool is_lifepo4_pack() const { return is_lifepo4_pack_; }
 
   void on_ble_cmd(const uint8_t bytes[4], uint32_t now_ms) {
     last_cmd_.left_pct = clamp_pct(static_cast<int8_t>(bytes[0]));
@@ -426,6 +436,7 @@ class SafetyController {
   uint16_t batt_cutoff_mv_ = kBatteryCutoffMv;
   uint16_t batt_recover_mv_ = kBatteryRecoverMv;
   bool is_18v_pack_ = false;
+  bool is_lifepo4_pack_ = false;
 
   RawCmd last_cmd_{};
   uint32_t last_cmd_ms_ = 0;
