@@ -578,8 +578,12 @@ class TestTools(unittest.TestCase):
         self.assertGreater(th_35_vio["critical_sec"], 1500.0)
         self.assertLess(th_35_vio["hot_fps_scale"], 0.50)
 
-        # Both V2.2 policies must be strictly deterministic and preserve all ball/basket/post invariants
-        for pol, amb in ((v2.v22_hotsun_policy(), 35.0), (v2.v22_mild_vio_policy(), 25.0)):
+        # V2.2 & V2.3 policies must be strictly deterministic and preserve all ball/basket/post invariants
+        for pol, amb in (
+            (v2.v22_hotsun_policy(), 35.0),
+            (v2.v22_mild_vio_policy(), 25.0),
+            (v2.v23_encoder_3cam_policy(), 35.0),
+        ):
             r1 = v2.simulate_honest_50ball(pol, model, 501, geom=geom, thermal=th, ambient_c=amb, max_time_s=180.0)
             r2 = v2.simulate_honest_50ball(pol, model, 501, geom=geom, thermal=th, ambient_c=amb, max_time_s=180.0)
             self.assertEqual(r1["picked"], r2["picked"])

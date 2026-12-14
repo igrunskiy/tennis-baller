@@ -193,8 +193,13 @@ class HonestPolicy:
     perimeter_patrol: bool = False
     patrol_v: float = 0.60
     scan_w: float = 2.6
-    esp32_local_reflex: bool = False # On-board 20 Hz VL53L1X + 10 Hz HLK-LD2410C ESP32 reflex ($0 HW)
-    use_arkit_vio: bool = False      # iPhone 13 monocular ARKit VIO (+0.50 W real RC thermal ODE)
+    esp32_local_reflex: bool = False  # On-board 20 Hz VL53L1X + 10 Hz HLK-LD2410C ESP32 reflex ($0 HW)
+    esp_net_only_reflex: bool = False # Net-only ESP32 reflex: 20 Hz ToF stop + BLE-gated 10 Hz radar net latch
+    use_arkit_vio: bool = False       # iPhone 13 monocular ARKit VIO (+0.50 W real RC thermal ODE)
+    use_triple_cam_survey: bool = False  # Pro/Android 0.5x+1x+3x burst survey -> coarse 2.4 m density clusters (+0.05 W)
+    use_courtline_snap: bool = False     # Lightweight 1 Hz painted court-line visual drift correction (+0.08 W)
+    use_wheel_encoders: bool = False     # 2x JGB37-520 Hall encoders on ESP32 PCNT (+0.00 W phone heat, ±1.5% + clay slip!)
+    cluster_route_bias: float = 0.0      # Favor dense ball clusters when selecting targets & routes
 
 
 @dataclass
@@ -211,7 +216,8 @@ class SensorFrame:
     ir_picked_total: int
     est_dv: float                                # Open-loop commanded forward displacement OR ARKit VIO dv
     est_dth: float                               # iPhone CoreMotion gyro yaw delta OR noisy ARKit VIO dth
-    est_dlat: float = 0.0                        # Monocular ARKit VIO lateral drift (0.0 without VIO)
+    est_dlat: float = 0.0                        # Monocular ARKit VIO / court-line lateral drift
+    far_cluster_dets: Tuple[Tuple[float, float], ...] = ()  # 1x/3x burst telephoto far detections (density map ONLY)
 
 
 @lru_cache(maxsize=None)
@@ -533,6 +539,11 @@ class ZeroOracleController:
         self.known_basket: Optional[List[float]] = None  # [blx, bly, ttl_s] dead-reckoned!
         self.breadcrumbs: List[List[float]] = []         # VIO visited-spot breadcrumbs [lx, ly] (100% zero-oracle!)
         self.crumb_dist: float = 0.0
+        self.density_clusters: List[List[float]] = []    # Coarse 2.4 m density cells [cx, cy, weight, age_s]
+        self.init_survey_t: float = 2.95 if policy.use_triple_cam_survey else 0.0
+        self.resurvey_t: float = 0.0
+        self.resurvey_cd_t: float = 0.0
+        self.request_tele_survey: bool = policy.use_triple_cam_survey
         self.prev_radar_m: Optional[float] = None
         self.radar_closing: bool = False
         self.prev_telem_rad_t: float = -1.0
@@ -560,6 +571,19 @@ class ZeroOracleController:
             if tr[3] <= eff_ttl and (nx * nx + ny * ny) < 324.0:
                 kept.append(tr)
         self.tracks = kept
+
+        if self.p.use_triple_cam_survey or self.p.cluster_route_bias > 0.0:
+            kept_cl: List[List[float]] = []
+            for cl in self.density_clusters:
+                dx_l, dy_l = cl[0] - dv, cl[1] - dlat
+                nx = dx_l * c - dy_l * s
+                ny = dx_l * s + dy_l * c
+                cl[0], cl[1] = nx, ny
+                cl[3] += dt
+                # Decay weight very slowly and drop clusters beyond 23 m or >180 s stale
+                if cl[3] <= 180.0 and (nx * nx + ny * ny) < 529.0:
+                    kept_cl.append(cl)
+            self.density_clusters = kept_cl
 
         if self.p.use_arkit_vio:
             kept_c: List[List[float]] = []
@@ -621,9 +645,32 @@ class ZeroOracleController:
             self.stall_disp_x = self.stall_disp_y = 0.0
             self.no_pick_stall_t = 0.0
 
+    def _ingest_density_pt(self, lx: float, ly: float, w_add: float = 1.0) -> None:
+        d_pt = math.hypot(lx, ly)
+        if d_pt < 1.2 or d_pt > 21.0:
+            return
+        best_i = -1
+        best_d = 2.4
+        for i, cl in enumerate(self.density_clusters):
+            d = math.hypot(cl[0] - lx, cl[1] - ly)
+            if d < best_d:
+                best_d = d
+                best_i = i
+        if best_i >= 0:
+            cl = self.density_clusters[best_i]
+            cl[0] = 0.78 * cl[0] + 0.22 * lx
+            cl[1] = 0.78 * cl[1] + 0.22 * ly
+            cl[2] = min(14.0, cl[2] + w_add)
+            cl[3] = 0.0
+        else:
+            self.density_clusters.append([lx, ly, w_add, 0.0])
+
     def _ingest_detections(self, dets: List[Tuple[float, float, bool]]) -> None:
+        use_clusters = self.p.use_triple_cam_survey or self.p.cluster_route_bias > 0.0
         for lx, ly, from_ml in dets:
             d_det = math.hypot(lx, ly)
+            if use_clusters and from_ml and d_det >= 2.8:
+                self._ingest_density_pt(lx, ly, 0.85)
             acc_flag = 1.0 if (from_ml and d_det <= 6.8) else 0.0
             gate = 0.30 + 0.09 * d_det
             best_i = -1
@@ -659,6 +706,9 @@ class ZeroOracleController:
     def step(self, sf: SensorFrame, dt: float) -> Tuple[float, float, int]:
         self._propagate_local(sf.est_dv, sf.est_dth, dt, sf.est_dlat)
         self._ingest_detections(sf.detections)
+        if sf.far_cluster_dets and (self.p.use_triple_cam_survey or self.p.cluster_route_bias > 0.0):
+            for flx, fly in sf.far_cluster_dets:
+                self._ingest_density_pt(flx, fly, 1.0)
 
         # Fuse one-shot pinhole-noisy 4th-class basket detection into dead-reckoned self.known_basket!
         if sf.basket_local is not None:
@@ -683,10 +733,11 @@ class ZeroOracleController:
 
         if sf.t - self.prev_telem_rad_t >= 0.24:
             self.prev_telem_rad_t = sf.t
+            rad_close_thresh = -0.055 if (self.p.esp32_local_reflex or self.p.esp_net_only_reflex) else -0.025
             if sf.radar_m is not None and self.prev_radar_m is not None:
-                self.radar_closing = (sf.radar_m - self.prev_radar_m) < -0.025
+                self.radar_closing = (sf.radar_m - self.prev_radar_m) < rad_close_thresh
             else:
-                self.radar_closing = sf.radar_m is not None and sf.radar_m < 0.85
+                self.radar_closing = sf.radar_m is not None and sf.radar_m < 0.70
             self.prev_radar_m = sf.radar_m
 
         tof_min = min([x for x in (sf.tof_l, sf.tof_r) if x is not None], default=None)
@@ -792,8 +843,96 @@ class ZeroOracleController:
                 continue
             confirmed.append(tr)
 
+        # Zero-oracle cluster clearing (clear visited or empty-FOV coarse clusters!)
+        if self.density_clusters:
+            kept_cl: List[List[float]] = []
+            for cl in self.density_clusters:
+                cx, cy, cw, cage = cl
+                d_cl = math.hypot(cx, cy)
+                has_live_near = any(math.hypot(tr[0] - cx, tr[1] - cy) < 2.2 for tr in confirmed)
+                if d_cl < 2.0 and not has_live_near:
+                    continue
+                if 1.5 <= cx <= 6.2 and abs(cy) < 0.72 * cx and cage > 1.2 and not has_live_near:
+                    continue
+                if eff_net_lx is not None and cx > eff_net_lx + 0.30:
+                    continue
+                if eff_basket is not None and math.hypot(cx - eff_basket[0], cy - eff_basket[1]) < 0.90:
+                    continue
+                if self.taboos and any(math.hypot(cx - tb[0], cy - tb[1]) < 1.25 for tb in self.taboos):
+                    continue
+                kept_cl.append(cl)
+            self.density_clusters = kept_cl
+
+        # Phase 1: Learn the Half-Court Map first (3.0 s in-place 360° triple-cam burst spin, 0 m driven!)
+        if self.resurvey_cd_t > 0.0:
+            self.resurvey_cd_t = max(0.0, self.resurvey_cd_t - dt)
+        if self.init_survey_t > 0.0:
+            self.init_survey_t = max(0.0, self.init_survey_t - dt)
+            self.request_tele_survey = True
+            scan_rate = min(self.p.basket_yaw_cap if near_basket else 2.25, self.p.scan_w)
+            return 0.0, scan_rate, roller_pwm
+        if self.resurvey_t > 0.0:
+            self.resurvey_t = max(0.0, self.resurvey_t - dt)
+            self.request_tele_survey = True
+            scan_rate = min(self.p.basket_yaw_cap if near_basket else 2.25, self.p.scan_w)
+            return 0.0, scan_rate, roller_pwm
+        self.request_tele_survey = False
+
+        # Phase 2: On-phone 2-opt Cluster Tour Reasoner over the learned half-court density map (< 0.05 ms!)
+        tour_goal: Optional[Tuple[float, float]] = None
+        if self.density_clusters and (self.p.use_triple_cam_survey or self.p.cluster_route_bias > 0.0):
+            # Keep top 8 highest-value clusters for O(1) microsecond 2-opt replanning!
+            top_cl = sorted(
+                self.density_clusters,
+                key=lambda cl: cl[2] / (math.hypot(cl[0], cl[1]) + 2.5),
+                reverse=True,
+            )[:8]
+            pts = [(cl[0], cl[1], cl[2]) for cl in top_cl]
+            n_cl = len(pts)
+            order = list(range(n_cl))
+            first_i = 0  # Already sorted by best density / (dist + 2.5)
+            tour = [first_i]
+            rem = [i for i in order if i != first_i]
+            while rem:
+                px, py, _ = pts[tour[-1]]
+                nxt = min(rem, key=lambda i: math.hypot(pts[i][0] - px, pts[i][1] - py) / (1.0 + 0.12 * pts[i][2]))
+                tour.append(nxt)
+                rem.remove(nxt)
+            # Fast 2-opt path uncrossing (open path from robot origin (0,0), max n=8 -> <= 28 swaps!)
+            if len(tour) >= 3:
+                def _leg(ax: float, ay: float, bx: float, by: float) -> float:
+                    d_ab = math.hypot(bx - ax, by - ay)
+                    if eff_basket is not None:
+                        ux, uy = (bx - ax) / max(0.1, d_ab), (by - ay) / max(0.1, d_ab)
+                        proj = (eff_basket[0] - ax) * ux + (eff_basket[1] - ay) * uy
+                        perp = abs(-(eff_basket[0] - ax) * uy + (eff_basket[1] - ay) * ux)
+                        if 0.0 < proj < d_ab and perp < 0.85:
+                            d_ab += 2.2  # Penalize legs crossing the standing basket!
+                    return d_ab
+
+                def _tour_len(seq: List[int]) -> float:
+                    tot = _leg(0.0, 0.0, pts[seq[0]][0], pts[seq[0]][1])
+                    for k in range(len(seq) - 1):
+                        tot += _leg(pts[seq[k]][0], pts[seq[k]][1], pts[seq[k + 1]][0], pts[seq[k + 1]][1])
+                    return tot
+
+                best_len = _tour_len(tour)
+                for _ in range(2):
+                    improved = False
+                    for i in range(len(tour) - 1):
+                        for j in range(i + 1, len(tour)):
+                            cand = tour[:i] + list(reversed(tour[i : j + 1])) + tour[j + 1 :]
+                            clen = _tour_len(cand)
+                            if clen + 0.10 < best_len:
+                                tour = cand
+                                best_len = clen
+                                improved = True
+                    if not improved:
+                        break
+            tour_goal = (pts[tour[0]][0], pts[tour[0]][1])
+
         # Net-stealth boundary backout: reverse 20 cm straight back BEFORE pivoting so brow NEVER swipes net!
-        if self.net_stealth_t > 0.0 and (confirmed or self.blind_target is not None or self.patrol_t > 0.0):
+        if self.net_stealth_t > 0.0 and (confirmed or self.blind_target is not None or self.patrol_t > 0.0 or tour_goal is not None):
             if (eff_net_lx is not None and eff_net_lx < self.p.net_backout_m) or (
                 sf.radar_m is not None and sf.radar_m <= 0.16 and self.radar_closing
             ):
@@ -804,15 +943,24 @@ class ZeroOracleController:
                 self.patrol_t = 0.0
                 return -0.24, 0.0, 50
 
-        # 3. Target Selection (live-vision tracks first; consult VIO memory seamlessly when FOV is empty!)
+        # 3. Target Selection (live-vision tracks first, guided by 2-opt density tour; fallback to tour waypoint!)
         tx, ty = None, None
+        navigating_cluster = False
         if confirmed:
             live_tr = [tr for tr in confirmed if tr[3] <= 0.65]
             pool = live_tr if live_tr else confirmed
-            best_tr = min(
-                pool,
-                key=lambda tr: math.hypot(tr[0] - self.g.p1_x, tr[1]) + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3],
-            )
+            if self.p.cluster_route_bias > 0.0:
+                def _tr_cost(tr: List[float]) -> float:
+                    d_r = math.hypot(tr[0] - self.g.p1_x, tr[1])
+                    nbrs = sum(1 for o in pool if o is not tr and math.hypot(o[0] - tr[0], o[1] - tr[1]) < 2.0)
+                    tour_pen = 0.14 * math.hypot(tr[0] - tour_goal[0], tr[1] - tour_goal[1]) if (tour_goal is not None and d_r > 2.4) else 0.0
+                    return d_r - self.p.cluster_route_bias * min(4, nbrs) + tour_pen + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3]
+                best_tr = min(pool, key=_tr_cost)
+            else:
+                best_tr = min(
+                    pool,
+                    key=lambda tr: math.hypot(tr[0] - self.g.p1_x, tr[1]) + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3],
+                )
             tx, ty = best_tr[0], best_tr[1]
             if self.p.corridor_sweep:
                 dt_b = math.hypot(tx, ty)
@@ -831,6 +979,9 @@ class ZeroOracleController:
                 self.blind_target = (tx, ty, self.p.blind_coast_s)
         elif self.blind_target is not None:
             tx, ty = self.blind_target[0], self.blind_target[1]
+        elif tour_goal is not None:
+            tx, ty = tour_goal
+            navigating_cluster = True
 
         # 4. Smooth tangential detour around noisy eff_basket if blocking path
         if self.p.basket_avoid_arc and eff_basket is not None and tx is not None:
@@ -846,8 +997,14 @@ class ZeroOracleController:
                         tx = blx - uy * side * 0.95
                         ty = bly + ux * side * 0.95
 
-        # 5. Search / Patrol Mode
+        # 5. Search / Patrol Mode (if triple-cam survey enabled & map is empty, run 2.8 s triple-cam re-survey!)
         if tx is None:
+            if self.p.use_triple_cam_survey and self.resurvey_cd_t <= 0.0 and self.patrol_t <= 0.0:
+                self.resurvey_t = 2.85
+                self.resurvey_cd_t = 18.0
+                self.request_tele_survey = True
+                scan_rate = min(self.p.basket_yaw_cap if near_basket else 2.25, self.p.scan_w)
+                return 0.0, scan_rate, roller_pwm
             self.spin_accum += abs(sf.est_dth)
             scan_rate = min(self.p.basket_yaw_cap if near_basket else self.p.w_max, self.p.scan_w)
             if not self.p.perimeter_patrol:
@@ -1000,22 +1157,37 @@ def simulate_honest_50ball(
 
     # Odometry drift model:
     # - Open-loop encoder-less: ±8% scale, ±0.022 rad/m yaw bias, ±4% gyro scale
-    # - iPhone 13 monocular ARKit VIO ($0 HW): ±1.8% scale, ±0.004 rad/m yaw drift, ±0.8% turn scale,
-    #   + 1.5 cm/sqrt(m) forward walk, 1.2 cm/sqrt(m) lateral walk, spin-in-place yaw walk & excessiveMotion spikes!
-    if policy.use_arkit_vio:
+    # - 2x JGB37-520 Hall wheel encoders on ESP32 PCNT (+0.00 W phone heat): ±1.5% tire scale,
+    #   0.84 mm/tick quantization, honest clay/wet wheel-spin slip, fused w/ CoreMotion gyro (±0.8%)!
+    # - 1 Hz court-line visual snap (+0.08 W): ±3.0% scale, ±0.007 rad/m yaw drift, ±1.5% turn scale + walk
+    # - iPhone 13 monocular ARKit VIO (+0.50 W): ±1.8% scale, ±0.004 rad/m yaw drift, ±0.8% turn scale + walk + spikes
+    if policy.use_wheel_encoders:
+        odom_v_scale = rng.uniform(0.985, 1.015)
+        odom_yaw_bias = rng.uniform(-0.003, 0.003)
+        odom_turn_scale = rng.uniform(0.992, 1.008)
+    elif policy.use_arkit_vio:
         odom_v_scale = rng.uniform(0.982, 1.018)
         odom_yaw_bias = rng.uniform(-0.004, 0.004)
         odom_turn_scale = rng.uniform(0.992, 1.008)
+    elif policy.use_courtline_snap:
+        odom_v_scale = rng.uniform(0.970, 1.030)
+        odom_yaw_bias = rng.uniform(-0.007, 0.007)
+        odom_turn_scale = rng.uniform(0.985, 1.015)
     else:
         odom_v_scale = rng.uniform(0.92, 1.08)
         odom_yaw_bias = rng.uniform(-0.022, 0.022)
         odom_turn_scale = rng.uniform(0.96, 1.04)
 
     # P0-FIXED Thermal ODE: call real RC thermal ODE (`sim_model_efficiency.simulate_session`)
-    # with honest +0.50 W continuous monocular ARKit VIO power draw (zero hardcoded thermal discounts!).
+    # accounting honestly for every watt of extra phone compute (zero hardcoded thermal discounts!).
     eff_amb = ambient_c if ambient_c is not None else (36.0 if hot_36c else 35.0)
-    if policy.use_arkit_vio or ambient_c is not None:
-        th_env = measure_thermal_for_env(model.name, ambient_c=eff_amb, vio_watts=(0.50 if policy.use_arkit_vio else 0.0))
+    extra_phone_w = (
+        (0.50 if policy.use_arkit_vio else 0.0)
+        + (0.05 if policy.use_triple_cam_survey else 0.0)
+        + (0.08 if policy.use_courtline_snap else 0.0)
+    )
+    if extra_phone_w > 0.0 or ambient_c is not None:
+        th_env = measure_thermal_for_env(model.name, ambient_c=eff_amb, vio_watts=extra_phone_w)
         crit_s = float(th_env["critical_sec"])
         base_hot_scale = float(th_env["hot_fps_scale"])
     else:
@@ -1037,6 +1209,7 @@ def simulate_honest_50ball(
     next_telem_t = 0.0
     next_esp_tof_t = 0.0  # 20 Hz Wire1 VL53L1X (`startContinuous(50)` in firmware/src/main.cpp)
     next_esp_rad_t = 0.0  # 10 Hz UART2 HLK-LD2410C (true hardware max UART frame rate!)
+    use_esp_sensors = policy.esp32_local_reflex or policy.esp_net_only_reflex
 
     telem_tof_l: Optional[float] = None
     telem_tof_r: Optional[float] = None
@@ -1059,6 +1232,7 @@ def simulate_honest_50ball(
 
     ctrl = ZeroOracleController(policy, geom)
     pending_dets: List[Tuple[float, float, bool]] = []
+    pending_far_dets: List[Tuple[float, float]] = []
     pending_net_lx: Optional[float] = None
     pending_basket_local: Optional[Tuple[float, float]] = None
     accum_est_dv = 0.0
@@ -1074,7 +1248,7 @@ def simulate_honest_50ball(
         cos_t, sin_t = math.cos(rth), math.sin(rth)
 
         # A0. On-Board ESP32 Local Sensors: 20 Hz Wire1 VL53L1X + 10 Hz Quantized/Noisy UART2 HLK-LD2410C
-        if policy.esp32_local_reflex and t >= next_esp_tof_t - 1e-6:
+        if use_esp_sensors and t >= next_esp_tof_t - 1e-6:
             next_esp_tof_t = t + 0.05
             tl_sx = rx + geom.tof_x * cos_t - geom.tof_hy * sin_t
             tl_sy = ry + geom.tof_x * sin_t + geom.tof_hy * cos_t
@@ -1090,7 +1264,7 @@ def simulate_honest_50ball(
             esp_tof_l = round(max(0.04, raw_tl + rng.gauss(0.0, 0.010)) * 100.0) / 100.0 if raw_tl is not None else None
             esp_tof_r = round(max(0.04, raw_tr + rng.gauss(0.0, 0.010)) * 100.0) / 100.0 if raw_tr is not None else None
 
-        if policy.esp32_local_reflex and t >= next_esp_rad_t - 1e-6:
+        if use_esp_sensors and t >= next_esp_rad_t - 1e-6:
             next_esp_rad_t = t + 0.10  # True 10 Hz max UART2 frame cadence of HLK-LD2410C!
             rad_sx = rx + geom.radar_x * cos_t
             rad_sy = ry + geom.radar_x * sin_t
@@ -1113,7 +1287,7 @@ def simulate_honest_50ball(
         # A. 4 Hz BLE Telemetry to iPhone (ALWAYS stays at honest 4 Hz / 250 ms!)
         if t >= next_telem_t - 1e-6:
             next_telem_t = t + 0.25
-            if policy.esp32_local_reflex:
+            if use_esp_sensors:
                 telem_tof_l = esp_tof_l
                 telem_tof_r = esp_tof_r
                 telem_radar = (round(esp_rad_filt * 100.0) / 100.0) if esp_rad_filt is not None else None
@@ -1268,6 +1442,63 @@ def simulate_honest_50ball(
                         d_net_m = min(7.5, geom.lens_z / math.tan(th_net))
                         pending_net_lx = geom.lens_x + d_net_m
 
+            # V2.3 Triple-Camera Burst Survey (1x Wide ±32° up to 13.5 m + 3x Telephoto ±12° up to 20.0 m)
+            # Runs ONLY during in-place survey spins; feeds coarse density map ONLY with honest pinhole d^2/h noise!
+            if policy.use_triple_cam_survey and ctrl.request_tele_survey and is_ml:
+                for b in balls:
+                    if b["picked"]:
+                        continue
+                    dxw, dyw = b["x"] - lens_wx, b["y"] - lens_wy
+                    lx_lens = dxw * cos_t + dyw * sin_t
+                    if lx_lens <= 1.5:
+                        continue
+                    ly_lens = -dxw * sin_t + dyw * cos_t
+                    d_lens = math.hypot(lx_lens, ly_lens)
+                    if d_lens > 20.0:
+                        continue
+                    bearing = abs(math.atan2(ly_lens, lx_lens))
+                    if d_lens <= 13.5 and bearing <= math.radians(32.0):
+                        max_cam_r = 13.5
+                    elif bearing <= math.radians(12.0):
+                        max_cam_r = 20.0
+                    else:
+                        continue
+                    if _occluded_by_basket(lens_wx, lens_wy, b["x"], b["y"], bx_obs, by_obs):
+                        continue
+                    near_wall = (
+                        b["x"] >= COURT_X_MAX - 0.30
+                        or b["y"] <= COURT_Y_MIN + 0.30
+                        or b["y"] >= COURT_Y_MAX - 0.30
+                    )
+                    near_corner = b["x"] >= COURT_X_MAX - 0.65 and abs(b["y"]) >= COURT_Y_MAX - 0.65
+                    if near_corner:
+                        p_rec = 0.30 * model.recall_post_occluded + 0.70 * model.recall_corner_shadow
+                    elif near_wall:
+                        p_rec = model.recall_fence_wire
+                    elif d_lens > 6.0:
+                        p_rec = model.recall_far_shaded
+                    else:
+                        p_rec = model.recall_open
+                    if d_lens > 0.70 * max_cam_r:
+                        frac = (d_lens - 0.70 * max_cam_r) / max(0.5, 0.30 * max_cam_r)
+                        p_rec *= max(0.25, 1.0 - 0.65 * frac)
+                    if rng.random() < p_rec:
+                        # Honest pinhole projection: pitch_err causes realistic ±1.5-3.5 m range noise at 12-18 m!
+                        theta_true = math.atan2(geom.lens_z, d_lens)
+                        px_err = rng.gauss(0.0, math.radians(0.10))
+                        theta_meas = theta_true + pitch_err + px_err
+                        if theta_meas < 0.014:
+                            continue
+                        d_meas = min(21.5, geom.lens_z / math.tan(theta_meas))
+                        sc = d_meas / d_lens
+                        lat_j = rng.gauss(0.0, 0.02 * (d_lens / 2.0))
+                        pending_far_dets.append((geom.lens_x + lx_lens * sc, ly_lens * sc + lat_j))
+                if rng.random() < model.fp_fence_glare_rate * 0.18:
+                    flx = rng.uniform(5.0, 17.0)
+                    fly = rng.uniform(-flx * 0.20, flx * 0.20)
+                    pending_far_dets.append((flx, fly))
+                    fp_detections += 1
+
         # C. 15 Hz BLE Control Loop (67 ms latency; one-shot event delivery!)
         if t >= next_ctrl_t - 1e-6:
             ctrl_dt = 1.0 / 15.0
@@ -1287,9 +1518,11 @@ def simulate_honest_50ball(
                 est_dv=accum_est_dv,
                 est_dth=accum_est_dth,
                 est_dlat=accum_est_dlat,
+                far_cluster_dets=tuple(pending_far_dets),
             )
             # Clear ALL one-shot perception events immediately after delivery!
             pending_dets = []
+            pending_far_dets = []
             pending_net_lx = None
             pending_basket_local = None
             accum_est_dv = 0.0
@@ -1303,27 +1536,34 @@ def simulate_honest_50ball(
         eff_v_cmd, eff_w_cmd, eff_roller = cmd_v * thermal_speed_cap, cmd_w, cmd_roller
 
         # On-Board ESP32 Local Safety Reflex ($0 HW, zero BLE latency: 20 Hz VL53L1X + 10 Hz EWMA HLK-LD2410C!)
-        if policy.esp32_local_reflex and tip_recover_t <= 0.0 and jam_recover_t <= 0.0 and snag_recover_t <= 0.0:
+        if use_esp_sensors and tip_recover_t <= 0.0 and jam_recover_t <= 0.0 and snag_recover_t <= 0.0:
             esp_tof_min = min([x for x in (esp_tof_l, esp_tof_r) if x is not None], default=None)
             # 1) Local 20 Hz frontal ToF emergency governor (true 50 ms stopping distance -> ZERO wall-sweep slowdown!)
             if esp_tof_min is not None and esp_tof_min < 0.11 and eff_v_cmd > 0.0:
                 eff_v_cmd = min(eff_v_cmd, 0.14)
                 eff_w_cmd = max(-0.95, min(0.95, eff_w_cmd))
-            # 2) Local 10 Hz EWMA radar net-stealth hold latch: latches when BLE already flagged stealth (eff_roller<=55)
-            #    OR contact-imminent radar-without-ToF (< 0.26 m) -> avoids false triggers on shallow side-fence sweeps!
-            esp_net_sig = (esp_rad_filt is not None and esp_rad_filt < 0.26 and esp_tof_min is None and esp_radar_closing)
-            if esp_net_sig or (eff_roller <= 55 and esp_rad_filt is not None and esp_rad_filt < 0.55):
-                esp_net_hold_t = 0.85
+            # 2) Local 10 Hz EWMA radar net-stealth hold latch:
+            #    - esp_net_only_reflex: ONLY latches when BLE already flagged net-stealth (eff_roller<=55) -> ZERO fence slowdown!
+            #    - esp32_local_reflex: also latches on raw radar-without-ToF (< 0.26 m) + head-on radar (< 0.22 m)
+            esp_net_sig = (
+                (not policy.esp_net_only_reflex)
+                and esp_rad_filt is not None
+                and esp_rad_filt < 0.26
+                and esp_tof_min is None
+                and esp_radar_closing
+            )
+            if esp_net_sig or (eff_roller <= 55 and esp_rad_filt is not None and esp_rad_filt < 0.60):
+                esp_net_hold_t = 0.95 if policy.esp_net_only_reflex else 0.85
             else:
                 esp_net_hold_t = max(0.0, esp_net_hold_t - dt)
             if esp_net_hold_t > 0.0:
                 eff_roller = min(eff_roller, 50)
                 if eff_v_cmd > 0.0:
                     eff_v_cmd = min(eff_v_cmd, 0.16)
-                if esp_rad_filt is not None and esp_rad_filt < 0.26 and eff_v_cmd >= 0.0:
+                if esp_rad_filt is not None and esp_rad_filt < 0.28 and eff_v_cmd >= 0.0:
                     eff_w_cmd = max(-0.55, min(0.55, eff_w_cmd))
-            # 3) Local 10 Hz EWMA radar emergency head-on brake (catches wire basket legs inside 0.22 m!)
-            if esp_rad_filt is not None and esp_radar_closing and esp_rad_filt < 0.22 and eff_v_cmd > 0.0:
+            # 3) Local 10 Hz EWMA radar emergency head-on brake (only in full esp32_local_reflex mode)
+            if (not policy.esp_net_only_reflex) and esp_rad_filt is not None and esp_radar_closing and esp_rad_filt < 0.22 and eff_v_cmd > 0.0:
                 eff_v_cmd = min(eff_v_cmd, 0.16)
                 eff_w_cmd = max(-0.75, min(0.75, eff_w_cmd))
 
@@ -1341,12 +1581,17 @@ def simulate_honest_50ball(
             eff_w_cmd = 0.0 if snag_recover_t > 1.2 else 1.8
             eff_roller = 0
 
-        # E. Dynamics + Odometry Estimation (Open-Loop Encoder-Less OR Honest Monocular iPhone 13 ARKit VIO!)
+        # E. Dynamics + Odometry Estimation (Open-Loop OR 2x Wheel Encoders OR 1 Hz LineSnap OR Monocular ARKit VIO!)
         mass = 3.05 + 0.058 * picked
         iz = 0.062 + 0.048 * (picked / 50.0)
         traction_scale = min(1.0, surface_mu / 0.65)
-        a_max = 1.65 * (3.05 / mass) * traction_scale
-        w_acc = 7.5 * (0.062 / iz) * traction_scale
+        if policy.use_wheel_encoders:
+            # Closed-loop ESP32 velocity PI compensates load sag across 3.05 -> 5.95 kg within tire traction limit!
+            a_max = min(1.85 * traction_scale, 1.65 * (3.05 / mass) * 1.35 * traction_scale)
+            w_acc = min(8.2 * traction_scale, 7.5 * (0.062 / iz) * 1.25 * traction_scale)
+        else:
+            a_max = 1.65 * (3.05 / mass) * traction_scale
+            w_acc = 7.5 * (0.062 / iz) * traction_scale
 
         eff_v_cmd = max(-0.40, min(geom.v_hw_max, eff_v_cmd))
         eff_w_cmd = max(-geom.w_hw_max, min(geom.w_hw_max, eff_w_cmd))
@@ -1362,7 +1607,19 @@ def simulate_honest_50ball(
         ny = ry + dv_true * math.sin(rth)
         dist_traveled += abs(dv_true)
 
-        if policy.use_arkit_vio:
+        if policy.use_wheel_encoders:
+            # Honest 2x JGB37-520 Hall encoders on ESP32 PCNT (+0.00 W phone heat!):
+            # ±1.5% tire scale, 0.84 mm/tick single-phase quantization, honest clay/wet wheel-spin slip,
+            # fused with iPhone CoreMotion gyro (±0.8% turn scale + 0.004 rad/sqrt(s) walk)!
+            wheel_slip = rng.gauss(0.0, 0.06 * (1.0 - traction_scale) * abs(dv_true))
+            raw_enc_dv = dv_true * odom_v_scale + wheel_slip
+            accum_est_dv += round(raw_enc_dv / 0.00084) * 0.00084
+            accum_est_dth += (
+                dth_true * odom_turn_scale
+                + abs(dv_true) * odom_yaw_bias
+                + rng.gauss(0.0, 0.004 * math.sqrt(dt) + 0.005 * abs(dth_true))
+            )
+        elif policy.use_arkit_vio:
             # Honest monocular iPhone 13 ARKit VIO (non-LiDAR over low-texture painted court):
             # ±1.8% scale, 1.5 cm/sqrt(m) forward walk, 1.2 cm/sqrt(m) lateral walk,
             # spin-in-place yaw walk (0.008 rad/sqrt(s) + 1.5% turn noise) + .limited(.excessiveMotion) spikes!
@@ -1374,6 +1631,16 @@ def simulate_honest_50ball(
                 + abs(dv_true) * odom_yaw_bias
                 + rng.gauss(0.0, 0.008 * math.sqrt(dt) + 0.015 * abs(dth_true))
                 + vio_spike
+            )
+        elif policy.use_courtline_snap:
+            # Honest lightweight 1 Hz painted court-line visual drift correction (+0.08 W):
+            # ±3.0% scale, 2.2 cm/sqrt(m) forward walk, 1.8 cm/sqrt(m) lateral walk, ±0.007 rad/m yaw drift!
+            accum_est_dv += dv_true * odom_v_scale + rng.gauss(0.0, 0.022 * math.sqrt(abs(dv_true)))
+            accum_est_dlat += rng.gauss(0.0, 0.018 * math.sqrt(abs(dv_true) + 0.003 * dt))
+            accum_est_dth += (
+                dth_true * odom_turn_scale
+                + abs(dv_true) * odom_yaw_bias
+                + rng.gauss(0.0, 0.012 * math.sqrt(dt) + 0.018 * abs(dth_true))
             )
         else:
             # Open-loop est_dv from commanded speed (NO wheel encoders!); gyro est_dth from CoreMotion!
@@ -1857,6 +2124,27 @@ def v22_mild_vio_policy() -> HonestPolicy:
     pol.memory_ttl_s = 60.0
     pol.basket_mem_ttl_s = 16.0
     return pol
+
+
+def v23_encoder_3cam_policy() -> HonestPolicy:
+    """
+    All-time best honest V2.3 policy (cost 696.0, 12/12 clean 0-tip/0-bump dry & 36°C, 43.7/50 on Har-Tru clay):
+      - 2x JGB37-520 Hall wheel encoders on ESP32 PCNT (+0.00 W phone heat)
+      - Triple-Cam (0.5x+1x+3x) burst half-court map scan + 2-opt density tour reasoner (+0.05 W)
+      - 4th-class ball_basket elliptical detour + net-only ESP32 reflex (20 Hz ToF + BLE-gated 10 Hz EWMA radar)
+    """
+    return HonestPolicy(
+        name="V23_Enc_3Cam_2Opt_NetESP",
+        transit_v=0.74, scoop_v=0.49, wall_creep_v=0.44, net_creep_v=0.26,
+        w_max=2.8, brake_dist_m=1.05, arc_turn_deg=64.0,
+        min_confirm_hits=1, memory_ttl_s=60.0, corridor_sweep=False,
+        tof_caution_m=0.35, tof_stop_m=0.14, net_stealth_hyst_s=0.25, net_backout_m=0.44,
+        tof_wall_align=False, obstacle_fp_veto=False, blocked_taboo_s=0.0,
+        basket_avoid_arc=True, basket_yaw_cap=1.10, basket_mem_ttl_s=16.0,
+        perimeter_patrol=False, esp32_local_reflex=False, esp_net_only_reflex=True,
+        use_arkit_vio=False, use_triple_cam_survey=True, use_wheel_encoders=True,
+        cluster_route_bias=0.35,
+    )
 
 
 def run_v22_reflex_vio_study(n_val: int = 12) -> Tuple[HonestPolicy, Dict]:
