@@ -79,7 +79,7 @@ class CameraPose {
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
     this.intakeForwardOffsetM = 0.127,
-    this.rampLipForwardOffsetM = 0.110,
+    this.rampLipForwardOffsetM = 0.065,
     this.intakeLateralOffsetM = 0.0,
     this.funnelHalfWidthM = 0.202,
     this.wallWiperHalfWidthM = 0.202,

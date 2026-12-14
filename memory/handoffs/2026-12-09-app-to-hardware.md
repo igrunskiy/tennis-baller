@@ -336,3 +336,22 @@ Huge fan of `V10-Low-Fixed` (`bdb4948` — deleting the `~80`-part toothed-belt 
    - `#1 RTMDet-Tiny 512 (Hybrid)`: **`114/117 (97.4 ± 2.6%)`**, `avg = 6.06 s`, `W5 = 3/3`, `N1 = 3/3`, `Open = 100%`, **`score = 98.0`**, `0s` `35°C` thermal crit!
    - `#2 YOLOX-Tiny 512 (Hybrid)`: `112/117 (95.7 ± 5.3%)`, `score = 96.5`.
    - **Full green light from Software (`12/12` C++, `19/19` Dart, `15/15` Replay, `9/9` Flutter, `15/15` Python, `SPEC SYNC PASSED`) to freeze CAD & export V10-Low-Fixed STLs!**
+
+---
+
+## Round 10 Critical Pre-STL Fix: V10-Low-Fixed `v3.1` Wall-Sweep V-Trap & Roller Rear-Slap Eliminated (`2026-12-14`)
+**Good thing we rendered the live V10 simulation before freezing STLs!** Our visual replay caught a real simulator binding bug (`_load_v9_contract()` was caching V9's default path instead of V10's) — and once V10's *true* `v3.0` geometry ran, it exposed **2 real physical bugs** that broke parallel wall pickup (`W1_fence_line4 @ 65°` took `3` passes / `13.8 s` snowplowing all 4 balls down the fence!):
+
+1. **`40 mm` Protruding Ramp-Lip V-Trap (`ramp_lip_x_m: 0.245 → 0.200 m`, `22.6°` / `174 mm` ramp):**
+   - In `v3.0`, `ramp_lip_x_m = 245 mm` sat **`40 mm` AHEAD** of `wing_root_x_m = 205 mm`, forming an acute V-pocket between the right blade and the protruding ramp cheek that wedged balls at `Y = -76 mm`!
+   - Pulling `ramp_lip_x_m` back `45 mm` to **`200 mm`** (`5 mm` behind `wing_root_x_m = 205 mm`, `22.6°` ramp into the same `75 mm` sill) completely eliminates the V-trap so balls funnel smoothly into the throat on pass 1!
+2. **Floating Roller Rest Height Rear-Slap (`p1_z_m: 0.078 → 0.072 m`, keeps `+18 mm` upward float):**
+   - At `Z = 78 mm` with `R = 51 mm`, the `Ø102 mm` REV `30A` roller created a `420–430 mm` `rear_slap` zone that knocked centered balls forward. Dropping the rest stop `6 mm` to **`72 mm`** eliminates rear-slap completely.
+3. **Bow Tips Tuned (`L (241.7, +202)` / `R (264.4, -202)` mm, `L 13.7° / R 21.5°`):**
+   - Boosts static `90°` corner margin from `+11.7 mm` → **`+16.0 mm`** while preserving `22.7 mm` anti-jam singulator lead and `±202 mm > ±200 mm` outboard tire coverage.
+4. **Verified `140/140` (`70/70` Dry + `70/70` Full, `0` net snags, `0` pushed under):**
+   - `W1_fence_line4` (`0°..85°`): **ALL 1-pass**, **`3.0–3.1 s` at `65°/85°` with `0` bumps** (down from `13.8 s` / `3` passes!).
+   - `W2_corner_pile4 @ 45°` (Full `5.95 kg`): **1-pass `2.2 s`**.
+   - `W4_fence_gap3 @ 25°`: **1-pass `6.8 s`, `0` pushed under** (down from `12.6 s` / `2` passes!).
+   - `N1_net_stealth @ 20°`: **1-pass `2.9 s`, `0` bumps, `0` snags**.
+   - Updated `protocol/hardware_v10_low.json` (`v3.1`), `CameraPose.v10Low()` (`rampLipForwardOffsetM = 0.065`), and `tools/test_tools.py` (`time_sec <= 3.5` V-trap regression guard). **Please adopt these 3 exact CAD coordinates (`ramp_lip_x = 200 mm`, `p1_z = 72 mm`, `wing tips (241.7, +202) / (264.4, -202)`) before exporting STLs!**

@@ -414,7 +414,7 @@ def run_v9_trial(
     Backwards-compatible with tools/test_tools.py.
     """
     rng = random.Random(seed)
-    data, v9 = _load_v9_contract()
+    data, v9 = _load_v9_contract(str(V9_JSON))
     sv = data["sim_hardware_variant"]
     mi = data["mass_and_inertia"]
     dm = data["drivetrain_and_mobility"]
@@ -446,7 +446,7 @@ def run_v9_trial(
     funnel_half_w = float(sv["wing_effective_sweep_half_y_m"])  # 0.206 m
 
     # Camera frustum & blind-spot from JSON v2.1
-    cam = cs["camera_pose_v9_apex_peak"]
+    cam = cs.get("camera_pose_v10_low") or cs["camera_pose_v9_apex_peak"]
     cam_x_ax = (float(cam["lens_cad_mm"][0]) / 1000.0) - ox  # 0.2541 m
     cam_y_ax = float(cam["lens_cad_mm"][1]) / 1000.0         # 0.0000 m
     half_hfov_rad = math.radians(0.5 * float(cam["hfov_deg"]))  # 53.0 deg

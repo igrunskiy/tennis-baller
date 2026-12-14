@@ -435,7 +435,7 @@ class TestTools(unittest.TestCase):
 
         v10_path = ROOT / "protocol" / "hardware_v10_low.json"
         raw = json.loads(v10_path.read_text(encoding="utf-8"))
-        self.assertAlmostEqual(float(raw["schema_version"]), 3.0, places=2)
+        self.assertAlmostEqual(float(raw["schema_version"]), 3.1, places=2)
         self.assertEqual(raw["profile_id"], "v10_low_fixed")
         self.assertIn("MDD3A", raw["drivetrain_and_mobility"]["motor_driver"])
         self.assertEqual(int(raw["camera_and_sensors"]["front_tof"]["count"]), 2)
@@ -444,7 +444,7 @@ class TestTools(unittest.TestCase):
         v10 = sep.load_hardware_variant_json(v10_path)
         self.assertEqual(v10.name, "V10-Low-Fixed")
         g = sep.analyze_static_geometry(v10)
-        self.assertGreater(g["corner_margin_mm"], 0.0)
+        self.assertGreater(g["corner_margin_mm"], 12.0)
         self.assertLessEqual(g["parallel_wall_miss_mm"], 0.0)
         self.assertTrue(g["kw11_triggers_on_wall"])
         self.assertFalse(g["net_wing_snag_risk"])
@@ -460,6 +460,7 @@ class TestTools(unittest.TestCase):
                 self.assertEqual(r_w1.picked, 4, f"V10 W1 failed (full={full}): {r_w1}")
                 self.assertEqual(r_w1.passes, 1)
                 self.assertEqual(r_w1.wall_bumps, 0)
+                self.assertLessEqual(r_w1.time_sec, 3.5, f"V10 W1 too slow (V-trap regression!): {r_w1}")
                 r_c = sv9.run_v9_trial("W2_corner_pile4", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
                 self.assertEqual(r_c.picked, 4, f"V10 W2 failed (full={full}): {r_c}")
                 r_p = sv9.run_v9_trial("W3_corner_post3", 45, full_load=full, apply_pre_stl_fixes=False, dual_tof_l1x=True)
