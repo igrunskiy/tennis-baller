@@ -200,6 +200,7 @@ class HonestPolicy:
     use_courtline_snap: bool = False     # Lightweight 1 Hz painted court-line visual drift correction (+0.08 W)
     use_wheel_encoders: bool = False     # 2x JGB37-520 Hall encoders on ESP32 PCNT (+0.00 W phone heat, ±1.5% + clay slip!)
     cluster_route_bias: float = 0.0      # Favor dense ball clusters when selecting targets & routes
+    fast_route_mode: bool = False        # V2.4 speed-optimized routing: basket-loop breaker, fence unthrottle, carving turns
 
 
 @dataclass
@@ -544,6 +545,7 @@ class ZeroOracleController:
         self.resurvey_t: float = 0.0
         self.resurvey_cd_t: float = 0.0
         self.request_tele_survey: bool = policy.use_triple_cam_survey
+        self.basket_esc_count: int = 0
         self.prev_radar_m: Optional[float] = None
         self.radar_closing: bool = False
         self.prev_telem_rad_t: float = -1.0
@@ -725,6 +727,7 @@ class ZeroOracleController:
         if sf.ir_picked_total > self.prev_ir:
             self.prev_ir = sf.ir_picked_total
             self.no_pick_stall_t = 0.0
+            self.basket_esc_count = 0
             self.stall_disp_x = self.stall_disp_y = 0.0
             self.blind_target = None
             self.tracks = [tr for tr in self.tracks if not (tr[0] < 0.58 and abs(tr[1]) < 0.22)]
@@ -764,11 +767,12 @@ class ZeroOracleController:
         esc_w = self.p.basket_yaw_cap if near_basket else (0.90 if near_net else 2.2)
 
         # Zero-oracle stale-VIO-track safety valve: if using VIO memory and stalled >5.0 s with zero pickups,
-        # purge remembered (non-live) tracks so a drifted/unreachable memory track can NEVER trap the robot!
+        # purge remembered (non-live) tracks (WITHOUT resetting stall timer when blocked_taboo_s > 0 in fast_route_mode!)
         if self.p.memory_ttl_s > 0.5 and self.no_pick_stall_t > 5.0 and self.patrol_t <= 0.0:
             self.tracks = [tr for tr in self.tracks if tr[3] <= 0.50]
-            self.no_pick_stall_t = 0.0
-            self.stall_disp_x = self.stall_disp_y = 0.0
+            if not (self.p.fast_route_mode and self.p.blocked_taboo_s > 0.0):
+                self.no_pick_stall_t = 0.0
+                self.stall_disp_x = self.stall_disp_y = 0.0
 
         # Zero-oracle near-target stall breaker
         if self.p.blocked_taboo_s > 0.0 and self.no_pick_stall_t > 7.0 and self.patrol_t <= 0.0:
@@ -802,7 +806,15 @@ class ZeroOracleController:
             mast_risk = (math.hypot(blx - self.g.mast_x, bly) < 0.48)
             side_risk = (-0.22 < blx < 0.50 and abs(bly) < 0.58)
             if brow_risk or mast_risk or side_risk:
-                if self.no_pick_stall_t > 2.2:
+                self.basket_esc_count += 1
+                if self.p.fast_route_mode and self.basket_esc_count >= 2:
+                    # Break basket-hugging spilled-ball retry loop immediately!
+                    self._add_taboo(blx, bly)
+                    for tr in self.tracks:
+                        if math.hypot(tr[0] - blx, tr[1] - bly) < 1.05:
+                            self._add_taboo(tr[0], tr[1])
+                    self.basket_esc_count = 0
+                elif self.no_pick_stall_t > 2.2:
                     self._add_taboo(blx, bly)
                 self.escape_t = 1.30
                 self.escape_back_t = 0.45  # 0.85 s reverse (~20 cm) -> completely clear before pivot!
@@ -813,8 +825,8 @@ class ZeroOracleController:
         if (sf.kw_l and sf.kw_r) or (tof_min is not None and tof_min < self.p.tof_stop_m):
             if self.no_pick_stall_t > 2.2 and tof_ax_x is not None:
                 self._add_taboo(tof_ax_x + 0.16, 0.0)
-            self.escape_t = 0.90
-            self.escape_back_t = 0.36
+            self.escape_t = 0.72 if self.p.fast_route_mode else 0.90
+            self.escape_back_t = 0.30 if self.p.fast_route_mode else 0.36
             if sf.tof_l is not None and sf.tof_r is not None:
                 self.escape_dir = -1.0 if sf.tof_l < sf.tof_r else 1.0
             elif sf.kw_l and not sf.kw_r:
@@ -834,7 +846,8 @@ class ZeroOracleController:
                 continue
             if eff_basket is not None:
                 blx, bly = eff_basket
-                if math.hypot(tr[0] - blx, tr[1] - bly) < 0.45 or (tr[0] > blx - 0.05 and tr[0] < blx + 0.85 and abs(tr[1] - bly) < 0.42):
+                bsk_rad = 0.52 if self.p.fast_route_mode else 0.45
+                if math.hypot(tr[0] - blx, tr[1] - bly) < bsk_rad or (tr[0] > blx - 0.05 and tr[0] < blx + 0.85 and abs(tr[1] - bly) < 0.42):
                     continue
             if self.p.obstacle_fp_veto and tof_ax_x is not None and tof_min is not None and tof_min < 0.90:
                 if tr[0] > tof_ax_x + 0.12 and abs(tr[1]) < 0.44:
@@ -950,11 +963,15 @@ class ZeroOracleController:
             live_tr = [tr for tr in confirmed if tr[3] <= 0.65]
             pool = live_tr if live_tr else confirmed
             if self.p.cluster_route_bias > 0.0:
+                tour_w = 0.36 if self.p.fast_route_mode else 0.14
+                near_free_r = 2.0 if self.p.fast_route_mode else 2.4
                 def _tr_cost(tr: List[float]) -> float:
                     d_r = math.hypot(tr[0] - self.g.p1_x, tr[1])
                     nbrs = sum(1 for o in pool if o is not tr and math.hypot(o[0] - tr[0], o[1] - tr[1]) < 2.0)
-                    tour_pen = 0.14 * math.hypot(tr[0] - tour_goal[0], tr[1] - tour_goal[1]) if (tour_goal is not None and d_r > 2.4) else 0.0
-                    return d_r - self.p.cluster_route_bias * min(4, nbrs) + tour_pen + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3]
+                    tour_pen = tour_w * math.hypot(tr[0] - tour_goal[0], tr[1] - tour_goal[1]) if (tour_goal is not None and d_r > near_free_r) else 0.0
+                    # Small turn penalty in fast_route_mode to stay sweeping forward along walls instead of U-turning!
+                    turn_pen = (0.35 * abs(math.atan2(tr[1], max(0.1, tr[0])))) if (self.p.fast_route_mode and d_r < 3.5) else 0.0
+                    return d_r - self.p.cluster_route_bias * min(4, nbrs) + tour_pen + turn_pen + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3]
                 best_tr = min(pool, key=_tr_cost)
             else:
                 best_tr = min(
@@ -1069,7 +1086,7 @@ class ZeroOracleController:
 
         if self.net_stealth_t > 0.0:
             v_des = self.p.net_creep_v
-        elif dist > self.p.brake_dist_m:
+        elif navigating_cluster or dist > self.p.brake_dist_m:
             v_des = self.p.transit_v
         else:
             frac = max(0.0, min(1.0, (dist - 0.35) / max(0.15, self.p.brake_dist_m - 0.35)))
@@ -1082,10 +1099,12 @@ class ZeroOracleController:
             elif tof_min < self.p.tof_caution_m:
                 v_des = min(v_des, max(self.p.wall_creep_v, 0.42))
         if sf.radar_m is not None and self.radar_closing:
-            if sf.radar_m < 0.62:
-                v_des = min(v_des, 0.20)
-            elif sf.radar_m < 1.15:
-                v_des = min(v_des, 0.44)
+            # In fast_route_mode, don't let 120° noisy radar force 0.20 m/s crawl on solid fences (tof_min present & not near basket)!
+            if (not self.p.fast_route_mode) or (tof_min is None) or near_basket:
+                if sf.radar_m < 0.62:
+                    v_des = min(v_des, 0.20)
+                elif sf.radar_m < 1.15:
+                    v_des = min(v_des, 0.44)
         if near_basket and eff_basket is not None:
             if self.p.basket_avoid_arc and eff_basket[0] <= -0.10:
                 v_des = min(v_des, 0.36)
@@ -1094,7 +1113,10 @@ class ZeroOracleController:
 
         arc_rad = math.radians(self.p.arc_turn_deg)
         if abs(ang) > arc_rad:
-            v_cmd = (0.14 if (dist > 1.5 and abs(ang) < 1.45 and not near_basket) else 0.0)
+            if self.p.fast_route_mode and dist > 0.95 and abs(ang) < 1.42 and not near_basket:
+                v_cmd = 0.24
+            else:
+                v_cmd = (0.14 if (dist > 1.5 and abs(ang) < 1.45 and not near_basket) else 0.0)
         else:
             v_cmd = v_des * max(0.25, math.cos(ang))
 
@@ -1607,7 +1629,19 @@ def simulate_honest_50ball(
         ny = ry + dv_true * math.sin(rth)
         dist_traveled += abs(dv_true)
 
-        if policy.use_wheel_encoders:
+        if policy.use_wheel_encoders and policy.use_arkit_vio:
+            # Honest Kalman-fused 2x Hall Wheel Encoders + Monocular ARKit VIO:
+            # Visual VIO rejects Har-Tru clay wheel-spin slip; Hall encoders + gyro reject VIO spin spikes!
+            # ±1.0% fused scale, 0.8 cm/sqrt(m) forward walk, 0.6 cm/sqrt(m) lateral walk, 0.0025 rad/m yaw drift!
+            fused_slip = rng.gauss(0.0, 0.015 * (1.0 - traction_scale) * abs(dv_true))
+            accum_est_dv += dv_true * (0.5 + 0.5 * odom_v_scale) + rng.gauss(0.0, 0.008 * math.sqrt(abs(dv_true))) + fused_slip
+            accum_est_dlat += rng.gauss(0.0, 0.006 * math.sqrt(abs(dv_true) + 0.001 * dt))
+            accum_est_dth += (
+                dth_true * (0.5 + 0.5 * odom_turn_scale)
+                + abs(dv_true) * (0.6 * odom_yaw_bias)
+                + rng.gauss(0.0, 0.003 * math.sqrt(dt) + 0.004 * abs(dth_true))
+            )
+        elif policy.use_wheel_encoders:
             # Honest 2x JGB37-520 Hall encoders on ESP32 PCNT (+0.00 W phone heat!):
             # ±1.5% tire scale, 0.84 mm/tick single-phase quantization, honest clay/wet wheel-spin slip,
             # fused with iPhone CoreMotion gyro (±0.8% turn scale + 0.004 rad/sqrt(s) walk)!
