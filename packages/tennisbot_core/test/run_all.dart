@@ -918,7 +918,7 @@ void main() {
       dtS: 0.25,
     );
     expect(pivDelta.linearDispM.abs() < 1e-9, 'pure pivot has zero linear disp');
-    expect((pivDelta.dThetaRad - (200 * 0.00084 / 0.376)).abs() < 1e-4,
+    expect((pivDelta.dThetaRad - (200 * 0.00084 / 0.380)).abs() < 1e-4,
         'pure pivot yaw=${pivDelta.dThetaRad}');
 
     // Gyro/ARKit yaw fusion overrides clay wheel-slip heading drift

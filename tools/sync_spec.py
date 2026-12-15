@@ -196,12 +196,15 @@ def check_sync(spec: dict) -> list[str]:
         v10_cp = v10["camera_and_sensors"]["camera_pose_v10_low"]
         v9_hw_txt = (ROOT / "firmware/include/tennisbot_v9_hw.h").read_text()
         main_cpp_txt = (ROOT / "firmware/src/main.cpp").read_text()
+        odom_dart_txt = (ROOT / "packages/tennisbot_core/lib/src/odometry.dart").read_text()
         sim_txt = (ROOT / "tools/sim_halfcourt_v2_honest.py").read_text()
 
         if f"kV10BasketCapacity = {v10_cap};" not in v9_hw_txt:
             errors.append(f"tennisbot_v9_hw.h missing canonical kV10BasketCapacity = {v10_cap};")
         if f"kV10TrackWidthM = {v10_tw:.3f}f;" not in v9_hw_txt:
             errors.append(f"tennisbot_v9_hw.h missing canonical kV10TrackWidthM = {v10_tw:.3f}f;")
+        if f"this.trackWidthM = {v10_tw:.3f}" not in odom_dart_txt:
+            errors.append(f"odometry.dart missing canonical trackWidthM = {v10_tw:.3f}")
         if "kBasketCap = kV10BasketCapacity;" not in main_cpp_txt:
             errors.append("firmware/src/main.cpp must use kV10BasketCapacity for V10 builds")
         if f"HardwareProfile.v10Low => {v10_cap}," not in set_txt:
