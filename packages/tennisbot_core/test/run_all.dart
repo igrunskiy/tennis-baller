@@ -741,7 +741,7 @@ void main() {
     expect(returnedScan, 'returns cleanly to scan after step-out');
   });
 
-  test('CameraPose.v10Low matches protocol/hardware_v10_low.json v4.2', () {
+  test('CameraPose.v10Low matches protocol/hardware_v10_low.json v4.3', () {
     const pose = CameraPose.v10Low();
     expect((pose.mountHeightM - 0.445).abs() < 1e-6, 'v10Low mountHeightM');
     expect((pose.nominalPitchDownDeg - 15.0).abs() < 1e-6, 'v10Low pitchDownDeg');
