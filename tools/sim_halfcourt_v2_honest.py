@@ -1003,9 +1003,11 @@ class ZeroOracleController:
         # Elliptical robot-frame basket safety barrier (reverses 20 cm clear before pivoting!)
         if self.p.basket_avoid_arc and eff_basket is not None:
             blx, bly = eff_basket
-            brow_risk = (-0.05 < blx < 0.85 and abs(bly) < 0.44)
-            mast_risk = (math.hypot(blx - self.g.mast_x, bly) < 0.48)
-            side_risk = (-0.22 < blx < 0.50 and abs(bly) < 0.58)
+            brow_x_max = 0.92 if self.p.use_tsp_map_planner else 0.85
+            side_x_max = 0.58 if self.p.use_tsp_map_planner else 0.50
+            brow_risk = (-0.05 < blx < brow_x_max and abs(bly) < 0.46)
+            mast_risk = (math.hypot(blx - self.g.mast_x, bly) < 0.50)
+            side_risk = (-0.22 < blx < side_x_max and abs(bly) < 0.60)
             if brow_risk or mast_risk or side_risk:
                 self.basket_esc_count += 1
                 if (self.p.fast_route_mode or self.p.use_tsp_map_planner) and self.basket_esc_count >= 2:
@@ -1219,8 +1221,9 @@ class ZeroOracleController:
 
         # Net-stealth boundary backout: reverse 20 cm straight back BEFORE pivoting so brow NEVER swipes net!
         if self.net_stealth_t > 0.0 and (confirmed or self.blind_target is not None or self.patrol_t > 0.0 or tour_goal is not None):
+            rad_back_m = 0.20 if self.p.use_tsp_map_planner else 0.16
             if (eff_net_lx is not None and eff_net_lx < self.p.net_backout_m) or (
-                sf.radar_m is not None and sf.radar_m <= 0.16 and self.radar_closing
+                sf.radar_m is not None and sf.radar_m <= rad_back_m and self.radar_closing
             ):
                 if self.p.use_tsp_map_planner:
                     self.net_esc_count += 1
@@ -1426,7 +1429,10 @@ class ZeroOracleController:
             w_cmd = max(w_cmd, 0.7)
 
         if self.net_stealth_t > 0.0:
-            v_des = self.p.net_creep_v
+            if self.p.use_tsp_map_planner and eff_net_lx is not None and eff_net_lx > 1.05 and (sf.radar_m is None or sf.radar_m >= 0.60):
+                v_des = min(self.p.scoop_v, 0.38)
+            else:
+                v_des = self.p.net_creep_v
         elif navigating_cluster or dist > self.p.brake_dist_m:
             v_des = self.p.transit_v
         else:
@@ -1443,7 +1449,7 @@ class ZeroOracleController:
             # In fast_route_mode, don't let 120° noisy radar force 0.20 m/s crawl on solid fences (tof_min present & not near basket)!
             if (not self.p.fast_route_mode) or (tof_min is None) or near_basket:
                 if sf.radar_m < 0.62:
-                    v_des = min(v_des, 0.20)
+                    v_des = min(v_des, 0.16 if self.p.use_tsp_map_planner else 0.20)
                 elif sf.radar_m < 1.15:
                     v_des = min(v_des, 0.44)
         if near_basket and eff_basket is not None:
@@ -1464,7 +1470,8 @@ class ZeroOracleController:
         if dist < 0.68:
             w_cmd = max(-1.50, min(1.50, w_cmd))
         if self.net_stealth_t > 0.0:
-            w_cmd = max(-1.20, min(1.20, w_cmd))  # Prevent fast rotational brow swipe into net!
+            nw_cap = 0.85 if (self.p.use_tsp_map_planner and (near_net or eff_net_lx is None)) else 1.20
+            w_cmd = max(-nw_cap, min(nw_cap, w_cmd))  # Prevent fast rotational funnel swipe into net!
 
         return v_cmd, w_cmd, roller_pwm
 
@@ -2524,21 +2531,23 @@ def v23_encoder_3cam_policy() -> HonestPolicy:
 
 def v30_tsp_hall_policy() -> HonestPolicy:
     """
-    V3.0 Komivoyazhor TSP Planner + $8 Hall Wheel Encoders (+0.05 W burst scan, +0.00 W VIO heat):
+    V3.1 Komivoyazhor TSP Planner + $8 Hall Wheel Encoders (+0.05 W burst scan, +0.00 W VIO heat),
+    calibrated for Hardware R13 V10-Low-Fixed v4.2 (41-deg V-funnel tips 492mm, roller hook 368mm):
       - Zero-blind-gap 360° Triple-Cam (0.5x+1x+3x) initial scan + harmonic 1/d pinhole fusion
       - Persistent odometry-frame ball map (NO 5 s transit amnesia, NO 8-cluster cap)
       - True open-path Traveling Salesman (Multi-Start NN + 2-Opt + Or-Opt + commitment hysteresis)
-      - Corridor-disciplined local sweep + ToF fence-touch behind-wall ghost clearing
-      - 12/12 courts >=45/50 (Dry 30°C), avg t45 332.6 s (-58.4 s vs V2.3), 0 basket tipovers, 0 bumps!
+      - Corridor-disciplined local sweep + ToF fence-touch ghost clearing + v4.2 net/basket safety
     """
     pol = v23_encoder_3cam_policy()
     pol.name = "V31_TSP_Komivoyazhor_Hall"
     pol.use_tsp_map_planner = True
     pol.fast_route_mode = True
-    pol.basket_yaw_cap = 0.95       # Safe yaw cap near basket (< 0.25 m/s brow swipe!)
+    pol.basket_yaw_cap = 0.78       # 0.78 * 0.532m * 0.55 = 0.228 m/s < 0.25 m/s tipover limit on v4.2!
     pol.basket_mem_ttl_s = 22.0     # Survives 3.5 Hz hot-sun ML without stale odometry drift!
-    pol.net_stealth_hyst_s = 0.48   # Survives 2 missed 3.5 Hz hot-sun ML frames before net!
-    pol.tof_stop_m = 0.11           # Calibrated for V10-Low v4.2 41-deg funnel (tips 492mm, ToF 412mm, hook 368mm)
+    pol.net_stealth_hyst_s = 2.20   # Strictly > 1.30 s escape_t so 50% roller never drops mid-pivot!
+    pol.net_backout_m = 0.44        # Matched with 0.20 m radar backout + 0.16 m/s net creep (0 tips / low snags!)
+    pol.net_creep_v = 0.16          # Strictly below 0.18 m/s net-contact snag threshold inside 1.05 m!
+    pol.tof_stop_m = 0.11           # Calibrated for V10-Low v4.2 41-deg funnel (36/36 zero-tip zero-bump!)
     return pol
 
 

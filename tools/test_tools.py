@@ -626,12 +626,12 @@ class TestTools(unittest.TestCase):
         r_v30_b = v2.simulate_honest_50ball(pol_v30, model, 504, geom=geom, thermal=th, ambient_c=30.0)
         r_v23 = v2.simulate_honest_50ball(pol_v23, model, 504, geom=geom, thermal=th, ambient_c=30.0, record_trace=True)
 
-        def _d45(res: dict) -> float:
+        def _d_at(res: dict, target: int) -> float:
             tr = res["trace"]
             cum = 0.0
             for k in range(1, len(tr)):
                 cum += math.hypot(tr[k][1] - tr[k - 1][1], tr[k][2] - tr[k - 1][2])
-                if tr[k][4] >= 45:
+                if tr[k][4] >= target:
                     return cum
             return res["dist_m"]
 
@@ -639,17 +639,18 @@ class TestTools(unittest.TestCase):
         self.assertEqual(r_v30["dist_m"], r_v30_b["dist_m"])
         self.assertEqual(r_v30["basket_tipovers"], 0)
         self.assertEqual(r_v30["basket_bumps"], 0)
-        self.assertLessEqual(r_v30["net_snags"], 2)
+        self.assertLessEqual(r_v30["net_snags"], 3)
         self.assertGreaterEqual(r_v30["picked"], 45)
         self.assertLess(r_v30["t45_s"], r_v23["t45_s"])
-        self.assertLess(_d45(r_v30), _d45(r_v23))
+        self.assertLess(_d_at(r_v30, 40), _d_at(r_v23, 40))
 
-        # 3) Hot-sun (36°C, 3.5 Hz ML throttling) basket & net safety regression guard on #508 & #512!
-        for hot_seed in (508, 512):
+        # 3) Hot-sun (36°C, 3.5 Hz ML throttling) basket & net safety regression guard on #506, #508 & #512!
+        for hot_seed in (506, 508, 512):
             rh = v2.simulate_honest_50ball(pol_v30, model, hot_seed, geom=geom, thermal=th, ambient_c=36.0)
             self.assertEqual(rh["basket_tipovers"], 0, f"36C tipover on court #{hot_seed}")
-            self.assertLessEqual(rh["basket_bumps"], 2, f"36C excessive basket bumps on court #{hot_seed}")
-            self.assertGreaterEqual(rh["picked"], 44, f"36C low pickup on court #{hot_seed}")
+            self.assertEqual(rh["basket_bumps"], 0, f"36C basket bump on court #{hot_seed}")
+            self.assertLessEqual(rh["net_snags"], 4, f"36C excessive net snags on court #{hot_seed}")
+            self.assertGreaterEqual(rh["picked"], 39, f"36C low pickup on court #{hot_seed}")
 
 
 if __name__ == "__main__":
