@@ -33,6 +33,89 @@ inline int8_t clamp_pct(int v) {
   return static_cast<int8_t>(v);
 }
 
+/// Non-blocking HLK-LD2410C 24 GHz mmWave UART2 normal-mode frame parser (Arduino-free, host-testable).
+/// Frame format: F4 F3 F2 F1 <len_lo> <len_hi> 0x02 0xAA <state> <mov_cm:u16> <mov_e> <stat_cm:u16>
+///               <stat_e> <det_cm:u16> 0x55 0x00 F8 F7 F6 F5  (23 bytes total).
+class Ld2410Parser {
+ public:
+  static constexpr uint32_t kStaleTimeoutMs = 500;
+
+  void feed(uint8_t byte, uint32_t now_ms) {
+    if (pos_ < 4) {
+      static constexpr uint8_t kHdr[4] = {0xF4, 0xF3, 0xF2, 0xF1};
+      if (byte == kHdr[pos_]) {
+        buf_[pos_++] = byte;
+      } else {
+        pos_ = (byte == kHdr[0]) ? 1 : 0;
+        if (pos_ == 1) buf_[0] = byte;
+      }
+      return;
+    }
+    buf_[pos_++] = byte;
+    if (pos_ == 6) {
+      payload_len_ = static_cast<uint16_t>(buf_[4] | (static_cast<uint16_t>(buf_[5]) << 8));
+      if (payload_len_ < 13 || payload_len_ > 32) {
+        pos_ = 0;
+        return;
+      }
+    }
+    if (pos_ >= 6 && pos_ == static_cast<size_t>(6 + payload_len_ + 4)) {
+      const size_t t0 = static_cast<size_t>(6 + payload_len_);
+      const bool trailer_ok = (buf_[t0] == 0xF8 && buf_[t0 + 1] == 0xF7 &&
+                               buf_[t0 + 2] == 0xF6 && buf_[t0 + 3] == 0xF5);
+      if (trailer_ok && buf_[6] == 0x02 && buf_[7] == 0xAA) {
+        const uint8_t state = buf_[8];
+        const uint16_t mov_cm = static_cast<uint16_t>(buf_[9] | (static_cast<uint16_t>(buf_[10]) << 8));
+        const uint16_t stat_cm = static_cast<uint16_t>(buf_[12] | (static_cast<uint16_t>(buf_[13]) << 8));
+        const uint16_t det_cm = static_cast<uint16_t>(buf_[15] | (static_cast<uint16_t>(buf_[16]) << 8));
+        uint16_t raw_cm = 0;
+        if (state != 0) {
+          if (det_cm > 0) raw_cm = det_cm;
+          if ((state & 0x01) != 0 && mov_cm > 0 && (raw_cm == 0 || mov_cm < raw_cm)) raw_cm = mov_cm;
+          if ((state & 0x02) != 0 && stat_cm > 0 && (raw_cm == 0 || stat_cm < raw_cm)) raw_cm = stat_cm;
+        }
+        has_frame_ = true;
+        last_frame_ms_ = now_ms;
+        if (raw_cm == 0) {
+          filt_cm_ = 0;
+          closing_ = false;
+        } else if (filt_cm_ == 0) {
+          filt_cm_ = raw_cm;
+          closing_ = true;
+        } else {
+          const uint16_t prev = filt_cm_;
+          filt_cm_ = static_cast<uint16_t>((static_cast<uint32_t>(filt_cm_) + raw_cm + 1u) / 2u);
+          closing_ = (raw_cm + 1u < prev);
+        }
+      }
+      pos_ = 0;
+    } else if (pos_ >= sizeof(buf_)) {
+      pos_ = 0;
+    }
+  }
+
+  bool is_live(uint32_t now_ms) const {
+    return has_frame_ && (now_ms - last_frame_ms_) <= kStaleTimeoutMs;
+  }
+
+  uint16_t distance_cm(uint32_t now_ms) const {
+    return is_live(now_ms) ? filt_cm_ : 0;
+  }
+
+  bool is_closing(uint32_t now_ms) const {
+    return is_live(now_ms) && closing_;
+  }
+
+ private:
+  uint8_t buf_[48]{};
+  size_t pos_ = 0;
+  uint16_t payload_len_ = 0;
+  bool has_frame_ = false;
+  uint32_t last_frame_ms_ = 0;
+  uint16_t filt_cm_ = 0;
+  bool closing_ = false;
+};
+
 /// Pure, Arduino-free ESP32 motor & safety controller (testable on Linux host).
 /// Implements all red-team electrical, mechanical & protocol safety fixes:
 /// - 250 ms BLE command watchdog (kWatchdogMs)
@@ -121,9 +204,15 @@ class SafetyController {
   /// `intake_ma = 0` indicates no INA219 intake sensor present.
   /// `total_ma >= 5500` sustained for >= 250 ms or `enc_stall_bump` (V10 Hall encoders)
   /// sets virtual bumper `kSwCurrentBump` (bit 5).
+  /// When `radar_uart_live` is true, `radar_dist_cm` (from HLK-LD2410C UART2) + `tof_l_cm`/`tof_r_cm`
+  /// distinguish see-through tennis nets (<=38 cm with no ToF echo) from solid fences so wall sweeps
+  /// run at full speed while nets still get zero-latency stealth-clamp / hard-cut.
   MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask,
                 uint16_t intake_ma = 0, uint16_t total_ma = 0,
-                bool enc_stall_bump = false) {
+                bool enc_stall_bump = false,
+                uint16_t radar_dist_cm = 0, uint8_t tof_l_cm = 0,
+                uint8_t tof_r_cm = 0, bool radar_uart_live = false,
+                bool radar_closing = true) {
     last_vbat_mv_ = vbat_mv;
 
     // Compute step dt for drive slew ramp
@@ -216,6 +305,47 @@ class SafetyController {
         ir_block_start_ms_ = 0;
       }
       prev_ir_blocked_ = ir_blocked;
+    }
+
+    // 2b. V10-Low v5.0 INA219 intake current-spike ball counter (works with throat IR dropped;
+    //     shares last_ball_count_ms_ debounce so v4.3 bots with throat IR never double-count).
+    const bool intake_cmd_fwd = (last_cmd_.intake_pct >= 40) && !unjam_reversing_ && !chute_jam_latched_;
+    if (intake_cmd_fwd) {
+      if (!intake_running_) {
+        intake_running_ = true;
+        intake_run_start_ms_ = now_ms;
+      }
+      const bool past_inrush = (now_ms - intake_run_start_ms_) >= 350;
+      const uint16_t spike_thresh =
+          static_cast<uint16_t>((intake_baseline_ma_ + 300u > 750u) ? (intake_baseline_ma_ + 300u) : 750u);
+      const bool in_spike = past_inrush && intake_ma >= spike_thresh && intake_ma < 1800;
+      if (in_spike) {
+        if (!ina_spike_active_) {
+          ina_spike_active_ = true;
+          ina_spike_start_ms_ = now_ms;
+        }
+      } else {
+        if (ina_spike_active_) {
+          const uint32_t dur_ms = now_ms - ina_spike_start_ms_;
+          // Valid ball ramp transit (0.16 s nominal -> 40..360 ms pulse, strictly below 1800 mA stall)
+          if (intake_ma < 1800 && dur_ms >= 40 && dur_ms <= 360) {
+            if (!has_counted_ball_ || (now_ms - last_ball_count_ms_) >= 220) {
+              has_counted_ball_ = true;
+              last_ball_count_ms_ = now_ms;
+              if (ball_count_ < 255) ball_count_++;
+              if (ball_count_ >= basket_capacity_) basket_full_ = true;
+            }
+          }
+          ina_spike_active_ = false;
+        }
+        // Track free-spinning roller baseline (100..620 mA) outside spikes & inrush
+        if (past_inrush && intake_ma >= 100 && intake_ma <= 620) {
+          intake_baseline_ma_ = static_cast<uint16_t>((7u * intake_baseline_ma_ + intake_ma) / 8u);
+        }
+      }
+    } else {
+      intake_running_ = false;
+      ina_spike_active_ = false;
     }
 
     const bool auto_unjam = (last_cmd_.flags & kCmdFlagAutoUnjamEn) != 0;
@@ -316,19 +446,53 @@ class SafetyController {
     }
 
     // 7. 24 GHz radar close veto:
-    //    - Deliberate phone-commanded net/fence stealth creep (drive <= 45% AND intake <= 55%):
-    //      allow gentle pickup creep (clamped <= 30% forward, <= 50% intake) so fences/nets are pickable!
-    //    - Any high-speed (> 45%) or unthrottled-roller (> 55%) command: instant hard-cut (<= 0, intake=0),
-    //      still allowing clean reverse escape!
-    if (radar_close) {
+    //    - When UART2 LD2410C distance is live (`radar_uart_live == true`):
+    //      * If VL53L1X ToF sees a solid fence (<120 cm), let the robot sweep along fences at full speed
+    //        (only emergency-stopping on imminent <=18 cm radar collision or KW11 bumper hit).
+    //      * If ToF sees open space (see-through tennis net!) and radar <= 38 cm (plus 450 ms hold to
+    //        bridge LD2410C <15 cm min-range dropout): allow phone stealth-creep (clamped <=22% drive
+    //        = 0.16 m/s, <=50% intake), or instant hard-cut (<=0, intake=0) if phone commands fast/100%!
+    //    - Fallback when UART2 is absent/stale (`radar_uart_live == false`): binary GPIO-13 `radar_close`
+    //      (<= 60 cm) stealth-creep (<=30% / <=50%) or hard-cut (0 / 0).
+    const bool tof_sees_solid =
+        (tof_l_cm > 0 && tof_l_cm < 120) || (tof_r_cm > 0 && tof_r_cm < 120);
+    bool apply_radar_veto = false;
+    bool soft_net_clamp_only = false;
+    int8_t stealth_drive_cap = 30;
+    if (radar_uart_live) {
+      const bool net_approach =
+          (radar_dist_cm > 0) && ((radar_dist_cm <= 34 && radar_closing) || radar_dist_cm <= 26);
+      if (!tof_sees_solid && net_approach) {
+        net_close_hold_until_ms_ = now_ms + 450u;
+      }
+      const bool net_hold_active =
+          (net_close_hold_until_ms_ > 0) && (static_cast<int32_t>(net_close_hold_until_ms_ - now_ms) >= 0);
+      if (!tof_sees_solid && radar_dist_cm > 0 && radar_dist_cm <= 18) {
+        // Imminent <=18 cm open-ToF net collision: full veto (stealth <=22% or hard-cut 0%)
+        apply_radar_veto = true;
+        stealth_drive_cap = 22;
+      } else if (!tof_sees_solid && (net_approach || net_hold_active)) {
+        // See-through net zone (closing <=34 cm or <=22 cm + 450 ms hold): instant net-safe stealth clamp
+        // (<=22% = 0.16 m/s < 0.18 m/s snag limit, <=50% intake) without slowing parallel fence sweeps!
+        apply_radar_veto = true;
+        soft_net_clamp_only = true;
+        stealth_drive_cap = 22;
+      }
+    } else if (radar_close) {
+      apply_radar_veto = true;
+      stealth_drive_cap = 30;
+    }
+
+    if (apply_radar_veto) {
       const bool stealth_creep =
+          soft_net_clamp_only ||
           (target_l <= 45 && target_r <= 45 && target_i >= 0 && target_i <= 55 && !unjam_reversing_);
       if (stealth_creep) {
-        if (target_l > 30) target_l = 30;
-        if (target_r > 30) target_r = 30;
+        if (target_l > stealth_drive_cap) target_l = stealth_drive_cap;
+        if (target_r > stealth_drive_cap) target_r = stealth_drive_cap;
         if (target_i > 50) target_i = 50;
-        if (out_left_ > 30.0f) out_left_ = 30.0f;
-        if (out_right_ > 30.0f) out_right_ = 30.0f;
+        if (out_left_ > static_cast<float>(stealth_drive_cap)) out_left_ = static_cast<float>(stealth_drive_cap);
+        if (out_right_ > static_cast<float>(stealth_drive_cap)) out_right_ = static_cast<float>(stealth_drive_cap);
       } else {
         if (target_l > 0) target_l = 0;
         if (target_r > 0) target_r = 0;
@@ -503,6 +667,13 @@ class SafetyController {
 
   bool stall_active_ = false;
   uint32_t stall_start_ms_ = 0;
+
+  bool intake_running_ = false;
+  uint32_t intake_run_start_ms_ = 0;
+  uint16_t intake_baseline_ma_ = 350;
+  bool ina_spike_active_ = false;
+  uint32_t ina_spike_start_ms_ = 0;
+  uint32_t net_close_hold_until_ms_ = 0;
 
   bool unjam_reversing_ = false;
   uint32_t unjam_start_ms_ = 0;

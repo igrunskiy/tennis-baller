@@ -495,6 +495,104 @@ int main() {
     assert(s_after == s1);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 14 SUITES PASSED\n");
+  // 15. HLK-LD2410C UART2 frame parser + Net-vs-Fence radar reflex + 450 ms min-range hold
+  {
+    Ld2410Parser parser;
+    assert(!parser.is_live(100));
+    assert(parser.distance_cm(100) == 0);
+
+    // Build a valid 23-byte normal-mode LD2410C frame reporting 32 cm stationary/detected target
+    auto feed_frame = [&](uint16_t dist_cm, uint8_t state, uint32_t t_ms) {
+      const uint8_t frame[23] = {
+          0xF4, 0xF3, 0xF2, 0xF1, 0x0D, 0x00, 0x02, 0xAA,
+          state,
+          static_cast<uint8_t>(dist_cm & 0xFF), static_cast<uint8_t>(dist_cm >> 8), 80,
+          static_cast<uint8_t>(dist_cm & 0xFF), static_cast<uint8_t>(dist_cm >> 8), 90,
+          static_cast<uint8_t>(dist_cm & 0xFF), static_cast<uint8_t>(dist_cm >> 8),
+          0x55, 0x00, 0xF8, 0xF7, 0xF6, 0xF5,
+      };
+      for (uint8_t b : frame) parser.feed(b, t_ms);
+    };
+
+    // Feed garbage prefix + valid 32 cm frame
+    parser.feed(0xDE, 100);
+    parser.feed(0xAD, 100);
+    feed_frame(32, 0x03, 100);
+    assert(parser.is_live(100));
+    assert(parser.distance_cm(100) == 32);
+
+    // Staleness timeout after 500 ms
+    assert(!parser.is_live(700));
+    assert(parser.distance_cm(700) == 0);
+
+    // Net-vs-Fence reflex in SafetyController:
+    SafetyController sc(false, 30);
+    // Solid fence: radar=32 cm AND ToF_L=40 cm -> full speed sweep allowed (no 22% crawl!)
+    send_cmd(sc, 65, 65, 100, kCmdFlagAutoUnjamEn, 1000);
+    MotorOut m_fence{};
+    for (uint32_t t = 1010; t <= 1250; t += 10) {
+      send_cmd(sc, 65, 65, 100, kCmdFlagAutoUnjamEn, t);
+      m_fence = sc.step(t, 12800, kSwRadarClose, 350, 0, false, 32, 40, 0, true);
+    }
+    assert(m_fence.left_pct >= 60 && m_fence.intake_pct == 100);
+
+    // See-through net (32 cm, ToF=0): soft-clamps to net-safe stealth (<=22% drive, 50% intake) without dead-stopping oblique fences
+    send_cmd(sc, 65, 65, 100, kCmdFlagAutoUnjamEn, 1300);
+    const MotorOut m_net_soft = sc.step(1300, 12800, kSwRadarClose, 350, 0, false, 32, 0, 0, true);
+    assert(m_net_soft.left_pct <= 22 && m_net_soft.right_pct <= 22 && m_net_soft.intake_pct == 50);
+
+    // Imminent <=18 cm collision with fast/100% cmd -> instant hard-cut!
+    send_cmd(sc, 65, 65, 100, kCmdFlagAutoUnjamEn, 1350);
+    const MotorOut m_net_cut = sc.step(1350, 12800, kSwRadarClose, 350, 0, false, 18, 0, 0, true);
+    assert(m_net_cut.left_pct == 0 && m_net_cut.right_pct == 0 && m_net_cut.intake_pct == 0);
+
+    // Min-range dropout (<15 cm -> radar_dist_cm=0) within 450 ms hold STILL protects net!
+    send_cmd(sc, 35, 35, 50, kCmdFlagAutoUnjamEn, 1500);
+    const MotorOut m_net_hold = sc.step(1500, 12800, 0, 350, 0, false, 0, 0, 0, true);
+    assert(m_net_hold.left_pct <= 22 && m_net_hold.intake_pct == 50);
+  }
+
+  // 16. V10-Low v5.0 INA219 intake current-spike ball counter (throat IR dropped!)
+  {
+    SafetyController sc(false, 30);
+    // Motor startup inrush (0..340 ms) MUST NOT count as a ball
+    for (uint32_t t = 100; t <= 420; t += 20) {
+      send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, t);
+      const uint16_t ma = (t <= 240) ? 1200 : 340;
+      sc.step(t, 12800, 0, ma);
+    }
+    assert(sc.build_telemetry().ball_count == 0);
+
+    // Real 160 ms ball transit pulse (950 mA peak, <1800 mA stall) -> counts 1 ball!
+    for (uint32_t t = 500; t <= 660; t += 20) {
+      send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, t);
+      sc.step(t, 12800, 0, 950);
+    }
+    send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, 680);
+    sc.step(680, 12800, 0, 340);
+    assert(sc.build_telemetry().ball_count == 1);
+
+    // Hard stall (>=1800 mA) MUST NOT count as a ball
+    for (uint32_t t = 1000; t <= 1160; t += 20) {
+      send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, t);
+      sc.step(t, 12800, 0, 1950);
+    }
+    send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, 1180);
+    sc.step(1180, 12800, 0, 340);
+    assert(sc.build_telemetry().ball_count == 1);
+
+    // Dual-sensor bot (throat IR + INA219) MUST NOT double-count the same ball!
+    send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, 1500);
+    sc.step(1500, 12800, kSwThroatIr, 950);
+    for (uint32_t t = 1520; t <= 1620; t += 20) {
+      send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, t);
+      sc.step(t, 12800, 0, 950);
+    }
+    send_cmd(sc, 40, 40, 100, kCmdFlagAutoUnjamEn, 1640);
+    sc.step(1640, 12800, 0, 340);
+    assert(sc.build_telemetry().ball_count == 2);
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 16 SUITES PASSED\n");
   return 0;
 }

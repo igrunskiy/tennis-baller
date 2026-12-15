@@ -101,6 +101,7 @@ class V10Geom:
     poly_verts: Tuple[Tuple[float, float], ...]
     hull_pts: Tuple[Tuple[float, float], ...]
     basket_capacity: int = 30
+    ball_transit_time_s: float = 0.16
 
 
 def load_v10_geom() -> V10Geom:
@@ -127,6 +128,7 @@ def load_v10_geom() -> V10Geom:
     radar_x_cad = float(rad_pose[0]) / 1000.0
     mast_x_cad = float(cs["lens_cad_mm"][0]) / 1000.0 - 0.017
     bask_cap = int(d.get("mass_and_inertia", {}).get("basket_capacity_balls", 30))
+    transit_s = float(ib.get("ball_transit_time_s", 0.16))
 
     poly_verts = tuple((float(p[0]) - ox, float(p[1])) for p in sv["deck_taper_pts_cad_m"])
     wr = float(sv["wheel_radius_m"])
@@ -171,6 +173,7 @@ def load_v10_geom() -> V10Geom:
         poly_verts=poly_verts,
         hull_pts=hull,
         basket_capacity=bask_cap,
+        ball_transit_time_s=transit_s,
     )
 
 
@@ -1039,7 +1042,8 @@ class ZeroOracleController:
                 return -0.24, 0.0, roller_pwm
 
         # Frontal ToF / dual KW11 hard stop
-        if (sf.kw_l and sf.kw_r) or (tof_min is not None and tof_min < self.p.tof_stop_m):
+        eff_tof_stop = max(0.11, self.p.tof_stop_m - max(0.0, self.g.tof_x - 0.358))
+        if (sf.kw_l and sf.kw_r) or (tof_min is not None and tof_min < eff_tof_stop):
             if self.no_pick_stall_t > (4.5 if self.p.use_tsp_map_planner else 2.2) and tof_ax_x is not None:
                 self._add_taboo(tof_ax_x + 0.35, 0.0, ttl_override=25.0 if self.p.use_tsp_map_planner else 0.0)
             self.escape_t = 0.72 if self.p.fast_route_mode else 0.90
@@ -1063,7 +1067,8 @@ class ZeroOracleController:
                 continue
             if eff_basket is not None:
                 blx, bly = eff_basket
-                bsk_rad = 0.52 if self.p.fast_route_mode else 0.45
+                fresh_bsk = (self.known_basket is not None and self.known_basket[2] > self.p.basket_mem_ttl_s - 5.0)
+                bsk_rad = 0.82 if (self.p.use_tsp_map_planner and fresh_bsk) else (0.52 if self.p.fast_route_mode else 0.45)
                 in_rear_ycbcr_fp = (
                     (not self.p.use_tsp_map_planner or tr[4] < 0.5)
                     and tr[0] > blx - 0.05
@@ -1128,7 +1133,7 @@ class ZeroOracleController:
                 # 4) Only clear phantom nodes directly behind a FRESH frontal net sighting!
                 if fresh_net and abs(ny) < 2.0 and nx > eff_net_lx + 0.30:
                     continue
-                if eff_basket is not None and math.hypot(nx - eff_basket[0], ny - eff_basket[1]) < 0.72:
+                if eff_basket is not None and math.hypot(nx - eff_basket[0], ny - eff_basket[1]) < 0.85:
                     continue
                 if self.taboos and any(math.hypot(nx - tb[0], ny - tb[1]) < 1.00 for tb in self.taboos):
                     continue
@@ -1236,7 +1241,7 @@ class ZeroOracleController:
 
         # Net-stealth boundary backout: reverse 20 cm straight back BEFORE pivoting so brow NEVER swipes net!
         if self.net_stealth_t > 0.0 and (confirmed or self.blind_target is not None or self.patrol_t > 0.0 or tour_goal is not None):
-            rad_back_m = max(0.16, 0.656 - self.g.radar_x) if self.p.use_tsp_map_planner else 0.16
+            rad_back_m = max(0.16, 0.566 - self.g.radar_x) if self.p.use_tsp_map_planner else 0.16
             if (eff_net_lx is not None and eff_net_lx < self.p.net_backout_m) or (
                 sf.radar_m is not None and sf.radar_m <= rad_back_m and self.radar_closing
             ):
@@ -1283,6 +1288,19 @@ class ZeroOracleController:
                         ),
                     )
                     tx, ty = best_tr[0], best_tr[1]
+                    if self.p.corridor_sweep and self.net_stealth_t <= 0.0:
+                        dt_b = math.hypot(tx, ty)
+                        if dt_b > 0.55:
+                            ux, uy = tx / dt_b, ty / dt_b
+                            for other in local_sweep:
+                                if other is best_tr:
+                                    continue
+                                along = other[0] * ux + other[1] * uy
+                                lat = abs(-other[0] * uy + other[1] * ux)
+                                if 0.10 <= abs(along - dt_b) <= 0.30 and lat <= self.g.funnel_hy - 0.04:
+                                    tx = 0.5 * (tx + other[0])
+                                    ty = 0.5 * (ty + other[1])
+                                    break
                     if 0.35 <= tx <= 0.90 and abs(ty) < 0.32:
                         self.blind_target = (tx, ty, self.p.blind_coast_s)
                 elif self.blind_target is not None:
@@ -1298,6 +1316,19 @@ class ZeroOracleController:
                     key=lambda tr: math.hypot(tr[0] - self.g.p1_x, tr[1]) + (0.60 if tr[0] < 0.25 else 0.0) + 0.08 * tr[3],
                 )
                 tx, ty = best_tr[0], best_tr[1]
+                if self.p.corridor_sweep and self.net_stealth_t <= 0.0:
+                    dt_b = math.hypot(tx, ty)
+                    if dt_b > 0.55:
+                        ux, uy = tx / dt_b, ty / dt_b
+                        for other in pool:
+                            if other is best_tr:
+                                continue
+                            along = other[0] * ux + other[1] * uy
+                            lat = abs(-other[0] * uy + other[1] * ux)
+                            if 0.10 <= abs(along - dt_b) <= 0.30 and lat <= self.g.funnel_hy - 0.04:
+                                tx = 0.5 * (tx + other[0])
+                                ty = 0.5 * (ty + other[1])
+                                break
                 if 0.35 <= tx <= 0.90 and abs(ty) < 0.32:
                     self.blind_target = (tx, ty, self.p.blind_coast_s)
             elif self.blind_target is not None:
@@ -1453,6 +1484,15 @@ class ZeroOracleController:
         else:
             frac = max(0.0, min(1.0, (dist - 0.35) / max(0.15, self.p.brake_dist_m - 0.35)))
             v_des = self.p.scoop_v + frac * (self.p.transit_v - self.p.scoop_v)
+
+        # Proactive vision-only single-file chute queueing auto-throttle (zero throat-IR dependency!):
+        # slow to 0.25 m/s in tight clusters so balls feed cleanly into the 92 mm chute across 0.16 s transit.
+        if self.p.use_tsp_map_planner and dist < 0.85:
+            tight_cluster = sum(
+                1 for tr in confirmed if tr[3] <= 0.70 and math.hypot(tr[0] - tx, tr[1] - ty) < 0.30
+            )
+            if tight_cluster >= 2:
+                v_des = min(v_des, 0.25)
 
         # 2-stage 4 Hz obstacle braking
         if tof_min is not None:
@@ -1632,6 +1672,7 @@ def simulate_honest_50ball(
     esp_prev_filt: Optional[float] = None
     esp_radar_closing = False
     esp_net_hold_t = 0.0
+    esp_uart_net_hold_t = 0.0
 
     cmd_v, cmd_w, cmd_roller = 0.0, 0.0, 100
     pending_cmd = (0.0, 0.0, 100)
@@ -1993,9 +2034,38 @@ def simulate_honest_50ball(
             if esp_net_hold_t > 0.0:
                 eff_roller = min(eff_roller, 50)
                 if eff_v_cmd > 0.0:
-                    eff_v_cmd = min(eff_v_cmd, 0.16)
+                    eff_v_cmd = min(eff_v_cmd, 0.14 if policy.use_tsp_map_planner else 0.16)
                 if esp_rad_filt is not None and esp_rad_filt < 0.28 and eff_v_cmd >= 0.0:
-                    eff_w_cmd = max(-0.55, min(0.55, eff_w_cmd))
+                    w_cap = 0.42 if policy.use_tsp_map_planner else 0.55
+                    eff_w_cmd = max(-w_cap, min(w_cap, eff_w_cmd))
+            # Exact mirror of production firmware/include/tennisbot_safety.h Ld2410Parser UART2 net-vs-fence reflex:
+            # solid fence (ToF < 1.20 m) sweeps freely; open-ToF radar 19..32 cm (+ 450 ms min-range hold) soft-clamps
+            # to net-safe stealth (0.14 m/s, 50% roller) without dead-stopping parallel fences; open-ToF <=18 cm hard-cuts!
+            if policy.use_tsp_map_planner:
+                tof_sees_solid = (esp_tof_min is not None and esp_tof_min < 1.20)
+                net_approach = (
+                    esp_rad_filt is not None
+                    and ((esp_rad_filt <= 0.34 and esp_radar_closing) or esp_rad_filt <= 0.26)
+                )
+                if (not tof_sees_solid) and net_approach:
+                    esp_uart_net_hold_t = 0.45
+                else:
+                    esp_uart_net_hold_t = max(0.0, esp_uart_net_hold_t - dt)
+                if (not tof_sees_solid) and esp_rad_filt is not None and esp_rad_filt <= 0.18:
+                    if eff_v_cmd <= 0.45 * geom.v_hw_max and eff_roller <= 55:
+                        if eff_v_cmd > 0.0:
+                            eff_v_cmd = min(eff_v_cmd, 0.14)
+                        eff_roller = min(eff_roller, 50)
+                    else:
+                        if eff_v_cmd > 0.0:
+                            eff_v_cmd = 0.0
+                        eff_roller = 0
+                elif (not tof_sees_solid) and esp_uart_net_hold_t > 0.0:
+                    if eff_v_cmd > 0.0:
+                        eff_v_cmd = min(eff_v_cmd, 0.14)
+                    eff_roller = min(eff_roller, 50)
+                    if eff_v_cmd >= 0.0:
+                        eff_w_cmd = max(-0.42, min(0.42, eff_w_cmd))
             # 3) Local 10 Hz EWMA radar emergency head-on brake (only in full esp32_local_reflex mode)
             if (not policy.esp_net_only_reflex) and esp_rad_filt is not None and esp_radar_closing and esp_rad_filt < 0.22 and eff_v_cmd > 0.0:
                 eff_v_cmd = min(eff_v_cmd, 0.16)
@@ -2278,21 +2348,43 @@ def simulate_honest_50ball(
                     d28 = dist_traveled
                 if picked >= 45 and t45 is None:
                     t45 = t
-                chute_busy_t = 0.22
+                chute_busy_t = geom.ball_transit_time_s
                 continue
 
-            # P1-2 FIX: Passive wing funnel scales strictly with forward speed & remaining rake (no conveyor suction!)
+            # Honest Newtonian rigid-body 41-deg UHMW wing contact (dist_s < BALL_R, true contact normal, real rolling-sphere impulse!)
             funneled = False
             for side_sign, root_pt, tip_pt, tuck_ang in ((1.0, l_root, l_tip, tuck_l), (-1.0, r_root, r_tip, tuck_r)):
                 dist_s, cx, cy = _point_to_seg_dist(lx, ly, root_pt[0], root_pt[1], tip_pt[0], tip_pt[1])
-                if dist_s < BALL_R + 0.012:
+                if dist_s < BALL_R:
+                    wdx, wdy = tip_pt[0] - root_pt[0], tip_pt[1] - root_pt[1]
+                    wlen = max(1e-5, math.hypot(wdx, wdy))
+                    tx_w, ty_w = wdx / wlen, wdy / wlen
+                    in_nx = side_sign * ty_w
+                    in_ny = -side_sign * tx_w
+                    if dist_s > 1e-5:
+                        nx_c, ny_c = (lx - cx) / dist_s, (ly - cy) / dist_s
+                    else:
+                        nx_c, ny_c = in_nx, in_ny
+                    front_dot = nx_c * in_nx + ny_c * in_ny
                     rake_eff = max(0.0, math.cos(tuck_ang * 1.3))
-                    if lx >= cx - 0.012 and v_cur > 0.03 and v_cur <= 0.56 and abs(w_cur) <= 1.85 and rake_eff > 0.15:
-                        slide = min(0.022, v_cur * dt * 1.45 * rake_eff)
-                        new_ly = ly - side_sign * slide
-                        new_lx = max(geom.ramp_lip_x, lx - 0.35 * slide)
+                    if front_dot >= 0.0 and 0.03 < v_cur <= 0.58 and abs(w_cur) <= 1.85 and rake_eff > 0.15:
+                        pen = BALL_R - dist_s
+                        new_lx = lx + pen * nx_c
+                        new_ly = ly + pen * ny_c
                         b["x"] = rx + new_lx * cos_n - new_ly * sin_n
                         b["y"] = ry + new_lx * sin_n + new_ly * cos_n
+                        # Real rigid-body impulse on hollow rolling tennis ball (I=2/3 mR^2 -> m_eff=5/3 m, UHMW mu=0.14)
+                        b_vx_l = b["vx"] * cos_n + b["vy"] * sin_n
+                        b_vy_l = -b["vx"] * sin_n + b["vy"] * cos_n
+                        w_vx_l = v_cur - w_cur * cy
+                        w_vy_l = w_cur * cx
+                        vn = (b_vx_l - w_vx_l) * nx_c + (b_vy_l - w_vy_l) * ny_c
+                        if vn < 0.0:
+                            jn = -0.71 * vn
+                            dv_lx = jn * (nx_c + 0.14 * tx_w)
+                            dv_ly = jn * (ny_c + 0.14 * ty_w)
+                            b["vx"] += dv_lx * cos_n - dv_ly * sin_n
+                            b["vy"] += dv_lx * sin_n + dv_ly * cos_n
                         _clamp_ball_world(b, bx_obs, by_obs, damp_vel=False)
                     else:
                         punt_v = max(0.42, abs(v_cur) * 1.3 + abs(w_cur) * 0.28)
@@ -2612,12 +2704,13 @@ def v30_tsp_hall_policy() -> HonestPolicy:
     pol = v23_encoder_3cam_policy()
     pol.name = "V31_NeuralPath_AI_Hall"
     pol.use_tsp_map_planner = True
+    pol.corridor_sweep = False      # Newtonian 41-deg wing physics: dead-center aiming beats midpoint by -19s & avoids bridge jams!
     pol.fast_route_mode = True
     pol.basket_yaw_cap = 0.78       # 0.78 * 0.532m * 0.55 = 0.228 m/s < 0.25 m/s tipover limit on v4.2!
     pol.basket_mem_ttl_s = 22.0     # Survives 3.5 Hz hot-sun ML without stale odometry drift!
     pol.net_stealth_hyst_s = 2.20   # Strictly > 1.30 s escape_t so 50% roller never drops mid-pivot!
-    pol.net_backout_m = 0.44        # Matched with dynamic radar backout + 0.16 m/s net creep
-    pol.net_creep_v = 0.16          # Strictly below 0.18 m/s net-contact snag threshold inside 1.05 m!
+    pol.net_backout_m = 0.398       # > 0.396m brow clearance, < 0.4015m ball-at-net roller hook -> 1-pass net pickup!
+    pol.net_creep_v = 0.14          # Strictly below 0.18 m/s net-contact snag threshold even during pivot!
     pol.tof_stop_m = 0.165          # Calibrated for real v4.2 CAD tof_x=0.358m (0.358+0.165=0.523m > 0.492m tips!)
     return pol
 
@@ -2633,7 +2726,7 @@ def v32_hardcourt_2cam_policy() -> HonestPolicy:
     pol.name = "V32_HardCourt_NeuralPath_AI"
     pol.use_modern_2cam_npu = True
     pol.transit_v = 0.72            # Hard-court traction (mu=0.75) allows full 0.72 m/s transit!
-    pol.scoop_v = 0.46              # Crisp hard-court scoop speed
+    pol.scoop_v = 0.46              # Crisp single-ball scoop (cluster auto-throttles to 0.25 m/s)
     return pol
 
 

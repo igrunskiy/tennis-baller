@@ -90,6 +90,7 @@ static bool g_tof_l_ok = false;
 static bool g_tof_r_ok = false;
 static uint8_t g_tof_l_cm = 0;
 static uint8_t g_tof_r_cm = 0;
+static Ld2410Parser g_ld2410;
 
 // V10-Low-Fixed v3.2 Option A Hall wheel encoders (GPIO 36 VP Left / GPIO 39 VN Right)
 static WheelEncoderTracker g_enc;
@@ -446,8 +447,15 @@ void loop() {
   enc_stall_bump = g_enc.wheel_stalled();
 
   // No-Lift V9/V10 deletes basket switch (kSwBasketOrStandOpen stays 0).
-  // HLK-LD2410C digital OUT hardware veto -> kSwRadarClose (instant forward cut, reverse allowed)
-  if (digitalRead(kPinRadarOut) == HIGH) sw |= kSwRadarClose;
+  // HLK-LD2410C UART2 live distance parser + GPIO-13 hardware fallback
+  while (Serial2.available() > 0) {
+    g_ld2410.feed(static_cast<uint8_t>(Serial2.read()), now);
+  }
+  const bool radar_uart_live = g_ld2410.is_live(now);
+  const uint16_t radar_dist_cm = g_ld2410.distance_cm(now);
+  if (digitalRead(kPinRadarOut) == HIGH || (radar_uart_live && radar_dist_cm > 0 && radar_dist_cm <= 60)) {
+    sw |= kSwRadarClose;
+  }
 
 #ifndef TENNISBOT_MVP_DAY1
   // Non-blocking sensor polls (10 ms I2C timeouts guarantee 100 Hz safety loop never stalls)
@@ -456,14 +464,21 @@ void loop() {
   // Optional 0.05-ohm main 12V bus shunt: feeds 5500 mA virtual drive bump without false 1800 mA intake stalls
   total_ma = static_cast<uint16_t>(min<uint32_t>(65535u, static_cast<uint32_t>(read_ina219_ma()) * 2u));
 #else
-  // Default stock 0.1-ohm INA219 on DRV8871 intake rail (0..3.2 A): feeds leaf-on-IR (<1200 mA) & stall (>=1800 mA)
+  // Default stock 0.1-ohm INA219 on DRV8871 intake rail (0..3.2 A): feeds v5.0 ball counter, leaf-on-IR & stall (>=1800 mA)
   intake_ma = read_ina219_ma();
 #endif
 #endif
 #endif
 
   const uint16_t vbat_mv = read_vbat_mv();
+#ifndef TENNISBOT_HW_V8
+  const MotorOut out = g_safety.step(
+      now, vbat_mv, sw, intake_ma, total_ma, enc_stall_bump,
+      radar_dist_cm, g_tof_l_cm, g_tof_r_cm, radar_uart_live,
+      g_ld2410.is_closing(now));
+#else
   const MotorOut out = g_safety.step(now, vbat_mv, sw, intake_ma, total_ma, enc_stall_bump);
+#endif
 
 #ifdef TENNISBOT_HW_V8
   write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, out.left_pct);
