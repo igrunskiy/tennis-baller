@@ -67,19 +67,19 @@ class CameraPose {
     this.wallWiperHalfWidthM = 0.198,
   });
 
-  /// Next-generation TennisBot V10-Low-Fixed (flat 4 mm Dibond deck, +18 mm floating REV 4" 30A
-  /// flap roller, 75 mm sill, native 12.8V LiFePO4) CAD camera pose
-  /// (sourced from protocol/hardware_v10_low.json v3.0):
-  /// Centered lens at CAD (135.0, 0.0, 445.0) mm @ -15.0 deg, ±0.202 m staggered HDPE bow,
-  /// intake_forward_offset_m = 0.127 m, ramp_lip_forward_offset_m = 0.110 m, lateral = 0.000 m.
+  /// Next-generation TennisBot V10-Low-Fixed v4.2 (41-deg unobstructed funnel, P1 Z=88 mm,
+  /// 80 mm ramp to 56 mm sill, 360-deg Ø38 swivel casters, ~30-ball basket) CAD camera pose
+  /// (sourced from protocol/hardware_v10_low.json v4.2):
+  /// Centered lens at CAD (135.0, 0.0, 445.0) mm @ -26.0 deg, ±0.202 m 41-deg funnel,
+  /// intake_forward_offset_m = 0.055 m, ramp_lip_forward_offset_m = 0.050 m, lateral = 0.000 m.
   const CameraPose.v10Low({
     this.mountHeightM = 0.445,
     this.nominalPitchDownDeg = 15.0,
     this.pitchToleranceDeg = 3.0,
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
-    this.intakeForwardOffsetM = 0.127,
-    this.rampLipForwardOffsetM = 0.065,
+    this.intakeForwardOffsetM = 0.055,
+    this.rampLipForwardOffsetM = 0.050,
     this.intakeLateralOffsetM = 0.0,
     this.funnelHalfWidthM = 0.202,
     this.wallWiperHalfWidthM = 0.202,
