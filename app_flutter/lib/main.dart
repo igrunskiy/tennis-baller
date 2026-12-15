@@ -190,6 +190,22 @@ class _AutoHudTab extends StatelessWidget {
                   ),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Center(
+                child: OutlinedButton.icon(
+                  onPressed: ctrl.setHomeHere,
+                  icon: Icon(
+                    ctrl.fsm.homePose != null ? Icons.home : Icons.home_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    ctrl.fsm.homePose != null ? 'HOME SET (UPDATE)' : 'SET HOME BASELINE',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            ),
             if (ctrl.fsm.faultReason != FaultReason.none)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

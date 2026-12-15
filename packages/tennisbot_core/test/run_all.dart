@@ -1024,30 +1024,43 @@ void main() {
       detections: const [],
     );
 
-    // At (4.0, 0.0) facing back toward home (theta = pi): must enter returningHome with intake=0!
-    final outDrive = fsm.tick(FsmTickInput(
+    // At (4.0, 0.0) facing +30 deg right of home (theta = pi - 0.52): target is CCW left (+err), so right > left!
+    fsm.tick(FsmTickInput(
       nowMs: 100,
       bleConnected: true,
       latestTelem: fullTelem,
       latestTelemMs: 100,
       latestVision: emptyVision,
-      currentPose: const OdometryPose(xM: 4.0, yM: 0.0, thetaRad: 3.14159265),
+      currentPose: const OdometryPose(xM: 4.0, yM: 0.0, thetaRad: 2.62),
     ));
-    expect(outDrive.state == BotState.returningHome,
-        'enters returningHome when 4m away (got ${outDrive.state})');
-    expect(outDrive.command.intakePct == 0, 'intake OFF while returning home');
-    expect(outDrive.command.leftPct > 0 && outDrive.command.rightPct > 0,
-        'drives forward toward home (L=${outDrive.command.leftPct}, R=${outDrive.command.rightPct})');
+    final outSteer = fsm.tick(FsmTickInput(
+      nowMs: 250,
+      bleConnected: true,
+      latestTelem: fullTelem,
+      latestTelemMs: 250,
+      latestVision: VisionFrame(
+        seq: 3,
+        timestampMs: 250,
+        imu: const ImuAttitude(pitchDownDeg: 15.0),
+        detections: const [],
+      ),
+      currentPose: const OdometryPose(xM: 4.0, yM: 0.0, thetaRad: 2.62),
+    ));
+    expect(outSteer.state == BotState.returningHome,
+        'enters returningHome when 4m away (got ${outSteer.state})');
+    expect(outSteer.command.intakePct == 0, 'intake OFF while returning home');
+    expect(outSteer.command.rightPct > outSteer.command.leftPct,
+        'CCW left turn toward home requires R > L (L=${outSteer.command.leftPct}, R=${outSteer.command.rightPct})');
 
     // Arriving within 0.55 m of home: must transition to basketFull and stop (0,0,0)!
     final outArrived = fsm.tick(FsmTickInput(
-      nowMs: 200,
+      nowMs: 350,
       bleConnected: true,
       latestTelem: fullTelem,
-      latestTelemMs: 200,
+      latestTelemMs: 350,
       latestVision: VisionFrame(
-        seq: 3,
-        timestampMs: 200,
+        seq: 4,
+        timestampMs: 350,
         imu: const ImuAttitude(pitchDownDeg: 15.0),
         detections: const [],
       ),

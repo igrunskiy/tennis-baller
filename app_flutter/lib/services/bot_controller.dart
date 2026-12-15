@@ -363,7 +363,7 @@ class BotController extends ChangeNotifier {
       latestTelemMs: _latestTelemMs,
       latestVision: _latestVision,
       thermalCritical: _thermalCritical,
-      currentPose: odometry.pose,
+      currentPose: odometry.hasEncoderLock ? odometry.pose : null,
       manualLeftPct: _manualLeft,
       manualRightPct: _manualRight,
       manualIntakePct: _manualIntake,

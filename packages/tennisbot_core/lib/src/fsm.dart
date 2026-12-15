@@ -279,6 +279,7 @@ class BallChaseFsm {
   double? _pendingFarBearingRad;
   int _farHintExpiresMs = 0;
   OdometryPose? _homePose;
+  int? _returnHomeStartedMs;
   int? _radarCloseSinceMs;
   int _lastBallCount = 0;
 
@@ -311,6 +312,7 @@ class BallChaseFsm {
   /// Clears the saved home pose (robot will stop in place when basket is full).
   void clearHomePose() {
     _homePose = null;
+    _returnHomeStartedMs = null;
   }
 
   /// Adjusts runtime autonomous drive speed cap (30..100%).
@@ -327,6 +329,8 @@ class BallChaseFsm {
     if (_estopLatched || _state == BotState.fault) return;
     if (resetEpoch.isPending) return; // Block resume until ballCount == 0 acked (R14)
     _manualResumeRequired = false;
+    _returnHomeStartedMs = null;
+    _radarCloseSinceMs = null;
     personGuard.reset();
     _enterState(BotState.scan, nowMs);
   }
@@ -335,6 +339,8 @@ class BallChaseFsm {
     if (_estopLatched) return;
     _faultReason = FaultReason.none;
     _manualResumeRequired = false;
+    _returnHomeStartedMs = null;
+    _radarCloseSinceMs = null;
     _enterState(BotState.manual, nowMs);
   }
 
@@ -343,6 +349,8 @@ class BallChaseFsm {
   }
 
   void stopToIdle(int nowMs) {
+    _returnHomeStartedMs = null;
+    _radarCloseSinceMs = null;
     _enterState(BotState.idle, nowMs);
   }
 
@@ -490,16 +498,24 @@ class BallChaseFsm {
               math.pow(_homePose!.yM - poseNow.yM, 2),
         );
         if (distHome > 0.60) {
+          _returnHomeStartedMs ??= nowMs;
+          if ((nowMs - _returnHomeStartedMs!) >= 35000) {
+            _returnHomeStartedMs = null;
+            _enterState(BotState.basketFull, nowMs);
+            return zeroOutput(note: 'basket_full_home_timeout');
+          }
           if (_state != BotState.returningHome &&
               _state != BotState.avoidObstacle &&
               _state != BotState.pausedPerson) {
             _enterState(BotState.returningHome, nowMs);
           }
         } else {
+          _returnHomeStartedMs = null;
           _enterState(BotState.basketFull, nowMs);
           return zeroOutput(note: 'basket_full_home');
         }
       } else {
+        _returnHomeStartedMs = null;
         _enterState(BotState.basketFull, nowMs);
         return zeroOutput(note: 'basket_full');
       }
@@ -548,7 +564,7 @@ class BallChaseFsm {
     final tofRCm = telem?.tofRightCm;
     final tofBothMaxM = telem?.tofBothMaxM;
     // Close-range flat-fence ToF symmetry (V10-Low v4.3 2× VL53L1X @ X_cad=208, Y=±52, Z=120 mm, ±2° yaw):
-    // |tofL - tofR| <= 7 cm and 14 <= max <= 52 cm distinguishes a continuous flat fence from a
+    // |tofL - tofR| <= 7 cm and 14 <= max <= 48 cm distinguishes a continuous flat fence from a
     // 90° corner apex or distant wall so deep corner balls are NEVER falsely rejected.
     final flatFenceTof = tofBothMaxM != null &&
         tofLCm != null &&
@@ -628,7 +644,10 @@ class BallChaseFsm {
         !armHit &&
         balls.isNotEmpty &&
         _state != BotState.avoidObstacle &&
-        _state != BotState.netStealth;
+        _state != BotState.netStealth &&
+        _state != BotState.returningHome;
+    final radarCloseAny = telem?.radarClose ?? false;
+    final dwellIntakePct = radarCloseAny ? config.netIntakeThrottlePct : 100;
 
     if (canEnterNetStealth) {
       _netDrawStartedMs = null;
@@ -665,11 +684,11 @@ class BallChaseFsm {
       _avoidReversePct = (ballInFunnel || bothHit) ? 50 : 35;
       _enterState(BotState.avoidObstacle, nowMs);
       if (ballInFunnel) {
-        return _drive(0, 0, 100, dtSec, buildFlags(),
+        return _drive(0, 0, dwellIntakePct, dtSec, buildFlags(),
             note: 'bumper_funnel_dwell');
       }
       return zeroOutput(note: bothHit ? 'avoid_corner_enter' : 'avoid_wall_enter');
-    } else if (((netInAvoidBand && balls.isEmpty && _state != BotState.netStealth) ||
+    } else if (((netInAvoidBand && (balls.isEmpty || _state == BotState.returningHome) && _state != BotState.netStealth) ||
             (netEmergencyClose && _state != BotState.netStealth)) &&
         _state != BotState.avoidObstacle) {
       if (_lastChasedBall != null) {
@@ -700,13 +719,13 @@ class BallChaseFsm {
         final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
         if (elapsedSec < _avoidDwellSec) {
           // Middle window (0.08..0.45 s): gentle compliant-bow creep (+25%) compresses soft TPU bow
-          // in 90° corners so P1 hooks the ball; entry & final 0.15 s hold drive=0%, belt=100%.
+          // in 90° corners so P1 hooks the ball; entry & final 0.15 s hold drive=0%, intake throttled under radarClose.
           if (elapsedSec >= 0.08 && elapsedSec < (_avoidDwellSec - 0.15)) {
             final creep = math.min(config.bumperBowCreepPct, speedCap);
-            return _drive(creep, creep, 100, dtSec, buildFlags(),
+            return _drive(creep, creep, dwellIntakePct, dtSec, buildFlags(),
                 note: 'bumper_bow_creep');
           }
-          return _drive(0, 0, 100, dtSec, buildFlags(),
+          return _drive(0, 0, dwellIntakePct, dtSec, buildFlags(),
               note: 'bumper_funnel_dwell');
         }
         final revElapsed = elapsedSec - _avoidDwellSec;
@@ -830,25 +849,45 @@ class BallChaseFsm {
         final home = _homePose;
         final poseNow = input.currentPose;
         if (home == null || poseNow == null) {
+          _returnHomeStartedMs = null;
           _enterState(BotState.basketFull, nowMs);
           return zeroOutput(note: 'basket_full');
         }
-        final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
+        _returnHomeStartedMs ??= nowMs;
+        final totalReturnSec = (nowMs - _returnHomeStartedMs!) / 1000.0;
         final dx = home.xM - poseNow.xM;
         final dy = home.yM - poseNow.yM;
         final distHome = math.sqrt(dx * dx + dy * dy);
-        if (distHome <= 0.55 || elapsedSec >= 35.0) {
+        if (distHome <= 0.55 || totalReturnSec >= 35.0) {
+          _returnHomeStartedMs = null;
+          _radarCloseSinceMs = null;
           _enterState(BotState.basketFull, nowMs);
           return zeroOutput(
             note: distHome <= 0.55 ? 'basket_full_home' : 'basket_full_home_timeout',
           );
+        }
+        if (radarCloseAny) {
+          _radarCloseSinceMs ??= nowMs;
+          if ((nowMs - _radarCloseSinceMs!) >= 2500) {
+            _radarCloseSinceMs = null;
+            _avoidDwellSec = 0.0;
+            _avoidReverseSec = config.avoidReverseMaxSec;
+            _avoidTurnSec = config.avoidTurnSec;
+            _avoidReversePct = 35;
+            _avoidDirSign = -_avoidDirSign;
+            _enterState(BotState.avoidObstacle, nowMs);
+            return _drive(-35, -35, 0, dtSec, buildFlags(),
+                note: 'return_home_radar_backout');
+          }
+        } else {
+          _radarCloseSinceMs = null;
         }
         final targetYaw = math.atan2(dy, dx);
         var err = targetYaw - poseNow.thetaRad;
         while (err > math.pi) err -= 2 * math.pi;
         while (err < -math.pi) err += 2 * math.pi;
         final homeCap = math.min(60, speedCap);
-        final rCap = (telem?.radarClose ?? false) ? math.min(30, homeCap) : homeCap;
+        final rCap = radarCloseAny ? math.min(30, homeCap) : homeCap;
         // Turn in place if facing >60 deg away from home, else arc smoothly home with intake OFF
         if (err.abs() > 1.05) {
           final turn = (err.sign * math.min(35, rCap)).round();
@@ -880,9 +919,11 @@ class BallChaseFsm {
       case BotState.chase:
         final radarCloseNow = telem?.radarClose ?? false;
         final curBalls = telem?.ballCount ?? _lastBallCount;
-        if (curBalls > _lastBallCount) {
+        if (curBalls != _lastBallCount) {
+          if (curBalls > _lastBallCount) {
+            _radarCloseSinceMs = null;
+          }
           _lastBallCount = curBalls;
-          _radarCloseSinceMs = null;
         }
         if (radarCloseNow) {
           _radarCloseSinceMs ??= nowMs;
