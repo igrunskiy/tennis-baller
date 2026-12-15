@@ -70,7 +70,7 @@ class CameraPose {
   /// Next-generation TennisBot V10-Low-Fixed v4.2 (41-deg unobstructed funnel, P1 Z=88 mm,
   /// 80 mm ramp to 56 mm sill, 360-deg Ø38 swivel casters, ~30-ball basket) CAD camera pose
   /// (sourced from protocol/hardware_v10_low.json v4.2):
-  /// Centered lens at CAD (135.0, 0.0, 445.0) mm @ -26.0 deg, ±0.202 m 41-deg funnel,
+  /// Centered lens at CAD (135.0, 0.0, 445.0) mm @ -15.0 deg (0.5x ultrawide 86 deg VFOV), ±0.202 m 41-deg funnel,
   /// intake_forward_offset_m = 0.055 m, ramp_lip_forward_offset_m = 0.050 m, lateral = 0.000 m.
   const CameraPose.v10Low({
     this.mountHeightM = 0.445,

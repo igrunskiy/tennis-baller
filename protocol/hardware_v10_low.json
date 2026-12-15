@@ -13,7 +13,7 @@
     "REAL 3D CONCAVE-MESH PYBULLET + 3-ROUND HOSTILE PRO AUDIT PASS: raised roller shaft to P1=(190, 88 mm) so rigid r=19 mm hub clears Ø67 mm balls (Z_bot=69 > 67 mm), shortened ramp to 80 mm (X=185->105 mm, Z=3->56 mm) so flaps drive balls all the way to the sill, added closed-top cheek float slots (Z=78..114 mm, 14 mm top bridge), symmetrical ±Y swingarms, and shifted intake motor outboard to Y=78..146 mm.",
     "TRUE 360-DEG SWIVEL CASTERS & FULL ENCODER SHROUDS: recessed Ø38x15 mm PU swivel casters in hollow top-hat domes at (146, ±132 mm) (5 mm clear of X=105 basket, zero steering scrub); widened rear wheel-arch shrouds to Y=±78..±168 mm enclosing both JGB37-520 motors and Hall encoders cleanly with 14 mm hub gap.",
     "HONEST 30-BALL CAPACITY & ONE-WAY ANTI-ROLLBACK GATE: basket expanded to 300x300x190 mm (16.1 L net) with mechanical-stop anti-rollback tines (Z=50 behind Z=56 sill) and braced rear/top catch hood; real 3D PyBullet loaded-basket testing verified 42/42 single + 8/8 double + clean fill to ~28-30 balls (backpressure jam at 35 due to low-sill geometry).",
-    "CAMERA BLIND-SPOT & VISOR FIX: tilted iPhone down -26.0 deg (lens unchanged at [135, 0, 445] mm; intake_forward_offset_m=0.055 m, ramp_lip_forward_offset_m=0.050 m) with flared visor skirts clearing 0.5x ultrawide, mounted on a cheek-bolted arch mast with exterior A-frame stays."
+    "CAMERA & VISOR SYNC: retained -15.0 deg pitch for 0.5x ultrawide 86 deg VFOV (lens unchanged at [135, 0, 445] mm; intake_forward_offset_m=0.055 m, ramp_lip_forward_offset_m=0.050 m) with flared visor skirts clearing 0.5x ultrawide, mounted on a cheek-bolted arch mast with exterior A-frame stays."
   ],
   "verification_v4_2": {
     "pybullet_3d_concave_mesh_triangles": 6356,
