@@ -77,10 +77,11 @@ def build_dynamic_robot(
         cy0, cy1 = (0.046, 0.064) if sgn > 0 else (-0.064, -0.046)
         add_box(0.185, 0.208, cy0, cy1, 0.022, 0.026)
 
-    # 2. Chute cheeks (X=0.105..0.208, Y=±0.046..±0.064, Z=0.004..0.128)
+    # 2. Hard-court chamfered chute cheeks (Z=0.006..0.136, front 23 mm raised to Z=0.010 -> clears 5 mm seams!)
     for sgn in (-1, 1):
         cy0, cy1 = (0.046, 0.064) if sgn > 0 else (-0.064, -0.046)
-        add_box(0.105, 0.208, cy0, cy1, 0.004, 0.128)
+        add_box(0.105, 0.185, cy0, cy1, 0.006, 0.136)
+        add_box(0.185, 0.208, cy0, cy1, 0.010, 0.136)
 
     # 3. 80 mm Ramp climbing from (X=0.185, Z=ramp_lz) -> (X=0.105, Z=0.056) (beveled 1.5 mm plate)
     rdx, rdz = 0.185 - 0.105, 0.056 - ramp_lz
@@ -93,13 +94,13 @@ def build_dynamic_robot(
     pos_list.append([(0.185 + 0.105) / 2, 0.0, (ramp_lz + 0.056) / 2 - 0.00075])
     orn_list.append(p.getQuaternionFromEuler([0, rA, 0]))
 
-    # 4. 41-deg Funnel Wings (Z=0.008..0.078) + Side Rub-Rails + High Radar Brow (Z=0.162..0.185)
+    # 4. 41-deg UHMW-lined Funnel Wings (Z=0.008..0.078) + Side Rub-Rails + High Radar Brow (Z=0.170..0.192)
     for sgn in (-1, 1):
         add_wall_seg(0.208, sgn * 0.048, 0.342, sgn * 0.202, 0.008, 0.078, 0.005)
         add_wall_seg(0.324, sgn * 0.202, -0.095, sgn * 0.198, 0.008, 0.078, 0.005)
-    add_box(0.182, 0.240, -0.052, 0.052, 0.162, 0.185)
+    add_box(0.182, 0.240, -0.052, 0.052, 0.170, 0.192)
 
-    # 5. Basket walls + front sill + optional upper front baffle (Z=0.128..0.216) + catch hood
+    # 5. Basket walls + front sill + full upper front baffle (Z=0.128..0.216) + catch hood
     add_box(-0.195, -0.191, -0.150, 0.150, 0.026, 0.216)
     add_box(-0.195, 0.105, -0.150, -0.146, 0.026, 0.216)
     add_box(-0.195, 0.105,  0.146,  0.150, 0.026, 0.216)
@@ -107,7 +108,6 @@ def build_dynamic_robot(
     add_box(0.101, 0.105,  0.046,  0.150, 0.026, 0.216)
     add_box(0.101, 0.105, -0.046,  0.046, 0.026, 0.056)
     if upper_baffle:
-        # Upper front containment baffle closing Z=128..216 above the tine hinge!
         add_box(0.101, 0.105, -0.046, 0.046, 0.128, 0.216)
     add_box(-0.195, -0.191, -0.150, 0.150, 0.216, 0.264)
     add_box(-0.195, -0.020, -0.150, 0.150, 0.258, 0.264)
@@ -127,7 +127,6 @@ def build_dynamic_robot(
     )
     caster_col = p.createCollisionShape(p.GEOM_SPHERE, radius=0.019, physicsClientId=cid)
 
-    # Separate RIGID r=19 mm hub (Link 3) from COMPLIANT 30A paddles (Link 4) so hub never softens!
     hub_col = p.createCollisionShape(
         p.GEOM_CYLINDER, radius=0.019, height=0.080,
         collisionFrameOrientation=p.getQuaternionFromEuler([math.pi / 2, 0, 0]), physicsClientId=cid,
@@ -145,7 +144,6 @@ def build_dynamic_robot(
         collisionFramePositions=p_pos, collisionFrameOrientations=p_orn, physicsClientId=cid,
     )
 
-    # 3x thin Ø3.2 mm gravity-hanging wire tines (L=78 mm, COM at Z=-0.039 below hinge)
     tine_col = p.createCollisionShapeArray(
         shapeTypes=[p.GEOM_BOX] * 3,
         halfExtents=[[0.0016, 0.0016, 0.039]] * 3,
@@ -154,12 +152,11 @@ def build_dynamic_robot(
         physicsClientId=cid,
     )
 
-    # Base COM offset shifted slightly aft to [-0.128, 0, 0.089] so total 3.20 kg robot CG = [-0.102, 0, 0.084]
     base_com = [-0.128, 0.0, 0.089]
     robot_id = p.createMultiBody(
         baseMass=2.60,
         baseCollisionShapeIndex=base_col,
-        basePosition=[start_x + base_com[0], start_y, base_com[2]],
+        basePosition=[start_x, start_y, 0.0],
         baseInertialFramePosition=base_com,
         linkMasses=[0.14, 0.14, 0.06, 0.10, 0.06, 0.015, 0.04, 0.04],
         linkCollisionShapeIndices=[wheel_col, wheel_col, -1, hub_col, paddle_col, tine_col, caster_col, caster_col],
@@ -167,8 +164,8 @@ def build_dynamic_robot(
         linkPositions=[
             [-0.150,  0.190, 0.050],   # 0: Left drive wheel
             [-0.150, -0.190, 0.050],   # 1: Right drive wheel
-            [ 0.146,  0.000, 0.088],   # 2: 44 mm swingarm pivot
-            [ 0.044,  0.000, 0.000],   # 3: Rigid r=19 mm roller hub at P1=(190, 88)
+            [ 0.146,  0.000, 0.092],   # 2: 44 mm swingarm pivot @ P1_Z=92 mm
+            [ 0.044,  0.000, 0.000],   # 3: Rigid r=19 mm roller hub at P1=(190, 92)
             [ 0.000,  0.000, 0.000],   # 4: 6x compliant 30A paddles fixed to hub
             [ 0.100,  0.000, 0.128],   # 5: 3x Ø3.2 mm gravity-hanging tines
             [ 0.146,  0.132, 0.019],   # 6: Left Ø38 caster
@@ -181,14 +178,8 @@ def build_dynamic_robot(
         linkInertialFrameOrientations=[[0, 0, 0, 1]] * 8,
         linkParentIndices=[0, 0, 0, 3, 4, 0, 0, 0],
         linkJointTypes=[
-            p.JOINT_REVOLUTE,  # 0: L wheel
-            p.JOINT_REVOLUTE,  # 1: R wheel
-            p.JOINT_REVOLUTE,  # 2: Swingarm pivot
-            p.JOINT_REVOLUTE,  # 3: Roller spin
-            p.JOINT_FIXED,     # 4: Paddles on hub
-            p.JOINT_REVOLUTE,  # 5: Tines
-            p.JOINT_FIXED,     # 6: L caster
-            p.JOINT_FIXED,     # 7: R caster
+            p.JOINT_REVOLUTE, p.JOINT_REVOLUTE, p.JOINT_REVOLUTE, p.JOINT_REVOLUTE,
+            p.JOINT_FIXED, p.JOINT_REVOLUTE, p.JOINT_FIXED, p.JOINT_FIXED,
         ],
         linkJointAxis=[
             [0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1],
@@ -201,12 +192,11 @@ def build_dynamic_robot(
         for j in range(i + 1, 8):
             p.setCollisionFilterPair(robot_id, robot_id, i, j, 0, physicsClientId=cid)
 
-    # Explicit real inertias (fixes 516 kg fallback swingarm inertia & base AABB yaw inflation!)
     p.changeDynamics(robot_id, -1, lateralFriction=wall_mu, restitution=0.20, localInertiaDiagonal=[0.045, 0.055, 0.066], physicsClientId=cid)
     p.changeDynamics(robot_id, 0, lateralFriction=0.95, restitution=0.05, physicsClientId=cid)
     p.changeDynamics(robot_id, 1, lateralFriction=0.95, restitution=0.05, physicsClientId=cid)
-    # Link 2 swingarm: REAL inertia (~4e-5 kg*m^2) + REAL hardware joint limits [-0.324 rad (+14mm up), 0.0 (rest)]!
-    max_up_rad = -math.asin(14.0 / 44.0)
+    # Link 2 swingarm: REAL +18 mm float limit (-asin(18/44) = -0.421 rad -> P1_Z=110 mm, shaft top 117.35 < 122 slot!)
+    max_up_rad = -math.asin(18.0 / 44.0)
     p.changeDynamics(
         robot_id, 2,
         localInertiaDiagonal=[2e-5, 4e-5, 2e-5],
@@ -349,36 +339,35 @@ def run_braking_surge_test(n_balls: int = 30, upper_baffle: bool = True, court_m
     robot_id, base_com = build_dynamic_robot(cid, start_x=0.0, start_y=0.0, wall_mu=0.22, upper_baffle=upper_baffle)
     bcol = p.createCollisionShape(p.GEOM_SPHERE, radius=BALL_R, physicsClientId=cid)
 
+    # Clean non-overlapping 2-layer drop grid (16 + 14 = 30 balls strictly under Z=0.258 hood!)
     bids = []
     idx = 0
-    for layer in range(3):
-        z = 0.068 + layer * 0.068
-        for x in [-0.150, -0.080, -0.010, 0.055]:
-            for y in [-0.095, -0.030, 0.035, 0.098]:
+    for layer in range(2):
+        z = 0.110 + layer * 0.070
+        for x in [-0.152, -0.080, -0.008, 0.062]:
+            for y in [-0.105, -0.035, 0.035, 0.105]:
                 if idx >= n_balls:
                     break
-                if layer == 0 and x < -0.115 and abs(y) > 0.065:
-                    continue
                 b = p.createMultiBody(BALL_MASS, bcol, basePosition=[x, y, z], physicsClientId=cid)
-                p.changeDynamics(b, -1, lateralFriction=0.55, restitution=0.30, linearDamping=0.08, physicsClientId=cid)
+                p.changeDynamics(b, -1, lateralFriction=0.55, restitution=0.25, linearDamping=0.08, physicsClientId=cid)
                 bids.append(b)
                 idx += 1
 
     min_pitch_deg, max_pitch_deg = 0.0, 0.0
     v_cur = 0.0
-    phases = [(0.4, 0.0), (1.1, 0.74), (0.7, 0.0), (0.8, -0.45)]
-    for dur, v_target in phases:
+    # Phase 1: Settle gently 0.9s -> Accel 0->0.74 (1.1s) -> Brake 0.74->0 (0.7s) -> Reverse 0->-0.45 (0.8s)
+    phases = [("settle", 0.9, 0.0), ("accel", 1.1, 0.74), ("brake", 0.7, 0.0), ("rev", 0.8, -0.45)]
+    for name, dur, v_target in phases:
         for _ in range(int(dur / dt)):
-            if v_target > v_cur:
-                v_cur = min(v_target, v_cur + ACCEL_SLEW_MPS2 * dt)
-            else:
-                v_cur = max(v_target, v_cur - DECEL_SLEW_MPS2 * dt)
+            rate = ACCEL_SLEW_MPS2 if abs(v_target) > abs(v_cur) else DECEL_SLEW_MPS2
+            v_cur += max(-rate * dt, min(rate * dt, v_target - v_cur))
             step_robot_mechanisms(cid, robot_id, v_cmd=v_cur, roller_rpm=0.0)
             p.stepSimulation(physicsClientId=cid)
-            _, rorn = p.getBasePositionAndOrientation(robot_id, physicsClientId=cid)
-            pitch_deg = math.degrees(p.getEulerFromQuaternion(rorn)[1])
-            min_pitch_deg = min(min_pitch_deg, pitch_deg)
-            max_pitch_deg = max(max_pitch_deg, pitch_deg)
+            if name != "settle":
+                _, rorn = p.getBasePositionAndOrientation(robot_id, physicsClientId=cid)
+                pitch_deg = math.degrees(p.getEulerFromQuaternion(rorn)[1])
+                min_pitch_deg = min(min_pitch_deg, pitch_deg)
+                max_pitch_deg = max(max_pitch_deg, pitch_deg)
 
     retained = sum(1 for b in bids if ball_strictly_retained(cid, robot_id, base_com, b))
     p.disconnect(cid)

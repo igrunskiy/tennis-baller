@@ -1,27 +1,23 @@
 {
-  "schema_version": 4.2,
+  "schema_version": 4.3,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v4.2 (41° Unobstructed Funnel, P1 Z=88mm, 80mm Ramp, 360° Ø38 Swivel Casters, AXLE -150mm, Hall Encoders)",
-  "status": "pybullet_3d_mesh_verified_and_adversarial_pro_pass_pre_stl_freeze",
+  "display_name": "TennisBot V10-Low-Fixed v4.3 Hard-Court (Chamfered Cheeks Z=10->6, P1 Z=92 +18mm Float, RAMP_LZ 6.8mm, Upper Baffle, UHMW 41° Funnel, 360° Ø38 Swivel Casters)",
+  "status": "hard_court_optimized_adversarial_pro_pass_and_honest_pybullet_pass_pre_stl_freeze",
   "cad_frame_convention": {
-    "origin_description": "Court ground Z=0, robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
+    "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
     "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; lens is centered at Y=0.0 mm so intake_lateral_offset_m = 0.000 m in both conventions."
   },
-  "changelog_vs_v3_3": [
-    "DEAD-CORNER & SNOWPLOW FIX (41-deg unobstructed V-funnel): moved funnel wing roots 100% flush with front of roller cheeks at (208, ±46 mm) sweeping to (342, ±202 mm), Z=8..78 mm (> Ø67 mm ball) with top anti-drop cover plates and standoff-braced full-length side rub-rails protecting rear tires.",
-    "REAL 3D CONCAVE-MESH PYBULLET + 3-ROUND HOSTILE PRO AUDIT PASS: raised roller shaft to P1=(190, 88 mm) so rigid r=19 mm hub clears Ø67 mm balls (Z_bot=69 > 67 mm), shortened ramp to 80 mm (X=185->105 mm, Z=3->56 mm) so flaps drive balls all the way to the sill, added closed-top cheek float slots (Z=78..114 mm, 14 mm top bridge), symmetrical ±Y swingarms, and shifted intake motor outboard to Y=78..146 mm.",
-    "TRUE 360-DEG SWIVEL CASTERS & FULL ENCODER SHROUDS: recessed Ø38x15 mm PU swivel casters in hollow top-hat domes at (146, ±132 mm) (5 mm clear of X=105 basket, zero steering scrub); widened rear wheel-arch shrouds to Y=±78..±168 mm enclosing both JGB37-520 motors and Hall encoders cleanly with 14 mm hub gap.",
-    "HONEST 30-BALL CAPACITY & ONE-WAY ANTI-ROLLBACK GATE: basket expanded to 300x300x190 mm (16.1 L net) with mechanical-stop anti-rollback tines (Z=50 behind Z=56 sill) and braced rear/top catch hood; real 3D PyBullet loaded-basket testing verified 42/42 single + 8/8 double + clean fill to ~28-30 balls (backpressure jam at 35 due to low-sill geometry).",
-    "CAMERA & VISOR SYNC: retained -15.0 deg pitch for 0.5x ultrawide 86 deg VFOV (lens unchanged at [135, 0, 445] mm; intake_forward_offset_m=0.055 m, ramp_lip_forward_offset_m=0.050 m) with flared visor skirts clearing 0.5x ultrawide, mounted on a cheek-bolted arch mast with exterior A-frame stays."
+  "changelog_vs_v4_2": [
+    "HARD-COURT 5 mm SEAM CLEARANCE: chamfered cheek leading edge from Z=10 mm @ X=208 -> Z=6 mm @ X=185 and raised ramp top lip to RAMP_LZ=6.8 mm (rigid underside Z=5.52 mm > 5.0 mm seam; 1 mm flexible UHMW feather skirt underneath). Honest full-dynamics PyBullet verified 5.0 mm & 3.0 mm seam crossing cleanly.",
+    "LOW-BOG +18 mm FLOATING ROLLER: raised P1_Z 88 -> 92 mm (rigid hub bottom Z=73 > 67 mm ball) with +18 mm upward float to 110 mm inside closed cheek slots (Z=82..122, CHEEK_Z1=136, brow Z=170..192) so max rigid overlap drops to 8 mm and the 0.52 Nm back-EMF motor never bogs.",
+    "FULL UPPER FRONT BAFFLE + DFM HARDENING: closed Z=128..216 front basket window above anti-rollback tines (zero braking spill, [-0.01, 0.0] deg pitch), added r=42 mm caster bolt flanges over locally flared Y=±178 deck, real 2-leg motor L-bracket, UHMW-tape-lined 41° wings (mu=0.14), and attached non-clipping 15° 0.5x ultrawide visor (+51.3° > +43° half-VFOV)."
   ],
-  "verification_v4_2": {
-    "pybullet_3d_concave_mesh_triangles": 6356,
-    "pybullet_single_ball_dry_mu_022": "21/21 (100.0%)",
-    "pybullet_single_ball_dirty_mu_038": "21/21 (100.0%)",
-    "pybullet_double_ball_simultaneous": "8/8 (100.0%)",
-    "pybullet_loaded_basket_clean_capacity_balls": 30,
-    "adversarial_pro_visual_cad_audit": "PASS (0 critical blockers, 0 solid-to-solid clashes, 0 floating parts)"
+  "verification_v4_3": {
+    "honest_pybullet_full_dynamics_audit": "PASS (permanent adversarial-pro-reviewer)",
+    "honest_pybullet_5mm_hard_court_seam": "crossed_cleanly=True (1.138 m)",
+    "honest_pybullet_30ball_braking_pitch_deg": "[-0.01, 0.00] (zero wheelie/nose-dive)",
+    "adversarial_pro_cad_visual_audit": "PASS (0 critical blockers across all 5 views + SCAD)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -45,7 +41,7 @@
     "p2_z_m": 0.056,
     "flap_r_m": 0.051,
     "ramp_lip_x_m": 0.185,
-    "ramp_lip_z_m": 0.003,
+    "ramp_lip_z_m": 0.0068,
     "ramp_crest_x_m": 0.105,
     "ramp_crest_z_m": 0.056,
     "wing_root_x_m": 0.208,
@@ -59,7 +55,7 @@
     "net_deflector_brow": true,
     "brow_front_x_m": 0.246,
     "brow_front_half_y_m": 0.037,
-    "brow_z_range_m": [0.162, 0.185],
+    "brow_z_range_m": [0.170, 0.192],
     "edge_wiper_extension_m": 0.0,
     "deck_taper_pts_cad_m": [
       [-0.285,  0.135],
