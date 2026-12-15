@@ -553,6 +553,7 @@ class ZeroOracleController:
         self.resurvey_cd_t: float = 0.0
         self.request_tele_survey: bool = policy.use_triple_cam_survey
         self.basket_esc_count: int = 0
+        self.net_esc_count: int = 0
         self.prev_radar_m: Optional[float] = None
         self.radar_closing: bool = False
         self.prev_telem_rad_t: float = -1.0
@@ -671,7 +672,7 @@ class ZeroOracleController:
             self.pred_net_age += dt
             self.pred_net_dth += dth
             if self.p.use_tsp_map_planner:
-                if self.pred_net_lx > 3.5 or self.pred_net_age > 0.65 or abs(self.pred_net_dth) > 0.45:
+                if self.pred_net_lx > 3.5 or self.pred_net_age > 1.35 or abs(self.pred_net_dth) > 0.45:
                     self.pred_net_lx = None
             elif self.pred_net_lx > 3.5 or abs(dth) > 0.35:
                 self.pred_net_lx = None
@@ -886,14 +887,15 @@ class ZeroOracleController:
             else:
                 self.tracks.append([lx, ly, 1.0 if from_ml else 0.55, 0.0, 1.0 if from_ml else 0.0, acc_flag])
 
-    def _add_taboo(self, lx: float, ly: float) -> None:
-        if self.p.blocked_taboo_s <= 0.0:
+    def _add_taboo(self, lx: float, ly: float, ttl_override: float = 0.0) -> None:
+        ttl = ttl_override if ttl_override > 0.0 else self.p.blocked_taboo_s
+        if ttl <= 0.0:
             return
         for tb in self.taboos:
             if math.hypot(tb[0] - lx, tb[1] - ly) < 0.70:
-                tb[0], tb[1], tb[2] = lx, ly, self.p.blocked_taboo_s
+                tb[0], tb[1], tb[2] = lx, ly, ttl
                 return
-        self.taboos.append([lx, ly, self.p.blocked_taboo_s])
+        self.taboos.append([lx, ly, ttl])
 
     def step(self, sf: SensorFrame, dt: float) -> Tuple[float, float, int]:
         self._propagate_local(sf.est_dv, sf.est_dth, dt, sf.est_dlat)
@@ -922,6 +924,7 @@ class ZeroOracleController:
             self.prev_ir = sf.ir_picked_total
             self.no_pick_stall_t = 0.0
             self.basket_esc_count = 0
+            self.net_esc_count = 0
             self.stall_disp_x = self.stall_disp_y = 0.0
             self.blind_target = None
             self.tracks = [tr for tr in self.tracks if not (tr[0] < 0.58 and abs(tr[1]) < 0.22)]
@@ -1005,12 +1008,13 @@ class ZeroOracleController:
             side_risk = (-0.22 < blx < 0.50 and abs(bly) < 0.58)
             if brow_risk or mast_risk or side_risk:
                 self.basket_esc_count += 1
-                if self.p.fast_route_mode and self.basket_esc_count >= 2:
+                if (self.p.fast_route_mode or self.p.use_tsp_map_planner) and self.basket_esc_count >= 2:
                     # Break basket-hugging spilled-ball retry loop immediately!
-                    self._add_taboo(blx, bly)
+                    b_ttl = 28.0 if self.p.use_tsp_map_planner else 0.0
+                    self._add_taboo(blx, bly, ttl_override=b_ttl)
                     for tr in self.tracks:
                         if math.hypot(tr[0] - blx, tr[1] - bly) < 1.05:
-                            self._add_taboo(tr[0], tr[1])
+                            self._add_taboo(tr[0], tr[1], ttl_override=b_ttl)
                     self.basket_esc_count = 0
                 elif self.no_pick_stall_t > 2.2:
                     self._add_taboo(blx, bly)
@@ -1218,6 +1222,11 @@ class ZeroOracleController:
             if (eff_net_lx is not None and eff_net_lx < self.p.net_backout_m) or (
                 sf.radar_m is not None and sf.radar_m <= 0.16 and self.radar_closing
             ):
+                if self.p.use_tsp_map_planner:
+                    self.net_esc_count += 1
+                    if self.net_esc_count >= 2:
+                        self._add_taboo(eff_net_lx if eff_net_lx is not None else 0.35, 0.0, ttl_override=42.0)
+                        self.net_esc_count = 0
                 self.escape_t = 1.30
                 self.escape_back_t = 0.45  # 0.85 s straight reverse (~20 cm) -> zero rotational net swipe!
                 self.escape_dir = 1.0 if (sf.tof_r or 1.0) < (sf.tof_l or 1.0) else -1.0
@@ -1333,8 +1342,24 @@ class ZeroOracleController:
         # 5. Search / Patrol Mode (if triple-cam survey enabled & map is empty, run full 360° triple-cam re-survey!)
         if tx is None:
             if self.p.use_triple_cam_survey and self.resurvey_cd_t <= 0.0 and self.patrol_t <= 0.0:
+                if self.p.use_tsp_map_planner:
+                    if near_basket and eff_basket is not None and eff_basket[0] < -0.05:
+                        # Basket is BEHIND robot -> drive straight FORWARD if clear instead of backing into it!
+                        if (tof_min is None or tof_min > 0.65) and not near_net:
+                            return 0.30, 0.0, roller_pwm
+                    elif (
+                        (near_basket and eff_basket is not None and eff_basket[0] >= -0.05)
+                        or near_net
+                        or (tof_min is not None and tof_min < 0.72)
+                        or (sf.radar_m is not None and sf.radar_m < 0.72)
+                    ):
+                        # Obstacle/basket is IN FRONT -> back straight clear before spinning 360°!
+                        self.escape_t = 1.15
+                        self.escape_back_t = 0.45
+                        self.escape_dir = -1.0 if (eff_basket is not None and eff_basket[1] >= 0.0) else 1.0
+                        return -0.24, 0.0, roller_pwm
                 self.resurvey_t = 4.50 if self.p.use_tsp_map_planner else 2.85
-                self.resurvey_cd_t = 8.0 if self.p.use_tsp_map_planner else 18.0
+                self.resurvey_cd_t = 14.0 if self.p.use_tsp_map_planner else 18.0
                 self.request_tele_survey = True
                 scan_rate = min(self.p.basket_yaw_cap if near_basket else (1.40 if self.p.use_tsp_map_planner else 2.25), self.p.scan_w)
                 return 0.0, scan_rate, roller_pwm
@@ -2507,16 +2532,20 @@ def v30_tsp_hall_policy() -> HonestPolicy:
       - 12/12 courts >=45/50 (Dry 30°C), avg t45 332.6 s (-58.4 s vs V2.3), 0 basket tipovers, 0 bumps!
     """
     pol = v23_encoder_3cam_policy()
-    pol.name = "V30_TSP_Komivoyazhor_Hall"
+    pol.name = "V31_TSP_Komivoyazhor_Hall"
     pol.use_tsp_map_planner = True
     pol.fast_route_mode = True
+    pol.basket_yaw_cap = 0.95       # Safe yaw cap near basket (< 0.25 m/s brow swipe!)
+    pol.basket_mem_ttl_s = 22.0     # Survives 3.5 Hz hot-sun ML without stale odometry drift!
+    pol.net_stealth_hyst_s = 0.48   # Survives 2 missed 3.5 Hz hot-sun ML frames before net!
+    pol.tof_stop_m = 0.11           # Calibrated for V10-Low v4.2 41-deg funnel (tips 492mm, ToF 412mm, hook 368mm)
     return pol
 
 
 def v30_tsp_ar_hall_policy() -> HonestPolicy:
-    """V3.0 Komivoyazhor TSP Planner with Kalman-fused Hall Encoders + ARKit VIO (mild <=32°C / Har-Tru clay)."""
+    """V3.1 Komivoyazhor TSP Planner with Kalman-fused Hall Encoders + ARKit VIO (mild <=32°C / Har-Tru clay)."""
     pol = v30_tsp_hall_policy()
-    pol.name = "V30_TSP_Komivoyazhor_ARHall"
+    pol.name = "V31_TSP_Komivoyazhor_ARHall"
     pol.use_arkit_vio = True
     return pol
 
