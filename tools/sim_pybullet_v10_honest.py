@@ -36,10 +36,11 @@ def build_dynamic_robot(
     start_y: float = 0.0,
     wall_mu: float = 0.22,
     upper_baffle: bool = False,
-    ramp_lz: float = 0.003,
+    ramp_lz: float = 0.0068,
+    open_top_coroplast: bool = True,
 ):
     """
-    Builds a REAL dynamic 3.20 kg V10-Low-Fixed v4.2 multi-body robot in PyBullet:
+    Builds a REAL dynamic 3.20 kg V10-Low-Fixed v5.0 multi-body robot in PyBullet:
       Base: Compound chassis matching CAD (baseMass=2.60 kg, tuned COM so total robot CG=[-0.102,0,0.084])
       Link 0/1: Left/Right Ø100x24 mm drive wheels (revolute Y, back-EMF torque droop)
       Link 2: 44 mm pivoting swingarm (real I=4e-5 kg*m^2, real joint limits [0, -0.324 rad], TORQUE_CONTROL 0.44 Nm)
@@ -69,7 +70,7 @@ def build_dynamic_robot(
         pos_list.append([cx, cy, (z0 + z1) / 2])
         orn_list.append(p.getQuaternionFromEuler([0, 0, ang]))
 
-    # 1. Flat 4 mm Dibond deck (Z=0.022..0.026) with OPEN center chute cutout (X>0.105, |Y|<0.046)
+    # 1. Flat 4 mm sheet deck (Z=0.022..0.026) with OPEN center chute cutout (X>0.105, |Y|<0.046)
     add_box(-0.285, 0.105, -0.170, 0.170, 0.022, 0.026)
     for sgn in (-1, 1):
         y0, y1 = (0.046, 0.170) if sgn > 0 else (-0.170, -0.046)
@@ -100,21 +101,23 @@ def build_dynamic_robot(
         add_wall_seg(0.324, sgn * 0.202, -0.095, sgn * 0.198, 0.008, 0.078, 0.005)
     add_box(0.182, 0.240, -0.052, 0.052, 0.170, 0.192)
 
-    # 5. Basket walls + front sill + full upper front baffle (Z=0.128..0.216) + catch hood
-    add_box(-0.195, -0.191, -0.150, 0.150, 0.026, 0.216)
-    add_box(-0.195, 0.105, -0.150, -0.146, 0.026, 0.216)
-    add_box(-0.195, 0.105,  0.146,  0.150, 0.026, 0.216)
-    add_box(0.101, 0.105, -0.150, -0.046, 0.026, 0.216)
-    add_box(0.101, 0.105,  0.046,  0.150, 0.026, 0.216)
+    # 5. Basket walls (exact inner cavity X=-0.190..0.096, Y=±0.144, outer face padded to 8 mm to prevent PyBullet 2mm thin-box tunneling)
+    wall_top = 0.242 if open_top_coroplast else 0.216
+    add_box(-0.198, -0.190, -0.152, 0.152, 0.026, wall_top)
+    add_box(-0.198, 0.100, -0.152, -0.144, 0.026, wall_top)
+    add_box(-0.198, 0.100,  0.144,  0.152, 0.026, wall_top)
+    add_box(0.096, 0.104, -0.152, -0.046, 0.026, 0.216)
+    add_box(0.096, 0.104,  0.046,  0.152, 0.026, 0.216)
     add_box(0.101, 0.105, -0.046,  0.046, 0.026, 0.056)
     if upper_baffle:
-        add_box(0.101, 0.105, -0.046, 0.046, 0.128, 0.216)
-    add_box(-0.195, -0.191, -0.150, 0.150, 0.216, 0.264)
-    add_box(-0.195, -0.020, -0.150, 0.150, 0.258, 0.264)
+        add_box(0.101, 0.105, -0.046, 0.046, 0.134, 0.216)
+    if not open_top_coroplast:
+        add_box(-0.198, -0.190, -0.152, 0.152, 0.216, 0.264)
+        add_box(-0.198, -0.020, -0.152, 0.152, 0.258, 0.264)
     for sgn in (-1, 1):
-        sy0, sy1 = (0.078, 0.168) if sgn > 0 else (-0.168, -0.078)
-        add_box(-0.183, -0.117, sy0, sy1, 0.026, 0.076)
-    add_box(-0.280, -0.198, -0.069, 0.069, 0.026, 0.120)
+        sy0, sy1 = (0.076, 0.152) if sgn > 0 else (-0.152, -0.076)
+        add_box(-0.190, -0.114, sy0, sy1, 0.026, 0.078)
+    add_box(-0.280, -0.198, -0.069, 0.069, 0.026, 0.118)
 
     base_col = p.createCollisionShapeArray(
         shapeTypes=shapes, halfExtents=half_extents, radii=radii, lengths=lengths,
@@ -167,7 +170,7 @@ def build_dynamic_robot(
             [ 0.146,  0.000, 0.092],   # 2: 44 mm swingarm pivot @ P1_Z=92 mm
             [ 0.044,  0.000, 0.000],   # 3: Rigid r=19 mm roller hub at P1=(190, 92)
             [ 0.000,  0.000, 0.000],   # 4: 6x compliant 30A paddles fixed to hub
-            [ 0.100,  0.000, 0.128],   # 5: 3x Ø3.2 mm gravity-hanging tines
+            [ 0.103,  0.000, 0.134],   # 5: 3x Ø3.2 mm gravity-hanging tines (strictly X>=101!)
             [ 0.146,  0.132, 0.019],   # 6: Left Ø38 caster
             [ 0.146, -0.132, 0.019],   # 7: Right Ø38 caster
         ],
@@ -206,9 +209,9 @@ def build_dynamic_robot(
     # Disable default velocity motor on Link 2 & Link 5 so TORQUE_CONTROL works cleanly
     p.setJointMotorControl2(robot_id, 2, p.VELOCITY_CONTROL, force=0.0, physicsClientId=cid)
     p.setJointMotorControl2(robot_id, 5, p.VELOCITY_CONTROL, force=0.0, physicsClientId=cid)
-    # Link 3 rigid hub (stiff!) vs Link 4 soft 30A paddles (1800 N/m — bends realistically without tunneling 5 mm blade!)
+    # Link 3 rigid hub (stiff!) vs Link 4 real Shore 30A REV paddles (450 N/m mid-span compliance!)
     p.changeDynamics(robot_id, 3, lateralFriction=0.70, restitution=0.15, contactStiffness=50000.0, contactDamping=80.0, physicsClientId=cid)
-    p.changeDynamics(robot_id, 4, lateralFriction=1.05, restitution=0.05, contactStiffness=1800.0, contactDamping=25.0, physicsClientId=cid)
+    p.changeDynamics(robot_id, 4, lateralFriction=1.05, restitution=0.05, contactStiffness=450.0, contactDamping=12.0, physicsClientId=cid)
     # Link 5 gravity-hanging tines: real inertia + real mechanical stop limits [0.0 (rest on sill), +1.35 rad (into basket)]!
     p.changeDynamics(
         robot_id, 5,
