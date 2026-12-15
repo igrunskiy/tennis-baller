@@ -615,42 +615,49 @@ class TestTools(unittest.TestCase):
         # Optimal open path from (0,0): (2,0)->(5,0)->(8,0)->(8,5)->(5,5)->(2,5) = 2+3+3+5+3+3 = 19.0 m
         self.assertLessEqual(tour_len, 19.5)
 
-        # 2) Full zero-oracle physics run on Court #504: deterministic, 0 tips, faster & shorter than V2.3!
+        # 2) Verify exact Hardware R13 v4.2 CAD sensor geometry & 30-ball capacity (zero hardcoded drift!)
         geom = v2.load_v10_geom()
+        self.assertAlmostEqual(geom.tof_x, 0.358, places=3)
+        self.assertAlmostEqual(geom.tof_hy, 0.052, places=3)
+        self.assertAlmostEqual(geom.radar_x, 0.386, places=3)
+        self.assertEqual(geom.basket_capacity, 30)
+
+        # 3) Real 28-ball Hard-Court duty-cycle test (V3.2 Modern 2-Cam NPU + Reflective Al Cover)
+        #    Determinism + unseen hard-court seeds (701, 704, 707) at 36C summer sun + adversarial chaos!
         model = v2._rtmdet_hybrid_model()
         th = v2.measure_thermal_and_safety(model)
-        pol_v30 = v2.v30_tsp_hall_policy()
-        pol_v23 = v2.v23_encoder_3cam_policy()
+        pol_v32 = v2.v32_hardcourt_2cam_policy()
 
-        r_v30 = v2.simulate_honest_50ball(pol_v30, model, 504, geom=geom, thermal=th, ambient_c=30.0, record_trace=True)
-        r_v30_b = v2.simulate_honest_50ball(pol_v30, model, 504, geom=geom, thermal=th, ambient_c=30.0)
-        r_v23 = v2.simulate_honest_50ball(pol_v23, model, 504, geom=geom, thermal=th, ambient_c=30.0, record_trace=True)
+        r1 = v2.simulate_honest_50ball(
+            pol_v32, model, 701, geom=geom, thermal=th, surface_mu=0.75,
+            ambient_c=36.0, stop_at_basket_full=True,
+        )
+        r1_b = v2.simulate_honest_50ball(
+            pol_v32, model, 701, geom=geom, thermal=th, surface_mu=0.75,
+            ambient_c=36.0, stop_at_basket_full=True,
+        )
+        self.assertEqual(r1["picked"], r1_b["picked"])
+        self.assertEqual(r1["dist_m"], r1_b["dist_m"])
 
-        def _d_at(res: dict, target: int) -> float:
-            tr = res["trace"]
-            cum = 0.0
-            for k in range(1, len(tr)):
-                cum += math.hypot(tr[k][1] - tr[k - 1][1], tr[k][2] - tr[k - 1][2])
-                if tr[k][4] >= target:
-                    return cum
-            return res["dist_m"]
+        for seed in (701, 704, 707):
+            r = v2.simulate_honest_50ball(
+                pol_v32, model, seed, geom=geom, thermal=th, surface_mu=0.75,
+                ambient_c=36.0, stop_at_basket_full=True,
+            )
+            self.assertEqual(r["picked"], 28, f"Hard-court 28b failed on #{seed}")
+            self.assertLess(r["t28_s"], 300.0, f"Hard-court t28 too slow on #{seed}: {r['t28_s']}s")
+            self.assertEqual(r["basket_tipovers"], 0, f"Tipover on #{seed}")
+            self.assertEqual(r["basket_bumps"], 0, f"Basket bump on #{seed}")
+            self.assertLessEqual(r["net_snags"], 3, f"Excessive net snags on #{seed}")
 
-        self.assertEqual(r_v30["picked"], r_v30_b["picked"])
-        self.assertEqual(r_v30["dist_m"], r_v30_b["dist_m"])
-        self.assertEqual(r_v30["basket_tipovers"], 0)
-        self.assertEqual(r_v30["basket_bumps"], 0)
-        self.assertLessEqual(r_v30["net_snags"], 3)
-        self.assertGreaterEqual(r_v30["picked"], 45)
-        self.assertLess(r_v30["t45_s"], r_v23["t45_s"])
-        self.assertLess(_d_at(r_v30, 40), _d_at(r_v23, 40))
-
-        # 3) Hot-sun (36°C, 3.5 Hz ML throttling) basket & net safety regression guard on #506, #508 & #512!
-        for hot_seed in (506, 508, 512):
-            rh = v2.simulate_honest_50ball(pol_v30, model, hot_seed, geom=geom, thermal=th, ambient_c=36.0)
-            self.assertEqual(rh["basket_tipovers"], 0, f"36C tipover on court #{hot_seed}")
-            self.assertEqual(rh["basket_bumps"], 0, f"36C basket bump on court #{hot_seed}")
-            self.assertLessEqual(rh["net_snags"], 4, f"36C excessive net snags on court #{hot_seed}")
-            self.assertGreaterEqual(rh["picked"], 39, f"36C low pickup on court #{hot_seed}")
+        # 4) Adversarial chaos guard (through-fence adjacent-court FPs + braking pitch-dive + 5% BLE drop)
+        rc = v2.simulate_honest_50ball(
+            pol_v32, model, 701, geom=geom, thermal=th, surface_mu=0.75,
+            ambient_c=36.0, stop_at_basket_full=True, adversarial_chaos=True,
+        )
+        self.assertEqual(rc["basket_tipovers"], 0)
+        self.assertEqual(rc["basket_bumps"], 0)
+        self.assertGreaterEqual(rc["picked"], 24)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ constexpr uint8_t kBasketCap = kDefaultBasketCapacity;
 constexpr int kPinIntakeIn1 = 18;
 constexpr int kPinIntakeIn2 = 19;
 constexpr float kDividerRatio = kV9DividerRatio;
-constexpr uint8_t kBasketCap = kV9BasketCapacity;
+constexpr uint8_t kBasketCap = kV10BasketCapacity;
 
 // Internal dry-box I2C (Wire): INA219 @ 0x40 (isolated from external nose ToF bus)
 constexpr int kPinWireSda = 23;

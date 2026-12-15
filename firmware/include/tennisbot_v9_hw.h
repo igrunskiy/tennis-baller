@@ -22,8 +22,9 @@ constexpr uint8_t kTofLeftAddr = 0x30;
 constexpr uint8_t kTofRightAddr = 0x31;
 constexpr uint16_t kI2cTimeoutMs = 10;
 
-// V9-Compact-Peak basket capacity (50 balls nominal vs 20 balls on V8.8)
+// V9-Compact-Peak legacy basket capacity (50 balls) vs V10-Low-Fixed v4.2 honest capacity (30 balls, 28 nominal)
 constexpr uint8_t kV9BasketCapacity = 50;
+constexpr uint8_t kV10BasketCapacity = 30;
 
 // HLK-LD2410C 24 GHz mmWave Radar (UART2 256000 baud, binary command protocol)
 // Frame format: FD FC FB FA | uint16_le len | uint16_le cmd | payload... | 04 03 02 01
@@ -92,7 +93,7 @@ constexpr int kPinEncLeftA = 36;   // ESP32 VP (input-only, external 10 kOhm pul
 constexpr int kPinEncRightA = 39;  // ESP32 VN (input-only, external 10 kOhm pull-up)
 constexpr uint16_t kV10EncTicksPerWheelRev = 374;
 constexpr float kV10EncMmPerTick = 0.84f;      // pi * 100 mm / 374 ticks
-constexpr float kV10TrackWidthM = 0.376f;
+constexpr float kV10TrackWidthM = 0.380f;
 constexpr float kV10MaxLinearSpeedMps = 0.74f; // ~141 RPM on 100 mm wheels
 constexpr float kV10MaxTicksPerSec = (kV10MaxLinearSpeedMps * 1000.0f) / kV10EncMmPerTick;
 constexpr uint8_t kTelemLenV32 = 12;

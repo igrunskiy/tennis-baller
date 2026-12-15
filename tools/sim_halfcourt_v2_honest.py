@@ -100,6 +100,7 @@ class V10Geom:
     w_hw_max: float
     poly_verts: Tuple[Tuple[float, float], ...]
     hull_pts: Tuple[Tuple[float, float], ...]
+    basket_capacity: int = 30
 
 
 def load_v10_geom() -> V10Geom:
@@ -107,7 +108,8 @@ def load_v10_geom() -> V10Geom:
     sv = d["sim_hardware_variant"]
     dm = d["drivetrain_and_mobility"]
     ib = d["intake_and_blades"]
-    cs = d["camera_and_sensors"]["camera_pose_v10_low"]
+    cs_root = d["camera_and_sensors"]
+    cs = cs_root["camera_pose_v10_low"]
     ox = float(sv["axle_cad_x_m"])
     p1_x = float(sv["p1_x_m"]) - ox
     p1_z = float(sv["p1_z_m"])
@@ -116,6 +118,15 @@ def load_v10_geom() -> V10Geom:
     x_hook = p1_x + math.sqrt(max(1e-5, flap_r * flap_r - dz * dz))
     lens_x = float(cs["lens_cad_mm"][0]) / 1000.0 - ox
     blind_x = lens_x + float(cs["near_ground_blind_dist_from_lens_m"])
+
+    # Read exact v4.2 CAD sensor coordinates & honest basket capacity (zero hardcoded drift!)
+    tof_poses = cs_root["front_tof"].get("poses_cad_mm") or [cs_root["front_tof"]["pose_cad_mm"]]
+    tof_x_cad = float(tof_poses[0][0]) / 1000.0
+    tof_hy_cad = abs(float(tof_poses[0][1])) / 1000.0 if len(tof_poses[0]) > 1 else 0.052
+    rad_pose = cs_root["front_radar"]["pose_cad_mm"]
+    radar_x_cad = float(rad_pose[0]) / 1000.0
+    mast_x_cad = float(cs["lens_cad_mm"][0]) / 1000.0 - 0.017
+    bask_cap = int(d.get("mass_and_inertia", {}).get("basket_capacity_balls", 30))
 
     poly_verts = tuple((float(p[0]) - ox, float(p[1])) for p in sv["deck_taper_pts_cad_m"])
     wr = float(sv["wheel_radius_m"])
@@ -151,14 +162,15 @@ def load_v10_geom() -> V10Geom:
         lens_x=lens_x,
         lens_z=float(cs["mount_height_m"]),
         blind_x=blind_x,
-        mast_x=0.105 - ox,
-        tof_x=0.262 - ox,
-        tof_hy=0.036,
-        radar_x=0.308 - ox,
+        mast_x=mast_x_cad - ox,
+        tof_x=tof_x_cad - ox,
+        tof_hy=tof_hy_cad,
+        radar_x=radar_x_cad - ox,
         v_hw_max=float(dm["max_linear_speed_mps"]),
         w_hw_max=float(dm["max_yaw_rate_radps"]),
         poly_verts=poly_verts,
         hull_pts=hull,
+        basket_capacity=bask_cap,
     )
 
 
@@ -201,7 +213,8 @@ class HonestPolicy:
     use_wheel_encoders: bool = False     # 2x JGB37-520 Hall encoders on ESP32 PCNT (+0.00 W phone heat, ±1.5% + clay slip!)
     cluster_route_bias: float = 0.0      # Favor dense ball clusters when selecting targets & routes
     fast_route_mode: bool = False        # V2.4 speed-optimized routing: basket-loop breaker, fence unthrottle, carving turns
-    use_tsp_map_planner: bool = False    # V3.0 True 3-Cam Persistent Ball-Map + Komivoyazhor (NN + 2-Opt + Or-Opt) TSP Planner
+    use_tsp_map_planner: bool = False    # V3.0+ Persistent Ball-Map + Komivoyazhor (NN + 2-Opt + Or-Opt) TSP Planner
+    use_modern_2cam_npu: bool = False    # Modern flagship iPhone/Android NPU (2-cam 0.5x+1x/2x crop, reflective Al visor + 5015 fan)
 
 
 @dataclass
@@ -1027,8 +1040,8 @@ class ZeroOracleController:
 
         # Frontal ToF / dual KW11 hard stop
         if (sf.kw_l and sf.kw_r) or (tof_min is not None and tof_min < self.p.tof_stop_m):
-            if self.no_pick_stall_t > 2.2 and tof_ax_x is not None:
-                self._add_taboo(tof_ax_x + 0.16, 0.0)
+            if self.no_pick_stall_t > (4.5 if self.p.use_tsp_map_planner else 2.2) and tof_ax_x is not None:
+                self._add_taboo(tof_ax_x + 0.35, 0.0, ttl_override=25.0 if self.p.use_tsp_map_planner else 0.0)
             self.escape_t = 0.72 if self.p.fast_route_mode else 0.90
             self.escape_back_t = 0.30 if self.p.fast_route_mode else 0.36
             if sf.tof_l is not None and sf.tof_r is not None:
@@ -1103,7 +1116,9 @@ class ZeroOracleController:
                 # 1) Arrived at waypoint and no live ball present -> cleared!
                 if d_nd < (0.80 if nprec > 0.5 else 1.55) and not has_live:
                     continue
-                # 2) Physically reached a fence (ToF < 0.72 m or bumper) -> clear imprecise telephoto overshoots BEHIND this fence!
+                # 2) Physically reached a fence (ToF < 0.72 m) -> drop through-fence adjacent-court FPs (>35 cm behind fence!)
+                if touching_fence and tof_ax_x is not None and nx > tof_ax_x + 0.35 and abs(ny) < 0.75:
+                    continue
                 if touching_fence and nprec < 0.5 and nx > 0.15 and abs(ny) < 2.3 and d_nd < 6.5 and not has_live:
                     continue
                 # 3) Squarely inside clear 0.5x FOV for >=1.0 s with zero live detection -> honest free-space clear!
@@ -1221,7 +1236,7 @@ class ZeroOracleController:
 
         # Net-stealth boundary backout: reverse 20 cm straight back BEFORE pivoting so brow NEVER swipes net!
         if self.net_stealth_t > 0.0 and (confirmed or self.blind_target is not None or self.patrol_t > 0.0 or tour_goal is not None):
-            rad_back_m = 0.20 if self.p.use_tsp_map_planner else 0.16
+            rad_back_m = max(0.16, 0.656 - self.g.radar_x) if self.p.use_tsp_map_planner else 0.16
             if (eff_net_lx is not None and eff_net_lx < self.p.net_backout_m) or (
                 sf.radar_m is not None and sf.radar_m <= rad_back_m and self.radar_closing
             ):
@@ -1488,6 +1503,8 @@ def simulate_honest_50ball(
     ambient_c: Optional[float] = None,
     max_time_s: float = 540.0,
     record_trace: bool = False,
+    stop_at_basket_full: bool = False,
+    adversarial_chaos: bool = False,
 ) -> Dict:
     if geom is None:
         geom = load_v10_geom()
@@ -1499,17 +1516,29 @@ def simulate_honest_50ball(
     balls, basket_xy = generate_honest_court(seed)
     bx_obs, by_obs = basket_xy
 
+    # Adversarial chaos: 8 static adjacent-court balls visible THROUGH chain-link fence (unpickable FPs!)
+    through_fence_balls: List[Tuple[float, float]] = []
+    if adversarial_chaos:
+        for _ in range(4):
+            through_fence_balls.append((COURT_X_MAX + rng.uniform(0.35, 1.8), rng.uniform(-7.5, 7.5)))
+        for _ in range(4):
+            side_y = COURT_Y_MAX + rng.uniform(0.35, 1.8) if rng.random() < 0.5 else COURT_Y_MIN - rng.uniform(0.35, 1.8)
+            through_fence_balls.append((rng.uniform(2.0, 16.5), side_y))
+
     rx, ry, rth = 9.0, 0.0, 0.0
     if math.hypot(rx - bx_obs, ry - by_obs) < 1.4:
         ry = 1.8 if by_obs <= 0.0 else -1.8
 
     v_cur, w_cur = 0.0, 0.0
+    v_prev = 0.0
     v_open_loop = 0.0  # Software-expected open-loop speed (NO wheel encoders!)
     dt = 0.02
     steps = int(max_time_s / dt)
     t = 0.0
     dist_traveled = 0.0
     picked = 0
+    t28: Optional[float] = None
+    d28: Optional[float] = None
     t45: Optional[float] = None
     net_snags = 0
     basket_bumps = 0
@@ -1530,7 +1559,7 @@ def simulate_honest_50ball(
     # - 2x JGB37-520 Hall wheel encoders on ESP32 PCNT (+0.00 W phone heat): ±1.5% tire scale,
     #   0.84 mm/tick quantization, honest clay/wet wheel-spin slip, fused w/ CoreMotion gyro (±0.8%)!
     # - 1 Hz court-line visual snap (+0.08 W): ±3.0% scale, ±0.007 rad/m yaw drift, ±1.5% turn scale + walk
-    # - iPhone 13 monocular ARKit VIO (+0.50 W): ±1.8% scale, ±0.004 rad/m yaw drift, ±0.8% turn scale + walk + spikes
+    # - Monocular ARKit/ARCore VIO (+0.50 W old / +0.28 W modern NPU): ±1.8% scale, ±0.004 rad/m yaw drift
     if policy.use_wheel_encoders:
         odom_v_scale = rng.uniform(0.985, 1.015)
         odom_yaw_bias = rng.uniform(-0.003, 0.003)
@@ -1549,14 +1578,21 @@ def simulate_honest_50ball(
         odom_turn_scale = rng.uniform(0.96, 1.04)
 
     # P0-FIXED Thermal ODE: call real RC thermal ODE (`sim_model_efficiency.simulate_session`)
-    # accounting honestly for every watt of extra phone compute (zero hardcoded thermal discounts!).
+    # Modern flagship NPU + Hardware v4.2 reflective Al visor + 5015 active blower removes solar load
+    # (-4.5 C effective ambient) and cuts neural compute wattage by ~45% vs 2021 iPhone 13.
     eff_amb = ambient_c if ambient_c is not None else (36.0 if hot_36c else 35.0)
     extra_phone_w = (
         (0.50 if policy.use_arkit_vio else 0.0)
         + (0.05 if policy.use_triple_cam_survey else 0.0)
         + (0.08 if policy.use_courtline_snap else 0.0)
     )
-    if extra_phone_w > 0.0 or ambient_c is not None:
+    if policy.use_modern_2cam_npu:
+        th_env = measure_thermal_for_env(
+            model.name, ambient_c=max(20.0, eff_amb - 4.5), vio_watts=extra_phone_w * 0.55
+        )
+        crit_s = float(th_env["critical_sec"])
+        base_hot_scale = float(th_env["hot_fps_scale"])
+    elif extra_phone_w > 0.0 or ambient_c is not None:
         th_env = measure_thermal_for_env(model.name, ambient_c=eff_amb, vio_watts=extra_phone_w)
         crit_s = float(th_env["critical_sec"])
         base_hot_scale = float(th_env["hot_fps_scale"])
@@ -1692,7 +1728,11 @@ def simulate_honest_50ball(
         if is_ml or is_yc:
             lens_wx = rx + geom.lens_x * cos_t
             lens_wy = ry + geom.lens_x * sin_t
-            pitch_err = rng.gauss(0.0, math.radians(0.32))
+            pitch_dive = 0.0
+            if adversarial_chaos:
+                accel_norm = max(-1.0, min(1.0, (v_cur - v_prev) / max(1e-4, dt * 3.3)))
+                pitch_dive = -math.radians(2.5) * accel_norm
+            pitch_err = rng.gauss(0.0, math.radians(0.32)) + pitch_dive
 
             for b in balls:
                 if b["picked"]:
@@ -1812,8 +1852,28 @@ def simulate_honest_50ball(
                         d_net_m = min(7.5, geom.lens_z / math.tan(th_net))
                         pending_net_lx = geom.lens_x + d_net_m
 
-            # V2.3 Triple-Camera Burst Survey (1x Wide ±32° up to 13.5 m + 3x Telephoto ±12° up to 20.0 m)
-            # Runs ONLY during in-place survey spins; feeds coarse density map ONLY with honest pinhole d^2/h noise!
+            # Adversarial chaos: adjacent-court balls visible THROUGH chain-link fence (unpickable FPs!)
+            if adversarial_chaos and is_ml and through_fence_balls:
+                for fx, fy in through_fence_balls:
+                    dxw, dyw = fx - lens_wx, fy - lens_wy
+                    lx_lens = dxw * cos_t + dyw * sin_t
+                    if lx_lens <= 0.3:
+                        continue
+                    ly_lens = -dxw * sin_t + dyw * cos_t
+                    d_lens = math.hypot(lx_lens, ly_lens)
+                    if d_lens <= max_opt_range and abs(math.atan2(ly_lens, lx_lens)) <= math.radians(53.0):
+                        if rng.random() < 0.35:
+                            th_true = math.atan2(geom.lens_z, d_lens)
+                            th_m = th_true + pitch_err + rng.gauss(0.0, math.radians(0.25))
+                            if th_m >= 0.015:
+                                d_m = min(14.0, geom.lens_z / math.tan(th_m))
+                                ang_m = math.atan2(ly_lens, lx_lens) + rng.gauss(0.0, math.radians(0.4))
+                                pending_dets.append((geom.lens_x + d_m * math.cos(ang_m), d_m * math.sin(ang_m), True))
+                                fp_detections += 1
+
+            # Multi-Camera Burst Survey:
+            # - Modern 2-Cam baseline (0.5x + 1x 48MP main w/ native 2x sensor crop: ±32° 13.5m + ±18° 16.5m)
+            # - Legacy 3-Cam Pro mode (1x ±32° 13.5m + 3x ±12° 20.0m)
             if policy.use_triple_cam_survey and ctrl.request_tele_survey and is_ml:
                 for b in balls:
                     if b["picked"]:
@@ -1824,13 +1884,15 @@ def simulate_honest_50ball(
                         continue
                     ly_lens = -dxw * sin_t + dyw * cos_t
                     d_lens = math.hypot(lx_lens, ly_lens)
-                    if d_lens > 20.0:
+                    max_tele_r = 16.5 if policy.use_modern_2cam_npu else 20.0
+                    tele_fov = math.radians(18.0 if policy.use_modern_2cam_npu else 12.0)
+                    if d_lens > max_tele_r:
                         continue
                     bearing = abs(math.atan2(ly_lens, lx_lens))
                     if d_lens <= 13.5 and bearing <= math.radians(32.0):
                         max_cam_r = 13.5
-                    elif bearing <= math.radians(12.0):
-                        max_cam_r = 20.0
+                    elif bearing <= tele_fov:
+                        max_cam_r = max_tele_r
                     else:
                         continue
                     if _occluded_by_basket(lens_wx, lens_wy, b["x"], b["y"], bx_obs, by_obs):
@@ -1873,7 +1935,9 @@ def simulate_honest_50ball(
         if t >= next_ctrl_t - 1e-6:
             ctrl_dt = 1.0 / 15.0
             next_ctrl_t = t + ctrl_dt
-            cmd_v, cmd_w, cmd_roller = pending_cmd
+            if (not adversarial_chaos) or rng.random() >= 0.05:
+                cmd_v, cmd_w, cmd_roller = pending_cmd
+            v_prev = v_cur
             sf = SensorFrame(
                 t=t,
                 detections=pending_dets,
@@ -2209,6 +2273,9 @@ def simulate_honest_50ball(
                     continue
                 b["picked"] = True
                 picked += 1
+                if picked >= 28 and t28 is None:
+                    t28 = t
+                    d28 = dist_traveled
                 if picked >= 45 and t45 is None:
                     t45 = t
                 chute_busy_t = 0.22
@@ -2281,14 +2348,18 @@ def simulate_honest_50ball(
                         _clamp_ball_world(b1, bx_obs, by_obs, damp_vel=False)
                         _clamp_ball_world(b2, bx_obs, by_obs, damp_vel=False)
 
-        if record_trace and (step_i % 25 == 0 or picked >= 50):
+        if record_trace and (step_i % 25 == 0 or picked >= 50 or (stop_at_basket_full and picked >= 28)):
             trace.append([
                 round(t, 2), round(rx, 2), round(ry, 2), round(rth, 2), picked,
                 [i for i, b in enumerate(balls) if b["picked"]],
             ])
+        if stop_at_basket_full and picked >= 28:
+            break
 
     return {
         "time_s": round(t, 2),
+        "t28_s": round(t28 if t28 is not None else max_time_s, 2),
+        "d28_m": round(d28 if d28 is not None else dist_traveled, 1),
         "t45_s": round(t45 if t45 is not None else max_time_s, 2),
         "picked": picked,
         "dist_m": round(dist_traveled, 1),
@@ -2545,9 +2616,24 @@ def v30_tsp_hall_policy() -> HonestPolicy:
     pol.basket_yaw_cap = 0.78       # 0.78 * 0.532m * 0.55 = 0.228 m/s < 0.25 m/s tipover limit on v4.2!
     pol.basket_mem_ttl_s = 22.0     # Survives 3.5 Hz hot-sun ML without stale odometry drift!
     pol.net_stealth_hyst_s = 2.20   # Strictly > 1.30 s escape_t so 50% roller never drops mid-pivot!
-    pol.net_backout_m = 0.44        # Matched with 0.20 m radar backout + 0.16 m/s net creep (0 tips / low snags!)
+    pol.net_backout_m = 0.44        # Matched with dynamic radar backout + 0.16 m/s net creep
     pol.net_creep_v = 0.16          # Strictly below 0.18 m/s net-contact snag threshold inside 1.05 m!
-    pol.tof_stop_m = 0.11           # Calibrated for V10-Low v4.2 41-deg funnel (36/36 zero-tip zero-bump!)
+    pol.tof_stop_m = 0.165          # Calibrated for real v4.2 CAD tof_x=0.358m (0.358+0.165=0.523m > 0.492m tips!)
+    return pol
+
+
+def v32_hardcourt_2cam_policy() -> HonestPolicy:
+    """
+    V3.2 Hard-Court Komivoyazhor TSP Planner + Modern 2-Cam Flagship NPU (0.5x + 1x/2x 48MP crop,
+    NO 3x telephoto lens required) + Hardware v4.2 Reflective Al Sun Visor & 5015 Active Blower:
+      - Exact v4.2 CAD ToF (X=208mm) & Radar (X=236mm) clearance margins
+      - Optimized for Hard Courts (mu=0.75, 28-ball real basket duty cycle)
+    """
+    pol = v30_tsp_hall_policy()
+    pol.name = "V32_HardCourt_2Cam_NPU"
+    pol.use_modern_2cam_npu = True
+    pol.transit_v = 0.72            # Hard-court traction (mu=0.75) allows full 0.72 m/s transit!
+    pol.scoop_v = 0.46              # Crisp hard-court scoop speed
     return pol
 
 

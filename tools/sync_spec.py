@@ -187,6 +187,39 @@ def check_sync(spec: dict) -> list[str]:
     if "CameraPose.v88(" not in set_txt:
         errors.append("settings_store.dart toCameraPose() must use CameraPose.v88()")
 
+    # Verify canonical V10-Low-Fixed v4.2 contract across C++, Dart, Flutter, and Python sim
+    v10_path = ROOT / "protocol" / "hardware_v10_low.json"
+    if v10_path.exists():
+        v10 = json.loads(v10_path.read_text())
+        v10_cap = int(v10["mass_and_inertia"]["basket_capacity_balls"])
+        v10_tw = float(v10["sim_hardware_variant"]["track_width_m"])
+        v10_cp = v10["camera_and_sensors"]["camera_pose_v10_low"]
+        v9_hw_txt = (ROOT / "firmware/include/tennisbot_v9_hw.h").read_text()
+        main_cpp_txt = (ROOT / "firmware/src/main.cpp").read_text()
+        sim_txt = (ROOT / "tools/sim_halfcourt_v2_honest.py").read_text()
+
+        if f"kV10BasketCapacity = {v10_cap};" not in v9_hw_txt:
+            errors.append(f"tennisbot_v9_hw.h missing canonical kV10BasketCapacity = {v10_cap};")
+        if f"kV10TrackWidthM = {v10_tw:.3f}f;" not in v9_hw_txt:
+            errors.append(f"tennisbot_v9_hw.h missing canonical kV10TrackWidthM = {v10_tw:.3f}f;")
+        if "kBasketCap = kV10BasketCapacity;" not in main_cpp_txt:
+            errors.append("firmware/src/main.cpp must use kV10BasketCapacity for V10 builds")
+        if f"HardwareProfile.v10Low => {v10_cap}," not in set_txt:
+            errors.append(f"settings_store.dart HardwareProfile.v10Low basket capacity out of sync ({v10_cap})")
+        if "const CameraPose.v10Low(" not in geo_txt:
+            errors.append("geometry.dart missing canonical CameraPose.v10Low() constructor")
+        for needle in (
+            f"this.mountHeightM = {v10_cp['mount_height_m']}",
+            f"this.intakeForwardOffsetM = {v10_cp['intake_forward_offset_m']}",
+            f"this.rampLipForwardOffsetM = {v10_cp['ramp_lip_forward_offset_m']}",
+        ):
+            if needle not in geo_txt:
+                errors.append(f"geometry.dart CameraPose.v10Low out of sync ({needle})")
+        # Ensure sim_halfcourt_v2_honest.py loads ToF/radar/mast dynamically from JSON (no stale hardcoded floats!)
+        for forbidden in ("tof_x=0.262", "radar_x=0.308", "mast_x=0.105"):
+            if forbidden in sim_txt:
+                errors.append(f"sim_halfcourt_v2_honest.py contains stale hardcoded sensor coord ({forbidden}); must read from hardware_v10_low.json")
+
     return errors
 
 
