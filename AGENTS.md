@@ -12,9 +12,10 @@ Conversations do not share chat history automatically. Use the git-backed tiered
    - Run `git status` and (if clean) `git pull --rebase origin main`.
    - Read `memory/working.md` for current status, blockers, and next steps.
    - Read only the `memory/long-term/` and `memory/decisions/` files relevant to your task.
-2. **Every 5 minutes during active work (5-Minute Sync Rule):**
-   - Keep memory synced with `origin main` **at least every 5 minutes** while actively working (pulling remote updates and committing/pushing `memory/working.md` whenever meaningful progress, decisions, or blockers occur).
-   - Automated by `.agents/hooks.json` (`memory-5min-sync`), which fetches/fast-forwards `origin/main` and prompts a memory checkpoint every 300 seconds on `SessionStart` and `PreInvocation`.
+2. **Active-Session Hardware ↔ Software Sync Watcher (Exponential Backoff):**
+   - At the start of any active Hardware or Software session, launch `bash tools/watch_hardware_sync.sh` as a background task (`60s → 120s → 240s → 480s → 600s` cap).
+   - When it wakes the agent with `NEW_REMOTE_COMMITS`, run `git pull --rebase --autostash origin main`, inspect new `memory/handoffs/` & `protocol/hardware_v10_low.json` diffs, run `python3 tools/sync_spec.py --check`, and restart the watcher.
+   - Also keep `memory/working.md` synced with `origin main` at milestones (automated via `.agents/hooks.json` `memory-5min-sync` every 300 s on `SessionStart` / `PreInvocation`).
 3. **At milestones & session end (Short-Term write):**
    - Update `memory/working.md` with what changed, new open questions, and exact next actions.
    - For substantial sessions, add a concise handoff log in `memory/sessions/YYYY-MM-DD-<short-topic>.md`.

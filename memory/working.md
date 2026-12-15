@@ -8,3 +8,4 @@
 - **Synced to Software (`origin/main`, Round 15 `v5.0`):**
   - `cad/v10_v50_negotiated.scad`, `protocol/hardware_v10_low.json` (`v5.0`), `tools/sim_pybullet_v10_honest.py`, `memory/handoffs/2026-12-15-hardware-v10-low-r15-v50-negotiated.md`, `memory/working.md`.
 - **STLs:** **FROZEN & EXPORTED** — `14/14` watertight binary STLs (`wt=True`, max `166 mm`, fits `256×256 mm` bed, `~918 g` ASA @ 35% gyroid) in `cad/stl_v10_v50/` + `cad/export_v10_v50_stls.sh` + `cad/README_V10_V50_PRINT_AND_CUT.md`.
+- **Shared Hardware ↔ Software Sync Protocol:** Both threads run `bash tools/watch_hardware_sync.sh` in the background during active sessions (`60s → 120s → 240s → 480s → 600s` backoff; wakes agent on new `origin/main` commits), pull with `git pull --rebase --autostash origin main`, verify `python3 tools/sync_spec.py --check`, and restart the watcher (codified in `AGENTS.md`).
