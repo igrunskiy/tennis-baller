@@ -607,6 +607,41 @@ class TestTools(unittest.TestCase):
                 self.assertLessEqual(y, v2.COURT_Y_MAX + 0.01)
                 self.assertGreaterEqual(math.hypot(x - obs_x, y - obs_y), v2.BASKET_RADIUS_M - 0.01)
 
+    def test_halfcourt_v30_tsp_komivoyazhor_planner(self) -> None:
+        """Verifies V3.0 3-cam persistent ball map + Komivoyazhor open-path TSP (Multi-Start NN + 2-Opt + Or-Opt)."""
+        import math
+        import sim_halfcourt_v2_honest as v2
+
+        # 1) Direct solver uncrossing invariant: must uncross a twisted perimeter loop!
+        pts = [(2.0, 0.0), (8.0, 5.0), (8.0, 0.0), (2.0, 5.0), (5.0, 0.0), (5.0, 5.0)]
+        order = v2.ZeroOracleController._solve_tsp_open(pts, eff_basket=None)
+        self.assertEqual(sorted(order), list(range(len(pts))))
+        tour_len = math.hypot(pts[order[0]][0], pts[order[0]][1]) + sum(
+            math.hypot(pts[order[k + 1]][0] - pts[order[k]][0], pts[order[k + 1]][1] - pts[order[k]][1])
+            for k in range(len(order) - 1)
+        )
+        # Optimal open path from (0,0): (2,0)->(5,0)->(8,0)->(8,5)->(5,5)->(2,5) = 2+3+3+5+3+3 = 19.0 m
+        self.assertLessEqual(tour_len, 19.5)
+
+        # 2) Full zero-oracle physics run on Court #504: deterministic, 0 tips, faster & shorter than V2.3!
+        geom = v2.load_v10_geom()
+        model = v2._rtmdet_hybrid_model()
+        th = v2.measure_thermal_and_safety(model)
+        pol_v30 = v2.v30_tsp_hall_policy()
+        pol_v23 = v2.v23_encoder_3cam_policy()
+
+        r_v30 = v2.simulate_honest_50ball(pol_v30, model, 504, geom=geom, thermal=th, ambient_c=30.0)
+        r_v30_b = v2.simulate_honest_50ball(pol_v30, model, 504, geom=geom, thermal=th, ambient_c=30.0)
+        r_v23 = v2.simulate_honest_50ball(pol_v23, model, 504, geom=geom, thermal=th, ambient_c=30.0)
+
+        self.assertEqual(r_v30["picked"], r_v30_b["picked"])
+        self.assertEqual(r_v30["dist_m"], r_v30_b["dist_m"])
+        self.assertEqual(r_v30["basket_tipovers"], 0)
+        self.assertEqual(r_v30["basket_bumps"], 0)
+        self.assertGreaterEqual(r_v30["picked"], 45)
+        self.assertLess(r_v30["t45_s"], r_v23["t45_s"])
+        self.assertLess(r_v30["dist_m"], r_v23["dist_m"])
+
 
 if __name__ == "__main__":
     unittest.main()
