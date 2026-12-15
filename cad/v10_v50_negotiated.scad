@@ -434,6 +434,170 @@ module ref_balls() {
   }
 }
 
+// =============================================================================
+// 9. Printable Individual ASA Part Modules (Bed-Oriented at Z=0, Single-Volume)
+// =============================================================================
+module stl_cheek(sgn = 1) {
+  // Lay flat on outer face for zero-support printing of closed +18 mm float slot!
+  translate([-BAFFLE_X, -6, 0])
+  difference() {
+    linear_extrude(height = CHEEK_OUTY - CHUTE_HY)
+      polygon(points = [
+        [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
+        [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
+      ]);
+    translate([176, 82, -1]) cube([24, 40, CHEEK_OUTY - CHUTE_HY + 2]);
+  }
+}
+
+module stl_intake_motor_bracket() {
+  // 2-leg outboard motor L-bracket lying on Z=0 base
+  translate([-118, -64, -70]) {
+    translate([118, 64, 70]) cube([14, 4, 44]);
+    translate([118, 64, 70]) cube([6, 22, 44]);
+    difference() {
+      translate([122, 82, 70]) cube([46, 4, 44]);
+      cyl_y(146, 80, 88, P1_Z, 9.0);
+    }
+  }
+}
+
+module stl_swingarm() {
+  // Symmetrical 44 mm swingarm (print 2x: +Y belt-guard & -Y guide)
+  difference() {
+    linear_extrude(height = 12)
+      hull() {
+        translate([0, 0])  circle(r = 14);
+        translate([44, 0]) circle(r = 13);
+      }
+    translate([0, 0, -1])  cylinder(h = 14, r = 4.2);  // pivot shaft bore
+    translate([44, 0, -1]) cylinder(h = 14, r = 7.5);  // 1/2" hex bearing bore
+  }
+}
+
+module stl_belt_grit_cap() {
+  // Snap-on 2GT belt grit/fuzz shield cap (2.5 mm thick, flat on bed)
+  linear_extrude(height = 2.5)
+    hull() {
+      translate([0, 0])  circle(r = 15.5);
+      translate([44, 0]) circle(r = 14.5);
+    }
+}
+
+module stl_radar_tof_brow() {
+  // High-clearance radar brow + flush front VL53L1X ToF pockets + vertical brow posts (upside-down on top face!)
+  translate([0, 0, 192])
+    rotate([180, 0, 0])
+      translate([-190, 0, 0]) {
+        hull() {
+          translate([190, 0, 181]) cube([18, 128, 22], center = true);
+          translate([236, 0, 180]) rotate([-90, 0, 0]) cylinder(h = 74, r = 10, center = true);
+        }
+        for (sgn = [-1, 1]) {
+          translate([188, sgn * 55, 155]) cube([16, 14, 38], center = true);
+          rod([204, sgn * 55, CHEEK_Z1], [234, sgn * 36, 178], 4.5);
+        }
+      }
+}
+
+module stl_caster_dome() {
+  // Hollow top-hat swivel caster dome w/ r=42 mm bolt flange (print 2x, flat on flange!)
+  difference() {
+    union() {
+      cylinder(h = 26, r = 36);
+      cylinder(h = 4,  r = 42);
+    }
+    translate([0, 0, -1]) cylinder(h = 23, r = 33);
+    for (a = [0 : 60 : 300]) {
+      rotate([0, 0, a]) translate([39, 0, -1]) cylinder(h = 6, r = 2.2, $fn = 16);
+    }
+  }
+}
+
+module stl_motor_encoder_shroud() {
+  // Full-coverage rear drive motor + Hall encoder shroud (print 2x, open bottom on bed!)
+  difference() {
+    rounded_box(66, 90, 50, 6);
+    translate([0, 0, -1]) rounded_box(58, 82, 46, 4);
+  }
+}
+
+module stl_chassis_front_baffle() {
+  // Stationary chassis upper front baffle (Z=134..216) w/ cheek tie flanges (flat on bed!)
+  translate([0, 0, 4])
+    rotate([0, 90, 0])
+      translate([-101, 0, -134]) {
+        translate([101, -CHUTE_HY, 134]) cube([4, CHUTE_HY*2, BAFFLE_Z1 - 134]);
+        for (sgn = [-1, 1]) {
+          y0 = sgn > 0 ? CHUTE_HY : -CHEEK_OUTY;
+          translate([101, y0, 134]) cube([12, CHEEK_OUTY - CHUTE_HY, 12]);
+        }
+      }
+}
+
+module stl_mast_portal_hinge_base() {
+  // Lower mast portal arch + Z=208 forward-fold clevis base (upright on Z=136 cheek feet!)
+  translate([-118, 0, -CHEEK_Z1]) {
+    for (sgn = [-1, 1]) {
+      translate([118, sgn * 55, CHEEK_Z1]) rounded_box(18, 16, 42, 2);
+    }
+    translate([118, 0, 170]) rounded_box(18, 126, 16, 2);
+    translate([118, 0, 186]) rounded_box(20, 20, HINGE_Z - 186, 2);
+    difference() {
+      translate([118, 0, HINGE_Z - 6]) rounded_box(26, 30, 16, 3);
+      cyl_y(118, -18, 18, HINGE_Z, 2.7); // M5 hinge pivot bolt bore
+    }
+  }
+}
+
+module stl_phone_cradle_white_asa() {
+  // Rear-camera-forward open-back WHITE ASA cased-iPhone cradle + lower mounting boss (flat on -X backplate!)
+  translate([0, 0, 18])
+    rotate([0, 90, 0]) {
+      difference() {
+        translate([-8, 0, 2]) cube([6, 164, 88], center = true);
+        translate([-8, 0, 0]) cube([10, 118, 56], center = true);
+      }
+      translate([-12, 0, -35]) cube([12, 32, 16], center = true);
+      translate([2, 0, -41])   cube([18, 164, 4], center = true);
+      translate([1,  80, 0])   cube([16, 4, 82], center = true);
+      translate([1, -80, 0])   cube([16, 4, 82], center = true);
+      translate([3, 0, 43])    cube([18, 36, 5], center = true);
+    }
+}
+
+module stl_phone_visor_white_asa() {
+  // Non-clipping flared WHITE ASA sun visor (flat on bed!)
+  translate([0, 0, 1.25]) cube([20, 166, 2.5], center = true);
+}
+
+module stl_cg_grab_handle() {
+  // Raised Z=92 CG deck grab handle (print 2x, laid flat on side!)
+  translate([35, 0, 5])
+    rotate([-90, 0, 0]) {
+      rod([-70, 0, 0],  [-70, 0, 66], 4.5);
+      rod([  0, 0, 0],  [  0, 0, 66], 4.5);
+      rod([-70, 0, 66], [  0, 0, 66], 5.0);
+    }
+}
+
+module stl_ryobi_dock_base() {
+  // Rear Ryobi 18V ONE+ stem dock base (flat on bed!)
+  difference() {
+    rounded_box(82, 138, 24, 5);
+    translate([0, 0, 6]) rounded_box(42, 62, 20, 3); // stem pocket
+  }
+}
+
+module stl_estop_electronics_box() {
+  // Offset +Y waterproof electronics enclosure w/ 22 mm E-stop top bore
+  difference() {
+    rounded_box(62, 52, 34, 4);
+    translate([0, 0, -1]) rounded_box(54, 44, 30, 3);
+    translate([0, 0, 28]) cylinder(h = 10, r = 11.2, $fn = 24); // standard 22 mm E-stop panel cutout
+  }
+}
+
 if (PART == "static_mesh") {
   sheet_deck();
   drivetrain();
@@ -456,6 +620,34 @@ if (PART == "static_mesh") {
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   emerald_funnel_bows();
   arch_mast_and_phone(fold_angle = 90);
+} else if (PART == "v50_cheek_x2") {
+  stl_cheek(1);
+} else if (PART == "v50_intake_motor_bracket") {
+  stl_intake_motor_bracket();
+} else if (PART == "v50_swingarm_x2") {
+  stl_swingarm();
+} else if (PART == "v50_belt_grit_cap") {
+  stl_belt_grit_cap();
+} else if (PART == "v50_radar_tof_brow") {
+  stl_radar_tof_brow();
+} else if (PART == "v50_caster_dome_x2") {
+  stl_caster_dome();
+} else if (PART == "v50_motor_encoder_shroud_x2") {
+  stl_motor_encoder_shroud();
+} else if (PART == "v50_chassis_front_baffle") {
+  stl_chassis_front_baffle();
+} else if (PART == "v50_mast_portal_hinge_base") {
+  stl_mast_portal_hinge_base();
+} else if (PART == "v50_phone_cradle_white_asa") {
+  stl_phone_cradle_white_asa();
+} else if (PART == "v50_phone_visor_white_asa") {
+  stl_phone_visor_white_asa();
+} else if (PART == "v50_cg_grab_handle_x2") {
+  stl_cg_grab_handle();
+} else if (PART == "v50_ryobi_dock_base") {
+  stl_ryobi_dock_base();
+} else if (PART == "v50_estop_electronics_box") {
+  stl_estop_electronics_box();
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
