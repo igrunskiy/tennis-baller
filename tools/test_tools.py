@@ -435,7 +435,7 @@ class TestTools(unittest.TestCase):
 
         v10_path = ROOT / "protocol" / "hardware_v10_low.json"
         raw = json.loads(v10_path.read_text(encoding="utf-8"))
-        self.assertAlmostEqual(float(raw["schema_version"]), 4.3, places=2)
+        self.assertAlmostEqual(float(raw["schema_version"]), 5.0, places=2)
         self.assertEqual(raw["profile_id"], "v10_low_fixed")
         self.assertIn("MDD3A", raw["drivetrain_and_mobility"]["motor_driver"])
         enc = raw["drivetrain_and_mobility"]["wheel_encoders"]
