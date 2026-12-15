@@ -599,8 +599,8 @@ class TestTools(unittest.TestCase):
                 self.assertLessEqual(y, v2.COURT_Y_MAX + 0.01)
                 self.assertGreaterEqual(math.hypot(x - obs_x, y - obs_y), v2.BASKET_RADIUS_M - 0.01)
 
-    def test_halfcourt_v30_tsp_komivoyazhor_planner(self) -> None:
-        """Verifies V3.0 3-cam persistent ball map + Komivoyazhor open-path TSP (Multi-Start NN + 2-Opt + Or-Opt)."""
+    def test_halfcourt_v30_neuralpath_ai_planner(self) -> None:
+        """Verifies V3.x NeuralPath AI persistent ball map + open-path route optimizer (Multi-Start NN + 2-Opt + Or-Opt)."""
         import math
         import sim_halfcourt_v2_honest as v2
 

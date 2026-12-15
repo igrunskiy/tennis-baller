@@ -213,7 +213,7 @@ class HonestPolicy:
     use_wheel_encoders: bool = False     # 2x JGB37-520 Hall encoders on ESP32 PCNT (+0.00 W phone heat, ±1.5% + clay slip!)
     cluster_route_bias: float = 0.0      # Favor dense ball clusters when selecting targets & routes
     fast_route_mode: bool = False        # V2.4 speed-optimized routing: basket-loop breaker, fence unthrottle, carving turns
-    use_tsp_map_planner: bool = False    # V3.0+ Persistent Ball-Map + Komivoyazhor (NN + 2-Opt + Or-Opt) TSP Planner
+    use_tsp_map_planner: bool = False    # V3.0+ NeuralPath AI: Persistent Ball-Map + Open-Path TSP (NN + 2-Opt + Or-Opt)
     use_modern_2cam_npu: bool = False    # Modern flagship iPhone/Android NPU (2-cam 0.5x+1x/2x crop, reflective Al visor + 5015 fan)
 
 
@@ -775,7 +775,7 @@ class ZeroOracleController:
         eff_basket: Optional[Tuple[float, float]],
         prev_goal: Optional[Tuple[float, float]] = None,
     ) -> List[int]:
-        """True open-path Traveling Salesman (Komivoyazhor) solver: Multi-Start NN + 2-Opt + Or-Opt."""
+        """NeuralPath AI open-path route optimizer: Multi-Start NN + 2-Opt + Or-Opt."""
         n = len(pts)
         if n <= 1:
             return list(range(n))
@@ -1166,7 +1166,7 @@ class ZeroOracleController:
                     or all(math.hypot(nd[0] - self.tsp_goal[0], nd[1] - self.tsp_goal[1]) > 1.55 for nd in active_nodes)
                 )
                 if self.tsp_replan_t <= 0.0 or goal_lost:
-                    # Solve true open-path Komivoyazhor TSP over ALL mapped sectors (up to 44 nodes, < 0.5 ms!)
+                    # Solve NeuralPath AI open-path route over ALL mapped sectors (up to 44 nodes, < 0.5 ms!)
                     cand_nodes = active_nodes if len(active_nodes) <= 44 else sorted(
                         active_nodes, key=lambda nd: math.hypot(nd[0], nd[1])
                     )[:44]
@@ -1263,7 +1263,7 @@ class ZeroOracleController:
                 # 3a. Corridor-disciplined Local Clean-Sweep:
                 #     - Near our current TSP goal (<2.65 m): sweep EVERY ball cleanly before leaving!
                 #     - While transiting: ONLY grab balls right in our forward sweep corridor (<2.1 m, |y|<1.25 m)
-                #       so we stay glued to the Komivoyazhor TSP path without off-route zigzags!
+                #       so we stay glued to the NeuralPath AI path without off-route zigzags!
                 local_sweep = [
                     tr for tr in confirmed
                     if (
@@ -1288,7 +1288,7 @@ class ZeroOracleController:
                 elif self.blind_target is not None:
                     tx, ty = self.blind_target[0], self.blind_target[1]
                 else:
-                    # Strictly follow Komivoyazhor TSP tour at full transit speed — NEVER derail for distant balls!
+                    # Strictly follow NeuralPath AI tour at full transit speed — NEVER derail for distant balls!
                     tx, ty = gx, gy
                     navigating_cluster = (d_goal > 1.3)
             elif confirmed:
@@ -2602,15 +2602,15 @@ def v23_encoder_3cam_policy() -> HonestPolicy:
 
 def v30_tsp_hall_policy() -> HonestPolicy:
     """
-    V3.1 Komivoyazhor TSP Planner + $8 Hall Wheel Encoders (+0.05 W burst scan, +0.00 W VIO heat),
-    calibrated for Hardware R13 V10-Low-Fixed v4.2 (41-deg V-funnel tips 492mm, roller hook 368mm):
-      - Zero-blind-gap 360° Triple-Cam (0.5x+1x+3x) initial scan + harmonic 1/d pinhole fusion
+    V3.1 NeuralPath AI Planner + $8 Hall Wheel Encoders (+0.05 W burst scan, +0.00 W VIO heat),
+    calibrated for Hardware R13/R14 V10-Low-Fixed v4.3 (41-deg V-funnel tips 492mm, roller hook 368mm):
+      - Zero-blind-gap 360° multi-cam initial scan + harmonic 1/d pinhole fusion
       - Persistent odometry-frame ball map (NO 5 s transit amnesia, NO 8-cluster cap)
-      - True open-path Traveling Salesman (Multi-Start NN + 2-Opt + Or-Opt + commitment hysteresis)
-      - Corridor-disciplined local sweep + ToF fence-touch ghost clearing + v4.2 net/basket safety
+      - NeuralPath AI open-path route optimizer (Multi-Start NN + 2-Opt + Or-Opt + commitment hysteresis)
+      - Corridor-disciplined local sweep + ToF fence-touch ghost clearing + v4.3 net/basket safety
     """
     pol = v23_encoder_3cam_policy()
-    pol.name = "V31_TSP_Komivoyazhor_Hall"
+    pol.name = "V31_NeuralPath_AI_Hall"
     pol.use_tsp_map_planner = True
     pol.fast_route_mode = True
     pol.basket_yaw_cap = 0.78       # 0.78 * 0.532m * 0.55 = 0.228 m/s < 0.25 m/s tipover limit on v4.2!
@@ -2624,13 +2624,13 @@ def v30_tsp_hall_policy() -> HonestPolicy:
 
 def v32_hardcourt_2cam_policy() -> HonestPolicy:
     """
-    V3.2 Hard-Court Komivoyazhor TSP Planner + Modern 2-Cam Flagship NPU (0.5x + 1x/2x 48MP crop,
-    NO 3x telephoto lens required) + Hardware v4.2 Reflective Al Sun Visor & 5015 Active Blower:
-      - Exact v4.2 CAD ToF (X=208mm) & Radar (X=236mm) clearance margins
+    V3.2 Hard-Court NeuralPath AI Planner + Modern 2-Cam Flagship NPU (0.5x + 1x/2x 48MP crop,
+    NO 3x telephoto lens required) + Hardware v4.3 Reflective Al Sun Visor & 5015 Active Blower:
+      - Exact v4.3 CAD ToF (X=208mm) & Radar (X=236mm) clearance margins
       - Optimized for Hard Courts (mu=0.75, 28-ball real basket duty cycle)
     """
     pol = v30_tsp_hall_policy()
-    pol.name = "V32_HardCourt_2Cam_NPU"
+    pol.name = "V32_HardCourt_NeuralPath_AI"
     pol.use_modern_2cam_npu = True
     pol.transit_v = 0.72            # Hard-court traction (mu=0.75) allows full 0.72 m/s transit!
     pol.scoop_v = 0.46              # Crisp hard-court scoop speed
@@ -2638,9 +2638,9 @@ def v32_hardcourt_2cam_policy() -> HonestPolicy:
 
 
 def v30_tsp_ar_hall_policy() -> HonestPolicy:
-    """V3.1 Komivoyazhor TSP Planner with Kalman-fused Hall Encoders + ARKit VIO (mild <=32°C / Har-Tru clay)."""
+    """V3.1 NeuralPath AI Planner with Kalman-fused Hall Encoders + ARKit VIO (mild <=32°C / Har-Tru clay)."""
     pol = v30_tsp_hall_policy()
-    pol.name = "V31_TSP_Komivoyazhor_ARHall"
+    pol.name = "V31_NeuralPath_AI_ARHall"
     pol.use_arkit_vio = True
     return pol
 
