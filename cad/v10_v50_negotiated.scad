@@ -166,10 +166,10 @@ module rear_power_bay() {
   color([0.18, 0.20, 0.24]) translate([-283, 0, DECK_Z1 + 14]) cube([6, 260, 28], center = true);
 }
 
-// 5. Stationary Chassis Front Baffle & Tines (strictly X>=101!) + True 1-Hand Lift-Out Closed-Floor Coroplast Bin (D4)
+// 5. Stationary Chassis Ramp Lip & Upper Baffle + Self-Closing 1-Hand Lift-Out Coroplast Bin (Rear-Biased Handle!)
 module basket_and_baffle(solid_walls = false, fold_bail = false) {
   t = 4.0;
-  // Stationary chassis-mounted front sill (Z=26..56) & upper front baffle (Z=134..216, +6 mm extra bounce clearance!)
+  // Stationary chassis ramp-end lip (Z=26..56) & upper front baffle (Z=134..216) strictly X>=101 (zero +Z bin interference!)
   color([0.22, 0.25, 0.30]) {
     translate([BAFFLE_X - t, -CHUTE_HY, DECK_Z1]) cube([t, CHUTE_HY*2, RAMP_CZ - DECK_Z1]);
     translate([BAFFLE_X - t, -CHUTE_HY, 134])     cube([t, CHUTE_HY*2, BAFFLE_Z1 - 134]);
@@ -178,16 +178,9 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
       translate([BAFFLE_X - t, y0, 134]) cube([t + 8, CHEEK_OUTY - CHUTE_HY, 12]);
     }
   }
-  // Stationary anti-rollback wire tines strictly inside X>=101, |Y|<=44 (ZERO overhang into X<=100 lift-out bin!)
-  if (!solid_walls) {
-    color([0.70, 0.74, 0.80]) {
-      for (ty = [-28, 0, 28]) rod([103, ty, 134], [102, ty, 56], 1.6);
-      rod([103, -44, 134], [103, 44, 134], 2.0);
-    }
-  }
 
   // Lift-Out Open-Top Scored/Folded 4 mm Coroplast Bin (X=-194..100, Y=-148..+148, Z=26.5..242)
-  // CLOSED Z=78 motor-shroud pockets (ZERO floor holes -> zero balls drop out when lifted!)
+  // CLOSED Z=78 motor-shroud pockets + BIN-MOUNTED 56 mm lower front sill & 1-way gravity tines (zero balls fall out!)
   coro_col = solid_walls ? [0.88, 0.90, 0.93] : [0.92, 0.94, 0.97, 0.88];
   color(coro_col) {
     // Center floor (|Y|<=73) + front full-width floor
@@ -196,11 +189,8 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
     // CLOSED folded Coroplast pockets over rear motor shrouds (inner walls |Y|=73..77 -> 1.0 mm clear of |Y|=78 shrouds!)
     for (sgn = [-1, 1]) {
       y_in = sgn > 0 ? 73 : -148;
-      // Horizontal pocket ceiling at Z=78 (2 mm above Z=76 motor shroud top!)
       translate([BASK_X0 + t, y_in, 78]) cube([-114 - (BASK_X0 + t) + t, 75, t]);
-      // Inner vertical pocket wall at |Y|=73..77 (Z=26.5..82)
       translate([BASK_X0 + t, sgn > 0 ? 73 : -77, DECK_Z1 + 0.5]) cube([-114 - (BASK_X0 + t) + t, t, 82 - DECK_Z1]);
-      // Front vertical pocket wall at X=-114 (Z=26.5..82)
       translate([-114, y_in, DECK_Z1 + 0.5]) cube([t, 75, 82 - DECK_Z1]);
     }
     // Rear wall (tall Z=26.5..242)
@@ -212,22 +202,30 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
       translate([BASK_X0, wy, DECK_Z1 + 0.5]) cube([10, t, BASK_Z1 - DECK_Z1]);
       translate([-184, wy, 78]) cube([70, t, BASK_Z1 - 78]);
     }
-    // Front side cheek walls flanking the 92 mm open chute entry (Z=26.5..216)
+    // Front side cheek walls flanking 92 mm entry (Z=26.5..216) + BIN-MOUNTED 56 mm lower front sill (Z=26.5..56)!
     translate([BASK_X1 - t, -BASK_HY, DECK_Z1 + 0.5]) cube([t, BASK_HY - CHUTE_HY, BAFFLE_Z1 - DECK_Z1]);
     translate([BASK_X1 - t,  CHUTE_HY, DECK_Z1 + 0.5]) cube([t, BASK_HY - CHUTE_HY, BAFFLE_Z1 - DECK_Z1]);
+    translate([BASK_X1 - t, -CHUTE_HY, DECK_Z1 + 0.5]) cube([t, CHUTE_HY*2, RAMP_CZ - DECK_Z1 - 0.5]);
+  }
+  // Bin-mounted 1-way gravity anti-rollback tines (X=98, Z=56..134 -> lifts WITH bin & swings shut against 56 mm sill!)
+  if (!solid_walls) {
+    color([0.70, 0.74, 0.80]) {
+      for (ty = [-28, 0, 28]) rod([98, ty, 134], [97, ty, 56], 1.6);
+      rod([98, -46, 134], [98, 46, 134], 2.0);
+    }
   }
 
-  // Pivoting Fold-Flat 1-Hand Top Bail Handle (folds down flush inside Z=242 for trunk transport!)
+  // Rear-Biased Fold-Flat 1-Hand Top Bail Handle (anchored at X=-105 -> naturally tilts bin ~10 deg back on lift!)
   if (!solid_walls) {
     color([0.16, 0.58, 0.42]) {
       if (fold_bail) {
-        rod([-47, -BASK_HY + 2, BASK_Z1 - 4], [-72, -90, BASK_Z1 - 4], 4.0);
-        rod([-47,  BASK_HY - 2, BASK_Z1 - 4], [-72,  90, BASK_Z1 - 4], 4.0);
-        rod([-72, -90, BASK_Z1 - 4],          [-72,  90, BASK_Z1 - 4], 4.5);
+        rod([-105, -BASK_HY + 2, BASK_Z1 - 4], [-130, -90, BASK_Z1 - 4], 4.0);
+        rod([-105,  BASK_HY - 2, BASK_Z1 - 4], [-130,  90, BASK_Z1 - 4], 4.0);
+        rod([-130, -90, BASK_Z1 - 4],          [-130,  90, BASK_Z1 - 4], 4.5);
       } else {
-        rod([-47, -BASK_HY + 2, BASK_Z1], [-47, -90, 266], 4.0);
-        rod([-47,  BASK_HY - 2, BASK_Z1], [-47,  90, 266], 4.0);
-        rod([-47, -90, 266],              [-47,  90, 266], 4.5);
+        rod([-105, -BASK_HY + 2, BASK_Z1], [-105, -90, 266], 4.0);
+        rod([-105,  BASK_HY - 2, BASK_Z1], [-105,  90, 266], 4.0);
+        rod([-105, -90, 266],              [-105,  90, 266], 4.5);
       }
     }
   }
