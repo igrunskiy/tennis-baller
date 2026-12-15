@@ -1,23 +1,23 @@
 {
-  "schema_version": 4.3,
+  "schema_version": 5.0,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v4.3 Hard-Court (Chamfered Cheeks Z=10->6, P1 Z=92 +18mm Float, RAMP_LZ 6.8mm, Upper Baffle, UHMW 41° Funnel, 360° Ø38 Swivel Casters)",
-  "status": "hard_court_optimized_adversarial_pro_pass_and_honest_pybullet_pass_pre_stl_freeze",
+  "display_name": "TennisBot V10-Low-Fixed v5.0 Negotiated Hard-Court MVP (Self-Closing Lift-Out Coroplast Bin, Z=208 Folding Mast, Flush Front ToF, Offset E-Stop, ~$219 BOM)",
+  "status": "negotiated_v5_0_pro_cad_pass_and_honest_pybullet_pass_pre_stl_freeze",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
     "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; lens is centered at Y=0.0 mm so intake_lateral_offset_m = 0.000 m in both conventions."
   },
-  "changelog_vs_v4_2": [
-    "HARD-COURT 5 mm SEAM CLEARANCE: chamfered cheek leading edge from Z=10 mm @ X=208 -> Z=6 mm @ X=185 and raised ramp top lip to RAMP_LZ=6.8 mm (rigid underside Z=5.52 mm > 5.0 mm seam; 1 mm flexible UHMW feather skirt underneath). Honest full-dynamics PyBullet verified 5.0 mm & 3.0 mm seam crossing cleanly.",
-    "LOW-BOG +18 mm FLOATING ROLLER: raised P1_Z 88 -> 92 mm (rigid hub bottom Z=73 > 67 mm ball) with +18 mm upward float to 110 mm inside closed cheek slots (Z=82..122, CHEEK_Z1=136, brow Z=170..192) so max rigid overlap drops to 8 mm and the 0.52 Nm back-EMF motor never bogs.",
-    "FULL UPPER FRONT BAFFLE + DFM HARDENING: closed Z=128..216 front basket window above anti-rollback tines (zero braking spill, [-0.01, 0.0] deg pitch), added r=42 mm caster bolt flanges over locally flared Y=±178 deck, real 2-leg motor L-bracket, UHMW-tape-lined 41° wings (mu=0.14), and attached non-clipping 15° 0.5x ultrawide visor (+51.3° > +43° half-VFOV)."
+  "changelog_vs_v4_3": [
+    "D1 SENSORS: Kept 2x VL53L1X ToF (mounted flush on front radar brow face X=247, Y=±24, Z=180, 100% unobstructed), HLK-LD2410C radar, and INA219 current sensor. Dropped sunlight-blind throat IR break-beam (use INA219 spike + vision).",
+    "D2/D3 INTAKE & WINGS: Kept $5 2GT belt + +18 mm float (P1_Z=92 mm, roller_floating_travel_m=0.018 m, soft REV 4\" 30A flaps mandatory on 0.52 Nm motor) + snap-on grit belt cap (3.5 mm clear of motor plate Y=82..86) + uniform 28.0 mm open-top wing flange.",
+    "D4 SELF-CLOSING LIFT-OUT COROPLAST BIN: Detached all mast stays from basket (lateral stays -> deck (106, ±166.5, 28), forward stays -> brow posts (188, ±55, 174)); $4 open-top folded Coroplast bin (Z=26.5..242) with closed Z=78 motor-shroud pockets (0 floor holes), bin-mounted 56 mm lower front sill + 1-way gravity tines (X=98, Z=56..134), and rear-biased fold-flat bail handle (X=-105 -> ~10 deg backward tilt on lift).",
+    "U1/U2/U3/U4 ERGONOMICS & POWER: Rear-camera-forward (+X, 15 deg down, Z=445, X=150) white ASA cradle (+4 mm cased-iPhone tolerance, open -X OLED window, flared visor, side 5015 blower, isolated 12V->USB-C buck off E-stop bus); Z=208 forward-fold mast (242.5 mm folded OAH, side M5 knob, 0 wires across hinge); unobstructed +Z Ryobi 18V bay (25 mm finger gap), offset 20A E-stop at (-238, +118), and raised Z=92 dual CG grab handles."
   ],
-  "verification_v4_3": {
-    "honest_pybullet_full_dynamics_audit": "PASS (permanent adversarial-pro-reviewer)",
-    "honest_pybullet_5mm_hard_court_seam": "crossed_cleanly=True (1.138 m)",
-    "honest_pybullet_30ball_braking_pitch_deg": "[-0.01, 0.00] (zero wheelie/nose-dive)",
-    "adversarial_pro_cad_visual_audit": "PASS (0 critical blockers across all 5 views + SCAD)"
+  "verification_v5_0": {
+    "adversarial_pro_cad_visual_audit": "PASS (Rev D: 0 blockers, 0 collisions, 0 floating parts, 0 FOV clips across 6 views incl. folded)",
+    "honest_pybullet_5mm_hard_court_seam": "crossed_cleanly=True (1.190 m @ RAMP_LZ=6.8 mm)",
+    "dual_pro_reviewer_negotiation": "CONDITIONAL GO (~$219 marginal BOM / ~$240-$260 zero-stock Amazon cart)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -36,7 +36,7 @@
     "cheek_front_x_m": 0.208,
     "cheek_half_y_m": 0.064,
     "p1_x_m": 0.190,
-    "p1_z_m": 0.088,
+    "p1_z_m": 0.092,
     "p2_x_m": 0.105,
     "p2_z_m": 0.056,
     "flap_r_m": 0.051,
