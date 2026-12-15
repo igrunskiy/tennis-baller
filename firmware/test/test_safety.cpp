@@ -249,6 +249,21 @@ int main() {
     send_cmd(sc, -50, -50, 100, kCmdFlagAutoUnjamEn, t);
     auto mr_rev = sc.step(t, 11800, kSwRadarClose);
     assert(mr_rev.left_pct == -50 && mr_rev.right_pct == -50 && mr_rev.intake_pct == 0);
+
+    // Explicit stealth creep (drive <= 45%, intake <= 55%) IS allowed (clamped <= 30% / 50%) so fences/nets are pickable!
+    t += 100;
+    send_cmd(sc, 35, 35, 50, kCmdFlagAutoUnjamEn, t);
+    sc.step(t, 11800, kSwRadarClose);
+    t += 200;
+    send_cmd(sc, 35, 35, 50, kCmdFlagAutoUnjamEn, t);
+    auto mr_creep = sc.step(t, 11800, kSwRadarClose);
+    assert(mr_creep.left_pct == 30 && mr_creep.right_pct == 30 && mr_creep.intake_pct == 50);
+
+    // Unthrottled roller (100%) even at low speed still hard-cuts to 0!
+    t += 50;
+    send_cmd(sc, 30, 30, 100, kCmdFlagAutoUnjamEn, t);
+    auto mr_unthrot = sc.step(t, 11800, kSwRadarClose);
+    assert(mr_unthrot.left_pct == 0 && mr_unthrot.right_pct == 0 && mr_unthrot.intake_pct == 0);
   }
 
   // 9. 250 ms watchdog + 200 ms accel / 150 ms brake slew ramp + instant ESTOP/watchdog bypass

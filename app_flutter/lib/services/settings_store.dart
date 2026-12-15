@@ -51,11 +51,11 @@ class AppSettings {
   final int driveMaxSpeedPct;
 
   const AppSettings({
-    this.hardwareProfile = HardwareProfile.v88,
+    this.hardwareProfile = HardwareProfile.v10Low,
     this.polarity = const MotorPolarity(),
-    this.mountHeightM = 0.439,
+    this.mountHeightM = 0.445,
     this.nominalPitchDownDeg = 15.0,
-    this.basketCapacity = 20,
+    this.basketCapacity = 30,
     this.driveMaxSpeedPct = 80,
   });
 

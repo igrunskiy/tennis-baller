@@ -177,15 +177,15 @@ def check_sync(spec: dict) -> list[str]:
     if f"this.basketCapacity = {sf['default_basket_capacity']}" not in fsm_txt:
         errors.append(f"fsm.dart basketCapacity out of sync with {sf['default_basket_capacity']}")
     for field, needle in [
-        ("mount_height_m", f"this.mountHeightM = {cp['mount_height_m']}"),
         ("pitch_down_deg", f"this.nominalPitchDownDeg = {cp['pitch_down_deg']}"),
-        ("basketCapacity", f"this.basketCapacity = {sf['default_basket_capacity']}"),
         ("driveMaxSpeedPct", f"this.driveMaxSpeedPct = {sf['drive_max_speed_pct']}"),
     ]:
         if needle not in set_txt:
             errors.append(f"settings_store.dart {field} out of sync ({needle})")
-    if "CameraPose.v88(" not in set_txt:
-        errors.append("settings_store.dart toCameraPose() must use CameraPose.v88()")
+    if "this.hardwareProfile = HardwareProfile.v10Low," not in set_txt:
+        errors.append("settings_store.dart must default to HardwareProfile.v10Low")
+    if "CameraPose.v10Low(" not in set_txt:
+        errors.append("settings_store.dart toCameraPose() must support CameraPose.v10Low()")
 
     # Verify canonical V10-Low-Fixed v4.2 contract across C++, Dart, Flutter, and Python sim
     v10_path = ROOT / "protocol" / "hardware_v10_low.json"

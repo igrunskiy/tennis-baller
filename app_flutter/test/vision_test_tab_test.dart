@@ -128,9 +128,9 @@ void main() {
     addTearDown(ctrl.dispose);
 
     await tester.pumpWidget(TennisBotApp(controller: ctrl));
-    expect(ctrl.activeCameraPose.mountHeightM, 0.439);
+    expect(ctrl.activeCameraPose.mountHeightM, 0.445);
     expect(ctrl.activeCameraPose.nominalPitchDownDeg, 15.0);
-    expect(ctrl.activeCameraPose.funnelHalfWidthM, 0.206);
+    expect(ctrl.activeCameraPose.funnelHalfWidthM, 0.202);
     expect(find.text('TAP START CAMERA'), findsOneWidget);
     expect(find.text('Lens: 0.5x'), findsOneWidget);
     expect(find.text('Light: normal'), findsOneWidget);

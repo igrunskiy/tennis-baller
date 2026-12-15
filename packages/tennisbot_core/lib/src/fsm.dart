@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'geometry.dart';
+import 'odometry.dart';
 import 'protocol.dart';
 import 'tracker.dart';
 
@@ -14,6 +15,7 @@ enum BotState {
   netStealth,
   blindCoast,
   avoidObstacle,
+  returningHome,
   basketFull,
   fault,
 }
@@ -188,6 +190,7 @@ class FsmTickInput {
   final int? latestTelemMs;
   final VisionFrame? latestVision;
   final bool thermalCritical;
+  final OdometryPose? currentPose;
 
   /// Manual drive targets (only used when state == BotState.manual).
   final int manualLeftPct;
@@ -201,6 +204,7 @@ class FsmTickInput {
     this.latestTelemMs,
     this.latestVision,
     this.thermalCritical = false,
+    this.currentPose,
     this.manualLeftPct = 0,
     this.manualRightPct = 0,
     this.manualIntakePct = 0,
@@ -274,6 +278,9 @@ class BallChaseFsm {
   int _scanPhaseStartMs = 0;
   double? _pendingFarBearingRad;
   int _farHintExpiresMs = 0;
+  OdometryPose? _homePose;
+  int? _radarCloseSinceMs;
+  int _lastBallCount = 0;
 
   BallChaseFsm({
     FsmConfig? config,
@@ -294,6 +301,17 @@ class BallChaseFsm {
 
   BotState get state => _state;
   int get driveMaxSpeedPct => _driveMaxSpeedPct;
+  OdometryPose? get homePose => _homePose;
+
+  /// Records the user's baseline/hopper pose so the robot returns home on basket full.
+  void setHomePose(OdometryPose pose) {
+    _homePose = pose;
+  }
+
+  /// Clears the saved home pose (robot will stop in place when basket is full).
+  void clearHomePose() {
+    _homePose = null;
+  }
 
   /// Adjusts runtime autonomous drive speed cap (30..100%).
   /// Never overrides PersonGuard 30% slow-zone or 0% stop safety limits.
@@ -465,8 +483,26 @@ class BallChaseFsm {
 
     if (telem != null &&
         (telem.basketFull || telem.ballCount >= config.basketCapacity)) {
-      _enterState(BotState.basketFull, nowMs);
-      return zeroOutput(note: 'basket_full');
+      final poseNow = input.currentPose;
+      if (_homePose != null && poseNow != null) {
+        final distHome = math.sqrt(
+          math.pow(_homePose!.xM - poseNow.xM, 2) +
+              math.pow(_homePose!.yM - poseNow.yM, 2),
+        );
+        if (distHome > 0.60) {
+          if (_state != BotState.returningHome &&
+              _state != BotState.avoidObstacle &&
+              _state != BotState.pausedPerson) {
+            _enterState(BotState.returningHome, nowMs);
+          }
+        } else {
+          _enterState(BotState.basketFull, nowMs);
+          return zeroOutput(note: 'basket_full_home');
+        }
+      } else {
+        _enterState(BotState.basketFull, nowMs);
+        return zeroOutput(note: 'basket_full');
+      }
     }
 
     // 6. Vision-freshness watchdog (R5): frozen camera/NPU halts immediately
@@ -511,15 +547,15 @@ class BallChaseFsm {
     final tofLCm = telem?.tofLeftCm;
     final tofRCm = telem?.tofRightCm;
     final tofBothMaxM = telem?.tofBothMaxM;
-    // Close-range flat-fence ToF symmetry (2× VL53L1X @ X_cad=238, Y=±58, Z=105 mm, +X ±6° yaw):
-    // |tofL - tofR| <= 7 cm and 15 <= max <= 44 cm distinguishes a continuous flat fence from a
+    // Close-range flat-fence ToF symmetry (V10-Low v4.3 2× VL53L1X @ X_cad=208, Y=±52, Z=120 mm, ±2° yaw):
+    // |tofL - tofR| <= 7 cm and 14 <= max <= 52 cm distinguishes a continuous flat fence from a
     // 90° corner apex or distant wall so deep corner balls are NEVER falsely rejected.
     final flatFenceTof = tofBothMaxM != null &&
         tofLCm != null &&
         tofRCm != null &&
         (tofLCm - tofRCm).abs() <= 7 &&
-        math.max(tofLCm, tofRCm) >= 15 &&
-        math.max(tofLCm, tofRCm) <= 44;
+        math.max(tofLCm, tofRCm) >= 14 &&
+        math.max(tofLCm, tofRCm) <= 48;
     for (final d in vf.detections) {
       if (d.cls != DetectionClass.tennisBall ||
           d.confidence < config.minBallConf ||
@@ -790,16 +826,80 @@ class BallChaseFsm {
           note: 'net_stealth_creep',
         );
 
+      case BotState.returningHome:
+        final home = _homePose;
+        final poseNow = input.currentPose;
+        if (home == null || poseNow == null) {
+          _enterState(BotState.basketFull, nowMs);
+          return zeroOutput(note: 'basket_full');
+        }
+        final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
+        final dx = home.xM - poseNow.xM;
+        final dy = home.yM - poseNow.yM;
+        final distHome = math.sqrt(dx * dx + dy * dy);
+        if (distHome <= 0.55 || elapsedSec >= 35.0) {
+          _enterState(BotState.basketFull, nowMs);
+          return zeroOutput(
+            note: distHome <= 0.55 ? 'basket_full_home' : 'basket_full_home_timeout',
+          );
+        }
+        final targetYaw = math.atan2(dy, dx);
+        var err = targetYaw - poseNow.thetaRad;
+        while (err > math.pi) err -= 2 * math.pi;
+        while (err < -math.pi) err += 2 * math.pi;
+        final homeCap = math.min(60, speedCap);
+        final rCap = (telem?.radarClose ?? false) ? math.min(30, homeCap) : homeCap;
+        // Turn in place if facing >60 deg away from home, else arc smoothly home with intake OFF
+        if (err.abs() > 1.05) {
+          final turn = (err.sign * math.min(35, rCap)).round();
+          return _drive(-turn, turn, 0, dtSec, buildFlags(), note: 'return_home_turn');
+        }
+        final steer = (-err * 55.0).clamp(-35.0, 35.0);
+        final fwd = (rCap * math.max(0.35, math.cos(err))).round();
+        return _drive(
+          (fwd + steer).round().clamp(-rCap, rCap),
+          (fwd - steer).round().clamp(-rCap, rCap),
+          0,
+          dtSec,
+          buildFlags(),
+          note: 'return_home',
+        );
+
       case BotState.blindCoast:
         final elapsedSec = (nowMs - _stateEnteredMs) / 1000.0;
         if (elapsedSec >= config.blindCoastSec) {
           _enterState(BotState.scan, nowMs);
           return zeroOutput(note: 'blind_coast_done');
         }
-        return _drive(approachSpd, approachSpd, 100, dtSec, buildFlags(),
-            note: 'blind_coast');
+        final bcRadar = telem?.radarClose ?? false;
+        final bcSpd = bcRadar ? math.min(30, approachSpd) : approachSpd;
+        final bcIntake = bcRadar ? config.netIntakeThrottlePct : 100;
+        return _drive(bcSpd, bcSpd, bcIntake, dtSec, buildFlags(),
+            note: bcRadar ? 'blind_coast_radar_stealth' : 'blind_coast');
 
       case BotState.chase:
+        final radarCloseNow = telem?.radarClose ?? false;
+        final curBalls = telem?.ballCount ?? _lastBallCount;
+        if (curBalls > _lastBallCount) {
+          _lastBallCount = curBalls;
+          _radarCloseSinceMs = null;
+        }
+        if (radarCloseNow) {
+          _radarCloseSinceMs ??= nowMs;
+          if ((nowMs - _radarCloseSinceMs!) >= 2500) {
+            _radarCloseSinceMs = null;
+            _avoidDwellSec = 0.0;
+            _avoidReverseSec = config.avoidReverseMaxSec;
+            _avoidTurnSec = config.avoidTurnSec;
+            _avoidReversePct = 35;
+            _avoidDirSign = -_avoidDirSign;
+            _enterState(BotState.avoidObstacle, nowMs);
+            return _drive(-35, -35, 0, dtSec, buildFlags(),
+                note: 'radar_stall_backout');
+          }
+        } else {
+          _radarCloseSinceMs = null;
+        }
         if (balls.isEmpty) {
           // Enter interruptible BLIND_COAST only if ball was close AND no recent net (R10)
           final netRecent = (nowMs - _lastNetSeenMs) < 2000;
@@ -807,7 +907,9 @@ class BallChaseFsm {
               _lastChasedBall!.forwardFromIntakeM <= config.blindCoastTriggerM &&
               !netRecent) {
             _enterState(BotState.blindCoast, nowMs);
-            return _drive(approachSpd, approachSpd, 100, dtSec, buildFlags(),
+            final bcSpd = radarCloseNow ? math.min(30, approachSpd) : approachSpd;
+            final bcIntake = radarCloseNow ? config.netIntakeThrottlePct : 100;
+            return _drive(bcSpd, bcSpd, bcIntake, dtSec, buildFlags(),
                 note: 'blind_coast_start');
           }
           _lastChasedBall = null;
@@ -822,6 +924,7 @@ class BallChaseFsm {
           buildFlags(),
           tofMinM: telem?.tofMinM,
           closestNetM: closestNetM,
+          radarClose: radarCloseNow,
           allowSweepMidpoint: _lastFailedFenceBall == null ||
               (nowMs - _lastFailedFenceMs) >= 8000,
         );
@@ -838,6 +941,7 @@ class BallChaseFsm {
             buildFlags(),
             tofMinM: telem?.tofMinM,
             closestNetM: closestNetM,
+            radarClose: telem?.radarClose ?? false,
             allowSweepMidpoint: _lastFailedFenceBall == null ||
                 (nowMs - _lastFailedFenceMs) >= 8000,
           );
@@ -953,6 +1057,7 @@ class BallChaseFsm {
     int flags, {
     double? tofMinM,
     double? closestNetM,
+    bool radarClose = false,
     bool allowSweepMidpoint = true,
   }) {
     // After a zero-gain bump (e.g. a Ø73 mm steel corner post sitting between 2 balls),
@@ -970,8 +1075,12 @@ class BallChaseFsm {
     // When ToF sees a fence/wall <= 0.55 m ahead, cap drive to <=35% (soft 0.30 m/s arrival)
     // and hold belt OFF until ball enters the close hook zone (<= 0.22 m) so spinning flaps
     // never rear-slap balls under loose 40 mm bottom-gap chain-link fences!
+    // When 24 GHz radar_close is active, engage ESP32-compatible stealth creep (<=30% drive, <=50% intake).
     final tofFenceNear = tofMinM != null && tofMinM <= 0.55;
-    final effCap = tofFenceNear ? math.min(35, speedCap) : speedCap;
+    var effCap = tofFenceNear ? math.min(35, speedCap) : speedCap;
+    if (radarClose) {
+      effCap = math.min(30, effCap);
+    }
     final steer = (sweep.aimBearingRad * 65.0).clamp(-45.0, 45.0);
 
     // Smooth proximity slowdown profile matched to belt flap speed (~0.26-0.30 m/s):
@@ -980,7 +1089,7 @@ class BallChaseFsm {
     final fwdM = sweep.leadBall.forwardFromIntakeM;
     final scoopSpd = math.min(42, approachSpd);
     final int base;
-    if (tofFenceNear) {
+    if (tofFenceNear || radarClose) {
       base = effCap;
     } else if (fwdM <= 0.35) {
       base = scoopSpd;
@@ -993,19 +1102,22 @@ class BallChaseFsm {
 
     final left = (base + steer).round().clamp(-effCap, effCap);
     final right = (base - steer).round().clamp(-effCap, effCap);
-    // V10-Low-Fixed: within 0.85 m of a detected net (or ToF < 0.50 m near net),
-    // throttle roller to 50% (~180 RPM) for -75% billowing-net snag kinetic energy.
-    final nearNetThrottle = closestNetM != null &&
-        (closestNetM <= config.netAvoidDistM ||
-            (tofMinM != null && tofMinM < 0.50));
+    // V10-Low-Fixed: within 0.85 m of a detected net (or ToF < 0.50 m near net, or radarClose),
+    // throttle roller to 50% (~180 RPM) for -75% billowing-net snag kinetic energy & ESP32 stealth-creep parity.
+    final nearNetThrottle = radarClose ||
+        (closestNetM != null &&
+            (closestNetM <= config.netAvoidDistM ||
+                (tofMinM != null && tofMinM < 0.50)));
     final maxIntake = nearNetThrottle ? config.netIntakeThrottlePct : 100;
     final intake = tofFenceNear
         ? (fwdM <= 0.22 ? maxIntake : 0)
         : (fwdM < 1.2 ? maxIntake : 0);
 
-    final note = tofFenceNear
-        ? 'chase_tof_fence_slow'
-        : (sweep.clusterCount >= 2 ? 'chase_sweep' : 'chase');
+    final note = radarClose
+        ? 'chase_radar_stealth'
+        : (tofFenceNear
+            ? 'chase_tof_fence_slow'
+            : (sweep.clusterCount >= 2 ? 'chase_sweep' : 'chase'));
     return _drive(left, right, intake, dtSec, flags, note: note);
   }
 
@@ -1102,5 +1214,6 @@ class BallChaseFsm {
       s == BotState.netStealth ||
       s == BotState.blindCoast ||
       s == BotState.avoidObstacle ||
+      s == BotState.returningHome ||
       s == BotState.pausedPerson;
 }

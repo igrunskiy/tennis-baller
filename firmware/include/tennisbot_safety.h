@@ -315,13 +315,27 @@ class SafetyController {
       target_i = 0;
     }
 
-    // 7. 24 GHz radar close veto: instant forward cut & intake=0, clean reverse escape allowed!
+    // 7. 24 GHz radar close veto:
+    //    - Deliberate phone-commanded net/fence stealth creep (drive <= 45% AND intake <= 55%):
+    //      allow gentle pickup creep (clamped <= 30% forward, <= 50% intake) so fences/nets are pickable!
+    //    - Any high-speed (> 45%) or unthrottled-roller (> 55%) command: instant hard-cut (<= 0, intake=0),
+    //      still allowing clean reverse escape!
     if (radar_close) {
-      if (target_l > 0) target_l = 0;
-      if (target_r > 0) target_r = 0;
-      target_i = 0;
-      if (out_left_ > 0.0f) out_left_ = 0.0f;
-      if (out_right_ > 0.0f) out_right_ = 0.0f;
+      const bool stealth_creep =
+          (target_l <= 45 && target_r <= 45 && target_i >= 0 && target_i <= 55 && !unjam_reversing_);
+      if (stealth_creep) {
+        if (target_l > 30) target_l = 30;
+        if (target_r > 30) target_r = 30;
+        if (target_i > 50) target_i = 50;
+        if (out_left_ > 30.0f) out_left_ = 30.0f;
+        if (out_right_ > 30.0f) out_right_ = 30.0f;
+      } else {
+        if (target_l > 0) target_l = 0;
+        if (target_r > 0) target_r = 0;
+        target_i = 0;
+        if (out_left_ > 0.0f) out_left_ = 0.0f;
+        if (out_right_ > 0.0f) out_right_ = 0.0f;
+      }
     }
 
     // 8. Drive slew ramp: 150 ms full-scale brake/decel, 200 ms full-scale accel

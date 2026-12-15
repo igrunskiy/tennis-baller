@@ -130,7 +130,8 @@ class _AutoHudTab extends StatelessWidget {
         state == BotState.chase ||
         state == BotState.netStealth ||
         state == BotState.blindCoast ||
-        state == BotState.avoidObstacle;
+        state == BotState.avoidObstacle ||
+        state == BotState.returningHome;
     final vbatStr =
         telem == null ? '--.- V' : '${(telem.vbatMv / 1000.0).toStringAsFixed(2)} V';
 

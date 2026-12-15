@@ -940,6 +940,126 @@ void main() {
         'gyro heading fusion suppresses clay wheel-slip yaw (got ${slipStep.dThetaRad})');
   });
 
+  test('V10-Low radarClose engages ESP32-safe stealth creep (<=30% / 50%) & backs out after 2.5s stall', () {
+    final fsm = BallChaseFsm(
+      pose: const CameraPose.v10Low(),
+      config: const FsmConfig(basketCapacity: 30),
+    );
+    fsm.startAutonomous(0);
+    const ballDet = Detection(
+      cls: DetectionClass.tennisBall,
+      confidence: 0.90,
+      left: 0.48,
+      top: 0.70,
+      right: 0.52,
+      bottom: 0.74,
+    );
+    const radarTelem = TelemPacket(
+      vbatMv: 12800,
+      switchMask: BleSpec.swRadarClose,
+      ballCount: 5,
+      statusFlags: 0,
+      seq: 1,
+    );
+
+    // First chase tick under radarClose: must engage stealth creep <=30% drive & <=50% intake!
+    FsmTickOutput out = fsm.tick(FsmTickInput(
+      nowMs: 100,
+      bleConnected: true,
+      latestTelem: radarTelem,
+      latestTelemMs: 100,
+      latestVision: VisionFrame(
+        seq: 1,
+        timestampMs: 100,
+        imu: const ImuAttitude(pitchDownDeg: 15.0),
+        detections: const [ballDet],
+      ),
+    ));
+    expect(out.state == BotState.chase, 'enters chase under radarClose');
+    expect(out.command.leftPct <= 30 && out.command.rightPct <= 30,
+        'radarClose drive capped <=30% (got L=${out.command.leftPct}, R=${out.command.rightPct})');
+    expect(out.command.intakePct <= 50,
+        'radarClose intake capped <=50% (got ${out.command.intakePct})');
+
+    // Sustained 2.6s radarClose stall without ball pickup must trigger clean avoidObstacle backout!
+    for (int t = 200; t <= 2800; t += 100) {
+      out = fsm.tick(FsmTickInput(
+        nowMs: t,
+        bleConnected: true,
+        latestTelem: radarTelem,
+        latestTelemMs: t,
+        latestVision: VisionFrame(
+          seq: t ~/ 100,
+          timestampMs: t,
+          imu: const ImuAttitude(pitchDownDeg: 15.0),
+          detections: const [ballDet],
+        ),
+      ));
+      if (out.state == BotState.avoidObstacle) break;
+    }
+    expect(out.state == BotState.avoidObstacle,
+        '2.5s radarClose stall triggers avoidObstacle backout (got ${out.state})');
+    expect(out.note == 'radar_stall_backout', 'note=${out.note}');
+  });
+
+  test('V10-Low Return-to-Home drives back to baseline on 30-ball basket full and stops at home', () {
+    final fsm = BallChaseFsm(
+      pose: const CameraPose.v10Low(),
+      config: const FsmConfig(basketCapacity: 30),
+    );
+    fsm.setHomePose(const OdometryPose(xM: 0.0, yM: 0.0, thetaRad: 0.0));
+    fsm.startAutonomous(0);
+
+    const fullTelem = TelemPacket(
+      vbatMv: 12800,
+      switchMask: 0,
+      ballCount: 30,
+      statusFlags: 0,
+      seq: 2,
+    );
+    final emptyVision = VisionFrame(
+      seq: 2,
+      timestampMs: 100,
+      imu: const ImuAttitude(pitchDownDeg: 15.0),
+      detections: const [],
+    );
+
+    // At (4.0, 0.0) facing back toward home (theta = pi): must enter returningHome with intake=0!
+    final outDrive = fsm.tick(FsmTickInput(
+      nowMs: 100,
+      bleConnected: true,
+      latestTelem: fullTelem,
+      latestTelemMs: 100,
+      latestVision: emptyVision,
+      currentPose: const OdometryPose(xM: 4.0, yM: 0.0, thetaRad: 3.14159265),
+    ));
+    expect(outDrive.state == BotState.returningHome,
+        'enters returningHome when 4m away (got ${outDrive.state})');
+    expect(outDrive.command.intakePct == 0, 'intake OFF while returning home');
+    expect(outDrive.command.leftPct > 0 && outDrive.command.rightPct > 0,
+        'drives forward toward home (L=${outDrive.command.leftPct}, R=${outDrive.command.rightPct})');
+
+    // Arriving within 0.55 m of home: must transition to basketFull and stop (0,0,0)!
+    final outArrived = fsm.tick(FsmTickInput(
+      nowMs: 200,
+      bleConnected: true,
+      latestTelem: fullTelem,
+      latestTelemMs: 200,
+      latestVision: VisionFrame(
+        seq: 3,
+        timestampMs: 200,
+        imu: const ImuAttitude(pitchDownDeg: 15.0),
+        detections: const [],
+      ),
+      currentPose: const OdometryPose(xM: 0.40, yM: 0.10, thetaRad: 3.14159265),
+    ));
+    expect(outArrived.state == BotState.basketFull,
+        'transitions to basketFull upon arriving home (got ${outArrived.state})');
+    expect(outArrived.note == 'basket_full_home', 'note=${outArrived.note}');
+    expect(outArrived.command.leftPct == 0 && outArrived.command.rightPct == 0,
+        'hard stops at home');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

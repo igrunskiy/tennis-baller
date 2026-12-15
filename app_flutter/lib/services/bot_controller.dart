@@ -363,6 +363,7 @@ class BotController extends ChangeNotifier {
       latestTelemMs: _latestTelemMs,
       latestVision: _latestVision,
       thermalCritical: _thermalCritical,
+      currentPose: odometry.pose,
       manualLeftPct: _manualLeft,
       manualRightPct: _manualRight,
       manualIntakePct: _manualIntake,
@@ -387,6 +388,7 @@ class BotController extends ChangeNotifier {
   }) {
     switch (out.state) {
       case BotState.chase:
+      case BotState.returningHome:
         return 'chase';
       case BotState.scan:
         if (out.note == 'scan_pause_look') return 'scan_pause';
@@ -422,8 +424,12 @@ class BotController extends ChangeNotifier {
     _prevSpokenState = out.state;
     String? phrase;
     switch (out.state) {
+      case BotState.returningHome:
+        phrase = 'Basket full, returning home';
       case BotState.basketFull:
-        phrase = 'Basket full';
+        phrase = out.note == 'basket_full_home'
+            ? 'Basket full, returned home'
+            : 'Basket full';
       case BotState.pausedPerson:
         phrase = 'Person detected';
       case BotState.fault:
@@ -448,8 +454,19 @@ class BotController extends ChangeNotifier {
     }
   }
 
+  /// 1-tap Set Home: saves current odometry pose as the baseline/hopper return point.
+  void setHomeHere() {
+    fsm.setHomePose(odometry.pose);
+    onSpeak?.call('Home baseline set');
+    visionBridge?.speak('Home baseline set');
+    notifyListeners();
+  }
+
   void startAuto() {
     if (protocolMismatch) return;
+    if (fsm.homePose == null) {
+      fsm.setHomePose(odometry.pose);
+    }
     fsm.startAutonomous(_nowMs());
     tickNow();
   }
