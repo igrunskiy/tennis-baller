@@ -1074,6 +1074,94 @@ void main() {
         'hard stops at home');
   });
 
+  test('V5.3b two-stage net braking guard clamps linear, yaw & intake near net', () {
+    final fsm = BallChaseFsm(pose: CameraPose.v10Low());
+    fsm.startAutonomous(0);
+    const imu = ImuAttitude(pitchDownDeg: 15.0);
+
+    // Stage 1: net around ~1.15m (within netPreBrakeDistM=1.38m, outside netAvoidDistM=0.85m)
+    // Run 25 ticks (1.6s) so smoother settles onto the clamped target
+    FsmTickOutput? lastOut;
+    for (int i = 1; i <= 25; i++) {
+      lastOut = fsm.tick(FsmTickInput(
+        nowMs: i * 67,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: i * 67,
+        latestVision: VisionFrame(
+          seq: i,
+          timestampMs: i * 67,
+          imu: imu,
+          detections: const [
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: 0.72,
+              top: 0.78,
+              right: 0.80,
+              bottom: 0.86,
+              confidence: 0.9,
+            ),
+            Detection(
+              cls: DetectionClass.tennisNet,
+              left: 0.05,
+              top: 0.62,
+              right: 0.95,
+              bottom: 0.78,
+              confidence: 0.9,
+            ),
+          ],
+        ),
+      ));
+    }
+    final cmd1 = lastOut!.command;
+    final lin1 = (cmd1.leftPct + cmd1.rightPct) * 0.5;
+    final yaw1 = ((cmd1.leftPct - cmd1.rightPct) * 0.5).abs();
+    expect(lin1 <= 34.5, 'Stage-1 pre-brake linear <= 34% (got $lin1)');
+    expect(yaw1 <= 28.5, 'Stage-1 pre-brake yaw <= 28% (got $yaw1)');
+    expect(cmd1.intakePct <= 50,
+        'Stage-1 pre-brake intake <= 50% (got ${cmd1.intakePct})');
+
+    // Stage 2: net within netAvoidDistM (0.85m) -> strict crawl + zero-swipe yaw cap
+    for (int i = 26; i <= 50; i++) {
+      lastOut = fsm.tick(FsmTickInput(
+        nowMs: i * 67,
+        bleConnected: true,
+        latestTelem: _okTelem(),
+        latestTelemMs: i * 67,
+        latestVision: VisionFrame(
+          seq: i,
+          timestampMs: i * 67,
+          imu: imu,
+          detections: const [
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: 0.46,
+              top: 0.91,
+              right: 0.54,
+              bottom: 0.99,
+              confidence: 0.9,
+            ),
+            Detection(
+              cls: DetectionClass.tennisNet,
+              left: 0.05,
+              top: 0.78,
+              right: 0.95,
+              bottom: 0.93,
+              confidence: 0.9,
+            ),
+          ],
+        ),
+      ));
+    }
+    final cmd2 = lastOut!.command;
+    final lin2 = (cmd2.leftPct + cmd2.rightPct) * 0.5;
+    final yaw2 = ((cmd2.leftPct - cmd2.rightPct) * 0.5).abs();
+    expect(lin2 <= 18.5, 'Stage-2 crawl linear <= 18% (got $lin2)');
+    expect(yaw2 <= 17.5, 'Stage-2 crawl yaw <= 17% (got $yaw2)');
+    expect(cmd2.intakePct <= 50,
+        'Stage-2 crawl intake <= 50% (got ${cmd2.intakePct})');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

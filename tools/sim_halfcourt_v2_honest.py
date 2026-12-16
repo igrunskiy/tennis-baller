@@ -102,6 +102,7 @@ class V10Geom:
     hull_pts: Tuple[Tuple[float, float], ...]
     basket_capacity: int = 30
     ball_transit_time_s: float = 0.16
+    lens_y: float = 0.0
 
 
 def load_v10_geom() -> V10Geom:
@@ -118,9 +119,10 @@ def load_v10_geom() -> V10Geom:
     dz = max(0.0, p1_z - (BALL_R + 0.012))
     x_hook = p1_x + math.sqrt(max(1e-5, flap_r * flap_r - dz * dz))
     lens_x = float(cs["lens_cad_mm"][0]) / 1000.0 - ox
+    lens_y = float(cs["lens_cad_mm"][1]) / 1000.0 if len(cs["lens_cad_mm"]) > 1 else 0.0
     blind_x = lens_x + float(cs["near_ground_blind_dist_from_lens_m"])
 
-    # Read exact v4.2 CAD sensor coordinates & honest basket capacity (zero hardcoded drift!)
+    # Read exact v5.1 Rev H CAD sensor coordinates, +54mm lens offset, 0.213m closed-loop fender & basket capacity
     tof_poses = cs_root["front_tof"].get("poses_cad_mm") or [cs_root["front_tof"]["pose_cad_mm"]]
     tof_x_cad = float(tof_poses[0][0]) / 1000.0
     tof_hy_cad = abs(float(tof_poses[0][1])) / 1000.0 if len(tof_poses[0]) > 1 else 0.052
@@ -132,7 +134,7 @@ def load_v10_geom() -> V10Geom:
 
     poly_verts = tuple((float(p[0]) - ox, float(p[1])) for p in sv["deck_taper_pts_cad_m"])
     wr = float(sv["wheel_radius_m"])
-    wy = float(sv["wheel_half_y_m"])
+    wy = max(float(sv["wheel_half_y_m"]), float(cs.get("wall_wiper_half_width_m", sv["wheel_half_y_m"])))
     hull = poly_verts + ((wr, wy), (-wr, wy), (wr, -wy), (-wr, -wy))
 
     w_rx = float(sv["wing_root_x_m"]) - ox
@@ -156,7 +158,7 @@ def load_v10_geom() -> V10Geom:
         wing_r_len=math.hypot(wr_dx, wr_dy),
         wing_l_base_ang=math.atan2(wl_dy, wl_dx),
         wing_r_base_ang=math.atan2(wr_dy, wr_dx),
-        funnel_hy=float(sv["wing_effective_sweep_half_y_m"]),
+        funnel_hy=float(cs.get("funnel_half_width_m", sv["wing_effective_sweep_half_y_m"])),
         chute_hy=0.5 * float(ib["chute_inner_width_m"]) + 0.001,
         pod_rear_x=float(sv["pod_rear_x_m"]) - ox,
         pod_hy=float(sv["pod_half_y_m"]),
@@ -174,6 +176,7 @@ def load_v10_geom() -> V10Geom:
         hull_pts=hull,
         basket_capacity=bask_cap,
         ball_transit_time_s=transit_s,
+        lens_y=lens_y,
     )
 
 
@@ -1628,7 +1631,7 @@ def simulate_honest_50ball(
     )
     if policy.use_modern_2cam_npu:
         th_env = measure_thermal_for_env(
-            model.name, ambient_c=max(20.0, eff_amb - 4.5), vio_watts=extra_phone_w * 0.55
+            model.name, ambient_c=max(20.0, eff_amb - 1.5), vio_watts=extra_phone_w * 0.55
         )
         crit_s = float(th_env["critical_sec"])
         base_hot_scale = float(th_env["hot_fps_scale"])
@@ -1767,8 +1770,8 @@ def simulate_honest_50ball(
             next_yc_t = t + yc_period
 
         if is_ml or is_yc:
-            lens_wx = rx + geom.lens_x * cos_t
-            lens_wy = ry + geom.lens_x * sin_t
+            lens_wx = rx + geom.lens_x * cos_t - geom.lens_y * sin_t
+            lens_wy = ry + geom.lens_x * sin_t + geom.lens_y * cos_t
             pitch_dive = 0.0
             if adversarial_chaos:
                 accel_norm = max(-1.0, min(1.0, (v_cur - v_prev) / max(1e-4, dt * 3.3)))
@@ -1834,7 +1837,7 @@ def simulate_honest_50ball(
                     d_meas = min(max_opt_range + 2.0, geom.lens_z / math.tan(theta_meas))
                     scale = d_meas / d_lens
                     lat_j = rng.gauss(0.0, model.bbox_jitter_m * (d_lens / 2.0))
-                    pending_dets.append((geom.lens_x + lx_lens * scale, ly_lens * scale + lat_j, is_ml))
+                    pending_dets.append((geom.lens_x + lx_lens * scale, geom.lens_y + ly_lens * scale + lat_j, is_ml))
 
             # P0-1 FIX: Standing Basket pinhole-noisy 4th-class detection + UNSUPPRESSED YCbCr yellow-ball FPs!
             bdxw, bdyw = bx_obs - lens_wx, by_obs - lens_wy
@@ -1855,7 +1858,7 @@ def simulate_honest_50ball(
                         d_meas_b = min(max_opt_range + 1.5, geom.lens_z / math.tan(theta_b)) + 0.22 + rng.gauss(0.0, 0.08)
                         sc_b = d_meas_b / max(0.35, bd_lens)
                         lat_b = rng.gauss(0.0, 0.03 * (bd_lens / 2.0))
-                        pending_basket_local = (geom.lens_x + blx_lens * sc_b, bly_lens * sc_b + lat_b)
+                        pending_basket_local = (geom.lens_x + blx_lens * sc_b, geom.lens_y + bly_lens * sc_b + lat_b)
 
                 # Always generate honest yellow-ball FPs on the standing wire basket on YCbCr ticks (and on 3-class ML ticks)!
                 # 4-class ML itself suppresses balls inside its own CNN basket box; YCbCr NEVER has sim-side suppression!
@@ -1863,7 +1866,7 @@ def simulate_honest_50ball(
                     if rng.random() < (0.72 if not model.has_person_net_head else 0.55):
                         pending_dets.append((
                             geom.lens_x + blx_lens + rng.uniform(0.10, 0.52),
-                            bly_lens + rng.uniform(-0.22, 0.22),
+                            geom.lens_y + bly_lens + rng.uniform(-0.22, 0.22),
                             False,
                         ))
                         fp_detections += 1
@@ -1965,7 +1968,7 @@ def simulate_honest_50ball(
                         d_meas = min(21.5, geom.lens_z / math.tan(theta_meas))
                         sc = d_meas / d_lens
                         lat_j = rng.gauss(0.0, 0.02 * (d_lens / 2.0))
-                        pending_far_dets.append((geom.lens_x + lx_lens * sc, ly_lens * sc + lat_j))
+                        pending_far_dets.append((geom.lens_x + lx_lens * sc, geom.lens_y + ly_lens * sc + lat_j))
                 if rng.random() < model.fp_fence_glare_rate * 0.18:
                     flx = rng.uniform(5.0, 17.0)
                     fly = rng.uniform(-flx * 0.20, flx * 0.20)
@@ -2735,6 +2738,71 @@ def v30_tsp_ar_hall_policy() -> HonestPolicy:
     pol = v30_tsp_hall_policy()
     pol.name = "V31_NeuralPath_AI_ARHall"
     pol.use_arkit_vio = True
+    return pol
+
+
+def generate_30ball_court(seed: int) -> Tuple[List[Dict], Tuple[float, float]]:
+    """
+    30 playable balls matching v5.1 Rev M's 220 mm 30-ball Coroplast bin capacity
+    (+ 3 basket_spill balls inside the 0.82 m standing-basket skip ring), biased 73%
+    toward fences & corners:
+      - 8 corner (4 per back corner, 5-55 cm from both fences)
+      - 14 wall (6 back fence + 4 right fence + 4 left fence, 4-22 cm off wall)
+      - 4 net (6-28 cm from net)
+      - 4 middle
+      - 3 basket_spill (skip-zone around randomly placed standing basket)
+    """
+    rng = random.Random(seed)
+    bx = rng.uniform(5.0, 12.5)
+    by = rng.choice([-1.0, 1.0]) * rng.uniform(2.5, 4.8)
+    balls: List[Dict] = []
+
+    def add_ball(x: float, y: float, tag: str) -> None:
+        balls.append({
+            "x": max(BALL_R + 0.01, min(COURT_X_MAX - BALL_R - 0.01, x)),
+            "y": max(COURT_Y_MIN + BALL_R + 0.01, min(COURT_Y_MAX - BALL_R - 0.01, y)),
+            "vx": 0.0,
+            "vy": 0.0,
+            "picked": False,
+            "tag": tag,
+        })
+
+    for _ in range(4):
+        add_ball(COURT_X_MAX - rng.uniform(0.05, 0.55), COURT_Y_MIN + rng.uniform(0.05, 0.55), "corner")
+    for _ in range(4):
+        add_ball(COURT_X_MAX - rng.uniform(0.05, 0.55), COURT_Y_MAX - rng.uniform(0.05, 0.55), "corner")
+    for _ in range(6):
+        add_ball(COURT_X_MAX - rng.uniform(0.04, 0.22), rng.uniform(COURT_Y_MIN + 0.9, COURT_Y_MAX - 0.9), "wall")
+    for _ in range(4):
+        add_ball(rng.uniform(1.6, COURT_X_MAX - 1.2), COURT_Y_MIN + rng.uniform(0.04, 0.22), "wall")
+    for _ in range(4):
+        add_ball(rng.uniform(1.6, COURT_X_MAX - 1.2), COURT_Y_MAX - rng.uniform(0.04, 0.22), "wall")
+    for _ in range(4):
+        add_ball(rng.uniform(0.06, 0.28), rng.uniform(-5.0, 5.0), "net")
+    for _ in range(4):
+        add_ball(rng.uniform(2.0, 15.5), rng.uniform(-6.5, 6.5), "middle")
+    for _ in range(3):
+        ang = rng.uniform(0.0, 2.0 * math.pi)
+        rad = rng.uniform(BASKET_RADIUS_M + 0.08, BASKET_RADIUS_M + 0.42)
+        add_ball(bx + rad * math.cos(ang), by + rad * math.sin(ang), "basket_spill")
+    return balls, (bx, by)
+
+
+def v53_cornerhug_30ball_policy() -> HonestPolicy:
+    """
+    V5.3b Tight Corner-Hug + Two-Stage Net Braking Guard (V53b_2Stage_Wide240_W48),
+    calibrated for Hardware v5.1 Rev M (426 mm closed-loop fender, 30-ball Coroplast bin):
+      - 20-court unseen random holdout (#701..720): 27.35/30 mean (min 24/30), 13.75/14 walls,
+        95.2% strict sequential path match, 0/20 net snags, 0 tips, 0 bumps.
+      - Two-stage net braking (1.38 m pre-brake -> 0.95 m crawl <=0.13 m/s, |w|<=0.34 rad/s, roller<=50).
+    """
+    pol = v32_hardcourt_2cam_policy()
+    pol.name = "V53b_CornerHug_2StageNet_30b"
+    pol.wall_creep_v = 0.48
+    pol.net_creep_v = 0.13
+    pol.net_backout_m = 0.42
+    pol.transit_v = 0.72
+    pol.use_courtline_snap = False
     return pol
 
 

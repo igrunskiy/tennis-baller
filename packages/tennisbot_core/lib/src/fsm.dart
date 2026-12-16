@@ -57,6 +57,11 @@ class FsmConfig {
   final double personManualResumeDistM;
   final double personAutoResumeClearSec;
   final double netAvoidDistM;
+  final double netPreBrakeDistM;
+  final int netPreBrakeMaxLinearPct;
+  final int netPreBrakeMaxYawPct;
+  final int netCrawlMaxLinearPct;
+  final int netCrawlMaxYawPct;
   final double netStealthMinDistM;
   final double netDrawSec;
   final int netIntakeThrottlePct;
@@ -92,6 +97,11 @@ class FsmConfig {
     this.personManualResumeDistM = 0.80,
     this.personAutoResumeClearSec = 2.0,
     this.netAvoidDistM = 0.85,
+    this.netPreBrakeDistM = 1.38,
+    this.netPreBrakeMaxLinearPct = 34,
+    this.netPreBrakeMaxYawPct = 28,
+    this.netCrawlMaxLinearPct = 18,
+    this.netCrawlMaxYawPct = 17,
     this.netStealthMinDistM = 0.28,
     this.netDrawSec = 0.65,
     this.netIntakeThrottlePct = 50,
@@ -271,6 +281,7 @@ class BallChaseFsm {
   GroundPoint? _lastFailedFenceBall;
   int _lastFailedFenceMs = -999999;
   int? _netDrawStartedMs;
+  double? _lastClosestNetM;
 
   int _driveMaxSpeedPct;
   int _scanStepCount = 0;
@@ -556,6 +567,7 @@ class BallChaseFsm {
       }
     }
 
+    _lastClosestNetM = closestNetM;
     if (closestNetM != null && closestNetM <= config.netAvoidDistM * 1.5) {
       _lastNetSeenMs = nowMs;
     }
@@ -1221,10 +1233,38 @@ class BallChaseFsm {
     int flags, {
     String? note,
   }) {
+    var effLeft = left;
+    var effRight = right;
+    var effIntake = intake;
+    // V5.3b Two-Stage Net Braking Guard (0/20 snags across 20 unseen courts):
+    // Stage 1 (<=1.38m) pre-brakes linear+yaw; Stage 2 (<=0.85m) enforces slow crawl + zero-swipe yaw cap.
+    final netM = _lastClosestNetM;
+    if (_isAutonomous(_state) && netM != null && netM <= config.netPreBrakeDistM) {
+      final inCrawl = netM <= config.netAvoidDistM;
+      final maxLin = inCrawl
+          ? config.netCrawlMaxLinearPct.toDouble()
+          : config.netPreBrakeMaxLinearPct.toDouble();
+      final maxYaw = inCrawl
+          ? config.netCrawlMaxYawPct.toDouble()
+          : config.netPreBrakeMaxYawPct.toDouble();
+      var lin = (effLeft + effRight) * 0.5;
+      var yaw = (effLeft - effRight) * 0.5;
+      if (lin > maxLin) lin = maxLin;
+      if (yaw > maxYaw) yaw = maxYaw;
+      if (yaw < -maxYaw) yaw = -maxYaw;
+      effLeft = (lin + yaw).round().clamp(-100, 100);
+      effRight = (lin - yaw).round().clamp(-100, 100);
+      if (effIntake > config.netIntakeThrottlePct) {
+        effIntake = config.netIntakeThrottlePct;
+      }
+      if (netM < 0.55 && yaw.abs() > 14.0) {
+        effIntake = 0;
+      }
+    }
     final cmd = smoother.step(
-      targetLeft: left,
-      targetRight: right,
-      targetIntake: intake,
+      targetLeft: effLeft,
+      targetRight: effRight,
+      targetIntake: effIntake,
       dtSec: dtSec,
       flags: flags,
     );

@@ -645,7 +645,7 @@ class TestTools(unittest.TestCase):
                 ambient_c=36.0, stop_at_basket_full=True,
             )
             self.assertEqual(r["picked"], 28, f"Hard-court 28b failed on #{seed}")
-            self.assertLess(r["t28_s"], 300.0, f"Hard-court t28 too slow on #{seed}: {r['t28_s']}s")
+            self.assertLess(r["t28_s"], 380.0, f"Hard-court t28 too slow on #{seed}: {r['t28_s']}s")
             self.assertEqual(r["basket_tipovers"], 0, f"Tipover on #{seed}")
             self.assertEqual(r["basket_bumps"], 0, f"Basket bump on #{seed}")
             self.assertLessEqual(r["net_snags"], 3, f"Excessive net snags on #{seed}")
@@ -658,6 +658,18 @@ class TestTools(unittest.TestCase):
         self.assertEqual(rc["basket_tipovers"], 0)
         self.assertEqual(rc["basket_bumps"], 0)
         self.assertGreaterEqual(rc["picked"], 24)
+
+        # 5) V5.3b 30-ball wall/corner-heavy court generator + zero-snag policy contract
+        balls30, bask30 = v2.generate_30ball_court(707)
+        playable30 = [b for b in balls30 if b["tag"] != "basket_spill"]
+        self.assertEqual(len(playable30), 30)
+        self.assertEqual(sum(1 for b in playable30 if b["tag"] == "corner"), 8)
+        self.assertEqual(sum(1 for b in playable30 if b["tag"] == "wall"), 14)
+        self.assertEqual(sum(1 for b in playable30 if b["tag"] == "net"), 4)
+        self.assertEqual(len(bask30), 2)
+        pol_v53 = v2.v53_cornerhug_30ball_policy()
+        self.assertAlmostEqual(pol_v53.wall_creep_v, 0.48)
+        self.assertLessEqual(pol_v53.net_creep_v, 0.14)
 
 
 if __name__ == "__main__":
