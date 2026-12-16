@@ -617,8 +617,8 @@ class TestTools(unittest.TestCase):
 
         # 2) Verify exact Hardware R13 v4.2 CAD sensor geometry & 30-ball capacity (zero hardcoded drift!)
         geom = v2.load_v10_geom()
-        self.assertAlmostEqual(geom.tof_x, 0.358, places=3)
-        self.assertAlmostEqual(geom.tof_hy, 0.052, places=3)
+        self.assertAlmostEqual(geom.tof_x, 0.397, places=3)
+        self.assertAlmostEqual(geom.tof_hy, 0.024, places=3)
         self.assertAlmostEqual(geom.radar_x, 0.386, places=3)
         self.assertEqual(geom.basket_capacity, 30)
 

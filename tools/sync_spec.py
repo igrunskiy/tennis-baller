@@ -215,6 +215,7 @@ def check_sync(spec: dict) -> list[str]:
             f"this.mountHeightM = {v10_cp['mount_height_m']}",
             f"this.intakeForwardOffsetM = {v10_cp['intake_forward_offset_m']}",
             f"this.rampLipForwardOffsetM = {v10_cp['ramp_lip_forward_offset_m']}",
+            f"this.intakeLateralOffsetM = {v10_cp['intake_lateral_offset_m']}",
         ):
             if needle not in geo_txt:
                 errors.append(f"geometry.dart CameraPose.v10Low out of sync ({needle})")

@@ -67,22 +67,23 @@ class CameraPose {
     this.wallWiperHalfWidthM = 0.198,
   });
 
-  /// Next-generation TennisBot V10-Low-Fixed v4.2 (41-deg unobstructed funnel, P1 Z=88 mm,
-  /// 80 mm ramp to 56 mm sill, 360-deg Ø38 swivel casters, ~30-ball basket) CAD camera pose
-  /// (sourced from protocol/hardware_v10_low.json v4.2):
-  /// Centered lens at CAD (135.0, 0.0, 445.0) mm @ -15.0 deg (0.5x ultrawide 86 deg VFOV), ±0.202 m 41-deg funnel,
-  /// intake_forward_offset_m = 0.055 m, ramp_lip_forward_offset_m = 0.050 m, lateral = 0.000 m.
+  /// TennisBot V10-Low-Fixed v5.1 (Rev H, Dual Pro PASS — snag-proof R=30 mm flex bows,
+  /// closed-loop ±213 mm rear-wheel fenders, direct-drive floating roller, zero-fan white ASA cradle)
+  /// CAD camera pose (sourced from protocol/hardware_v10_low.json v5.1):
+  /// Landscape rear 0.5x lens at CAD (163.4, +54.0, 462.1) mm @ -15.0 deg (86 deg VFOV),
+  /// intake_forward_offset_m = 0.027 m, ramp_lip_forward_offset_m = 0.022 m,
+  /// intake_lateral_offset_m = +0.054 m (CAD left-positive +54 mm -> +0.054 m right-positive in camera frame).
   const CameraPose.v10Low({
-    this.mountHeightM = 0.445,
+    this.mountHeightM = 0.462,
     this.nominalPitchDownDeg = 15.0,
     this.pitchToleranceDeg = 3.0,
     this.hfovDeg = 106.0,
     this.vfovDeg = 86.0,
-    this.intakeForwardOffsetM = 0.055,
-    this.rampLipForwardOffsetM = 0.050,
-    this.intakeLateralOffsetM = 0.0,
-    this.funnelHalfWidthM = 0.202,
-    this.wallWiperHalfWidthM = 0.202,
+    this.intakeForwardOffsetM = 0.027,
+    this.rampLipForwardOffsetM = 0.022,
+    this.intakeLateralOffsetM = 0.054,
+    this.funnelHalfWidthM = 0.203,
+    this.wallWiperHalfWidthM = 0.213,
   });
 
   /// Legacy TennisBot V8.7-W CAD camera pose (kept for backward compatibility):

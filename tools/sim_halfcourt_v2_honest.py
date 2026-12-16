@@ -2711,7 +2711,7 @@ def v30_tsp_hall_policy() -> HonestPolicy:
     pol.net_stealth_hyst_s = 2.20   # Strictly > 1.30 s escape_t so 50% roller never drops mid-pivot!
     pol.net_backout_m = 0.398       # > 0.396m brow clearance, < 0.4015m ball-at-net roller hook -> 1-pass net pickup!
     pol.net_creep_v = 0.14          # Strictly below 0.18 m/s net-contact snag threshold even during pivot!
-    pol.tof_stop_m = 0.165          # Calibrated for real v4.2 CAD tof_x=0.358m (0.358+0.165=0.523m > 0.492m tips!)
+    pol.tof_stop_m = 0.175          # Calibrated for v5.1 brow ToF tof_x=0.397m (eff=0.136m -> 0.533m clean turn margin!)
     return pol
 
 
