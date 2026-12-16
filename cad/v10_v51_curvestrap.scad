@@ -54,9 +54,9 @@ CAST_HY    = 132.0;
 BASK_X0    = -194.0;
 BASK_X1    = 100.0;
 BASK_HY    = 148.0;
-BASK_Z1    = 242.0;
+BASK_Z1    = 190.0;
 BAFFLE_X   = 105.0;
-BAFFLE_Z1  = 216.0;
+BAFFLE_Z1  = 190.0;
 
 HINGE_Z    = 208.0;
 
@@ -215,9 +215,9 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
         rod([-42,  143.5, BASK_Z1 - 4], [-72,  90, BASK_Z1 - 4], 3.5);
         rod([-72, -90, BASK_Z1 - 4],    [-72,  90, BASK_Z1 - 4], 4.0);
       } else {
-        rod([-42, -143.5, BASK_Z1], [-42, -90, 266], 3.5);
-        rod([-42,  143.5, BASK_Z1], [-42,  90, 266], 3.5);
-        rod([-42, -90, 266],        [-42,  90, 266], 4.0);
+        rod([-42, -143.5, BASK_Z1], [-42, -90, BASK_Z1 + 24], 3.5);
+        rod([-42,  143.5, BASK_Z1], [-42,  90, BASK_Z1 + 24], 3.5);
+        rod([-42, -90, BASK_Z1 + 24], [-42,  90, BASK_Z1 + 24], 4.0);
       }
     }
   }
