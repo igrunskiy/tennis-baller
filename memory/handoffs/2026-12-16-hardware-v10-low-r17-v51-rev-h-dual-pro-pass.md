@@ -18,3 +18,18 @@
    - Snag-proof `2 mm` HDPE flex bows (`R=30 mm / Ø60 mm` blunt nose, `X_max = 338 mm`, `Y = ±203 mm`, `Z = 8..92 mm`) + closed-loop rigid ASA rear-wheel fenders (`Y = ±210.5 mm`, outer half-width `0.213 m`, `Z = 10..72 mm`).
    - Keep camera + `LD2410C` radar net-avoidance reflex active above `Z = 92 mm` (no upper hoop).
    - `5015` blower & USB-C charging removed (idle electronics `0.30 A @ 12.8 V`); direct-drive roller (`380 RPM`, `DRV8871` 2A limit) unchanged.
+
+## Why These Changes Were Made (Net & Fence Anti-Stuck Rationale for Software)
+1. **Why `R=30 mm` (`Ø60 mm`) blunt nose & `Z=8..92 mm` height on front bows:**
+   - Tennis net mesh is `~45 mm` square and chain-link fence is `~50.8 mm` (`71.8 mm` diagonal). Earlier sharp noses (`~10–14 mm` radius) could poke into a mesh square and hook; the `Ø60 mm` nose is physically wider than a mesh opening, and the `84 mm` bow height (`Z=8..92`) exceeds the `71.8 mm` chain-link diagonal.
+   - Removing the rigid locking diagonal strut makes the `2 mm` HDPE bow genuinely compliant on glancing fence contact (absorbing impact instead of jamming).
+2. **Why closed rear bow tail (`X=95`) + closed-loop rear-wheel fenders (`Z=10..72`, `Y=±210.5`):**
+   - Open rear wing tips and open-ended wheel guards act as **reverse harpoons** when backing up or pivoting along a fence/net (catching vertical fence wires or net cords in the gap ahead of the rear wheel).
+   - Wrapping a rigid closed-loop fender around the entire rear tire (`X=-50..-226`) eliminates both forward tire-pinch (`Z=10..26`) and reverse snagging — **Software impact:** outer half-width is now `0.213 m` (`+11 mm` wider than the `0.202 m` tire), so keep fence-hugging/escape turn margins respectful of `±0.213 m`.
+3. **Why NO upper net hoop above `Z=92 mm` (Hardware ↔ Software split):**
+   - Tying a rigid upper rod from the front bow to the `Z=180` radar brow locked the flex bow rigid. Instead, **hardware handles low-zone grazing (`Z=8..92`) and reverse wheel glides**, while **software owns upper-zone (`Z>92 mm`) loose/sagging net prevention**: keep vision net detection + `LD2410C` radar stealth-creep (`≤30%` drive, `50%` roller) and avoid full-speed head-on approaches into low-hanging nets.
+4. **Why `tof_stop_m` was increased to `0.175 m` (`0.533 m` axle stop):**
+   - Moving the dual `VL53L1X` ToFs flush onto the front brow (`X=247, Y=±24, Z=180`) eliminates bow-occlusion blindspots and gives cleaner wall/fence range, while the extra turn clearance prevents corner-rubbing during escape pivots.
+5. **Why direct-drive motor hood + outboard stub pivot pins:**
+   - The naked `+Y` direct-drive motor/coupler bay (`Z=73..110`) was a net-cord snag trap → now enclosed in a smooth `20.5 mm` ID ASA hood. Replacing the full-width pivot rod with outboard stub pins unblocked the ball chute (`Y=-46..+46`).
+
