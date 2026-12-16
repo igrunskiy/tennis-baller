@@ -1,23 +1,23 @@
 {
-  "schema_version": 5.0,
+  "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.0 Negotiated Hard-Court MVP (Self-Closing Lift-Out Coroplast Bin, Z=208 Folding Mast, Flush Front ToF, Offset E-Stop, ~$219 BOM)",
-  "status": "negotiated_v5_0_pro_cad_pass_and_honest_pybullet_pass_pre_stl_freeze",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev H) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (Curved Flex Bows, Closed-Loop Wheel Fenders, Direct-Drive Floating Roller, Zero-Fan White Canopy)",
+  "status": "v5_1_rev_h_dual_pro_cad_and_product_pass_16_stls_ready",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset; lens is centered at Y=0.0 mm so intake_lateral_offset_m = 0.000 m in both conventions."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. Note for Software: v5.1 landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [163.4, +54.0, 462.1] mm); intake_lateral_offset_m is kept at 0.000 m here until Software updates CameraPose.v10Low() in sync."
   },
-  "changelog_vs_v4_3": [
-    "D1 SENSORS: Kept 2x VL53L1X ToF (mounted flush on front radar brow face X=247, Y=±24, Z=180, 100% unobstructed), HLK-LD2410C radar, and INA219 current sensor. Dropped sunlight-blind throat IR break-beam (use INA219 spike + vision).",
-    "D2/D3 INTAKE & WINGS: Kept $5 2GT belt + +18 mm float (P1_Z=92 mm, roller_floating_travel_m=0.018 m, soft REV 4\" 30A flaps mandatory on 0.52 Nm motor) + snap-on grit belt cap (3.5 mm clear of motor plate Y=82..86) + uniform 28.0 mm open-top wing flange.",
-    "D4 SELF-CLOSING LIFT-OUT COROPLAST BIN: Detached all mast stays from basket (lateral stays -> deck (106, ±166.5, 28), forward stays -> brow posts (188, ±55, 174)); $4 open-top folded Coroplast bin (Z=26.5..242) with closed Z=78 motor-shroud pockets (0 floor holes), bin-mounted 56 mm lower front sill + 1-way gravity tines (X=98, Z=56..134), and rear-biased fold-flat bail handle (X=-105 -> ~10 deg backward tilt on lift).",
-    "U1/U2/U3/U4 ERGONOMICS & POWER: Rear-camera-forward (+X, 15 deg down, Z=445, X=150) white ASA cradle (+4 mm cased-iPhone tolerance, open -X OLED window, flared visor, side 5015 blower, isolated 12V->USB-C buck off E-stop bus); Z=208 forward-fold mast (242.5 mm folded OAH, side M5 knob, 0 wires across hinge); unobstructed +Z Ryobi 18V bay (25 mm finger gap), offset 20A E-stop at (-238, +118), and raised Z=92 dual CG grab handles."
+  "changelog_vs_v5_0": [
+    "SNAG-PROOF FLEX BOWS + CLOSED-LOOP WHEEL FENDERS: Replaced rigid long rub-rails with 2.0 mm flexible HDPE bows (R=30 mm / Ø60 mm blunt nose > 45/50 mm mesh, Z=8..92 > 71.8 mm chain-link diag, smooth Z=8->26 tail ramp, closed rear tail @ X=95 outside deck, no locking diagonal strut) + full closed-loop rigid ASA outer rear-wheel fenders (Z=10..72, Y=±210.5 -> 6.3 mm tire gap, monotonic rear return to X=-226, 0 reverse harpoon).",
+    "DIRECT-DRIVE FLOATING ROLLER & OPEN CHUTE: Deleted 2GT belt/pulleys/cap; JGB37-520 direct-drives 1/2\" hex shaft (extended to Y=+90, 11 mm engagement) on 75 mm trailing +Y swingarm with 3x M3 @ 120/180/240 deg (3.89 mm wall) + integrated 20.5 mm ID motor/coupler guard hood. Replaced full-width pivot rod with 2x outboard M8 stub pivot pins (|Y|=47..82 -> 100% open chute!).",
+    "ZERO-FAN WHITE ASA CRADLE & UPRIGHT MAST LOCK: Deleted 5015 blower and USB-C charging (10-min bursts; plug powerbank if needed). Easy-slide +Y-open white ASA canopy cradle w/ 3 mm bottom ledge & Velcro slots, 15-deg matched neck arm, and second Ø5 mm upright mast lock pin @ (113, Z=218).",
+    "DAY-1 SOLID CHASSIS & BIN: 6 mm Birch/HDPE deck (Z=20..26, flared front corners), 54 mm tall caster domes, 2-part open-top 64 mm E-stop electronics box + bolt-on lid, Ryobi ±Y ears, capped bin front (Z=140..216) + CG bail @ X=-42, and 4x 30 mm webbing carry cleats."
   ],
-  "verification_v5_0": {
-    "adversarial_pro_cad_visual_audit": "PASS (Rev D: 0 blockers, 0 collisions, 0 floating parts, 0 FOV clips across 6 views incl. folded)",
-    "honest_pybullet_5mm_hard_court_seam": "crossed_cleanly=True (1.190 m @ RAMP_LZ=6.8 mm)",
-    "dual_pro_reviewer_negotiation": "CONDITIONAL GO (~$219 marginal BOM / ~$240-$260 zero-stock Amazon cart)"
+  "verification_v5_1": {
+    "adversarial_pro_cad_audit": "PASS (Rev H: 0 critical blockers, all 16/16 STLs watertight & zmin=0.00)",
+    "first_principles_product_audit": "PASS (Rev F/H: ready to print & test on court)",
+    "stl_directory": "cad/stl_v10_v51/ (16 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -215,6 +215,7 @@
       "count": 2,
       "pose_cad_mm": [208.0, 0.0, 120.0],
       "poses_cad_mm": [[208.0, 52.0, 120.0], [208.0, -52.0, 120.0]],
+      "v51_brow_poses_cad_mm": [[247.0, 24.0, 180.0], [247.0, -24.0, 180.0]],
       "yaw_deg": 2.0,
       "yaws_deg": [-2.0, 2.0],
       "fov_deg": 15.0,
@@ -224,8 +225,8 @@
       "rate_hz": 20
     },
     "front_radar": {
-      "part": "HLK-LD2410C 24 GHz mmWave (inside high-clearance sloped net-deflector brow Z=162..185, UART2 + GPIO 13 digital OUT clamp)",
-      "pose_cad_mm": [236.0, 0.0, 168.0],
+      "part": "HLK-LD2410C 24 GHz mmWave (inside high-clearance sloped net-deflector brow Z=170..192, UART2 + GPIO 13 digital OUT clamp)",
+      "pose_cad_mm": [236.0, 0.0, 180.0],
       "yaw_deg": 0.0,
       "fov_deg": 120.0,
       "net_and_fence_detect_range_m": [0.15, 1.50],
@@ -234,11 +235,13 @@
     },
     "bumper_switches": {
       "part": "2x KW11-3Z microswitch (NC fail-safe)",
-      "actuation": "funnel wing striker triggers at >= 24 deg deflection",
+      "actuation": "flexible HDPE bow triggers at >= 24 deg deflection",
       "telem_switch_bits": {"left_arm": 1, "right_arm": 2}
     },
     "throat_ir_counter": {
-      "location": "across 56 mm sill crest (X=105 mm, Z=82 mm)",
+      "present": false,
+      "note": "Removed in v5.0/v5.1 (sunlight-blind); use INA219 intake current spike + phone vision.",
+      "location": "deprecated",
       "ball_pulse_ms_range": [40, 100],
       "debounce_ms": 180,
       "leaf_foul_timeout_s": 2.5,
@@ -251,20 +254,20 @@
   },
   "power_and_thermal": {
     "battery_primary": "12.8V 6Ah 4S LiFePO4 (151x65x94 mm, 0.85 kg, centered transversely INBOARD at X=-280..-215 mm) + 15 A blade fuse",
-    "battery_mvp_option": "Ryobi 18V ONE+ 4Ah/6Ah heavy-duty pack (82x138x102-122 mm, 0.85-1.05 kg, flat transverse in rear bay X=-280..-198 mm) + 15 A blade fuse + waterproof 18V->12V/10A buck (VBAT 82k/10k divider tapped BEFORE buck on GPIO 34)",
+    "battery_mvp_option": "Ryobi 18V ONE+ 4Ah/6Ah heavy-duty pack (82x138x102-122 mm, 0.85-1.05 kg, vertical +Z drop-in rear bay X=-280..-198 mm) + 15 A blade fuse + waterproof 18V->12V/10A buck (VBAT 82k/10k divider tapped BEFORE buck on GPIO 34)",
     "battery_voltage_range_v": [10.8, 14.6],
     "lvc_cutoff_mv": 10800,
     "lvc_recover_mv": 11400,
     "pack_18v_autodetect_threshold_mv": 15200,
     "regulators": {
       "motor_bus": "Direct native 12.8V LiFePO4 bus (or regulated 12V/10A buck for MVP Ryobi 18V)",
-      "logic_bus": "5V / 3A buck (ESP32 + 5015 blower + sensors)"
+      "logic_bus": "5V / 3A buck (ESP32 + sensors; 5015 blower & USB-C phone charging removed in v5.1)"
     },
     "current_budget_a_at_12_8v": {
-      "idle_electronics_plus_blower": 0.45,
-      "cruise_drive_plus_intake": 2.15,
-      "wet_ball_pickup_peak": 3.85,
-      "hard_stall_drv8871_clamped": 6.20
+      "idle_electronics": 0.30,
+      "cruise_drive_plus_intake": 2.00,
+      "wet_ball_pickup_peak": 3.70,
+      "hard_stall_drv8871_clamped": 6.05
     },
     "safety_thresholds": {
       "intake_stall_ma": 1800,
@@ -273,8 +276,8 @@
       "watchdog_ms": 250
     },
     "phone_parasol": {
-      "construction": "Dark ASA vented cradle + flared reflective Al flashing roof (196x76 mm) + flared side sun skirts (0.5x ultrawide clear) + 5015 5V blower",
-      "estimated_ambient_operating_max_c": 42.0
+      "construction": "Zero-fan 1-piece white ASA easy-slide cradle + integrated flush-back sun canopy + Velcro strap (phone runs <=10 min bursts; optional external powerbank)",
+      "estimated_ambient_operating_max_c": 40.0
     }
   }
 }

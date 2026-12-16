@@ -16,16 +16,18 @@ PARTS=(
   v51_caster_dome_x2
   v51_motor_encoder_shroud_x2
   v51_chassis_front_baffle
+  v51_chassis_lower_sill_ramp
   v51_mast_portal_hinge_base
   v51_mast_upper_knuckle
   v51_mast_neck_arm
   v51_phone_cradle_canopy_white_asa
-  v51_cg_grab_handle_x2
   v51_ryobi_dock_base
   v51_estop_electronics_box
+  v51_rear_wheel_fender_x2
+  v51_strap_standoff_x2
 )
 
-echo "Exporting ${#PARTS[@]} V10-Low v5.1 STLs from $SCAD -> $OUT_DIR ..."
+echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev E STLs from $SCAD -> $OUT_DIR ..."
 
 export_one() {
   local p="$1"
