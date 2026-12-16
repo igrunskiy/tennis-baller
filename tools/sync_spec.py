@@ -177,7 +177,6 @@ def check_sync(spec: dict) -> list[str]:
     if f"this.basketCapacity = {sf['default_basket_capacity']}" not in fsm_txt:
         errors.append(f"fsm.dart basketCapacity out of sync with {sf['default_basket_capacity']}")
     for field, needle in [
-        ("pitch_down_deg", f"this.nominalPitchDownDeg = {cp['pitch_down_deg']}"),
         ("driveMaxSpeedPct", f"this.driveMaxSpeedPct = {sf['drive_max_speed_pct']}"),
     ]:
         if needle not in set_txt:
@@ -199,6 +198,12 @@ def check_sync(spec: dict) -> list[str]:
         odom_dart_txt = (ROOT / "packages/tennisbot_core/lib/src/odometry.dart").read_text()
         sim_txt = (ROOT / "tools/sim_halfcourt_v2_honest.py").read_text()
 
+        if f"HardwareProfile.v10Low => {v10_cp['mount_height_m']}," not in set_txt:
+            errors.append(f"settings_store.dart v10Low defaultMountHeightM out of sync ({v10_cp['mount_height_m']})")
+        if f"HardwareProfile.v10Low => {v10_cp['pitch_down_deg']}," not in set_txt:
+            errors.append(f"settings_store.dart v10Low defaultPitchDownDeg out of sync ({v10_cp['pitch_down_deg']})")
+        if f"this.nominalPitchDownDeg = {v10_cp['pitch_down_deg']}," not in set_txt:
+            errors.append(f"settings_store.dart AppSettings nominalPitchDownDeg out of sync ({v10_cp['pitch_down_deg']})")
         if f"kV10BasketCapacity = {v10_cap};" not in v9_hw_txt:
             errors.append(f"tennisbot_v9_hw.h missing canonical kV10BasketCapacity = {v10_cap};")
         if f"kV10TrackWidthM = {v10_tw:.3f}f;" not in v9_hw_txt:

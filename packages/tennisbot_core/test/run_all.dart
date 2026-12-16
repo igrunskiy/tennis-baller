@@ -743,22 +743,22 @@ void main() {
 
   test('CameraPose.v10Low matches protocol/hardware_v10_low.json v5.1', () {
     const pose = CameraPose.v10Low();
-    expect((pose.mountHeightM - 0.462).abs() < 1e-6, 'v10Low mountHeightM');
-    expect((pose.nominalPitchDownDeg - 15.0).abs() < 1e-6, 'v10Low pitchDownDeg');
-    expect((pose.intakeForwardOffsetM - 0.027).abs() < 1e-6, 'v10Low intakeForwardOffsetM');
-    expect((pose.rampLipForwardOffsetM - 0.022).abs() < 1e-6, 'v10Low rampLipForwardOffsetM');
+    expect((pose.mountHeightM - 0.454).abs() < 1e-6, 'v10Low mountHeightM');
+    expect((pose.nominalPitchDownDeg - 27.0).abs() < 1e-6, 'v10Low pitchDownDeg');
+    expect((pose.intakeForwardOffsetM - 0.010).abs() < 1e-6, 'v10Low intakeForwardOffsetM');
+    expect((pose.rampLipForwardOffsetM - 0.005).abs() < 1e-6, 'v10Low rampLipForwardOffsetM');
     expect((pose.intakeLateralOffsetM - 0.054).abs() < 1e-6, 'v10Low +54mm left lens offset');
     expect((pose.funnelHalfWidthM - 0.203).abs() < 1e-6, 'v10Low funnelHalfWidthM');
     expect((pose.wallWiperHalfWidthM - 0.213).abs() < 1e-6, 'v10Low rear-fender outer half-width');
     final geom = CourtGeometry(pose);
-    final pt = geom.projectToGround(0.5, 0.70, const ImuAttitude(pitchDownDeg: 15.0));
+    final pt = geom.projectToGround(0.5, 0.70, const ImuAttitude(pitchDownDeg: 27.0));
     expect(pt != null && (pt.lateralM + 0.054).abs() < 1e-6 && pt.forwardFromIntakeM > 0.3,
         'v10Low +54mm left-lens lateral compensation valid');
   });
 
   test('V10-Low-Fixed throttles intake_pct to 50% within 0.85 m of net (R9)', () {
     const pose = CameraPose.v10Low();
-    const imu = ImuAttitude(pitchDownDeg: 15.0);
+    const imu = ImuAttitude(pitchDownDeg: 27.0);
     final fsm = BallChaseFsm(pose: pose);
     fsm.startAutonomous(0);
     // Open-court ball at ~0.70 m (no net): intake ramps to 100%
@@ -807,17 +807,17 @@ void main() {
             Detection(
               cls: DetectionClass.tennisBall,
               left: 0.46,
-              top: 0.91,
+              top: 0.89,
               right: 0.54,
-              bottom: 0.99,
+              bottom: 0.97,
               confidence: 0.9,
             ),
             Detection(
               cls: DetectionClass.tennisNet,
               left: 0.05,
-              top: 0.78,
+              top: 0.58,
               right: 0.95,
-              bottom: 0.93,
+              bottom: 0.72,
               confidence: 0.9,
             ),
           ],
@@ -972,7 +972,7 @@ void main() {
       latestVision: VisionFrame(
         seq: 1,
         timestampMs: 100,
-        imu: const ImuAttitude(pitchDownDeg: 15.0),
+        imu: const ImuAttitude(pitchDownDeg: 27.0),
         detections: const [ballDet],
       ),
     ));
@@ -992,7 +992,7 @@ void main() {
         latestVision: VisionFrame(
           seq: t ~/ 100,
           timestampMs: t,
-          imu: const ImuAttitude(pitchDownDeg: 15.0),
+          imu: const ImuAttitude(pitchDownDeg: 27.0),
           detections: const [ballDet],
         ),
       ));
@@ -1021,7 +1021,7 @@ void main() {
     final emptyVision = VisionFrame(
       seq: 2,
       timestampMs: 100,
-      imu: const ImuAttitude(pitchDownDeg: 15.0),
+      imu: const ImuAttitude(pitchDownDeg: 27.0),
       detections: const [],
     );
 
@@ -1042,7 +1042,7 @@ void main() {
       latestVision: VisionFrame(
         seq: 3,
         timestampMs: 250,
-        imu: const ImuAttitude(pitchDownDeg: 15.0),
+        imu: const ImuAttitude(pitchDownDeg: 27.0),
         detections: const [],
       ),
       currentPose: const OdometryPose(xM: 4.0, yM: 0.0, thetaRad: 2.62),
@@ -1062,7 +1062,7 @@ void main() {
       latestVision: VisionFrame(
         seq: 4,
         timestampMs: 350,
-        imu: const ImuAttitude(pitchDownDeg: 15.0),
+        imu: const ImuAttitude(pitchDownDeg: 27.0),
         detections: const [],
       ),
       currentPose: const OdometryPose(xM: 0.40, yM: 0.10, thetaRad: 3.14159265),

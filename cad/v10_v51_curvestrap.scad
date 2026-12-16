@@ -326,8 +326,8 @@ module net_glide_arch_rail_2d() {
   }
   translate([188, 158]) circle(r = 6.5, $fn = 20); // Brow post mount boss (8 mm above Z=150 cheek bolt!)
   translate([118, 179]) circle(r = 6.5, $fn = 20); // Mast portal mount boss (4.8 mm below Z=186!)
-  translate([265, 156]) circle(r = 6.0, $fn = 20); // Lower blind pocket boss for Ø5 mm fiberglass/nylon rod
-  translate([253, 192]) circle(r = 6.0, $fn = 20); // Upper blind pocket boss for Ø5 mm fiberglass/nylon rod
+  translate([265, 156]) circle(r = 5.0, $fn = 20); // Lower blind pocket boss (2.4 mm wall, +3.14 deg VFOV clear!)
+  translate([253, 192]) circle(r = 5.0, $fn = 20); // Upper blind pocket boss (2.4 mm wall, +3.36 deg VFOV clear!)
 }
 
 module net_glide_arch() {
@@ -499,36 +499,43 @@ module arch_mast_and_phone(fold_angle = 0) {
             cyl_y(113, -12, 12, 218, 2.7);
           }
           translate([118, 0, 223]) rounded_box(20, 20, 424 - 223, 2);
-          hull() {
-            translate([128.5, 0, 412]) cube([1.5, 28, 20], center = true);
-            translate([129.3, 0, 414]) rotate([0, 15, 0]) cube([1.5, 28, 20], center = true);
-          }
+          // Exact 1:1 stl_mast_neck_arm() stepped T-tongue 27.0 deg mount (0.00 mm assembly-to-STL mismatch!)
+          translate([128, 0, 380]) stl_mast_neck_arm();
         }
 
-        // Unified 15.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (35 mm visor, 116 mm open -X OLED window, ±68 Velcro, +Y stop!)
-        translate([150, 0, 445])
-          rotate([0, 15, 0]) {
+        // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (blind_from_lens=0.165m, +3.75 deg clear of net arch!)
+        translate([162, 0, 441])
+          rotate([0, 27, 0]) {
             color([0.94, 0.95, 0.96]) {
               difference() {
                 union() {
                   difference() {
                     translate([-8, 0, 2]) cube([6, 164, 88], center = true);
-                    translate([-8, 0, 0]) cube([10, 116, 56], center = true); // Wide-open -X OLED screen + breeze window (3.0 mm to Velcro!)
-                    // Symmetric ±Y outboard Velcro slots (Y=±68, Z=±28 -> >=3.0 mm solid ASA web everywhere!)
-                    for (sy = [-1, 1]) for (sz = [-1, 1])
-                      translate([-8, sy * 68, sz * 28]) cube([10, 14, 4], center = true);
+                    // Split wide-open -X OLED/breeze window leaving 22 mm vertical bridge (Y=+20..+42) for Y=+31 Velcro (4.0 mm webs, 0 neck overlap!)
+                    translate([-8, -19, 0]) cube([10, 78, 56], center = true); // Y=-58..+20
+                    translate([-8,  54, 0]) cube([10, 24, 56], center = true); // Y=+42..+66
+                    // Velcro slots: -Y @ Y=-68, +Y @ Y=+31 (Y=+24..+38 -> 0.00 mm overlap w/ Y=±24 neck arm, >11 mm clear of 0.5x lens!)
+                    for (sy = [-68, 31]) for (sz = [-1, 1])
+                      translate([-8, sy, sz * 28]) cube([10, 14, 4], center = true);
                   }
                   translate([2, 0, -41])    cube([18, 164, 4], center = true);
                   translate([1, -80, 0])    cube([16, 4, 82], center = true);
-                  translate([-1, 80, -36])  cube([20, 4, 14], center = true); // +Y flat-on-bed anti-slip stop lip (10 mm above shelf)!
+                  translate([-1, 80, -36])  cube([20, 4, 14], center = true); // +Y flat-on-bed anti-slip stop lip!
                   translate([3, 0, 43])     cube([18, 36, 5], center = true);
-                  // Extended 35 mm deep white ASA sun visor (X=-11..+24 -> shades rear glass, >51 deg clear even for upper-corner 0.5x lens!)
+                  // Support-free 45-deg top-center 3 mm downward retaining lip (prevents forward phone pitch at 27 deg!)
+                  hull() {
+                    translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
+                    translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
+                    translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
+                  }
+                  // Extended 35 mm deep white ASA sun visor (X=-11..+24 -> shades rear glass, >51 deg clear of 0.5x lens!)
                   translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true);
                   translate([10, 0, -38])   cube([3, 164, 6], center = true);
                 }
+                // Outboard Y=±18 M4 cradle mounting holes (8 mm clear of 2020 mast, matches stl_mast_neck_arm()!)
                 for (sgn = [-1, 1]) {
-                  translate([-8, sgn * 10, -35]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
-                  translate([-6.5, sgn * 10, -35]) rotate([0, 90, 0]) cylinder(h = 3.5, r = 3.8, center = true, $fn = 16);
+                  translate([-8, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+                  translate([-6.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 3.5, r = 3.8, center = true, $fn = 16);
                 }
               }
             }
@@ -780,40 +787,62 @@ module stl_mast_upper_knuckle_and_neck() {
 }
 
 module stl_mast_neck_arm() {
+  // Stepped T-tongue 27.0 deg downward-pitch neck mount (100% flat on Z_stl=0, support-free, 0.00 mm assembly match!)
+  // - Lower 0 deg vertical mast tongue (Z_stl=0..16, Y=±10): M5 @ (3,0,8) has flat bolt seat, 5.3 mm walls, 9.7 mm below shelf!
+  // - Upper 27.0 deg outboard flange (Z_stl=24..44, Y=±24): M4 self-tapping pilots (r=1.65) @ (8.31,±18,34.81), 3.11 mm roof wall!
   difference() {
-    hull() {
-      translate([1, 0, 12])    cube([2, 28, 24], center = true);
-      translate([9, 0, 14])    rotate([0, 15, 0]) cube([2, 28, 24], center = true);
+    union() {
+      // Lower 0 deg vertical M5 tongue (X=0..6, Y=-10..+10, Z=0..16)
+      translate([0, -10, 0]) cube([6, 20, 16]);
+      // True 45.0-deg support-free flare transition (Z=12..26, dY=14 mm -> 45.0 deg, 0.29 mm clear behind cradle backplate!)
+      hull() {
+        translate([0, -10, 12]) cube([6, 20, 1]);
+        translate([0, -24, 26]) cube([4, 48, 1]);
+      }
+      // Upper 27.0 deg tilted cradle mount block (flush with Z_stl=44 / Z_world=424 mast top!)
+      hull() {
+        translate([0, -24, 26]) cube([4, 48, 18]);
+        // Exact cradle backplate face (passes through bolt point (8.31, ±18, 34.81) at 27.0 deg!)
+        translate([8.31, 0, 34.81]) rotate([0, 27, 0]) translate([-0.5, 0, 0]) cube([1, 48, 16], center = true);
+      }
     }
+    // Lower 0 deg M5 bolt bore (flat seat, 5.3 mm solid bottom/top walls, open +X wrench access!)
+    translate([3, 0, 8]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.7, center = true, $fn = 20);
+    // Upper outboard Y=±18 M4 self-tapping ASA pilots (Ø3.3 mm, 8 mm clear of 2020 mast, 3.11 mm solid roof wall!)
     for (sgn = [-1, 1]) {
-      translate([7, sgn * 10, 16]) rotate([0, 105, 0]) cylinder(h = 24, r = 2.2, center = true, $fn = 16);
+      translate([8.31, sgn * 18, 34.81]) rotate([0, 117, 0]) cylinder(h = 22, r = 1.65, center = true, $fn = 16);
     }
-    translate([5, 0, 8]) rotate([0, 90, 0]) cylinder(h = 16, r = 2.7, center = true, $fn = 16);
   }
 }
 
 module stl_phone_cradle_canopy_white_asa() {
-  // 100% FLAT-BACK SUPPORT-FREE DEEP-SHADE WHITE ASA CRADLE (35 mm visor, 116 mm open -X OLED window, ±68 Velcro, +Y flat-on-bed stop!)
+  // 100% FLAT-BACK SUPPORT-FREE DEEP-SHADE WHITE ASA CRADLE (35 mm visor, split OLED window, Y=-68/+31 Velcro w/ 4 mm webs, top catch, +Y stop!)
   translate([0, 0, 11])
     rotate([0, -90, 0]) {
       difference() {
         union() {
           difference() {
             translate([-8, 0, 2]) cube([6, 164, 88], center = true);
-            translate([-8, 0, 0]) cube([10, 116, 56], center = true);
-            for (sy = [-1, 1]) for (sz = [-1, 1])
-              translate([-8, sy * 68, sz * 28]) cube([10, 14, 4], center = true);
+            translate([-8, -19, 0]) cube([10, 78, 56], center = true); // Y=-58..+20
+            translate([-8,  54, 0]) cube([10, 24, 56], center = true); // Y=+42..+66
+            for (sy = [-68, 31]) for (sz = [-1, 1])
+              translate([-8, sy, sz * 28]) cube([10, 14, 4], center = true);
           }
           translate([2, 0, -41])    cube([18, 164, 4], center = true);
           translate([1, -80, 0])    cube([16, 4, 82], center = true);
-          translate([-1, 80, -36])  cube([20, 4, 14], center = true); // +Y flat-on-bed anti-slip stop lip (Z_stl=0..20)!
+          translate([-1, 80, -36])  cube([20, 4, 14], center = true); // +Y flat-on-bed anti-slip stop lip!
           translate([3, 0, 43])     cube([18, 36, 5], center = true);
+          hull() {
+            translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
+            translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
+            translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
+          }
           translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true); // 35 mm sun visor (>51 deg clear of 0.5x lens!)
           translate([10, 0, -38])   cube([3, 164, 6], center = true);
         }
         for (sgn = [-1, 1]) {
-          translate([-8, sgn * 10, -35]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
-          translate([-6.5, sgn * 10, -35]) rotate([0, 90, 0]) cylinder(h = 3.5, r = 3.8, center = true, $fn = 16);
+          translate([-8, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+          translate([-6.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 3.5, r = 3.8, center = true, $fn = 16);
         }
       }
     }

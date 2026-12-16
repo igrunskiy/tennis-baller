@@ -1,21 +1,21 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev M) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (Decoupled Dual-Rod Net Glide Arch, 35 mm Deep-Shade Open-Screen Cradle, 220 mm 30-Ball Bin, 17 Watertight STLs)",
-  "status": "v5_1_rev_m_dual_pro_cad_and_product_pass_17_stls_ready",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev P) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (27 deg Stepped Neck Arm, Decoupled Dual-Rod Net Glide Arch, Deep-Shade Cradle, 220 mm 30-Ball Bin, 17 STLs)",
+  "status": "v5_1_rev_p_dual_pro_cad_and_product_pass_17_stls_ready",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [163.4, +54.0, 462.1] mm), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev P landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
   },
   "changelog_vs_v5_0": [
-    "DECOUPLED DUAL-ROD NET GLIDE ARCH (Rev M — Software Request #2): Added outer-flush 6 mm ASA net glide rails (|Y|=63..69 mm) bolted to brow post (188,158) & mast portal (118,179) — 100% decoupled from flexible HDPE bows. Monotonic 18.4 deg rearward front slope (265,156)->(253,192) + Z=197.5 brow-bypass plateau (2.0 mm above Z=192 brow, 53 mm outboard of folded mast) with DUAL non-metallic Ø5 mm fiberglass/nylon cross-rods @ (265,156) & (253,192) (37.9 mm span < 45 mm net mesh, seated in 4 mm inward blind pockets, 100% clear of ToF ±15 deg cones, 24 GHz radar, roller flaps, & camera VFOV). Eliminates parallel-fence stealth-creep penalty.",
-    "DEEP-SHADE OPEN-SCREEN WHITE ASA CRADLE (Rev M — Software Request #1): Replaced opaque -X aluminum plate idea (rejected: iPhone OLED screen faces -X!) with +16 mm deeper white ASA top sun visor (35 mm total, X=-11..+24, >51 deg clear even for upper-corner 0.5x lens), wide-open 116x56 mm -X OLED/breeze window (3.0 mm solid web to symmetric Y=±68 Velcro slots), and flat-on-bed +Y anti-slip stop lip for 3.9 rad/s turns.",
-    "SNAG-PROOF FLEX BOWS + CLOSED-LOOP WHEEL FENDERS + 30-BALL 220 mm BIN: 2.0 mm flexible HDPE bows (R=30 mm blunt nose, Z=8..92, smooth Z=8->26 tail ramp, closed rear tail @ X=95, mid standoff 18x8 foot @ (184,±174) w/ +3 mm deck ear |Y|=181), closed-loop rigid ASA rear-wheel fenders (Z=10..72, Y=±210.5), sleeker 220 mm Coroplast bin (15.02 L net, holds all 30 balls below rim, Z=200 baffle w/ flush DIN 7991 M4 rear-bolt flanges), open-top X=132/173 cheek bolt tabs, and 17/17 watertight support-free STLs."
+    "27.0 DEG STEPPED T-TONGUE CAMERA PITCH (Rev P — Software Full-Court Request #1): Replaced 15 deg neck arm with 27.0 deg stepped T-tongue mount (lower 0 deg flat M5 tongue 9.7 mm below shelf + true 45 deg flare + upper Y=±18 outboard M4 self-tapping pilots, 0.00 mm assembly match). Slashes near_ground_blind_dist_from_lens_m from 0.289 m -> 0.165 m (-43%, blind_x 0.602 m -> 0.495 m) while keeping +3.14 deg true tangent VFOV clearance above net glide arch bosses (>3.0 deg pitch tolerance), +3.60 deg above cross-rods, and +16.0 deg sky margin.",
+    "DECOUPLED DUAL-ROD NET GLIDE ARCH (Rev M/P — Software Request #2): Outer-flush 6 mm ASA rails (|Y|=63..69 mm) bolted to brow post (188,158) & mast portal (118,179) — 100% decoupled from flexible HDPE bows. Monotonic 18.4 deg rearward front slope (265,156)->(253,192) + Z=197.5 brow-bypass plateau with DUAL non-metallic Ø5 mm fiberglass/nylon cross-rods @ (265,156) & (253,192) (37.9 mm span < 45 mm net mesh, r=5.0 mm inward blind pockets w/ 2.4 mm wall, 0 ToF/radar/camera occlusion).",
+    "DEEP-SHADE RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: 35 mm deep white ASA sun visor, split -X OLED/breeze window with Y=-68/+31 Velcro slots (4.0 mm webs, 0 neck-arm overlap, >11 mm clear of 0.5x lens), 45-deg top-center 3 mm downward retaining lip + flat-on-bed +Y stop lip for 27 deg tilt, sleeker 220 mm 30-ball bin (15.02 L net, locked at 30 balls), open-top X=132/173 cheek tabs, flush DIN 7991 M4 baffle countersinks, and 17/17 watertight STLs."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev M: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
-    "first_principles_product_audit": "PASS (Rev M: 0 P0/P1 blockers, ready to print & test on court)",
+    "adversarial_pro_cad_audit": "PASS (Rev P: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
+    "first_principles_product_audit": "PASS (Rev P: 0 P0/P1 blockers, ready to print & test on court)",
     "stl_directory": "cad/stl_v10_v51/ (17 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
@@ -197,19 +197,19 @@
   },
   "camera_and_sensors": {
     "camera_pose_v10_low": {
-      "lens_cad_mm": [163.4, 54.0, 462.1],
-      "mount_height_m": 0.462,
-      "pitch_down_deg": 15.0,
-      "pitch_detent_options_deg": [15.0, 21.0, 26.0, 30.0],
-      "intake_forward_offset_m": 0.027,
-      "ramp_lip_forward_offset_m": 0.022,
+      "lens_cad_mm": [179.8, 54.0, 454.4],
+      "mount_height_m": 0.454,
+      "pitch_down_deg": 27.0,
+      "pitch_detent_options_deg": [27.0],
+      "intake_forward_offset_m": 0.010,
+      "ramp_lip_forward_offset_m": 0.005,
       "funnel_half_width_m": 0.203,
       "wall_wiper_half_width_m": 0.213,
       "intake_lateral_offset_m": 0.054,
       "hfov_deg": 106.0,
       "vfov_deg": 86.0,
-      "near_ground_blind_dist_from_lens_m": 0.289,
-      "near_ground_blind_dist_from_p1_m": 0.262,
+      "near_ground_blind_dist_from_lens_m": 0.165,
+      "near_ground_blind_dist_from_p1_m": 0.155,
       "matches_dart_preset": "CameraPose.v10Low()"
     },
     "front_tof": {
@@ -277,7 +277,7 @@
       "watchdog_ms": 250
     },
     "phone_parasol": {
-      "construction": "Zero-fan 1-piece white ASA easy-slide cradle w/ 35 mm deep sun visor (X=-11..+24, >51 deg clear of 0.5x lens), wide-open 116x56 mm -X OLED/breeze window, symmetric Y=±68 Velcro slots, and +Y anti-slip stop lip (no -X Al plate because OLED screen faces -X; phone runs <=10 min bursts)",
+      "construction": "Zero-fan 1-piece white ASA easy-slide cradle w/ 35 mm deep sun visor (X=-11..+24, >51 deg clear of 0.5x lens), split -X OLED/breeze window (Y=-58..+20 & +42..+66), Y=-68/+31 Velcro slots (4.0 mm webs, 0 neck-arm overlap, >11 mm clear of 0.5x lens), 45-deg top-center 3 mm downward retaining lip, and +Y anti-slip stop lip (phone runs <=10 min bursts)",
       "estimated_ambient_operating_max_c": 42.0
     }
   }

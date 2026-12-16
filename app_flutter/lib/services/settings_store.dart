@@ -16,9 +16,15 @@ enum HardwareProfile {
       };
 
   double get defaultMountHeightM => switch (this) {
-        HardwareProfile.v10Low => 0.445,
+        HardwareProfile.v10Low => 0.454,
         HardwareProfile.v9ApexPeak => 0.4517,
         HardwareProfile.v88 => 0.439,
+      };
+
+  double get defaultPitchDownDeg => switch (this) {
+        HardwareProfile.v10Low => 27.0,
+        HardwareProfile.v9ApexPeak => 15.0,
+        HardwareProfile.v88 => 15.0,
       };
 
   int get defaultBasketCapacity => switch (this) {
@@ -53,8 +59,8 @@ class AppSettings {
   const AppSettings({
     this.hardwareProfile = HardwareProfile.v10Low,
     this.polarity = const MotorPolarity(),
-    this.mountHeightM = 0.445,
-    this.nominalPitchDownDeg = 15.0,
+    this.mountHeightM = 0.454,
+    this.nominalPitchDownDeg = 27.0,
     this.basketCapacity = 30,
     this.driveMaxSpeedPct = 80,
   });
@@ -125,7 +131,8 @@ class AppSettings {
       mountHeightM:
           (m['mountHeightM'] as num?)?.toDouble() ?? prof.defaultMountHeightM,
       nominalPitchDownDeg:
-          (m['nominalPitchDownDeg'] as num?)?.toDouble() ?? 15.0,
+          (m['nominalPitchDownDeg'] as num?)?.toDouble() ??
+              prof.defaultPitchDownDeg,
       basketCapacity:
           (m['basketCapacity'] as num?)?.toInt() ?? prof.defaultBasketCapacity,
       driveMaxSpeedPct:
