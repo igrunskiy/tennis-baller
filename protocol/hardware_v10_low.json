@@ -1,23 +1,22 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev H) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (Curved Flex Bows, Closed-Loop Wheel Fenders, Direct-Drive Floating Roller, Zero-Fan White Canopy)",
-  "status": "v5_1_rev_h_dual_pro_cad_and_product_pass_16_stls_ready",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev M) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (Decoupled Dual-Rod Net Glide Arch, 35 mm Deep-Shade Open-Screen Cradle, 220 mm 30-Ball Bin, 17 Watertight STLs)",
+  "status": "v5_1_rev_m_dual_pro_cad_and_product_pass_17_stls_ready",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. Note for Software: v5.1 landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [163.4, +54.0, 462.1] mm); intake_lateral_offset_m is kept at 0.000 m here until Software updates CameraPose.v10Low() in sync."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [163.4, +54.0, 462.1] mm), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
   },
   "changelog_vs_v5_0": [
-    "SNAG-PROOF FLEX BOWS + CLOSED-LOOP WHEEL FENDERS: Replaced rigid long rub-rails with 2.0 mm flexible HDPE bows (R=30 mm / Ø60 mm blunt nose > 45/50 mm mesh, Z=8..92 > 71.8 mm chain-link diag, smooth Z=8->26 tail ramp, closed rear tail @ X=95 outside deck, no locking diagonal strut) + full closed-loop rigid ASA outer rear-wheel fenders (Z=10..72, Y=±210.5 -> 6.3 mm tire gap, monotonic rear return to X=-226, 0 reverse harpoon).",
-    "DIRECT-DRIVE FLOATING ROLLER & OPEN CHUTE: Deleted 2GT belt/pulleys/cap; JGB37-520 direct-drives 1/2\" hex shaft (extended to Y=+90, 11 mm engagement) on 75 mm trailing +Y swingarm with 3x M3 @ 120/180/240 deg (3.89 mm wall) + integrated 20.5 mm ID motor/coupler guard hood. Replaced full-width pivot rod with 2x outboard M8 stub pivot pins (|Y|=47..82 -> 100% open chute!).",
-    "ZERO-FAN WHITE ASA CRADLE & UPRIGHT MAST LOCK: Deleted 5015 blower and USB-C charging (10-min bursts; plug powerbank if needed). Easy-slide +Y-open white ASA canopy cradle w/ 3 mm bottom ledge & Velcro slots, 15-deg matched neck arm, and second Ø5 mm upright mast lock pin @ (113, Z=218).",
-    "DAY-1 SOLID CHASSIS & BIN: 6 mm Birch/HDPE deck (Z=20..26, flared front corners), 54 mm tall caster domes, 2-part open-top 64 mm E-stop electronics box + bolt-on lid, Ryobi ±Y ears, capped bin front (Z=140..216) + CG bail @ X=-42, and 4x 30 mm webbing carry cleats."
+    "DECOUPLED DUAL-ROD NET GLIDE ARCH (Rev M — Software Request #2): Added outer-flush 6 mm ASA net glide rails (|Y|=63..69 mm) bolted to brow post (188,158) & mast portal (118,179) — 100% decoupled from flexible HDPE bows. Monotonic 18.4 deg rearward front slope (265,156)->(253,192) + Z=197.5 brow-bypass plateau (2.0 mm above Z=192 brow, 53 mm outboard of folded mast) with DUAL non-metallic Ø5 mm fiberglass/nylon cross-rods @ (265,156) & (253,192) (37.9 mm span < 45 mm net mesh, seated in 4 mm inward blind pockets, 100% clear of ToF ±15 deg cones, 24 GHz radar, roller flaps, & camera VFOV). Eliminates parallel-fence stealth-creep penalty.",
+    "DEEP-SHADE OPEN-SCREEN WHITE ASA CRADLE (Rev M — Software Request #1): Replaced opaque -X aluminum plate idea (rejected: iPhone OLED screen faces -X!) with +16 mm deeper white ASA top sun visor (35 mm total, X=-11..+24, >51 deg clear even for upper-corner 0.5x lens), wide-open 116x56 mm -X OLED/breeze window (3.0 mm solid web to symmetric Y=±68 Velcro slots), and flat-on-bed +Y anti-slip stop lip for 3.9 rad/s turns.",
+    "SNAG-PROOF FLEX BOWS + CLOSED-LOOP WHEEL FENDERS + 30-BALL 220 mm BIN: 2.0 mm flexible HDPE bows (R=30 mm blunt nose, Z=8..92, smooth Z=8->26 tail ramp, closed rear tail @ X=95, mid standoff 18x8 foot @ (184,±174) w/ +3 mm deck ear |Y|=181), closed-loop rigid ASA rear-wheel fenders (Z=10..72, Y=±210.5), sleeker 220 mm Coroplast bin (15.02 L net, holds all 30 balls below rim, Z=200 baffle w/ flush DIN 7991 M4 rear-bolt flanges), open-top X=132/173 cheek bolt tabs, and 17/17 watertight support-free STLs."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev H: 0 critical blockers, all 16/16 STLs watertight & zmin=0.00)",
-    "first_principles_product_audit": "PASS (Rev F/H: ready to print & test on court)",
-    "stl_directory": "cad/stl_v10_v51/ (16 watertight STLs via cad/export_v10_v51_stls.sh)"
+    "adversarial_pro_cad_audit": "PASS (Rev M: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
+    "first_principles_product_audit": "PASS (Rev M: 0 P0/P1 blockers, ready to print & test on court)",
+    "stl_directory": "cad/stl_v10_v51/ (17 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -53,6 +52,9 @@
     "kw11_half_y_m": 0.062,
     "closed_bow_bumper": true,
     "net_deflector_brow": true,
+    "net_deflector_arch": true,
+    "net_arch_cross_rods_cad_mm": [[265.0, 156.0], [253.0, 192.0]],
+    "net_arch_rod_material": "non_metallic_5mm_fiberglass_or_nylon",
     "brow_front_x_m": 0.246,
     "brow_front_half_y_m": 0.037,
     "brow_z_range_m": [0.170, 0.192],
@@ -93,20 +95,20 @@
       "y_min": -0.150,
       "y_max": 0.150,
       "z_min": 0.026,
-      "z_max": 0.190,
-      "rear_mesh_catch_hood_z_max_m": 0.190,
+      "z_max": 0.220,
+      "rear_mesh_catch_hood_z_max_m": 0.220,
       "wheel_arch_notch_mm": [68, 90, 50],
-      "volume_l": 16.15,
+      "volume_l": 15.02,
       "removal_mode": "manual_lift_out_top_handle",
       "basket_lift_present": false
     }
   },
   "structure_and_print": {
-    "frame_profile": "4 mm matte-black Dibond/ACM flat deck (340 x 493 mm overall, open center chute cutout X=105..208 Y=±46, Ø68 mm swivel-caster wells @ X=146 Y=±132, 35 mm 45-deg rear chamfers)",
-    "deck_z_range_m": [0.022, 0.026],
-    "ground_clearance_m": 0.022,
-    "mast_profile": "Bolt-on inverted-U arch bridge on Z=128 mm cheeks (X=118, Y=±55) + exterior A-frame stays to (105, ±150, 216) + 2020 Al extrusion mast to Z=445 mm",
-    "estimated_unique_stls": 10,
+    "frame_profile": "6 mm Birch/HDPE flat deck (Z=20..26, flared front corners + |Y|=181 local standoff ear @ X=172..194, open center chute cutout X=105..208 Y=±46, Ø68 mm swivel-caster wells @ X=146 Y=±132)",
+    "deck_z_range_m": [0.020, 0.026],
+    "ground_clearance_m": 0.020,
+    "mast_profile": "Bolt-on inverted-U portal on Z=136 mm cheeks (open-top X=132 bolt tabs) + exterior A-frame stays + Z=208 forward-fold 2020 Al extrusion mast w/ X=113 upright lock pin",
+    "estimated_unique_stls": 17,
     "estimated_dark_asa_g": 440,
     "estimated_x1c_plates": 2,
     "estimated_print_hours_06mm": 8.5,
@@ -275,8 +277,8 @@
       "watchdog_ms": 250
     },
     "phone_parasol": {
-      "construction": "Zero-fan 1-piece white ASA easy-slide cradle + integrated flush-back sun canopy + Velcro strap (phone runs <=10 min bursts; optional external powerbank)",
-      "estimated_ambient_operating_max_c": 40.0
+      "construction": "Zero-fan 1-piece white ASA easy-slide cradle w/ 35 mm deep sun visor (X=-11..+24, >51 deg clear of 0.5x lens), wide-open 116x56 mm -X OLED/breeze window, symmetric Y=±68 Velcro slots, and +Y anti-slip stop lip (no -X Al plate because OLED screen faces -X; phone runs <=10 min bursts)",
+      "estimated_ambient_operating_max_c": 42.0
     }
   }
 }

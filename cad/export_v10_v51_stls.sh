@@ -25,6 +25,7 @@ PARTS=(
   v51_estop_electronics_box
   v51_rear_wheel_fender_x2
   v51_strap_standoff_x2
+  v51_net_glide_arch_x2
 )
 
 echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev E STLs from $SCAD -> $OUT_DIR ..."
