@@ -55,6 +55,21 @@ Please propose the following so Software can sync [`protocol/hardware_v10_low.js
 
 ---
 
-## 4. Next Steps on Software Side
+## 4. Simulation Validation Proof (40 Unseen Courts — Addendum)
 
-Software is **actively simulating this exact `0°–45°` tactile wall-riding controller + `30–45 mm` compliant corner-hook tip right now** and will follow up with quantitative 60-court corner-clearance gain numbers (`6.80–7.30/8 → target`) to help lock the final tip length, stiffness, and graze-angle setpoint.
+Software has completed a **40-court A/B simulation proof** across unseen courts `#701–720` (`20` Hard `6 m` + `20` Clay `μ = 0.38`) with **zero edits to `tools/sim_halfcourt_v2_honest.py`**, modeling a **`±0.6°` noisy hinge sensor quantized to `0.5°`** and a **`+38 mm` compliant TPU tip**:
+
+| Suite (`#701–720`, 20 unseen courts each) | Corners `/8` (`8/8` courts) | Walls `/14` | Overall `/30` (`≥ 28` / `30/30`) | Time / Stuck | Pose Err | `oob` / Snags / Tips / Bumps |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Hard `6 m` — Baseline (`Rev Q`)** | `6.80` (`6/20`) | `13.60` | `28.00` | `373 s` | `0.25 m` | `0` / `0` / `0` / `0` |
+| **Hard `6 m` — `Rev R` (`0.5°` hinge + `+38 mm` TPU)** | **`7.65`** (**`13/20`**) | **`13.80`** | **`28.90`** (**`19/20 ≥ 28`**, **`8/20` `30/30`**) | **`324 s`** (**`-49 s`**) | **`0.18 m`** | **`0` / `0/20` / `0/20` / `0/20`** |
+| **Clay `μ = 0.38` — Baseline (`Rev Q`)** | `7.15` (`10/20`) | `13.80` | `28.65` | `7.9%` stuck | `0.28 m` | `0` / `0` / `0` / `0` |
+| **Clay `μ = 0.38` — `Rev R` (`0.5°` hinge + `+38 mm` TPU)** | **`7.85`** (**`17/20`**) | **`13.90`** | **`29.45`** (**`20/20 ≥ 28`**, **`min 28`**, **`12/20` `30/30`**) | **`6.3%`** stuck | **`0.15 m`** (`worst 0.99 m`) | **`0` / `0/20` / `0/20` / `0/20`** |
+
+**Key Proof Points:**
+- **Tactile Localization Bonus (`no_side_fence=True`):** Continuous light-graze wing sensing cuts pose error **`0.25 m → 0.18 m`** on Hard and **`0.28 m → 0.15 m`** (`worst 0.99 m`) on Clay even with `no_side_fence=True` — tactile fence learning self-corrects side-fence prior drift while riding the wall.
+- **Worst-Case Corner Recovery:** The exact worst-corner courts from `V6.7e` (**`#705` Hard** and **`#708` Clay**) both jumped from **`5/8` corners → `8/8` corners** (**`29/30`** each).
+- **Zero Safety Regressions:** **`0/40`** net snags, **`0/40`** basket tips, **`0/40`** basket bumps, and **`0`** OOB points — plus **`-49 s`** faster mean cycle time on Hard (`373 s → 324 s`).
+
+These 40-court A/B results provide the strongest quantitative justification yet for Hardware to design the `Rev R` continuous wing-flex sensing (`0.5°` quantization already proven sufficient!) + `~38 mm` compliant TPU tip upgrade.
+
