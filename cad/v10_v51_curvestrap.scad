@@ -364,11 +364,13 @@ module roller_at_origin() {
   }
 }
 
+WING_FOLD = 0; // 0.0 = court-ready open curved bows, 1.0 = unclipped & folded flat alongside basket for trunk storage
+
 // 7. Snag-Proof Flexible 2 mm HDPE Bows (R=30 mm Blunt Nose > 45/50 mm Mesh, Smooth Z=8->26 Tail Ramp,
 //    No Locking Diagonal/Net Rods, Mid Standoff @ (184,±174) 2.0 mm Clear of Motor Hood & 7 mm Inside Deck Ear)
 module curved_amortized_straps() {
   for (sgn = [-1, 1]) {
-    pts_low = [
+    pts_open = [
       [208.0, sgn *  48.5],
       [238.0, sgn *  74.0],
       [268.0, sgn *  99.5],
@@ -384,6 +386,34 @@ module curved_amortized_straps() {
       [185.0, sgn * 199.0],
       [135.0, sgn * 197.0]
     ];
+    // Folded state: unclip side bracket pin -> flexible curved bow tucks cleanly flat alongside the basket!
+    pts_fold = [
+      [208.0, sgn *  48.5],
+      [216.0, sgn *  76.0],
+      [214.0, sgn * 108.0],
+      [202.0, sgn * 136.0],
+      [184.0, sgn * 154.0],
+      [166.0, sgn * 162.0],
+      [144.0, sgn * 165.0],
+      [118.0, sgn * 166.0],
+      [ 88.0, sgn * 166.0],
+      [ 56.0, sgn * 165.0],
+      [ 24.0, sgn * 164.0],
+      [-10.0, sgn * 163.0],
+      [-42.0, sgn * 162.0],
+      [-74.0, sgn * 160.0]
+    ];
+    f = WING_FOLD;
+    pts_low = [
+      for (i = [0 : len(pts_open) - 1])
+        [pts_open[i][0] + (pts_fold[i][0] - pts_open[i][0]) * f,
+         pts_open[i][1] + (pts_fold[i][1] - pts_open[i][1]) * f]
+    ];
+    tail_e0 = [pts_low[len(pts_low) - 1][0], pts_low[len(pts_low) - 1][1]];
+    tail_e1 = [115.0 + (-92.0 - 115.0) * f, sgn * (191.0 + (158.0 - 191.0) * f)];
+    tail_e2 = [103.0 + (-102.0 - 103.0) * f, sgn * (182.0 + (156.0 - 182.0) * f)];
+    tail_e3 = [ 95.0 + (-110.0 -  95.0) * f, sgn * (172.5 + (154.0 - 172.5) * f)];
+
     color([0.12, 0.74, 0.48]) {
       for (i = [0 : len(pts_low) - 2]) {
         hull() {
@@ -391,18 +421,18 @@ module curved_amortized_straps() {
           translate([pts_low[i+1][0], pts_low[i+1][1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
         }
       }
-      // Smooth sloped bottom ramp from Z=8 @ (135, ±197) up to Z=26 @ (115, ±191) -> zero vertical step!
+      // Smooth sloped bottom ramp from Z=8 up to Z=26 -> zero vertical step!
       hull() {
-        translate([135.0, sgn * 197.0,  8]) cylinder(h = 84, r = 1.2, $fn = 12);
-        translate([115.0, sgn * 191.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+        translate([tail_e0[0], tail_e0[1],  8]) cylinder(h = 84, r = 1.2, $fn = 12);
+        translate([tail_e1[0], tail_e1[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
       }
       hull() {
-        translate([115.0, sgn * 191.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-        translate([103.0, sgn * 182.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+        translate([tail_e1[0], tail_e1[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+        translate([tail_e2[0], tail_e2[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
       }
       hull() {
-        translate([103.0, sgn * 182.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-        translate([ 95.0, sgn * 172.5, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+        translate([tail_e2[0], tail_e2[1], 26]) cylinder(h = 66, r = 66 ? 1.2 : 1.2, $fn = 12);
+        translate([tail_e3[0], tail_e3[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
       }
     }
 
@@ -423,17 +453,21 @@ module curved_amortized_straps() {
       translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);// Rotating barrel (Z=12.5..114.5, M4 stops @ Z=100)
       translate([226, sgn * 59.5, 116.0]) rounded_box(28, 28, 10.5, 2);          // 24x24 GY-AS5600 cap (Z=116.0..126.5, exact 1.5 mm gap!)
     }
+    tip_base_x = 338.0 + (154.0 - 338.0) * f;
+    tip_base_y = sgn * (173.0 + (165.0 - 173.0) * f);
+    tip_end_x  = 366.7 + (116.0 - 366.7) * f;
+    tip_end_y  = sgn * (197.9 + (168.0 - 197.9) * f);
     color([0.85, 0.28, 0.10]) {
       translate([226, sgn * 59.5, 112.0]) cylinder(h = 2.5, r = 3.0, $fn = 20);  // Ø6x2.5 mm DIAMETRIC N52 magnet (Z=112.0..114.5)
       // Rev R4: Exact +38 mm closed-loop 1.5 mm thin 95A TPU corner-wiper teardrop (0.5-0.9 N flex, ZERO cantilevered hook!)
       difference() {
         hull() {
-          translate([338.0, sgn * 173.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-          translate([366.7, sgn * 197.9, 8]) cylinder(h = 70, r = 5.0, $fn = 20); // Exact 38.0 mm along 41-deg tangent!
+          translate([tip_base_x, tip_base_y, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+          translate([tip_end_x,  tip_end_y,  8]) cylinder(h = 70, r = 5.0, $fn = 20);
         }
         hull() {
-          translate([338.0, sgn * 173.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-          translate([366.7, sgn * 197.9, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+          translate([tip_base_x, tip_base_y, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+          translate([tip_end_x,  tip_end_y,  7]) cylinder(h = 72, r = 3.5, $fn = 20);
         }
       }
     }
