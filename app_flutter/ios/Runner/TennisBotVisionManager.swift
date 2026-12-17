@@ -522,6 +522,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
 
     var detections: [[String: Any]] = []
+    var courtLines: [[String: Any]] = []
     var farBearingRad: Double? = nil
     let coreMlAvailable = (vnModel != nil && detectorMode != "optic_yellow")
     var frameDetectorLabel = "optic_yellow"
@@ -542,10 +543,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           )
           detections.append(contentsOf: nearDets)
 
-          // Update Person-Alert Boost, context cache (person + tennisNet), and ball cache (shadowed corner fallback)
+          // Update Person-Alert Boost, context cache (person + tennisNet + ballBasket), and ball cache
           let contextDets = nearDets.filter {
             let c = $0["cls"] as? String
-            return c == "person" || c == "tennisNet"
+            return c == "person" || c == "tennisNet" || c == "ballBasket"
           }
           cachedContextDetections = contextDets
           cachedContextTime = now
@@ -594,7 +595,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         } else {
           // Hybrid intermediate frame during CHASE: <1.8 ms CPU YCbCr tracks ball at 15 Hz.
           // If YCbCr misses a shadowed/occluded wall/corner ball, carry forward fresh Core ML ball boxes (<=250ms)
-          // alongside fresh Core ML person/net context (<=250ms).
+          // alongside fresh Core ML person/net/basket context (<=250ms).
           frameDetectorLabel = "hybrid_ycbcr"
           detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
           if detections.isEmpty && (now - cachedBallTime) <= 0.25 && !cachedBallDetections.isEmpty {
@@ -608,6 +609,18 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         // Day-1 built-in native YCbCr optic-yellow tennis ball detector (<1.8 ms, zero weights needed!)
         frameDetectorLabel = "optic_yellow"
         detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+      }
+
+      // Fast (<1 ms) painted court-line RANSAC + Day-1 standing-basket fallback below IMU horizon
+      let horizonTopDownY = computeHorizonTopDownY(pitchDownDeg: latestPitchDownDeg)
+      courtLines = detectCourtLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
+      let hasCoreMlBasket = detections.contains { ($0["cls"] as? String) == "ballBasket" }
+      if !hasCoreMlBasket, let basketDet = detectStandingBasketFallback(
+        pixelBuffer: pixelBuffer,
+        detections: detections,
+        horizonY: horizonTopDownY
+      ) {
+        detections.append(basketDet)
       }
     }
 
@@ -630,6 +643,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       "thermalState": thermalRaw,
       "thermalCritical": thermalCritical,
       "detections": detections,
+      "courtLines": courtLines,
     ]
     if let fb = farBearingRad {
       payload["farBallBearingRad"] = fb
@@ -772,6 +786,350 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     return results
   }
 
+  /// Normalized top-down horizon Y (0 = top, 1 = bottom) from live CoreMotion pitch.
+  private func computeHorizonTopDownY(pitchDownDeg: Double) -> Double {
+    let tanHalfV = tan(0.5 * vfovDeg * .pi / 180.0)
+    guard tanHalfV > 1e-4 else { return 0.35 }
+    return max(0.05, min(0.85, 0.5 - tan(pitchDownDeg * .pi / 180.0) / (2.0 * tanHalfV)))
+  }
+
+  /// Fast (<1 ms) pure-Swift painted court-line detector on a 160x120 YCbCr sub-grid
+  /// below the IMU horizon. Uses a symmetric 1D ridge filter (rejects wide glare/walls)
+  /// followed by deterministic multi-line RANSAC + 2D PCA refit, emitting up to 4 normalized
+  /// image-space segments `[x0, y0, x1, y1, cls: 0]` for exact ground projection in Dart.
+  private func detectCourtLines(pixelBuffer: CVPixelBuffer, horizonY: Double) -> [[String: Any]] {
+    CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+
+    guard let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0),
+          let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else {
+      return []
+    }
+    let yWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+    let yHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+    guard yWidth >= 32, yHeight >= 32 else { return [] }
+    let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+    let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+
+    let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
+    let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
+
+    let gridW = 160
+    let gridH = 120
+    let stepX = max(1, yWidth / gridW)
+    let stepY = max(1, yHeight / gridH)
+
+    let minWhiteY: Int
+    switch yellowPreset {
+    case "sun":
+      minWhiteY = 205
+    case "shade":
+      minWhiteY = 155
+    default:
+      minWhiteY = 185
+    }
+
+    let startGy = max(4, min(gridH - 6, Int(floor((horizonY + 0.03) * Double(gridH)))))
+    let endGy = gridH - 4
+    if startGy >= endGy { return [] }
+
+    var ptsX: [Double] = []
+    var ptsY: [Double] = []
+    ptsX.reserveCapacity(512)
+    ptsY.reserveCapacity(512)
+
+    let invW = 1.0 / Double(gridW)
+    let invH = 1.0 / Double(gridH)
+
+    outerLoop: for gy in startGy..<endGy {
+      let py = min(yHeight - 1, gy * stepY)
+      let pyUp = max(0, (gy - 4) * stepY)
+      let pyDn = min(yHeight - 1, (gy + 4) * stepY)
+      let yRow = py * yStride
+      let yRowUp = pyUp * yStride
+      let yRowDn = pyDn * yStride
+      let uvRow = (py >> 1) * uvStride
+
+      for gx in 4..<(gridW - 4) {
+        let px = min(yWidth - 1, gx * stepX)
+        let yVal = Int(yPtr[yRow + px])
+        if yVal < minWhiteY { continue }
+
+        let uvIdx = uvRow + ((px >> 1) << 1)
+        let cb = Int(uvPtr[uvIdx])
+        let cr = Int(uvPtr[uvIdx + 1])
+        if abs(cb - 128) > 18 || abs(cr - 128) > 18 { continue }
+
+        // Symmetric ridge check rejects broad glare patches / bright walls while keeping 5 cm painted lines.
+        let pxL = max(0, (gx - 4) * stepX)
+        let pxR = min(yWidth - 1, (gx + 4) * stepX)
+        let horizRidge = (yVal - Int(yPtr[yRow + pxL]) >= 24) && (yVal - Int(yPtr[yRow + pxR]) >= 24)
+        let vertRidge = (yVal - Int(yPtr[yRowUp + px]) >= 24) && (yVal - Int(yPtr[yRowDn + px]) >= 24)
+        if !horizRidge && !vertRidge { continue }
+
+        ptsX.append((Double(gx) + 0.5) * invW)
+        ptsY.append((Double(gy) + 0.5) * invH)
+        if ptsX.count >= 800 { break outerLoop }
+      }
+    }
+
+    if ptsX.count < 16 { return [] }
+
+    var active = Array(0..<ptsX.count)
+    var outLines: [[String: Any]] = []
+    var rng: UInt32 = 2463534242
+
+    for _ in 0..<4 {
+      if active.count < 16 { break }
+      let nAct = active.count
+      var bestCount = 0
+      var bestNx = 0.0
+      var bestNy = 0.0
+      var bestC = 0.0
+
+      for _ in 0..<40 {
+        rng = rng &* 1664525 &+ 1013904223
+        let i1 = Int(rng % UInt32(nAct))
+        rng = rng &* 1664525 &+ 1013904223
+        let i2 = Int(rng % UInt32(nAct))
+        if i1 == i2 { continue }
+
+        let p1 = active[i1]
+        let p2 = active[i2]
+        let dx = ptsX[p2] - ptsX[p1]
+        let dy = ptsY[p2] - ptsY[p1]
+        let segLen = hypot(dx, dy)
+        if segLen < 0.08 { continue }
+
+        let nx = -dy / segLen
+        let ny = dx / segLen
+        let c = nx * ptsX[p1] + ny * ptsY[p1]
+
+        var count = 0
+        for idx in active {
+          if abs(nx * ptsX[idx] + ny * ptsY[idx] - c) <= 0.012 {
+            count += 1
+          }
+        }
+        if count > bestCount {
+          bestCount = count
+          bestNx = nx
+          bestNy = ny
+          bestC = c
+        }
+      }
+
+      if bestCount < 16 { break }
+
+      // Exact 2D PCA refit on inliers
+      var inliers: [Int] = []
+      inliers.reserveCapacity(bestCount)
+      var sumX = 0.0
+      var sumY = 0.0
+      for idx in active {
+        if abs(bestNx * ptsX[idx] + bestNy * ptsY[idx] - bestC) <= 0.014 {
+          inliers.append(idx)
+          sumX += ptsX[idx]
+          sumY += ptsY[idx]
+        }
+      }
+      if inliers.count < 16 { break }
+
+      let invN = 1.0 / Double(inliers.count)
+      let meanX = sumX * invN
+      let meanY = sumY * invN
+      var cxx = 0.0
+      var cxy = 0.0
+      var cyy = 0.0
+      for idx in inliers {
+        let vx = ptsX[idx] - meanX
+        let vy = ptsY[idx] - meanY
+        cxx += vx * vx
+        cxy += vx * vy
+        cyy += vy * vy
+      }
+      let angle = 0.5 * atan2(2.0 * cxy, cxx - cyy)
+      let ux = cos(angle)
+      let uy = sin(angle)
+
+      var proj: [Double] = []
+      proj.reserveCapacity(inliers.count)
+      for idx in inliers {
+        proj.append((ptsX[idx] - meanX) * ux + (ptsY[idx] - meanY) * uy)
+      }
+      proj.sort()
+
+      // Find longest contiguous run along the line so disjoint collinear specks are not bridged
+      var runStart = 0
+      var bestRunStart = 0
+      var bestRunEnd = 0
+      for k in 1..<proj.count {
+        if (proj[k] - proj[k - 1]) > 0.055 {
+          if (k - 1 - runStart) > (bestRunEnd - bestRunStart) {
+            bestRunStart = runStart
+            bestRunEnd = k - 1
+          }
+          runStart = k
+        }
+      }
+      if (proj.count - 1 - runStart) > (bestRunEnd - bestRunStart) {
+        bestRunStart = runStart
+        bestRunEnd = proj.count - 1
+      }
+
+      let runCount = bestRunEnd - bestRunStart + 1
+      let tStart = proj[bestRunStart]
+      let tEnd = proj[bestRunEnd]
+      let span = tEnd - tStart
+
+      // Remove inliers around this fitted line regardless so RANSAC advances cleanly
+      let fNx = -uy
+      let fNy = ux
+      active.removeAll { idx in
+        abs(fNx * (ptsX[idx] - meanX) + fNy * (ptsY[idx] - meanY)) <= 0.022
+      }
+
+      if runCount >= 14 && span >= 0.14 {
+        let x0 = max(0.0, min(1.0, meanX + tStart * ux))
+        let y0 = max(0.0, min(1.0, meanY + tStart * uy))
+        let x1 = max(0.0, min(1.0, meanX + tEnd * ux))
+        let y1 = max(0.0, min(1.0, meanY + tEnd * uy))
+        outLines.append([
+          "x0": x0,
+          "y0": y0,
+          "x1": x1,
+          "y1": y1,
+          "cls": 0,
+        ])
+      }
+    }
+
+    return outLines
+  }
+
+  /// Day-1 standing-basket / ball-hopper fallback detector when Core ML does not yet emit
+  /// a `ballBasket` class. Looks for a tight elevated cluster of >=3 yellow balls sitting
+  /// above a distinct wire/leg support column extending down to the court plane.
+  private func detectStandingBasketFallback(
+    pixelBuffer: CVPixelBuffer,
+    detections: [[String: Any]],
+    horizonY: Double
+  ) -> [String: Any]? {
+    struct BallBox {
+      let l: Double
+      let t: Double
+      let r: Double
+      let b: Double
+      var cx: Double { 0.5 * (l + r) }
+      var cy: Double { 0.5 * (t + b) }
+    }
+
+    var balls: [BallBox] = []
+    for d in detections {
+      guard (d["cls"] as? String) == "tennisBall",
+            let l = d["l"] as? Double,
+            let t = d["t"] as? Double,
+            let r = d["r"] as? Double,
+            let b = d["b"] as? Double else { continue }
+      if b >= max(0.05, horizonY - 0.05) && b <= 0.85 {
+        balls.append(BallBox(l: l, t: t, r: r, b: b))
+      }
+    }
+    if balls.count < 3 { return nil }
+
+    // Find tightest horizontal/vertical cluster of >=3 balls
+    var bestCluster: [BallBox] = []
+    for i in 0..<balls.count {
+      let seed = balls[i]
+      var cluster: [BallBox] = []
+      for j in 0..<balls.count {
+        let other = balls[j]
+        if abs(other.cx - seed.cx) <= 0.14 && abs(other.cy - seed.cy) <= 0.12 {
+          cluster.append(other)
+        }
+      }
+      if cluster.count > bestCluster.count {
+        bestCluster = cluster
+      }
+    }
+    if bestCluster.count < 3 { return nil }
+
+    var clL = 1.0
+    var clT = 1.0
+    var clR = 0.0
+    var clB = 0.0
+    for b in bestCluster {
+      if b.l < clL { clL = b.l }
+      if b.t < clT { clT = b.t }
+      if b.r > clR { clR = b.r }
+      if b.b > clB { clB = b.b }
+    }
+    let clW = clR - clL
+    let clH = clB - clT
+    if clW < 0.04 || clW > 0.26 || clH > 0.22 || clB > 0.82 { return nil }
+
+    // Verify a standing hopper/leg support column directly beneath the yellow ball cluster
+    CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+    guard let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return nil }
+    let yWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+    let yHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+    guard yWidth >= 32, yHeight >= 32 else { return nil }
+    let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+    let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
+
+    let scanTopNorm = min(0.92, clB + 0.01)
+    let scanBotNorm = min(0.96, clB + max(0.14, 2.2 * max(clH, clW * 0.6)))
+    let xStart = max(4, Int(floor(clL * Double(yWidth))))
+    let xEnd = min(yWidth - 5, Int(ceil(clR * Double(yWidth))))
+    if xEnd <= xStart + 4 { return nil }
+
+    let flankSpan = max(8, Int(0.05 * Double(yWidth)))
+    let xFlankL = max(0, xStart - flankSpan)
+    let xFlankR = min(yWidth - 1, xEnd + flankSpan)
+
+    let yStart = max(0, Int(floor(scanTopNorm * Double(yHeight))))
+    let yEnd = min(yHeight - 1, Int(ceil(scanBotNorm * Double(yHeight))))
+    let yStep = max(1, (yEnd - yStart) / 24)
+    let xStep = max(1, (xEnd - xStart) / 12)
+
+    var supportRows = 0
+    var lowestSupportY = yStart
+    var py = yStart
+    while py <= yEnd {
+      let rowBase = py * yStride
+      let refY = (Int(yPtr[rowBase + xFlankL]) + Int(yPtr[rowBase + xFlankR])) / 2
+      var diffSum = 0
+      var samples = 0
+      var px = xStart
+      while px <= xEnd {
+        diffSum += abs(Int(yPtr[rowBase + px]) - refY)
+        samples += 1
+        px += xStep
+      }
+      if samples > 0 && (diffSum / samples) >= 16 {
+        supportRows += 1
+        lowestSupportY = py
+      }
+      py += yStep
+    }
+
+    let groundNormY = Double(lowestSupportY) / Double(yHeight)
+    if supportRows < 4 || (groundNormY - clB) < 0.06 {
+      return nil
+    }
+
+    return [
+      "cls": "ballBasket",
+      "l": max(0.0, clL - 0.01),
+      "t": max(0.0, clT - 0.01),
+      "r": min(1.0, clR + 0.01),
+      "b": min(0.99, groundNormY),
+      "conf": 0.65,
+      "far": false,
+    ]
+  }
+
   /// Saves full-resolution 1920x1440 JPEG (never downscaled, R18) + IMU/thermal metadata JSONL
   /// into Documents/captures/ (accessible from iOS Files app).
   private func saveFullResSnapshot(
@@ -899,7 +1257,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let colStride: Int
     let is3D: Bool
     let isTransposed: Bool
-    let validCols: Set<Int> = [7, 8, 84, 85]
+    let validCols: Set<Int> = [7, 8, 9, 84, 85]
     if shape.count == 3 && strides.count == 3 && shape[0] > 0 {
       is3D = true
       // Auto-detect transposed [1, C, N] layout (e.g. YOLOv9 / anchor-free exports)
@@ -932,11 +1290,15 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     guard rows > 0, cols > 0, rowStride >= 0, colStride >= 0 else { return [] }
 
     // Supported layouts:
-    //  - YOLOX with objectness:    cols == 8  [cx,cy,w,h,obj,ball,person,net] or cols == 85 (COCO-80)
+    //  - YOLOX with objectness:    cols == 9  [cx,cy,w,h,obj,ball,person,net,basket]
+    //                              cols == 8  [cx,cy,w,h,obj,ball,person,net] or cols == 85 (COCO-80)
     //  - Anchor-free (RTMDet/v9):  cols == 7  [box4,ball,person,net]          or cols == 84 (COCO-80)
     let hasObjectness: Bool
     let classMap: [(col: Int, name: String)]
-    if cols == 8 {
+    if cols == 9 {
+      hasObjectness = true
+      classMap = [(5, "tennisBall"), (6, "person"), (7, "tennisNet"), (8, "ballBasket")]
+    } else if cols == 8 {
       hasObjectness = true
       classMap = [(5, "tennisBall"), (6, "person"), (7, "tennisNet")]
     } else if cols == 85 {
@@ -1114,6 +1476,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       return "person"
     case "tennis_net", "net":
       return "tennisNet"
+    case "ball_basket", "basket", "hopper", "ball_hopper", "bucket":
+      return "ballBasket"
     default:
       return nil
     }

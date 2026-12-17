@@ -1,6 +1,26 @@
 import 'geometry.dart';
 
-enum DetectionClass { tennisBall, person, tennisNet }
+enum DetectionClass { tennisBall, person, tennisNet, ballBasket }
+
+/// Normalized image-space line segment (0..1, origin top-left) detected below
+/// the horizon by the native camera pipeline for EKF court-line localization.
+class CourtLineImageSeg {
+  final double x0;
+  final double y0;
+  final double x1;
+  final double y1;
+
+  /// 0 = painted court line, 1 = fence base, 2 = net base.
+  final int cls;
+
+  const CourtLineImageSeg({
+    required this.x0,
+    required this.y0,
+    required this.x1,
+    required this.y1,
+    this.cls = 0,
+  });
+}
 
 /// Single normalized detection (0..1 in full-frame coordinates).
 class Detection {
@@ -37,6 +57,9 @@ class VisionFrame {
   final ImuAttitude imu;
   final List<Detection> detections;
 
+  /// Detected court/fence/net ground line segments in normalized image coordinates.
+  final List<CourtLineImageSeg> courtLines;
+
   /// Optional heading hint (radians, + right) from the latest far-strip pass.
   final double? farBallBearingRad;
 
@@ -45,6 +68,7 @@ class VisionFrame {
     required this.timestampMs,
     required this.imu,
     required this.detections,
+    this.courtLines = const [],
     this.farBallBearingRad,
   });
 }

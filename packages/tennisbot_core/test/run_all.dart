@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import '../lib/tennisbot_core.dart';
 
@@ -1250,6 +1251,216 @@ void main() {
       expect(doneOut.phase == 3, 'kPhaseDone reached at 30/30 (got ${doneOut.phase})');
       expect(doneOut.vCmdMps.abs() < 1e-4 && doneOut.rollerPwm == 0,
           'robot halts cleanly when basket full');
+    } finally {
+      brain.dispose();
+    }
+  });
+
+  test('CourtGeometry.projectLineToRobotFrame produces exact right-handed Hesse (rho, alpha)', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    const geom = CourtGeometry(pose);
+    const camAxleOffset = 0.18;
+
+    // Exact inverse pinhole helper: right-handed robot axle (+lx forward, +ly LEFT) -> normalized pixel
+    ({double x, double y}) toPx(double lx, double ly) {
+      final forwardCam = lx - camAxleOffset;
+      final lateralRight = -ly; // CourtGeometry lateralM is +right, -left
+      final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
+      final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+      final dep = math.atan(pose.mountHeightM / forwardCam);
+      final rayDown = dep - imu.pitchDownDeg * math.pi / 180.0;
+      final bottomY = 0.5 + math.tan(rayDown) / (2.0 * pose.tanHalfVfov);
+      return (x: cx, y: bottomY);
+    }
+
+    // 1. Baseline ahead at lx = 3.0 m (spanning ly = -1.2 .. +1.2 m) -> rho = 3.0, alpha = 0
+    final b0 = toPx(3.0, -1.2);
+    final b1 = toPx(3.0, 1.2);
+    final baseLine = geom.projectLineToRobotFrame(b0.x, b0.y, b1.x, b1.y, imu,
+        cameraForwardFromAxleM: camAxleOffset);
+    expect(baseLine != null, 'baseline ahead projects cleanly');
+    expect((baseLine!.rhoM - 3.0).abs() < 0.01,
+        'baseline rho == 3.0 m (got ${baseLine.rhoM})');
+    expect(baseLine.alphaRad.abs() < 0.01,
+        'baseline alpha == 0 rad (got ${baseLine.alphaRad})');
+
+    // 2. Left sideline at ly = +2.0 m (spanning lx = 1.2 .. 4.0 m) -> rho = 2.0, alpha = +pi/2
+    final l0 = toPx(1.2, 2.0);
+    final l1 = toPx(4.0, 2.0);
+    final leftLine = geom.projectLineToRobotFrame(l0.x, l0.y, l1.x, l1.y, imu,
+        cameraForwardFromAxleM: camAxleOffset);
+    expect(leftLine != null, 'left sideline projects cleanly');
+    expect((leftLine!.rhoM - 2.0).abs() < 0.01,
+        'left sideline rho == 2.0 m (got ${leftLine.rhoM})');
+    expect((leftLine.alphaRad - math.pi / 2.0).abs() < 0.01,
+        'left sideline alpha == +pi/2 (got ${leftLine.alphaRad})');
+
+    // 3. Right sideline at ly = -2.0 m (spanning lx = 1.2 .. 4.0 m) -> rho = 2.0, alpha = -pi/2
+    final r0 = toPx(1.2, -2.0);
+    final r1 = toPx(4.0, -2.0);
+    final rightLine = geom.projectLineToRobotFrame(r0.x, r0.y, r1.x, r1.y, imu,
+        cameraForwardFromAxleM: camAxleOffset);
+    expect(rightLine != null, 'right sideline projects cleanly');
+    expect((rightLine!.rhoM - 2.0).abs() < 0.01,
+        'right sideline rho == 2.0 m (got ${rightLine.rhoM})');
+    expect((rightLine.alphaRad + math.pi / 2.0).abs() < 0.01,
+        'right sideline alpha == -pi/2 (got ${rightLine.alphaRad})');
+
+    // 4. Short 0.25 m smudge rejected by minLengthM filter
+    final s0 = toPx(2.0, -0.10);
+    final s1 = toPx(2.0, 0.15);
+    final shortSeg = geom.projectLineToRobotFrame(s0.x, s0.y, s1.x, s1.y, imu,
+        cameraForwardFromAxleM: camAxleOffset);
+    expect(shortSeg == null, 'short 0.25 m smudge rejected');
+  });
+
+  test('Closed-loop VisionFrame (courtLines + ballBasket + balls) -> VisionToBrainAdapter -> C++17 EKF & BLE CmdPacket', () {
+    const libPath = 'core/build/libtennisbot.so';
+    if (!File(libPath).existsSync()) {
+      stdout.writeln('    (skipped: $libPath not built)');
+      return;
+    }
+    final brain = NativeTennisBotBrain.tryOpen(libraryPath: libPath);
+    expect(brain != null, 'libtennisbot.so loads cleanly');
+    if (brain == null) return;
+
+    try {
+      const pose = CameraPose.v10Low();
+      const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+      const camAxleOffset = 0.18;
+
+      // True robot pose facing diagonally into court; EKF starts with 0.36 m / 4 deg error!
+      const trueX = 3.20;
+      const trueY = 7.40;
+      const trueTh = -0.35;
+      brain.reset(
+        priorX: 2.90,
+        priorY: 7.60,
+        priorTh: -0.28,
+        basketCapacity: 30,
+        parallelNetHug: true,
+      );
+
+      // Helper: project true court (wx, wy) -> robot axle local -> normalized iPhone pixel
+      ({double x, double y}) courtToPx(double wx, double wy) {
+        final dx = wx - trueX;
+        final dy = wy - trueY;
+        final c = math.cos(trueTh);
+        final s = math.sin(trueTh);
+        final lx = c * dx + s * dy;
+        final ly = -s * dx + c * dy;
+        final forwardCam = lx - camAxleOffset;
+        final lateralRight = -ly;
+        final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
+        final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+        final dep = math.atan(pose.mountHeightM / forwardCam);
+        final rayDown = dep - imu.pitchDownDeg * math.pi / 180.0;
+        final bottomY = 0.5 + math.tan(rayDown) / (2.0 * pose.tanHalfVfov);
+        return (x: cx, y: bottomY);
+      }
+
+      // Real ITF painted lines visible in camera view:
+      // 1) Service line X = 6.400 (from Y = 4.2 to 5.4)
+      final srv0 = courtToPx(6.400, 4.2);
+      final srv1 = courtToPx(6.400, 5.4);
+      // 2) Doubles sideline Y = +5.485 (from X = 4.6 to 8.2)
+      final dbl0 = courtToPx(4.6, 5.485);
+      final dbl1 = courtToPx(8.2, 5.485);
+      // 3) Standing ball basket resting at court (5.60, 6.60)
+      final bskPx = courtToPx(5.60, 6.60);
+      // 4) Spill ball 0.94 m from standing basket (should be ignored by 1.08 m basket skip ring!)
+      final spillBallPx = courtToPx(5.10, 5.80);
+      // 5) Collectable open-court ball 1.75 m from standing basket (must be tracked!)
+      final openBallPx = courtToPx(6.00, 4.90);
+
+      final adapter = VisionToBrainAdapter();
+      final odom = WheelOdometryFusion();
+      adapter.reset(nowMs: 1000);
+
+      late BrainBridgeOutput lastOut;
+      for (int i = 0; i < 6; i++) {
+        final nowMs = 1000 + (i + 1) * 67;
+        final telem = TelemPacket(
+          vbatMv: 12800,
+          switchMask: 0,
+          ballCount: 0,
+          statusFlags: 0,
+          seq: i + 1,
+          tofLeftCm: 150,
+          tofRightCm: 150,
+          leftEncTicksDelta: 0,
+          rightEncTicksDelta: 0,
+          wingLeftHalfDeg: 0,
+          wingRightHalfDeg: 0,
+        );
+        adapter.accumulateOdometry(odom.integrateTelem(telem, dtS: 0.067));
+        final frame = VisionFrame(
+          seq: i + 1,
+          timestampMs: nowMs,
+          imu: imu,
+          detections: [
+            Detection(
+              cls: DetectionClass.ballBasket,
+              left: bskPx.x - 0.04,
+              top: bskPx.y - 0.16,
+              right: bskPx.x + 0.04,
+              bottom: bskPx.y,
+              confidence: 0.88,
+            ),
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: spillBallPx.x - 0.012,
+              top: spillBallPx.y - 0.016,
+              right: spillBallPx.x + 0.012,
+              bottom: spillBallPx.y,
+              confidence: 0.91,
+            ),
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: openBallPx.x - 0.012,
+              top: openBallPx.y - 0.016,
+              right: openBallPx.x + 0.012,
+              bottom: openBallPx.y,
+              confidence: 0.92,
+            ),
+          ],
+          courtLines: [
+            CourtLineImageSeg(x0: srv0.x, y0: srv0.y, x1: srv1.x, y1: srv1.y, cls: 0),
+            CourtLineImageSeg(x0: dbl0.x, y0: dbl0.y, x1: dbl1.x, y1: dbl1.y, cls: 0),
+          ],
+        );
+        lastOut = adapter.step(
+          brain: brain,
+          nowMs: nowMs,
+          pose: pose,
+          vision: frame,
+          telem: telem,
+          driveMaxSpeedPct: 90,
+          resetEpochBit: true,
+        );
+      }
+
+      final posErr = math.sqrt(
+        math.pow(lastOut.snapshot.ekfX - trueX, 2) +
+            math.pow(lastOut.snapshot.ekfY - trueY, 2),
+      );
+      expect(lastOut.projectedLinesCount == 2,
+          'both painted court lines projected (got ${lastOut.projectedLinesCount})');
+      expect(posErr < 0.10,
+          'EKF converged from 0.36 m error to < 0.10 m using iPhone court lines (got ${posErr.toStringAsFixed(3)} m)');
+      expect(lastOut.snapshot.basketKnown,
+          'brain learned standing basket position from VisionFrame');
+      final bskErr = math.sqrt(
+        math.pow(lastOut.snapshot.basketWx - 5.60, 2) +
+            math.pow(lastOut.snapshot.basketWy - 6.60, 2),
+      );
+      expect(bskErr < 0.15,
+          'learned basket court coordinates within 15 cm (got ${bskErr.toStringAsFixed(3)} m)');
+      expect(lastOut.snapshot.nTrackedBalls == 1,
+          'open-court ball tracked while 0.94 m basket-spill ball suppressed (got ${lastOut.snapshot.nTrackedBalls})');
+      expect(lastOut.command.encode().length == 4 && lastOut.command.resetEpochBit,
+          'BLE CmdPacket encodes cleanly and preserves resetEpochBit');
     } finally {
       brain.dispose();
     }

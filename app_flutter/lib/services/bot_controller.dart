@@ -99,6 +99,7 @@ class BotController extends ChangeNotifier {
   final FlightRecorder recorder;
   final WheelOdometryFusion odometry;
   final NativeTennisBotBrain? nativeBrain;
+  final VisionToBrainAdapter brainAdapter;
   final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
@@ -109,6 +110,7 @@ class BotController extends ChangeNotifier {
   int? _latestTelemMs;
   VisionFrame? _latestVision;
   FsmTickOutput? _lastOutput;
+  BrainBridgeOutput? _lastBrainOutput;
   BotState _prevSpokenState = BotState.idle;
   AppSettings _settings;
 
@@ -141,6 +143,7 @@ class BotController extends ChangeNotifier {
     FlightRecorder? recorder,
     WheelOdometryFusion? odometry,
     NativeTennisBotBrain? nativeBrain,
+    VisionToBrainAdapter? brainAdapter,
     this.onSpeak,
   })  : transport = transport ??
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
@@ -163,7 +166,8 @@ class BotController extends ChangeNotifier {
             ),
         recorder = recorder ?? FlightRecorder(),
         odometry = odometry ?? WheelOdometryFusion(),
-        nativeBrain = nativeBrain ?? NativeTennisBotBrain.tryOpen() {
+        nativeBrain = nativeBrain ?? NativeTennisBotBrain.tryOpen(),
+        brainAdapter = brainAdapter ?? VisionToBrainAdapter() {
     this.nativeBrain?.reset(
           basketCapacity: _settings.basketCapacity,
           parallelNetHug: _settings.useParallelNetHug,
@@ -173,7 +177,8 @@ class BotController extends ChangeNotifier {
       final dtS = _latestTelemMs != null ? (now - _latestTelemMs!) / 1000.0 : null;
       _latestTelem = t;
       _latestTelemMs = now;
-      this.odometry.integrateTelem(t, dtS: dtS);
+      final delta = this.odometry.integrateTelem(t, dtS: dtS);
+      this.brainAdapter.accumulateOdometry(delta);
       notifyListeners();
     });
     _visionSub = this.visionBridge?.frames().listen((ev) {
@@ -209,6 +214,11 @@ class BotController extends ChangeNotifier {
   double? get wingRightDeg => _latestTelem?.wingRightDeg;
   bool get nativeBrainAvailable => nativeBrain != null;
   bool get useParallelNetHug => _settings.useParallelNetHug;
+  BrainBridgeOutput? get lastBrainOutput => _lastBrainOutput;
+  int get liveCourtLineCount =>
+      _lastBrainOutput?.projectedLinesCount ??
+      (_latestVision?.courtLines.length ?? 0);
+  bool get basketSeenByBrain => brainAdapter.basketKnown;
   double get odometryDistanceM => odometry.totalDistanceM;
   double get odometrySpeedMps => odometry.lastSpeedMps;
   VisionFrame? get latestVision => _latestVision;
@@ -387,7 +397,50 @@ class BotController extends ChangeNotifier {
     _announceIfNeeded(out);
     _syncVisionHint(out);
 
-    final calibrated = _settings.polarity.apply(out.command);
+    // Safety-first handoff: BallChaseFsm always owns E-Stop, BLE watchdog, battery,
+    // thermal critical, manual mode, basket-full, and PersonGuard stop/slow gates.
+    // When actively collecting with zero safety faults, step the C++17 V7.3b native brain.
+    CmdPacket activeCmd = out.command;
+    final brain = nativeBrain;
+    final isAutoCollecting = out.state == BotState.scan ||
+        out.state == BotState.chase ||
+        out.state == BotState.netStealth ||
+        out.state == BotState.blindCoast ||
+        out.state == BotState.avoidObstacle;
+    if (brain != null && isAutoCollecting) {
+      var speedCapPct = _settings.driveMaxSpeedPct;
+      // Honor PersonGuard slow-zone cap if any person is within slow distance
+      final vision = _latestVision;
+      if (vision != null) {
+        final geom = CourtGeometry(activeCameraPose);
+        for (final d in vision.detections) {
+          if (d.cls == DetectionClass.person &&
+              d.confidence >= fsm.config.minPersonConf) {
+            final gp = geom.projectToGround(d.cx, d.bottom, vision.imu);
+            if (gp != null &&
+                gp.distanceFromIntakeM <= fsm.config.personSlowDistM) {
+              if (fsm.config.driveSlowSpeedPct < speedCapPct) {
+                speedCapPct = fsm.config.driveSlowSpeedPct;
+              }
+            }
+          }
+        }
+      }
+      final brainOut = brainAdapter.step(
+        brain: brain,
+        nowMs: now,
+        pose: activeCameraPose,
+        vision: _latestVision,
+        telem: _latestTelem,
+        driveMaxSpeedPct: speedCapPct,
+        autoUnjamEn: true,
+        resetEpochBit: out.command.resetEpochBit,
+      );
+      _lastBrainOutput = brainOut;
+      activeCmd = brainOut.command;
+    }
+
+    final calibrated = _settings.polarity.apply(activeCmd);
     transport.sendLatestCommand(calibrated.encode());
     notifyListeners();
   }
@@ -469,6 +522,12 @@ class BotController extends ChangeNotifier {
   /// 1-tap Set Home: saves current odometry pose as the baseline/hopper return point.
   void setHomeHere() {
     fsm.setHomePose(odometry.pose);
+    final now = _nowMs();
+    brainAdapter.reset(nowMs: now);
+    nativeBrain?.reset(
+      basketCapacity: _settings.basketCapacity,
+      parallelNetHug: _settings.useParallelNetHug,
+    );
     onSpeak?.call('Home baseline set');
     visionBridge?.speak('Home baseline set');
     notifyListeners();
@@ -476,10 +535,16 @@ class BotController extends ChangeNotifier {
 
   void startAuto() {
     if (protocolMismatch) return;
+    final now = _nowMs();
     if (fsm.homePose == null) {
       fsm.setHomePose(odometry.pose);
     }
-    fsm.startAutonomous(_nowMs());
+    brainAdapter.reset(nowMs: now);
+    nativeBrain?.reset(
+      basketCapacity: _settings.basketCapacity,
+      parallelNetHug: _settings.useParallelNetHug,
+    );
+    fsm.startAutonomous(now);
     tickNow();
   }
 
@@ -570,6 +635,7 @@ class BotController extends ChangeNotifier {
   /// Toggles between Mode B (smooth parallel net hug) and Mode A (straight-in/out stabs).
   void setParallelNetHug(bool enabled) {
     _settings = _settings.copyWith(useParallelNetHug: enabled);
+    brainAdapter.reset(nowMs: _nowMs());
     nativeBrain?.reset(
       basketCapacity: _settings.basketCapacity,
       parallelNetHug: enabled,

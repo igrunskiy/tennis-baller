@@ -505,6 +505,22 @@ class CourtOverlayPainter extends CustomPainter {
       }
     }
 
+    // 2.5. Draw Detected Painted Court Lines (EKF landmarks)
+    final lines = frame?.courtLines ?? const [];
+    if (lines.isNotEmpty) {
+      final linePaint = Paint()
+        ..color = const Color(0xCC38BDF8)
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      for (final seg in lines) {
+        canvas.drawLine(
+          Offset(seg.x0 * size.width, seg.y0 * size.height),
+          Offset(seg.x1 * size.width, seg.y1 * size.height),
+          linePaint,
+        );
+      }
+    }
+
     // 3. Draw Bounding Boxes on All Detections
     final dets = frame?.detections ?? const [];
     for (final d in dets) {
@@ -519,13 +535,15 @@ class CourtOverlayPainter extends CustomPainter {
       );
       final color = d.cls == DetectionClass.person
           ? const Color(0xFFFF3B30)
-          : (d.cls == DetectionClass.tennisNet
-              ? const Color(0xFF94A3B8)
-              : (aboveHorizon
-                  ? const Color(0x8894A3B8)
-                  : (isTarget
-                      ? const Color(0xFFCCFF00)
-                      : const Color(0xFF22C55E))));
+          : (d.cls == DetectionClass.ballBasket
+              ? const Color(0xFFF59E0B)
+              : (d.cls == DetectionClass.tennisNet
+                  ? const Color(0xFF94A3B8)
+                  : (aboveHorizon
+                      ? const Color(0x8894A3B8)
+                      : (isTarget
+                          ? const Color(0xFFCCFF00)
+                          : const Color(0xFF22C55E)))));
       canvas.drawRect(
         rect,
         Paint()
@@ -538,9 +556,13 @@ class CourtOverlayPainter extends CustomPainter {
       final px640 = d.width * 640.0;
       final label = aboveHorizon
           ? 'SKY (ignored)'
-          : (gp != null
-              ? '${gp.distanceFromIntakeM.toStringAsFixed(1)}m (${px640.toStringAsFixed(0)}px)'
-              : d.cls.name);
+          : (d.cls == DetectionClass.ballBasket
+              ? (gp != null
+                  ? 'BASKET ${gp.distanceFromIntakeM.toStringAsFixed(1)}m'
+                  : 'BASKET')
+              : (gp != null
+                  ? '${gp.distanceFromIntakeM.toStringAsFixed(1)}m (${px640.toStringAsFixed(0)}px)'
+                  : d.cls.name));
       final tp = TextPainter(
         text: TextSpan(
           text: label,

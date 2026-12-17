@@ -237,6 +237,81 @@ class CourtGeometry {
     });
   }
 
+  /// Projects a ground-contact pixel (`cx`, `bottomY` in 0..1) into the standard
+  /// right-handed robot axle frame expected by `core/libtennisbot` (`+lx` forward,
+  /// `+ly` LEFT). Note that [GroundPoint.lateralM] is `+ right`, so `ly = -lateralM`.
+  RobotLocalPoint? projectToRobotLocal(
+    double cx,
+    double bottomY,
+    ImuAttitude imu, {
+    double cameraForwardFromAxleM = 0.18,
+  }) {
+    final gp = projectToGround(cx, bottomY, imu);
+    if (gp == null) return null;
+    return RobotLocalPoint(
+      lxM: gp.forwardFromCameraM + cameraForwardFromAxleM,
+      lyM: -gp.lateralM,
+    );
+  }
+
+  /// Projects a normalized image-space court-line segment `(x0, y0) -> (x1, y1)`
+  /// onto the flat court plane and converts it to Hesse normal form `(rho >= 0, alpha)`
+  /// in the robot axle frame (`+lx` forward, `+ly` LEFT, `alpha` CCW from `+lx`),
+  /// matching `tb::CourtEkf::update_line` in `core/include/tennisbot/ekf.hpp`.
+  RobotLocalLine? projectLineToRobotFrame(
+    double x0,
+    double y0,
+    double x1,
+    double y1,
+    ImuAttitude imu, {
+    int cls = 0,
+    double cameraForwardFromAxleM = 0.18,
+    double minLengthM = 0.75,
+    double minRhoM = 0.10,
+    double maxRhoM = 8.50,
+    double maxEndpointRangeM = 12.0,
+  }) {
+    final p0 = projectToRobotLocal(
+      x0,
+      y0,
+      imu,
+      cameraForwardFromAxleM: cameraForwardFromAxleM,
+    );
+    final p1 = projectToRobotLocal(
+      x1,
+      y1,
+      imu,
+      cameraForwardFromAxleM: cameraForwardFromAxleM,
+    );
+    if (p0 == null || p1 == null) return null;
+    final r0 = math.sqrt(p0.lxM * p0.lxM + p0.lyM * p0.lyM);
+    final r1 = math.sqrt(p1.lxM * p1.lxM + p1.lyM * p1.lyM);
+    if (r0 > maxEndpointRangeM || r1 > maxEndpointRangeM) return null;
+
+    final dx = p1.lxM - p0.lxM;
+    final dy = p1.lyM - p0.lyM;
+    final len = math.sqrt(dx * dx + dy * dy);
+    if (len < minLengthM) return null;
+
+    var nx = -dy / len;
+    var ny = dx / len;
+    var d = nx * p0.lxM + ny * p0.lyM;
+    if (d < 0.0) {
+      d = -d;
+      nx = -nx;
+      ny = -ny;
+    }
+    if (d < minRhoM || d > maxRhoM) return null;
+
+    final alpha = math.atan2(ny, nx);
+    return RobotLocalLine(
+      rhoM: d,
+      alphaRad: alpha,
+      cls: cls,
+      lengthM: len,
+    );
+  }
+
   /// Estimates ball pixel width at [distanceM] for a given horizontal input width.
   double estimatedBallPixels(double distanceM, {int inputWidthPx = 640}) {
     const ballDiameterM = 0.067;
@@ -246,4 +321,27 @@ class CourtGeometry {
   }
 
   static double radToDeg(double r) => r * _rad2Deg;
+}
+
+/// Right-handed robot axle ground point (`+lxM` forward, `+lyM` left).
+class RobotLocalPoint {
+  final double lxM;
+  final double lyM;
+
+  const RobotLocalPoint({required this.lxM, required this.lyM});
+}
+
+/// Right-handed robot axle Hesse normal line (`nx*lx + ny*ly = rhoM`, `rhoM >= 0`).
+class RobotLocalLine {
+  final double rhoM;
+  final double alphaRad;
+  final int cls;
+  final double lengthM;
+
+  const RobotLocalLine({
+    required this.rhoM,
+    required this.alphaRad,
+    required this.cls,
+    required this.lengthM,
+  });
 }

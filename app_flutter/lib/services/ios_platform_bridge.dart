@@ -143,12 +143,33 @@ class NativeVisionEvent {
       }
     }
 
+    final lines = <CourtLineImageSeg>[];
+    final rawLines = raw['courtLines'];
+    if (rawLines is List) {
+      for (final item in rawLines) {
+        if (item is! Map) continue;
+        final x0 = (item['x0'] as num?)?.toDouble();
+        final y0 = (item['y0'] as num?)?.toDouble();
+        final x1 = (item['x1'] as num?)?.toDouble();
+        final y1 = (item['y1'] as num?)?.toDouble();
+        if (x0 == null || y0 == null || x1 == null || y1 == null) continue;
+        lines.add(CourtLineImageSeg(
+          x0: x0,
+          y0: y0,
+          x1: x1,
+          y1: y1,
+          cls: (item['cls'] as num?)?.toInt() ?? 0,
+        ));
+      }
+    }
+
     return NativeVisionEvent(
       frame: VisionFrame(
         seq: seq,
         timestampMs: tsMs,
         imu: ImuAttitude(pitchDownDeg: pitch, rollDeg: roll),
         detections: dets,
+        courtLines: lines,
         farBallBearingRad: farBearing,
       ),
       lens: lens,
@@ -171,6 +192,8 @@ class NativeVisionEvent {
         return DetectionClass.person;
       case 'tennisNet':
         return DetectionClass.tennisNet;
+      case 'ballBasket':
+        return DetectionClass.ballBasket;
       default:
         return null;
     }
