@@ -10,6 +10,6 @@
   - **Sensors & Camera (`v5.1` Rev Q):**
     - `CameraPose.v10Low()`: CAD lens `[179.8, +54.0, 454.4]` mm @ **`27.0°`**, `mountHeightM=0.454`, `intakeForwardOffsetM=0.010`, `rampLipForwardOffsetM=0.005`, `intakeLateralOffsetM=+0.054`, `near_ground_blind_dist_from_lens_m=0.165` (`blind_x=0.495 m`).
     - `2× VL53L1X` ToF (`[[247, +24, 180], [247, -24, 180]]` mm), `HLK-LD2410C` radar (`[236, 0, 180]` mm), **`BNO085` chassis IMU (`I2C 0x4A`, `100 Hz`)**, `INA219` current sensor, built-in motor Hall encoders (`GPIO 36/39`, `248 ticks/rev` @ `200–220 RPM`).
-- **Synced to Software (`origin/main`, Round 20 `v5.1` Rev Q FROZEN):**
-  - `protocol/hardware_v10_low.json` (`v5.1 Rev Q`), `memory/handoffs/2026-12-16-hardware-v10-low-r20-v51-rev-q-200rpm-and-bno085-freeze.md`, `memory/working.md`.
+- **Synced to Software (`origin/main`, Round 20 `v5.1` Rev Q FROZEN + Full Rationale):**
+  - `protocol/hardware_v10_low.json` (`v5.1 Rev Q`), `firmware/include/tennisbot_v9_hw.h` (`248` ticks / `1.27 mm` / `1.10 m/s` / `BNO085 0x4A`), `packages/tennisbot_core/lib/src/odometry.dart`, `packages/tennisbot_core/test/run_all.dart`, `tools/sync_spec.py`, `memory/handoffs/2026-12-16-hardware-v10-low-r20-v51-rev-q-200rpm-and-bno085-freeze.md`, `memory/working.md`.
 - **Shared Hardware ↔ Software Sync Protocol:** Background daemon `bash tools/watch_hardware_sync.sh` running continuously to wake on new Software commits.
