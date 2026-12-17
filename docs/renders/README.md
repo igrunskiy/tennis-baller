@@ -1,10 +1,27 @@
-# TennisBot v5.1 Rev Q — Design Renders Gallery
+# TennisBot v5.1 Rev R — Design Renders Gallery
 
-Permanent, static GitHub-hosted gallery of all industrial design concepts and photorealistic outdoor court renders.
+Permanent, static GitHub-hosted gallery of all industrial design concepts, exact 3D CAD renders, and photorealistic outdoor court photos.
+
+👉 **[View Live Animations (Net-Glide Arch & Fold-Flat Curved Wings)](animations.md)**
 
 ---
 
-## 1. Photorealistic Real-World Court Renders — OP-COURT (User Favorite)
+## 0. Latest Locked Design — `v5.1 Rev R` (`OP-COURT 01` + Wing Angle Sensors + Soft Orange Corner Loops)
+
+### Real-World Court Photo (`OP-COURT 01 Rev R`)
+Matte chalk-white body, orange net-glide arch with thin white fiberglass rods, curved flexible white bows, and the new soft orange closed-loop 1.5-inch corner tips sweeping balls near a fence corner.
+
+![OP-COURT 01 Rev R Real Court Photo](images/op_court_01_rev_r_real.jpg)
+
+### Exact 3D CAD Renders (`v5.1 Rev R` — Dual-Pro PASS)
+
+| Front 3/4 CAD | Top-Down CAD | Side Profile CAD |
+| :---: | :---: | :---: |
+| ![Rev R Front 3/4 CAD](images/rev_r_cad_front34.png) | ![Rev R Top CAD](images/rev_r_cad_top.png) | ![Rev R Side CAD](images/rev_r_cad_side.png) |
+
+---
+
+## 1. Earlier Photorealistic Court Renders — OP-COURT 01 & 02
 
 ### OP-COURT 01 · Golden-Hour Action *(Exact `v5.1 Rev Q` CAD)*
 Matte chalk-white 3D-printed ASA + `10/20/30` ball-count gauge window + safety-orange net arch & handle.
