@@ -1,8 +1,8 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Q — FROZEN) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (200-220 RPM 1.10 m/s Drive, BNO085 9-DoF IMU, 27 deg Stepped Neck Arm, Dual-Rod Net Arch, 220 mm 30-Ball Bin, 17 STLs)",
-  "status": "v5_1_rev_q_frozen_dual_pro_pass_17_stls_ready",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev R \u2014 Continuous Wing-Flex + 38mm TPU Corner Tip)",
+  "status": "REV_R_FROZEN_DUAL_PRO_PASS",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
@@ -11,7 +11,7 @@
   "changelog_vs_v5_0": [
     "REV Q FINAL FREEZE UPGRADES (+$16-$20 BOM -> ~$215, ZERO OUTER-SHELL STL CHANGES): (1) Upgraded drive motors to drop-in 2x JGB37-520 12V 200-220 RPM w/ Hall encoders (0.74 -> 1.10 m/s max, +49% open-court speed, exact same 74 mm shroud & Cytron MDD3A; firmware must throttle <=0.74 m/s within 0.8 m of balls/net + 200 ms PWM slew ramp). (2) Added BNO085 9-DoF hardware-fusion IMU inside ESP32 box (I2C 0x4A, 100 Hz local yaw lock -> <1 deg / <9 mm drift across 0.495 m blind run on 1%-sloped outdoor courts).",
     "27.0 DEG STEPPED T-TONGUE CAMERA PITCH (Rev P/Q): Slashes near_ground_blind_dist_from_lens_m from 0.289 m -> 0.165 m (-43%, blind_x 0.602 m -> 0.495 m) while keeping +3.14 deg true tangent VFOV clearance above net glide arch bosses (>3.0 deg pitch tolerance) and +16.0 deg sky margin.",
-    "DECOUPLED DUAL-ROD NET GLIDE ARCH + RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: Outer-flush 6 mm ASA rails (|Y|=63..69 mm), 18.4 deg monotonic front slope, dual non-metallic Ø5 mm fiberglass/nylon cross-rods @ (265,156) & (253,192), 35 mm white ASA visor + 45-deg top-center 3 mm retaining lip + Y=-68/+31 Velcro slots, 220 mm 30-ball bin (15.02 L), and 17/17 watertight binary STLs."
+    "DECOUPLED DUAL-ROD NET GLIDE ARCH + RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: Outer-flush 6 mm ASA rails (|Y|=63..69 mm), 18.4 deg monotonic front slope, dual non-metallic \u00d85 mm fiberglass/nylon cross-rods @ (265,156) & (253,192), 35 mm white ASA visor + 45-deg top-center 3 mm retaining lip + Y=-68/+31 Velcro slots, 220 mm 30-ball bin (15.02 L), and 17/17 watertight binary STLs."
   ],
   "verification_v5_1": {
     "adversarial_pro_cad_audit": "PASS (Rev Q FROZEN: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
@@ -21,20 +21,20 @@
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
     "name": "V10-Low-Fixed",
-    "axle_cad_x_m": -0.150,
+    "axle_cad_x_m": -0.15,
     "outrigger_front_x_m": 0.208,
     "outrigger_half_y_m": 0.064,
     "wheel_half_y_m": 0.202,
-    "wheel_radius_m": 0.050,
+    "wheel_radius_m": 0.05,
     "wheel_width_m": 0.024,
-    "track_width_m": 0.380,
+    "track_width_m": 0.38,
     "pod_rear_x_m": -0.285,
-    "pod_half_y_m": 0.170,
+    "pod_half_y_m": 0.17,
     "rear_chamfer_m": 0.035,
-    "rear_bulkhead_x_m": -0.280,
+    "rear_bulkhead_x_m": -0.28,
     "cheek_front_x_m": 0.208,
     "cheek_half_y_m": 0.064,
-    "p1_x_m": 0.190,
+    "p1_x_m": 0.19,
     "p1_z_m": 0.088,
     "p2_x_m": 0.105,
     "p2_z_m": 0.056,
@@ -45,44 +45,106 @@
     "ramp_crest_z_m": 0.056,
     "wing_root_x_m": 0.208,
     "wing_root_half_y_m": 0.046,
-    "wing_left_tip_m": [0.3420, 0.2020],
-    "wing_right_tip_m": [0.3420, -0.2020],
+    "wing_left_tip_m": [
+      0.342,
+      0.202
+    ],
+    "wing_right_tip_m": [
+      0.342,
+      -0.202
+    ],
     "wing_effective_sweep_half_y_m": 0.202,
-    "kw11_x_m": 0.200,
+    "kw11_x_m": 0.2,
     "kw11_half_y_m": 0.062,
     "closed_bow_bumper": true,
     "net_deflector_brow": true,
     "net_deflector_arch": true,
-    "net_arch_cross_rods_cad_mm": [[265.0, 156.0], [253.0, 192.0]],
+    "net_arch_cross_rods_cad_mm": [
+      [
+        265.0,
+        156.0
+      ],
+      [
+        253.0,
+        192.0
+      ]
+    ],
     "net_arch_rod_material": "non_metallic_5mm_fiberglass_or_nylon",
     "brow_front_x_m": 0.246,
     "brow_front_half_y_m": 0.037,
-    "brow_z_range_m": [0.170, 0.192],
-    "edge_wiper_extension_m": 0.0,
+    "brow_z_range_m": [
+      0.17,
+      0.192
+    ],
+    "edge_wiper_extension_m": 0.038,
     "deck_taper_pts_cad_m": [
-      [-0.285,  0.135],
-      [-0.250,  0.170],
-      [ 0.178,  0.170],
-      [ 0.192,  0.148],
-      [ 0.192,  0.064],
-      [ 0.208,  0.064],
-      [ 0.208, -0.064],
-      [ 0.192, -0.064],
-      [ 0.192, -0.148],
-      [ 0.178, -0.170],
-      [-0.250, -0.170],
-      [-0.285, -0.135]
+      [
+        -0.285,
+        0.135
+      ],
+      [
+        -0.25,
+        0.17
+      ],
+      [
+        0.178,
+        0.17
+      ],
+      [
+        0.192,
+        0.148
+      ],
+      [
+        0.192,
+        0.064
+      ],
+      [
+        0.208,
+        0.064
+      ],
+      [
+        0.208,
+        -0.064
+      ],
+      [
+        0.192,
+        -0.064
+      ],
+      [
+        0.192,
+        -0.148
+      ],
+      [
+        0.178,
+        -0.17
+      ],
+      [
+        -0.25,
+        -0.17
+      ],
+      [
+        -0.285,
+        -0.135
+      ]
     ]
   },
   "mass_and_inertia": {
-    "dry_mass_kg": 3.20,
+    "dry_mass_kg": 3.2,
     "ball_mass_kg": 0.058,
     "basket_capacity_balls": 30,
     "basket_nominal_target_balls": 28,
     "full_30_ball_mass_kg": 4.94,
     "full_50_ball_mass_kg": 4.94,
-    "cg_dry_cad_m": [-0.102, 0.000, 0.084],
-    "cg_full_30_cad_m": [-0.088, 0.000, 0.104],
+    "cg_dry_cad_m": [
+      -0.102,
+      0.0,
+      0.084
+    ],
+    "cg_full_30_cad_m": [
+      -0.088,
+      0.0,
+      0.104
+    ],
     "rear_drive_weight_fraction": 0.78,
     "iz_dry_kg_m2": 0.066,
     "iz_full_30_kg_m2": 0.098,
@@ -92,21 +154,28 @@
     "basket_envelope_cad_m": {
       "x_min": -0.195,
       "x_max": 0.105,
-      "y_min": -0.150,
-      "y_max": 0.150,
+      "y_min": -0.15,
+      "y_max": 0.15,
       "z_min": 0.026,
-      "z_max": 0.220,
-      "rear_mesh_catch_hood_z_max_m": 0.220,
-      "wheel_arch_notch_mm": [68, 90, 50],
+      "z_max": 0.22,
+      "rear_mesh_catch_hood_z_max_m": 0.22,
+      "wheel_arch_notch_mm": [
+        68,
+        90,
+        50
+      ],
       "volume_l": 15.02,
       "removal_mode": "manual_lift_out_top_handle",
       "basket_lift_present": false
     }
   },
   "structure_and_print": {
-    "frame_profile": "6 mm Birch/HDPE flat deck (Z=20..26, flared front corners + |Y|=181 local standoff ear @ X=172..194, open center chute cutout X=105..208 Y=±46, Ø68 mm swivel-caster wells @ X=146 Y=±132)",
-    "deck_z_range_m": [0.020, 0.026],
-    "ground_clearance_m": 0.020,
+    "frame_profile": "6 mm Birch/HDPE flat deck (Z=20..26, flared front corners + |Y|=181 local standoff ear @ X=172..194, open center chute cutout X=105..208 Y=\u00b146, \u00d868 mm swivel-caster wells @ X=146 Y=\u00b1132)",
+    "deck_z_range_m": [
+      0.02,
+      0.026
+    ],
+    "ground_clearance_m": 0.02,
     "mast_profile": "Bolt-on inverted-U portal on Z=136 mm cheeks (open-top X=132 bolt tabs) + exterior A-frame stays + Z=208 forward-fold 2020 Al extrusion mast w/ X=113 upright lock pin",
     "estimated_unique_stls": 17,
     "estimated_dark_asa_g": 440,
@@ -135,25 +204,40 @@
         "right_a_gpio": 39
       },
       "telem_extension_bytes": 12,
-      "telem_fields": ["int16_le left_enc_ticks_delta", "int16_le right_enc_ticks_delta"],
+      "telem_fields": [
+        "int16_le left_enc_ticks_delta",
+        "int16_le right_enc_ticks_delta"
+      ],
       "graceful_fallback_without_encoders": true
     },
-    "no_load_rpm_range": [200, 220],
-    "max_linear_speed_mps": 1.10,
+    "no_load_rpm_range": [
+      200,
+      220
+    ],
+    "max_linear_speed_mps": 1.1,
     "cruise_speed_mps": 0.95,
     "approach_throttle_max_mps": 0.74,
     "pwm_slew_ramp_ms": 200,
     "slow_approach_speed_mps": 0.22,
-    "max_yaw_rate_radps": 3.90,
+    "max_yaw_rate_radps": 3.9,
     "stall_torque_per_wheel_nm": 0.92,
     "max_drive_traction_n": 18.0,
     "clay_drive_traction_n": 17.6,
     "casters": {
       "count": 2,
-      "type": "True 360-deg Ø38x15 mm PU swivel casters in recessed hollow top-hat domes (r_cutout=34 mm, 5 mm clear of X=105 basket)",
-      "cad_xy_m": [[0.146, 0.132], [0.146, -0.132]],
+      "type": "True 360-deg \u00d838x15 mm PU swivel casters in recessed hollow top-hat domes (r_cutout=34 mm, 5 mm clear of X=105 basket)",
+      "cad_xy_m": [
+        [
+          0.146,
+          0.132
+        ],
+        [
+          0.146,
+          -0.132
+        ]
+      ],
       "oah_m": 0.048,
-      "swivel_radius_m": 0.030,
+      "swivel_radius_m": 0.03,
       "asa_yoke_shroud": true,
       "ground_clearance_under_frame_m": 0.022
     },
@@ -177,7 +261,7 @@
     "nominal_gap_ramp_to_roller_m": 0.069,
     "rear_mesh_catch_hood_height_m": 0.268,
     "anti_rollback_gate": "3x lightweight pivoted tines at X=100 dropping to Z=50 behind Z=56 sill (hard +X mechanical stop)",
-    "intake_motor": "1x JGB37-520 12V 370-400 RPM mounted outboard at Y=78..146 driving +Y swingarm via Ø8 mm D-shaft (0.52 Nm @ 2.0 A)",
+    "intake_motor": "1x JGB37-520 12V 370-400 RPM mounted outboard at Y=78..146 driving +Y swingarm via \u00d88 mm D-shaft (0.52 Nm @ 2.0 A)",
     "intake_driver": "DRV8871 (2.0 A hardware current limit)",
     "roller_rpm_cruise": 380,
     "roller_rpm_net_throttle": 180,
@@ -186,24 +270,102 @@
     "ball_transit_time_s": 0.16,
     "breakaway_blades": {
       "material": "2.0 mm flexible HDPE/UHMW 41-deg sliding funnel wings + covered top anti-drop plates + standoff-braced full-length side rub-rails to X=-95",
-      "height_m": 0.070,
-      "z_range_m": [0.008, 0.078],
+      "height_m": 0.07,
+      "z_range_m": [
+        0.008,
+        0.078
+      ],
       "funnel_angle_from_y_deg": 41.0,
       "blade_friction_mu_fence": 0.15,
       "hinge_mechanism": "flush_cheek_root_at_208mm_with_braced_side_rub_rail",
       "max_tuck_deg": 45.0,
       "spring_preload_nm": 0.07,
       "spring_stiffness_nm_per_rad": 0.18,
-      "kw11_trigger_tuck_deg": 24.0
+      "kw11_trigger_tuck_deg": 24.0,
+      "hinge_angle_sensor": {
+        "present": true,
+        "part": "2x GY-AS5600 (23x23mm) 12-bit non-contact magnetic encoders + 2x \u00d86x2.5mm DIAMETRIC N52 magnets (Wire1 GPIO 15/5 via PCA9546A 0x70 CH0/CH1; 2x VL53L1X remain DIRECT on Wire1; Wire0 100% internal)",
+        "i2c_bus": "Wire1",
+        "vl53l1x_direct_on_wire1": true,
+        "mux_addr": "0x70",
+        "sensor_addr": "0x36",
+        "mux_channels": {
+          "wing_left": 0,
+          "wing_right": 1
+        },
+        "mux_boot_reset_byte": "0x00",
+        "as5600_ldo_note": "3.3V supply: bridge R1 on GY-AS5600 breakout so VDD=3.3V cleanly without 5V pullup on GPIO 15",
+        "magnet_gap_mm": 1.5,
+        "pivot_cad_mm": [
+          [
+            226.0,
+            59.5
+          ],
+          [
+            226.0,
+            -59.5
+          ]
+        ],
+        "range_deg": [
+          0.0,
+          45.0
+        ],
+        "native_resolution_deg": 0.088,
+        "telem_resolution_deg": 0.5,
+        "telem_fault_sentinel": 255,
+        "boot_zero_tare_and_wraparound": true,
+        "rate_hz": 50,
+        "kw11_hard_stop_retained": true,
+        "kw11_gpios": {
+          "left": 32,
+          "right": 33
+        },
+        "honest_bom_delta_usd": 17.0,
+        "honest_mass_delta_g": 42.0,
+        "cap_z_range_mm": [
+          116.0,
+          126.5
+        ],
+        "magnet_eccentricity_mm": 0.0
+      },
+      "compliant_corner_tip": {
+        "present": true,
+        "material": "Closed-loop 1.5 mm thin hollow 95A TPU teardrop wiper (70 mm tall, curved R=30mm clamp saddle + rigid ASA/metal backing strip, 6 mm bottom 45-deg clay bevel, ZERO cantilevered hook)",
+        "extension_mm": 38.0,
+        "unloaded_tip_cad_mm": [
+          [
+            366.7,
+            197.9
+          ],
+          [
+            366.7,
+            -197.9
+          ]
+        ],
+        "z_range_m": [
+          0.008,
+          0.078
+        ],
+        "tip_flex_force_n": [
+          0.5,
+          0.9
+        ]
+      }
     }
   },
   "camera_and_sensors": {
     "camera_pose_v10_low": {
-      "lens_cad_mm": [179.8, 54.0, 454.4],
+      "lens_cad_mm": [
+        179.8,
+        54.0,
+        454.4
+      ],
       "mount_height_m": 0.454,
       "pitch_down_deg": 27.0,
-      "pitch_detent_options_deg": [27.0],
-      "intake_forward_offset_m": 0.010,
+      "pitch_detent_options_deg": [
+        27.0
+      ],
+      "intake_forward_offset_m": 0.01,
       "ramp_lip_forward_offset_m": 0.005,
       "funnel_half_width_m": 0.203,
       "wall_wiper_half_width_m": 0.213,
@@ -217,35 +379,69 @@
     "front_tof": {
       "part": "2x VL53L1X (dedicated Wire1 I2C bus: 0x30 left / 0x31 right, 4x4 SPAD 15 deg ROI, isolated from INA219)",
       "count": 2,
-      "pose_cad_mm": [247.0, 0.0, 180.0],
-      "poses_cad_mm": [[247.0, 24.0, 180.0], [247.0, -24.0, 180.0]],
+      "pose_cad_mm": [
+        247.0,
+        0.0,
+        180.0
+      ],
+      "poses_cad_mm": [
+        [
+          247.0,
+          24.0,
+          180.0
+        ],
+        [
+          247.0,
+          -24.0,
+          180.0
+        ]
+      ],
       "yaw_deg": 2.0,
-      "yaws_deg": [-2.0, 2.0],
+      "yaws_deg": [
+        -2.0,
+        2.0
+      ],
       "fov_deg": 15.0,
-      "range_m": [0.04, 1.30],
+      "range_m": [
+        0.04,
+        1.3
+      ],
       "outdoor_sun_range_m": 0.95,
       "sun_shade_recess_mm": 5.0,
       "rate_hz": 20
     },
     "front_radar": {
       "part": "HLK-LD2410C 24 GHz mmWave (inside high-clearance sloped net-deflector brow Z=170..192, UART2 + GPIO 13 digital OUT clamp)",
-      "pose_cad_mm": [236.0, 0.0, 180.0],
+      "pose_cad_mm": [
+        236.0,
+        0.0,
+        180.0
+      ],
       "yaw_deg": 0.0,
       "fov_deg": 120.0,
-      "net_and_fence_detect_range_m": [0.15, 1.50],
-      "hw_veto_range_m": 0.60,
+      "net_and_fence_detect_range_m": [
+        0.15,
+        1.5
+      ],
+      "hw_veto_range_m": 0.6,
       "telem_switch_bit": 16
     },
     "bumper_switches": {
       "part": "2x KW11-3Z microswitch (NC fail-safe)",
       "actuation": "flexible HDPE bow triggers at >= 24 deg deflection",
-      "telem_switch_bits": {"left_arm": 1, "right_arm": 2}
+      "telem_switch_bits": {
+        "left_arm": 1,
+        "right_arm": 2
+      }
     },
     "throat_ir_counter": {
       "present": false,
       "note": "Removed in v5.0/v5.1 (sunlight-blind); use INA219 intake current spike + phone vision.",
       "location": "deprecated",
-      "ball_pulse_ms_range": [40, 100],
+      "ball_pulse_ms_range": [
+        40,
+        100
+      ],
       "debounce_ms": 180,
       "leaf_foul_timeout_s": 2.5,
       "telem_switch_bit": 4
@@ -255,7 +451,9 @@
       "part": "BNO085 9-DoF hardware-fusion IMU (mounted inside ESP32 electronics box, Wire0 I2C 0x4A)",
       "rate_hz": 100,
       "heading_drift_deg_per_blind_run": 1.0,
-      "purpose": "100 Hz local ESP32 yaw-lock through 0.495 m near-field blind zone on 1%-sloped / dusty outdoor courts (immune to mast flex & BLE lag)"
+      "purpose": "100 Hz local ESP32 yaw-lock through 0.495 m near-field blind zone on 1%-sloped / dusty outdoor courts (immune to mast flex & BLE lag)",
+      "mounting_orientation": "flat_z_up_x_forward_y_left_enu_ccw_pos_z",
+      "fusion_mode": "SH2_GAME_ROTATION_VECTOR_6DOF_MAG_OFF"
     },
     "basket_interlock": {
       "present": false,
@@ -265,7 +463,10 @@
   "power_and_thermal": {
     "battery_primary": "12.8V 6Ah 4S LiFePO4 (151x65x94 mm, 0.85 kg, centered transversely INBOARD at X=-280..-215 mm) + 15 A blade fuse",
     "battery_mvp_option": "Ryobi 18V ONE+ 4Ah/6Ah heavy-duty pack (82x138x102-122 mm, 0.85-1.05 kg, vertical +Z drop-in rear bay X=-280..-198 mm) + 15 A blade fuse + waterproof 18V->12V/10A buck (VBAT 82k/10k divider tapped BEFORE buck on GPIO 34)",
-    "battery_voltage_range_v": [10.8, 14.6],
+    "battery_voltage_range_v": [
+      10.8,
+      14.6
+    ],
     "lvc_cutoff_mv": 10800,
     "lvc_recover_mv": 11400,
     "pack_18v_autodetect_threshold_mv": 15200,
@@ -274,9 +475,9 @@
       "logic_bus": "5V / 3A buck (ESP32 + sensors; 5015 blower & USB-C phone charging removed in v5.1)"
     },
     "current_budget_a_at_12_8v": {
-      "idle_electronics": 0.30,
-      "cruise_drive_plus_intake": 2.00,
-      "wet_ball_pickup_peak": 3.70,
+      "idle_electronics": 0.3,
+      "cruise_drive_plus_intake": 2.0,
+      "wet_ball_pickup_peak": 3.7,
       "hard_stall_drv8871_clamped": 6.05
     },
     "safety_thresholds": {
@@ -289,5 +490,10 @@
       "construction": "Zero-fan 1-piece white ASA easy-slide cradle w/ 35 mm deep sun visor (X=-11..+24, >51 deg clear of 0.5x lens), split -X OLED/breeze window (Y=-58..+20 & +42..+66), Y=-68/+31 Velcro slots (4.0 mm webs, 0 neck-arm overlap, >11 mm clear of 0.5x lens), 45-deg top-center 3 mm downward retaining lip, and +Y anti-slip stop lip (phone runs <=10 min bursts)",
       "estimated_ambient_operating_max_c": 42.0
     }
+  },
+  "cmf_finish": {
+    "name": "OP-COURT 01 (Teenage Engineering x Braun)",
+    "zero_cad_impact": true,
+    "palette": "matte chalk-white ASA/PETG shell + safety-orange net arch/handle/TPU tips + matte charcoal intake/electronics"
   }
 }

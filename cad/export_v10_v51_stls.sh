@@ -26,9 +26,11 @@ PARTS=(
   v51_rear_wheel_fender_x2
   v51_strap_standoff_x2
   v51_net_glide_arch_x2
+  v51_rev_r_wing_hinge_sensor_x2
+  v51_rev_r_tpu_corner_tip_x2
 )
 
-echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev E STLs from $SCAD -> $OUT_DIR ..."
+echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev R STLs from $SCAD -> $OUT_DIR ..."
 
 export_one() {
   local p="$1"

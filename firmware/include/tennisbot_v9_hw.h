@@ -100,6 +100,44 @@ constexpr float kV10MaxTicksPerSec = (kV10MaxLinearSpeedMps * 1000.0f) / kV10Enc
 constexpr uint8_t kV10ImuBno085Addr = 0x4A;    // BNO085 9-DoF IMU (Wire0 I2C, 100 Hz local yaw lock)
 constexpr uint8_t kTelemLenV32 = 12;
 
+// V10-Low-Fixed v5.1 Rev R: Continuous Wing-Flex Hinge Sensing (0-45 deg, Wire1 + PCA9546A)
+// Bus topology: 2x VL53L1X (0x30/0x31) sit DIRECTLY on Wire1 (zero mux latency/boot trap);
+// PCA9546A (0x70) on Wire1 isolates ONLY the 2x external AS5600 (0x36): CH0=Left, CH1=Right.
+// Reset mux register to 0x00 at boot; Wire0 (GPIO 23/4) stays 100% internal (INA219 + BNO085).
+constexpr uint8_t kV10WingMuxPca9546aAddr = 0x70;
+constexpr uint8_t kV10WingMuxChLeft = 0x01;        // PCA9546A CH0 bitmask
+constexpr uint8_t kV10WingMuxChRight = 0x02;       // PCA9546A CH1 bitmask
+constexpr uint8_t kV10WingAs5600Addr = 0x36;       // 12-bit non-contact magnetic rotary encoder (0.088 deg native)
+constexpr uint8_t kTelemLenRevR = 14;              // 12-byte v3.2 TELEM + uint8 wing_l_halfdeg + uint8 wing_r_halfdeg
+constexpr uint8_t kWingAngleFaultSentinel = 0xFF;  // Absent / I2C timeout / out-of-range sentinel
+constexpr uint8_t kWingAngleMaxHalfDeg = 120;      // 60.0 deg clamp in 0.5 deg steps
+
+/// Convert raw 12-bit AS5600 count (0..4095) into signed deflection degrees with
+/// boot zero-tare, 0/360-deg modular unwrapping, and L/R sign (+1 or -1).
+inline float as5600_raw_to_tuck_deg(uint16_t raw12, uint16_t zero_raw12, int8_t sign) {
+  int32_t delta = static_cast<int32_t>(raw12 & 0x0FFF) - static_cast<int32_t>(zero_raw12 & 0x0FFF);
+  if (delta > 2048) delta -= 4096;
+  if (delta < -2048) delta += 4096;
+  const float deg = (static_cast<float>(delta) * (360.0f / 4096.0f)) * (sign >= 0 ? 1.0f : -1.0f);
+  return deg < 0.0f ? 0.0f : deg;
+}
+
+/// Encode continuous wing deflection (degrees) to 1-byte BLE TELEM (0.5 deg/LSB; 0xFF = fault).
+inline uint8_t wing_deg_to_halfdeg(float deg, bool valid) {
+  if (!valid || !std::isfinite(deg)) return kWingAngleFaultSentinel;
+  if (deg <= 0.0f) return 0;
+  const int32_t steps = static_cast<int32_t>(std::lround(deg * 2.0f));
+  if (steps <= 0) return 0;
+  if (steps >= kWingAngleMaxHalfDeg) return kWingAngleMaxHalfDeg;
+  return static_cast<uint8_t>(steps);
+}
+
+/// Decode 1-byte BLE TELEM wing angle (0.5 deg/LSB) back to degrees (-1.0f on 0xFF fault).
+inline float halfdeg_to_wing_deg(uint8_t encoded) {
+  if (encoded == kWingAngleFaultSentinel || encoded > kWingAngleMaxHalfDeg) return -1.0f;
+  return static_cast<float>(encoded) * 0.5f;
+}
+
 // Wheel-stall virtual bumper thresholds (active ONLY once encoder feedback is confirmed)
 constexpr int8_t kEncStallMinCmdPct = 40;
 constexpr uint32_t kEncStallDwellMs = 350;

@@ -416,6 +416,27 @@ module curved_amortized_straps() {
       translate([92, sgn * 164, DECK_Z1]) rounded_box(12, 14, 6, 2);
       translate([95, sgn * 169.5, DECK_Z1]) rounded_box(10, 4, 24, 1.5);
     }
+
+    // Rev R4: Full C-yoke non-contact AS5600 hinge @ (226, ±59.5, Z=6..126.5) — 0.00 mm bolt match, Z=116 cap clears Z<=113 swingarm!
+    color([0.15, 0.17, 0.21]) {
+      translate([218, sgn * 59.5,   6.0]) rounded_box(24, 15, 6.0, 2);           // Lower yoke ear @ Z=6..12 (M4 hex nut trap!)
+      translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);// Rotating barrel (Z=12.5..114.5, M4 stops @ Z=100)
+      translate([226, sgn * 59.5, 116.0]) rounded_box(28, 28, 10.5, 2);          // 24x24 GY-AS5600 cap (Z=116.0..126.5, exact 1.5 mm gap!)
+    }
+    color([0.85, 0.28, 0.10]) {
+      translate([226, sgn * 59.5, 112.0]) cylinder(h = 2.5, r = 3.0, $fn = 20);  // Ø6x2.5 mm DIAMETRIC N52 magnet (Z=112.0..114.5)
+      // Rev R4: Exact +38 mm closed-loop 1.5 mm thin 95A TPU corner-wiper teardrop (0.5-0.9 N flex, ZERO cantilevered hook!)
+      difference() {
+        hull() {
+          translate([338.0, sgn * 173.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+          translate([366.7, sgn * 197.9, 8]) cylinder(h = 70, r = 5.0, $fn = 20); // Exact 38.0 mm along 41-deg tangent!
+        }
+        hull() {
+          translate([338.0, sgn * 173.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+          translate([366.7, sgn * 197.9, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+        }
+      }
+    }
   }
   rear_wheel_side_guards();
 }
@@ -574,6 +595,9 @@ module stl_cheek() {
     // Open-access top M4 self-tapping pilot holes (Ø3.3 mm) for mast portal tab (X=132) & brow post tab (X=173)!
     translate([132, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
     translate([173, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
+    // Rev R4: 2x M4 side-mount pilot holes (Ø3.3 mm) for C-yoke hinge tabs at (202, Z=30) & (202, Z=122) — clear of swingarm!
+    translate([202,  30, CHEEK_OUTY - CHUTE_HY - 10]) cylinder(h = 12, r = 1.65, $fn = 16);
+    translate([202, 122, CHEEK_OUTY - CHUTE_HY - 10]) cylinder(h = 12, r = 1.65, $fn = 16);
   }
 }
 
@@ -950,20 +974,152 @@ module stl_strap_standoff_set() {
         // 2x UNROTATED vertical M4 deck bolt holes @ y=4 (|Y|=174 -> 7.0 mm from |Y|=181 deck ear edge!)
         translate([ 4, 4, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
         translate([14, 4, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-        // 2x M4 strap-mounting holes through transverse flanges (y=21..29, nut-accessible from back!)
-        translate([ 8, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
-        translate([ 8, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+        // 2x M4 sliding tail-guide slots (12 mm travel along X so front hinge rotates 0->45 deg w/ ZERO S-buckling!)
+        hull() {
+          translate([ 5, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+          translate([15, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+        }
+        hull() {
+          translate([ 5, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+          translate([15, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+        }
       }
-  // Part B: Rear closed-tail L-bracket strictly 12 mm wide in X (X=86..98 -> 3.0 mm clear of X=101..113 mast pad!)
+  // Part B: Rear closed-tail L-bracket strictly 18 mm wide in X (2.8 mm solid side walls outside 12.4 mm sliding slot!)
   translate([62, 12, 0])
   difference() {
     union() {
-      rounded_box(12, 22, 6, 2);
-      translate([-5, 7, 0]) cube([10, 4, 24]);
+      rounded_box(18, 22, 6, 2);
+      translate([-9, 7, 0]) cube([18, 4, 24]);
     }
     translate([0, -7, -1]) cylinder(h = 8, r = 2.2, $fn = 16); // 2x M4 deck holes along Y (8 mm pitch!)
     translate([0,  1, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-    translate([0,  9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+    // Slotted rear tail guide (12.4 mm total X cutout inside 18 mm wall -> 2.8 mm solid walls, ZERO split!)
+    hull() {
+      translate([-4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+      translate([ 4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+    }
+  }
+}
+
+module stl_rev_r_wing_hinge_sensor() {
+  // Rev R4 (0.00 mm A1/A2 Bolt Match, 0.00 mm Magnet Eccentricity, 1.5 mm Gap, Flush |Y|=64 Tabs, Support-Free):
+  // World pivot = (226.0, ±59.5). Spine back sits flush at X=208.0 cheek front (X_stl=0..6 -> X_world=208..214).
+  // Part A1 top sits at Z_world=116.0 (Y_stl=110) -> exact 1.5 mm air gap above Z=114.5 magnet top!
+  //
+  // PART A1 (X=-12..25, Y=0..122, Z=0..15): Stationary C-yoke spine + lower M4 hex-nut ear + upper radial bearing collar
+  //   - Printed OUTER-FACE-DOWN (Z_stl=0..3 = |Y|=67..64 cheek tabs FLAT ON BED -> 100% support-free, ZERO overhangs!)
+  //   - Mirror Part A1 in slicer for -Y side (Part B barrels are already L+R mirrored on bed).
+  //   - Matching Ø3.3 mm M4 pilot holes drilled in stl_cheek() at (202, 30) and (202, 122).
+  translate([0, 0, 15]) mirror([0, 0, 1])
+  difference() {
+    union() {
+      cube([6, 110, 15]);                                    // Spine flush on X=208 cheek front (y=0..110 -> Z_world=6..116)
+      cube([25,  6, 15]);                                    // Lower yoke ear (Z_world=6..12, captures bottom M4 pivot!)
+      translate([12, 12, 13]) cube([4, 6, 2]);               // 45-deg stop lug (2.0 mm clear of r=5.0 barrel, flips flat Z_stl=0..2!)
+      translate([0, 98, 0]) cube([25, 6, 15]);               // Upper radial bearing collar (Z_world=104..110)
+      // Cheek-side clamp tabs strictly at Z_world_outer (flips to Z_stl=0..3 FLAT ON BED!)
+      translate([-12,  18, 12]) cube([12, 12, 3]);           // Lower tab @ X=196..208, Z_world=24..36 (below swingarm!)
+      translate([  0, 110, 12]) cube([ 4, 12, 3]);           // Upper bridge X=208..212 (stops cleanly behind Part A2 X=212 body!)
+      translate([-12, 110, 12]) cube([12, 12, 3]);           // Upper tab @ X=196..208, Z_world=116..128 (3 mm above swingarm!)
+    }
+    // Pivot axis @ (x=18, z=7.5) -> world (226.0, ±59.5):
+    translate([18, -1, 7.5]) rotate([-90, 0, 0]) cylinder(h = 9, r = 2.15, $fn = 20);  // Lower M4 bolt bore
+    translate([18, -0.5, 7.5]) rotate([-90, 0, 0]) cylinder(h = 3.8, r = 4.05, $fn = 6); // Real M4 hex nut trap!
+    translate([18, 97, 7.5]) rotate([-90, 0, 0]) cylinder(h = 8, r = 5.25, $fn = 24);  // Upper Ø10.5 mm radial bearing collar!
+    // 2x M4 cheek side-bolt holes at x=-6 (X_world=202), y=24 (Z_world=30) & y=116 (Z_world=122) — 0.00 mm match to stl_cheek()!
+    translate([-6,  24, 11]) cylinder(h = 6, r = 2.2, $fn = 16);
+    translate([-6, 116, 11]) cylinder(h = 6, r = 2.2, $fn = 16);
+    // 2x M3 cap-mounting pilot holes at top of spine: x=2 (X_world=210), z=2.5 & 8.5 (|Y|=54.5 & 60.5) — 0.00 mm match to Part A2!
+    translate([2, 101, 2.5]) rotate([-90, 0, 0]) cylinder(h = 10, r = 1.5, $fn = 16);
+    translate([2, 101, 8.5]) rotate([-90, 0, 0]) cylinder(h = 10, r = 1.5, $fn = 16);
+  }
+
+  // PART A2 (X=42..70, Y=0..28, Z=0..10.5): Separate Bolt-On GY-AS5600 Cap (printed OPEN-TOP upright -> ZERO bridges!)
+  //   - Pocket center (14, 14) aligns to pivot (226.0, ±59.5) -> body spans X_world=212..240 (4.0 mm clear of X=208 cheek!).
+  //   - Rear flange X_A2=-4..0, Y_A2=6..17.5 spans X_world=208..212, |Y|=51.5..63.0 (1.0 mm clear of |Y|=64..67 Part A1 bridge!).
+  //   - M3 holes @ (-2, 9.0) & (-2, 15.0) = X_world=210, |Y|=54.5 & 60.5 (0.00 mm match, 3.5 mm clear of |Y|=64 for M3 cap head!).
+  //   - Wire exit notch faces OUTBOARD (+Y wall) into open air above Z<=113 swingarm!
+  translate([42, 0, 0])
+  difference() {
+    union() {
+      cube([28, 28, 10.5]);                                  // 28x28x10.5 mm cap (open top at Z_stl=10.5!)
+      translate([-4, 6, 0]) cube([6, 11.5, 4.0]);            // Rear M3 flange strictly |Y|=51.5..63.0 (1.0 mm clear of bridge!)
+    }
+    translate([2, 2, 1.0]) cube([24, 24, 10.5]);             // 24.0x24.0 mm pocket for standard GY-AS5600 (1.0 mm floor!)
+    translate([11, 25, 3.0]) cube([6, 5, 8.5]);              // 6 mm OUTBOARD I2C 4-wire exit notch (clears cheek!)
+    translate([-2,  9.0, -1]) cylinder(h = 6, r = 1.7, $fn = 16); // M3 bolt #1 (0.00 mm match to Part A1!)
+    translate([-2, 15.0, -1]) cylinder(h = 6, r = 1.7, $fn = 16); // M3 bolt #2 (0.00 mm match to Part A1!)
+  }
+
+  // PART B (X=80..146, Y=0..102, Z=0..10): Mirrored Left (+Y) & Right (-Y) Rotating Barrels — BOTH 100% FLAT AT Z_stl=0!
+  for (side = [0, 1]) {
+    translate([80 + side * 36, 0, 0])
+    difference() {
+      union() {
+        translate([15, 0, 5]) rotate([-90, 0, 0]) cylinder(h = 102, r = 5.0, $fn = 24); // Ø10x102 mm barrel (Z_world=12.5..114.5)
+        // Wing clamp tab mirrored in-plane (+/-X) at Z_stl=0..4.5 -> 100% FLAT ON BED on both Left & Right!
+        translate([side == 0 ? 15 : -5, 4, 0]) cube([20, 74, 4.5]);
+      }
+      // Lower M4 pivot bore stops at y=88 (12 mm below top N52 magnet -> ZERO ferrous distortion!)
+      translate([15, -1, 5]) rotate([-90, 0, 0]) cylinder(h = 89, r = 2.15, $fn = 20);
+      // Top Ø6.2x2.7 mm press-fit pocket for Ø6x2.5 mm DIAMETRIC N52 magnet (y=99.3..102.0)
+      translate([15, 99.3, 5]) rotate([-90, 0, 0]) cylinder(h = 3.5, r = 3.1, $fn = 24);
+      // 2x M3 clamp bolts for 2.0 mm HDPE wing root
+      translate([side == 0 ? 28 : 2, 20, -1]) cylinder(h = 7, r = 1.7, $fn = 16);
+      translate([side == 0 ? 28 : 2, 60, -1]) cylinder(h = 7, r = 1.7, $fn = 16);
+    }
+  }
+}
+
+module stl_rev_r_tpu_corner_tip() {
+  // Rev R3 (Exact R=30 Centered Arc, Full 2.1 mm Walls, Exact +38 mm Closed-Loop 1.5 mm Hollow Teardrop, Upward Bevel):
+  // - R=30 arc centered at (11, -23) inside X=0..22, Y=0..13 -> BOTH 2.1 mm clamp walls stay 100% intact across all 22 mm!
+  // - M3 clamp holes at x=11, y=7 pass dead-center through both saddle walls and the 2.2 mm curved HDPE slot!
+  // - Hollow closed-loop 1.5 mm wall teardrop extends exact +38 mm (X=20..58) -> ~0.5-0.9 N flex, ZERO cantilevered hook!
+  // - Bottom 6 mm 45-deg upward front ramp bevel (X_bot < X_top) glides OVER clay tape nails!
+  // Part 1: Closed-loop 1.5 mm 95A TPU teardrop wiper (print upright in 95A TPU, zmin=0.00)
+  difference() {
+    union() {
+      // Exact curved R=30 mm root saddle centered at (11, -23) -> full walls from x=0 to x=22!
+      intersection() {
+        translate([11, -23, 0]) difference() {
+          cylinder(h = 70, r = 33.2, $fn = 72);
+          translate([0, 0, -1]) cylinder(h = 72, r = 26.8, $fn = 72);
+        }
+        cube([22, 13, 70]);
+      }
+      // Hollow closed-loop 1.5 mm thin flexible teardrop extending exact +38 mm (x=20..58, R=5 mm smooth nose)
+      difference() {
+        hull() {
+          translate([20, 6.0, 0]) cylinder(h = 70, r = 6.5, $fn = 24);
+          translate([58, 6.0, 0]) cylinder(h = 70, r = 5.0, $fn = 24);
+        }
+        hull() {
+          translate([20, 6.0, -1]) cylinder(h = 72, r = 5.0, $fn = 24);
+          translate([58, 6.0, -1]) cylinder(h = 72, r = 3.5, $fn = 24);
+        }
+      }
+    }
+    // Exact curved R=30 mm x 2.2 mm slot centered at (11, -23) (0.0 mm chord mismatch, stops cleanly at x=21!)
+    intersection() {
+      translate([11, -23, -1]) difference() {
+        cylinder(h = 72, r = 31.1, $fn = 72);
+        cylinder(h = 72, r = 28.9, $fn = 72);
+      }
+      translate([-1, 0, -1]) cube([22, 13, 72]);
+    }
+    // 2x M3 through-holes at x=11 (arc center -> dead-center through both 2.1 mm walls & slot!)
+    translate([11, 7.0, 16]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);
+    translate([11, 7.0, 54]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);
+    // Proper bottom 6 mm 45-deg upward front ramp bevel (clips Z=0 nose backward so X_bot < X_top -> ramps OVER tape nails!)
+    translate([57, -2, 0]) rotate([0, 45, 0]) cube([10, 18, 10]);
+  }
+  // Part 2 (X=72..82): Rigid 2.5 mm ASA/metal backing clamp strip (38 mm M3 pitch matching Z=16 & Z=54!)
+  translate([72, 0, 0])
+  difference() {
+    cube([10, 58, 2.5]);
+    translate([5, 10, -1]) cylinder(h = 5, r = 1.7, $fn = 16);
+    translate([5, 48, -1]) cylinder(h = 5, r = 1.7, $fn = 16);
   }
 }
 
@@ -1012,6 +1168,10 @@ if (PART == "folded_assembly") {
   stl_strap_standoff_set();
 } else if (PART == "v51_net_glide_arch_x2") {
   stl_net_glide_arch();
+} else if (PART == "v51_rev_r_wing_hinge_sensor_x2") {
+  stl_rev_r_wing_hinge_sensor();
+} else if (PART == "v51_rev_r_tpu_corner_tip_x2") {
+  stl_rev_r_tpu_corner_tip();
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
