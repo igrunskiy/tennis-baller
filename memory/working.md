@@ -1,6 +1,6 @@
 # Working Memory — TennisBot Hardware Thread
 
-- **Last Updated:** `2026-12-17 00:39 UTC`
+- **Last Updated:** `2026-12-17 13:15 UTC`
 - **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (Rev Q — FROZEN, Dual-Pro PASS)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** Dual Max-Paranoia Pro Review: `adversarial-pro-reviewer` = **PASS**, `first-principles-product-reviewer` = **PASS**, **Unanimous Freeze** (`0` P0/P1 blockers, `17/17` watertight binary flat-on-bed STLs); `tools/sync_spec.py --check`: **PASS**; Dart `22/22`: **PASS**; Python `19/19`: **PASS**.
   - **What's New in `v5.1` Rev Q (Final Negotiated Upgrades — `+$16–$20` -> `~$215` BOM, `0` Outer-Shell STL Changes):**
@@ -16,4 +16,6 @@
 - **Locked Industrial Design / CMF Spec (`OP-COURT 01` — Approved by User, Zero CAD/STL Changes):**
   - **Style:** Teenage Engineering × Braun field instrument (`docs/renders/images/op_court_01_real_action.jpg`, `op_court_01_real_closeup.jpg`, `sketch2_op_court_01.jpg`).
   - **Filament / Finish Split (on frozen `v5.1 Rev Q` STLs):** Warm matte chalk-white ASA/PETG (phone sun-hood, side bin panels, curved fender straps); safety-orange ASA/PETG (net-glide arch, bin carry handle, E-stop/trim accents); matte charcoal-grey ASA/PETG (intake housing, motor brackets, electronics box); stainless M3/M4 hex hardware + minimal `OP-COURT 01 // 30 BALLS` technical stencil (`+$22` CMF delta, `0` geometry/VFOV/net-snag changes).
+- **Incoming SW → HW Design Request (Round 22 — `Rev R` Wing Sub-Assembly Proposal, `2026-12-17`):**
+  - [`memory/handoffs/2026-12-17-software-to-hardware-r22-wing-flex-sensor-and-corner-tip.md`](./handoffs/2026-12-17-software-to-hardware-r22-wing-flex-sensor-and-corner-tip.md): `V6.7e` C++17 hits `28.33/30` (`min 25`, `0/60` snags/tips/bumps, `seq150 = 95.3–97.6%`) on 60 unseen Hard/Clay courts + `28.25/30` (`0/20` safety) on noisy `INA219` stress test; #1 remaining bottleneck is deep `90°` corners (`6.80–7.30/8`). Requests Hardware `Rev R` wing sub-assembly proposal: **(A)** non-contact continuous `0°–45°` L/R wing hinge-angle sensing (`≤ 1°`, `≥ 20 Hz`, `< 20 g`, `< $10`, no FSR strips; keep `2× KW11-3Z` failsafes), **(B)** `~30–45 mm` soft rubber/TPU corner-hook tip on rigid `2.0 mm` HDPE/UHMW wings (no net-mesh snag), and **(C)** ESP32 pin/bus, mechanical deflection curve, & `wing_l_deg`/`wing_r_deg` telemetry contract for `hardware_v10_low.json` + `core/include/tennisbot/protocol.hpp`. SW actively simulating corner gains now.
 
