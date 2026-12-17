@@ -1,6 +1,7 @@
-# Working Memory — TennisBot Hardware Thread
+# Working Memory — TennisBot Hardware & Software Shared Thread
 
-- **Last Updated:** `2026-12-17 13:18 UTC`
+- **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
+- **Last Updated:** `2026-12-17 13:30 UTC`
 - **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (Rev Q — FROZEN, Dual-Pro PASS)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** Dual Max-Paranoia Pro Review: `adversarial-pro-reviewer` = **PASS**, `first-principles-product-reviewer` = **PASS**, **Unanimous Freeze** (`0` P0/P1 blockers, `17/17` watertight binary flat-on-bed STLs); `tools/sync_spec.py --check`: **PASS**; Dart `22/22`: **PASS**; Python `19/19`: **PASS**.
   - **What's New in `v5.1` Rev Q (Final Negotiated Upgrades — `+$16–$20` -> `~$215` BOM, `0` Outer-Shell STL Changes):**
