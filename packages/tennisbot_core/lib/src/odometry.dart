@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'protocol.dart';
 
-/// Wheel encoder physical parameters synced to `protocol/hardware_v10_low.json` (v3.2).
+/// Wheel encoder physical parameters synced to `protocol/hardware_v10_low.json` (v5.1 Rev Q).
 class WheelOdometryConfig {
   final int ticksPerWheelRev;
   final double mmPerTick;
@@ -11,8 +11,8 @@ class WheelOdometryConfig {
   final double arTranslationWeight;
 
   const WheelOdometryConfig({
-    this.ticksPerWheelRev = 374,
-    this.mmPerTick = 0.84,
+    this.ticksPerWheelRev = 248,
+    this.mmPerTick = 1.27,
     this.trackWidthM = 0.380,
     this.gyroHeadingWeight = 0.85,
     this.arTranslationWeight = 0.45,

@@ -886,7 +886,7 @@ void main() {
     expect(!legacyDelta.valid && !odo.hasEncoderLock && odo.totalDistanceM == 0.0,
         'legacy 6B TELEM leaves WheelOdometryFusion inactive');
 
-    // Straight forward 1 full wheel rev (374 ticks * 0.84 mm = 0.31416 m) in 0.50 s
+    // Straight forward 1 full wheel rev (248 ticks * 1.27 mm = 0.31496 m) in 0.50 s
     final fwdDelta = odo.integrateTelem(
       const TelemPacket(
         vbatMv: 19300,
@@ -894,18 +894,18 @@ void main() {
         ballCount: 0,
         statusFlags: 0,
         seq: 8,
-        leftEncTicksDelta: 374,
-        rightEncTicksDelta: 374,
+        leftEncTicksDelta: 248,
+        rightEncTicksDelta: 248,
       ),
       dtS: 0.50,
     );
     expect(fwdDelta.valid && odo.hasEncoderLock, '12B TELEM locks encoder odometry');
-    expect((odo.pose.xM - 0.31416).abs() < 1e-4 && odo.pose.yM.abs() < 1e-6,
+    expect((odo.pose.xM - 0.31496).abs() < 1e-4 && odo.pose.yM.abs() < 1e-6,
         'straight 1-rev odometry x=${odo.pose.xM}');
-    expect((fwdDelta.speedMps - 0.62832).abs() < 1e-3,
-        'speedMps=${fwdDelta.speedMps} matches 0.628 m/s');
+    expect((fwdDelta.speedMps - 0.62992).abs() < 1e-3,
+        'speedMps=${fwdDelta.speedMps} matches 0.630 m/s');
 
-    // Pure CCW pivot: left -100 ticks, right +100 ticks -> ds == 0, dth = 200*0.00084/0.376 = +0.4468 rad
+    // Pure CCW pivot: left -100 ticks, right +100 ticks -> ds == 0, dth = 200*0.00127/0.380 = +0.6684 rad
     final pivDelta = odo.integrateTelem(
       const TelemPacket(
         vbatMv: 19300,
@@ -919,7 +919,7 @@ void main() {
       dtS: 0.25,
     );
     expect(pivDelta.linearDispM.abs() < 1e-9, 'pure pivot has zero linear disp');
-    expect((pivDelta.dThetaRad - (200 * 0.00084 / 0.380)).abs() < 1e-4,
+    expect((pivDelta.dThetaRad - (200 * 0.00127 / 0.380)).abs() < 1e-4,
         'pure pivot yaw=${pivDelta.dThetaRad}');
 
     // Gyro/ARKit yaw fusion overrides clay wheel-slip heading drift
@@ -931,8 +931,8 @@ void main() {
         ballCount: 0,
         statusFlags: 0,
         seq: 10,
-        leftEncTicksDelta: 100,
-        rightEncTicksDelta: 150, // clay slip suggests +0.1117 rad turn
+        leftEncTicksDelta: 66,
+        rightEncTicksDelta: 99, // same 42 mm clay slip suggests +0.1103 rad turn at 1.27 mm/tick
       ),
       dtS: 0.25,
       gyroDthRad: 0.0, // gyro proves robot drove straight

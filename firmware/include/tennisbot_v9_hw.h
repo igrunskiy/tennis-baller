@@ -85,17 +85,19 @@ inline uint8_t tof_mm_to_telem_cm(uint16_t dist_mm, bool valid) {
 }
 
 // -----------------------------------------------------------------------------
-// V10-Low-Fixed (JSON v3.2) Option A Built-In Hall Wheel Encoders (GPIO 36/39)
+// V10-Low-Fixed v5.1 Rev Q Option A Built-In Hall Wheel Encoders (GPIO 36/39)
 // -----------------------------------------------------------------------------
-// 2x JGB37-520 12V 135-150 RPM built-in rear AB Hall encoders wired in 2-pin
+// 2x JGB37-520 12V 200-220 RPM built-in rear AB Hall encoders wired in 2-pin
 // single-phase PCNT mode (3.3V VCC, external 10 kOhm pull-ups on input-only VP/VN).
+// Companion BNO085 9-DoF hardware-fusion IMU on Wire0 I2C 0x4A @ 100 Hz.
 constexpr int kPinEncLeftA = 36;   // ESP32 VP (input-only, external 10 kOhm pull-up)
 constexpr int kPinEncRightA = 39;  // ESP32 VN (input-only, external 10 kOhm pull-up)
-constexpr uint16_t kV10EncTicksPerWheelRev = 374;
-constexpr float kV10EncMmPerTick = 0.84f;      // pi * 100 mm / 374 ticks
+constexpr uint16_t kV10EncTicksPerWheelRev = 248;
+constexpr float kV10EncMmPerTick = 1.27f;      // pi * 100 mm / 248 ticks
 constexpr float kV10TrackWidthM = 0.380f;
-constexpr float kV10MaxLinearSpeedMps = 0.74f; // ~141 RPM on 100 mm wheels
+constexpr float kV10MaxLinearSpeedMps = 1.10f; // ~210 RPM on 100 mm wheels (throttle <=0.74 m/s near balls/net)
 constexpr float kV10MaxTicksPerSec = (kV10MaxLinearSpeedMps * 1000.0f) / kV10EncMmPerTick;
+constexpr uint8_t kV10ImuBno085Addr = 0x4A;    // BNO085 9-DoF IMU (Wire0 I2C, 100 Hz local yaw lock)
 constexpr uint8_t kTelemLenV32 = 12;
 
 // Wheel-stall virtual bumper thresholds (active ONLY once encoder feedback is confirmed)

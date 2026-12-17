@@ -204,12 +204,21 @@ def check_sync(spec: dict) -> list[str]:
             errors.append(f"settings_store.dart v10Low defaultPitchDownDeg out of sync ({v10_cp['pitch_down_deg']})")
         if f"this.nominalPitchDownDeg = {v10_cp['pitch_down_deg']}," not in set_txt:
             errors.append(f"settings_store.dart AppSettings nominalPitchDownDeg out of sync ({v10_cp['pitch_down_deg']})")
+        v10_enc = v10["drivetrain_and_mobility"]["wheel_encoders"]
+        v10_ticks = int(v10_enc["ticks_per_wheel_rev"])
+        v10_vmax = float(v10["drivetrain_and_mobility"]["max_linear_speed_mps"])
         if f"kV10BasketCapacity = {v10_cap};" not in v9_hw_txt:
             errors.append(f"tennisbot_v9_hw.h missing canonical kV10BasketCapacity = {v10_cap};")
         if f"kV10TrackWidthM = {v10_tw:.3f}f;" not in v9_hw_txt:
             errors.append(f"tennisbot_v9_hw.h missing canonical kV10TrackWidthM = {v10_tw:.3f}f;")
+        if f"kV10EncTicksPerWheelRev = {v10_ticks};" not in v9_hw_txt:
+            errors.append(f"tennisbot_v9_hw.h missing canonical kV10EncTicksPerWheelRev = {v10_ticks};")
+        if f"kV10MaxLinearSpeedMps = {v10_vmax:.2f}f;" not in v9_hw_txt:
+            errors.append(f"tennisbot_v9_hw.h missing canonical kV10MaxLinearSpeedMps = {v10_vmax:.2f}f;")
         if f"this.trackWidthM = {v10_tw:.3f}" not in odom_dart_txt:
             errors.append(f"odometry.dart missing canonical trackWidthM = {v10_tw:.3f}")
+        if f"this.ticksPerWheelRev = {v10_ticks}" not in odom_dart_txt:
+            errors.append(f"odometry.dart missing canonical ticksPerWheelRev = {v10_ticks}")
         if "kBasketCap = kV10BasketCapacity;" not in main_cpp_txt:
             errors.append("firmware/src/main.cpp must use kV10BasketCapacity for V10 builds")
         if f"HardwareProfile.v10Low => {v10_cap}," not in set_txt:
