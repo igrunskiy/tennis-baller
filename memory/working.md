@@ -13,6 +13,7 @@
 - **Synced to Software (`origin/main`, Round 20 `v5.1` Rev Q FROZEN + Full Rationale):**
   - `protocol/hardware_v10_low.json` (`v5.1 Rev Q`), `firmware/include/tennisbot_v9_hw.h` (`248` ticks / `1.27 mm` / `1.10 m/s` / `BNO085 0x4A`), `packages/tennisbot_core/lib/src/odometry.dart`, `packages/tennisbot_core/test/run_all.dart`, `tools/sync_spec.py`, `memory/handoffs/2026-12-16-hardware-v10-low-r20-v51-rev-q-200rpm-and-bno085-freeze.md`, `memory/working.md`.
 - **Shared Hardware ↔ Software Sync Protocol:** Background daemon `bash tools/watch_hardware_sync.sh` running continuously to wake on new Software commits.
-- **Memorized Industrial Design Preference (User Favorite):**
-  - **`#2 OP-COURT 01` (Teenage Engineering × Braun field instrument):** Warm chalk-white matte body + safety-orange accents + perforated tactile grip + clean geometric precision (`sketch2_op_court_01_1797476316976.jpg`). User explicitly asked to memorize this aesthetic and explore **full 3D shape/silhouette redesigns** (not just clip-on skins).
+- **Locked Industrial Design / CMF Spec (`OP-COURT 01` — Approved by User, Zero CAD/STL Changes):**
+  - **Style:** Teenage Engineering × Braun field instrument (`docs/renders/images/op_court_01_real_action.jpg`, `op_court_01_real_closeup.jpg`, `sketch2_op_court_01.jpg`).
+  - **Filament / Finish Split (on frozen `v5.1 Rev Q` STLs):** Warm matte chalk-white ASA/PETG (phone sun-hood, side bin panels, curved fender straps); safety-orange ASA/PETG (net-glide arch, bin carry handle, E-stop/trim accents); matte charcoal-grey ASA/PETG (intake housing, motor brackets, electronics box); stainless M3/M4 hex hardware + minimal `OP-COURT 01 // 30 BALLS` technical stencil (`+$22` CMF delta, `0` geometry/VFOV/net-snag changes).
 
