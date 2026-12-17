@@ -1,21 +1,21 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev P) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (27 deg Stepped Neck Arm, Decoupled Dual-Rod Net Glide Arch, Deep-Shade Cradle, 220 mm 30-Ball Bin, 17 STLs)",
-  "status": "v5_1_rev_p_dual_pro_cad_and_product_pass_17_stls_ready",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Q — FROZEN) — Dual-Pro-Audited Snag-Proof Hard-Court MVP (200-220 RPM 1.10 m/s Drive, BNO085 9-DoF IMU, 27 deg Stepped Neck Arm, Dual-Rod Net Arch, 220 mm 30-Ball Bin, 17 STLs)",
+  "status": "v5_1_rev_q_frozen_dual_pro_pass_17_stls_ready",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev P landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Q landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
   },
   "changelog_vs_v5_0": [
-    "27.0 DEG STEPPED T-TONGUE CAMERA PITCH (Rev P — Software Full-Court Request #1): Replaced 15 deg neck arm with 27.0 deg stepped T-tongue mount (lower 0 deg flat M5 tongue 9.7 mm below shelf + true 45 deg flare + upper Y=±18 outboard M4 self-tapping pilots, 0.00 mm assembly match). Slashes near_ground_blind_dist_from_lens_m from 0.289 m -> 0.165 m (-43%, blind_x 0.602 m -> 0.495 m) while keeping +3.14 deg true tangent VFOV clearance above net glide arch bosses (>3.0 deg pitch tolerance), +3.60 deg above cross-rods, and +16.0 deg sky margin.",
-    "DECOUPLED DUAL-ROD NET GLIDE ARCH (Rev M/P — Software Request #2): Outer-flush 6 mm ASA rails (|Y|=63..69 mm) bolted to brow post (188,158) & mast portal (118,179) — 100% decoupled from flexible HDPE bows. Monotonic 18.4 deg rearward front slope (265,156)->(253,192) + Z=197.5 brow-bypass plateau with DUAL non-metallic Ø5 mm fiberglass/nylon cross-rods @ (265,156) & (253,192) (37.9 mm span < 45 mm net mesh, r=5.0 mm inward blind pockets w/ 2.4 mm wall, 0 ToF/radar/camera occlusion).",
-    "DEEP-SHADE RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: 35 mm deep white ASA sun visor, split -X OLED/breeze window with Y=-68/+31 Velcro slots (4.0 mm webs, 0 neck-arm overlap, >11 mm clear of 0.5x lens), 45-deg top-center 3 mm downward retaining lip + flat-on-bed +Y stop lip for 27 deg tilt, sleeker 220 mm 30-ball bin (15.02 L net, locked at 30 balls), open-top X=132/173 cheek tabs, flush DIN 7991 M4 baffle countersinks, and 17/17 watertight STLs."
+    "REV Q FINAL FREEZE UPGRADES (+$16-$20 BOM -> ~$215, ZERO OUTER-SHELL STL CHANGES): (1) Upgraded drive motors to drop-in 2x JGB37-520 12V 200-220 RPM w/ Hall encoders (0.74 -> 1.10 m/s max, +49% open-court speed, exact same 74 mm shroud & Cytron MDD3A; firmware must throttle <=0.74 m/s within 0.8 m of balls/net + 200 ms PWM slew ramp). (2) Added BNO085 9-DoF hardware-fusion IMU inside ESP32 box (I2C 0x4A, 100 Hz local yaw lock -> <1 deg / <9 mm drift across 0.495 m blind run on 1%-sloped outdoor courts).",
+    "27.0 DEG STEPPED T-TONGUE CAMERA PITCH (Rev P/Q): Slashes near_ground_blind_dist_from_lens_m from 0.289 m -> 0.165 m (-43%, blind_x 0.602 m -> 0.495 m) while keeping +3.14 deg true tangent VFOV clearance above net glide arch bosses (>3.0 deg pitch tolerance) and +16.0 deg sky margin.",
+    "DECOUPLED DUAL-ROD NET GLIDE ARCH + RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: Outer-flush 6 mm ASA rails (|Y|=63..69 mm), 18.4 deg monotonic front slope, dual non-metallic Ø5 mm fiberglass/nylon cross-rods @ (265,156) & (253,192), 35 mm white ASA visor + 45-deg top-center 3 mm retaining lip + Y=-68/+31 Velcro slots, 220 mm 30-ball bin (15.02 L), and 17/17 watertight binary STLs."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev P: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
-    "first_principles_product_audit": "PASS (Rev P: 0 P0/P1 blockers, ready to print & test on court)",
+    "adversarial_pro_cad_audit": "PASS (Rev Q FROZEN: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
+    "first_principles_product_audit": "PASS (Rev Q FROZEN: 0 P0/P1 blockers, unanimous freeze for court build)",
     "stl_directory": "cad/stl_v10_v51/ (17 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
@@ -115,16 +115,16 @@
     "estimated_assembly_min": 45
   },
   "drivetrain_and_mobility": {
-    "drive_motors": "2x JGB37-520 12V 135-150 RPM DC gearmotor WITH built-in rear AB Hall encoder (axle X=-150 mm, outboard wheels Y=±178..±202 mm with 14 mm hub/bracket gap, full-coverage shrouds Y=±78..±168 mm enclosing motors+encoders)",
+    "drive_motors": "2x JGB37-520 12V 200-220 RPM DC gearmotor WITH built-in rear AB Hall encoder (drop-in 74 mm can in existing shrouds; firmware throttles <=0.74 m/s within 0.8 m of balls/net + 200 ms PWM slew ramp for Cytron MDD3A)",
     "motor_driver": "Cytron MDD3A (dual 3A continuous / 5A peak, native 12.8V LiFePO4 or regulated 12V MVP Ryobi 18V bus)",
     "wheel_encoders": {
       "present": true,
       "mode": "single_phase",
       "option_selected": "Option A (2-pin ESP32 PCNT, zero changes to existing 18 pins)",
       "motor_shaft_ppr": 11,
-      "gear_ratio_nominal": 64,
-      "ticks_per_wheel_rev": 374,
-      "resolution_mm_per_tick": 0.84,
+      "gear_ratio_nominal": 45,
+      "ticks_per_wheel_rev": 248,
+      "resolution_mm_per_tick": 1.27,
       "vcc_v": 3.3,
       "external_pullup_ohm": 10000,
       "pcnt_glitch_filter_us": 10,
@@ -138,12 +138,14 @@
       "telem_fields": ["int16_le left_enc_ticks_delta", "int16_le right_enc_ticks_delta"],
       "graceful_fallback_without_encoders": true
     },
-    "no_load_rpm_range": [135, 150],
-    "max_linear_speed_mps": 0.74,
-    "cruise_speed_mps": 0.59,
+    "no_load_rpm_range": [200, 220],
+    "max_linear_speed_mps": 1.10,
+    "cruise_speed_mps": 0.95,
+    "approach_throttle_max_mps": 0.74,
+    "pwm_slew_ramp_ms": 200,
     "slow_approach_speed_mps": 0.22,
     "max_yaw_rate_radps": 3.90,
-    "stall_torque_per_wheel_nm": 1.35,
+    "stall_torque_per_wheel_nm": 0.92,
     "max_drive_traction_n": 18.0,
     "clay_drive_traction_n": 17.6,
     "casters": {
@@ -247,6 +249,13 @@
       "debounce_ms": 180,
       "leaf_foul_timeout_s": 2.5,
       "telem_switch_bit": 4
+    },
+    "chassis_imu": {
+      "present": true,
+      "part": "BNO085 9-DoF hardware-fusion IMU (mounted inside ESP32 electronics box, Wire0 I2C 0x4A)",
+      "rate_hz": 100,
+      "heading_drift_deg_per_blind_run": 1.0,
+      "purpose": "100 Hz local ESP32 yaw-lock through 0.495 m near-field blind zone on 1%-sloped / dusty outdoor courts (immune to mast flex & BLE lag)"
     },
     "basket_interlock": {
       "present": false,
