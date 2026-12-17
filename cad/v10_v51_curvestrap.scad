@@ -365,6 +365,7 @@ module roller_at_origin() {
 }
 
 WING_FOLD = 0; // 0.0 = court-ready open curved bows, 1.0 = unclipped & folded flat alongside basket for trunk storage
+MAST_FOLD = 0; // 0.0 = upright 27-deg camera mast, 1.0 = pull orange lock pin & fold 90-deg flat for trunk storage
 
 // 7. Snag-Proof Flexible 2 mm HDPE Bows (R=30 mm Blunt Nose > 45/50 mm Mesh, Smooth Z=8->26 Tail Ramp,
 //    No Locking Diagonal/Net Rods, Mid Standoff @ (184,±174) 2.0 mm Clear of Motor Hood & 7 mm Inside Deck Ear)
@@ -1008,17 +1009,17 @@ module stl_strap_standoff_set() {
         // 2x UNROTATED vertical M4 deck bolt holes @ y=4 (|Y|=174 -> 7.0 mm from |Y|=181 deck ear edge!)
         translate([ 4, 4, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
         translate([14, 4, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-        // 2x M4 sliding tail-guide slots (12 mm travel along X so front hinge rotates 0->45 deg w/ ZERO S-buckling!)
+        // 2x Ø5 mm tool-free quick-release pull-pin sliding slots (10 mm travel along X: glide 0->45 deg + 2-sec trunk fold!)
         hull() {
-          translate([ 5, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
-          translate([15, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+          translate([ 5, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
+          translate([15, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
         }
         hull() {
-          translate([ 5, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
-          translate([15, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+          translate([ 5, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
+          translate([15, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
         }
       }
-  // Part B: Rear closed-tail L-bracket strictly 18 mm wide in X (2.8 mm solid side walls outside 12.4 mm sliding slot!)
+  // Part B: Rear closed-tail L-bracket strictly 18 mm wide in X (2.4 mm solid side walls outside Ø5 mm quick-release slot!)
   translate([62, 12, 0])
   difference() {
     union() {
@@ -1027,10 +1028,10 @@ module stl_strap_standoff_set() {
     }
     translate([0, -7, -1]) cylinder(h = 8, r = 2.2, $fn = 16); // 2x M4 deck holes along Y (8 mm pitch!)
     translate([0,  1, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-    // Slotted rear tail guide (12.4 mm total X cutout inside 18 mm wall -> 2.8 mm solid walls, ZERO split!)
+    // Tool-free Ø5 mm quick-release sliding tail slot (13.2 mm total X cutout inside 18 mm wall -> 2.4 mm solid walls!)
     hull() {
-      translate([-4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
-      translate([ 4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+      translate([-4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.6, center = true, $fn = 16);
+      translate([ 4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.6, center = true, $fn = 16);
     }
   }
 }
@@ -1216,6 +1217,6 @@ if (PART == "folded_assembly") {
   intake_static();
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   curved_amortized_straps();
-  arch_mast_and_phone(fold_angle = 0);
+  arch_mast_and_phone(fold_angle = 90 * MAST_FOLD);
   ref_balls();
 }
