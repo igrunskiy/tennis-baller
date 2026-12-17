@@ -1,0 +1,54 @@
+# TennisBot v5.1 Rev Q — Design Renders Gallery
+
+Permanent, static GitHub-hosted gallery of all industrial design concepts and photorealistic outdoor court renders.
+
+---
+
+## 1. Photorealistic Real-World Court Renders — OP-COURT (User Favorite)
+
+### OP-COURT 01 · Golden-Hour Action *(Exact `v5.1 Rev Q` CAD)*
+Matte chalk-white 3D-printed ASA + `10/20/30` ball-count gauge window + safety-orange net arch & handle.
+
+![OP-COURT 01 Golden-Hour Action](images/op_court_01_real_action.jpg)
+
+### OP-COURT 01 · Morning Benchside *(Exact `v5.1 Rev Q` CAD)*
+Parked next to a court bench & racket with 30 balls loaded and live court radar UI on the hooded iPhone.
+
+![OP-COURT 01 Morning Benchside](images/op_court_01_real_closeup.jpg)
+
+### OP-COURT 02 · Sculpted Evolution *(Golden-Hour Court)*
+Teenage Engineering × Braun vibe pushed into a chamfered monoblock wedge with pill-slotted hopper & anodized orange rotary mast knob.
+
+![OP-COURT 02 Sculpted Evolution](images/op_court_02_real_sculpted.jpg)
+
+---
+
+## 2. Steampunk Editions
+
+| 1. Victorian Brass Clockwork *(Original CAD)* | 2. Forged Iron & Verdigris *(Original CAD)* | 3. Victorian Nautilus Club *(Sculpted)* |
+| :---: | :---: | :---: |
+| ![Brass Clockwork](images/steampunk1_brass_clockwork.jpg) | ![Iron & Verdigris](images/steampunk2_iron_verdigris.jpg) | ![Nautilus Club](images/steampunk3_nautilus_club.jpg) |
+
+---
+
+## 3. Sculpted 3D Silhouette Redesigns
+
+| 1. OP-COURT 02 *(Fav Evolved)* | 2. Aero Manta *(Porsche × Dyson)* | 3. Pebble Rover *(Rivian × Organic)* |
+| :---: | :---: | :---: |
+| ![OP-COURT 02](images/sculpt1_op_court_02.jpg) | ![Aero Manta](images/sculpt2_aero_manta.jpg) | ![Pebble Rover](images/sculpt3_pebble_rover.jpg) |
+
+| 4. Exo-Truss *(KTM × Nike ISPA)* | 5. Nordic Monolith *(Polestar × B&O)* |
+| :---: | :---: |
+| ![Exo-Truss](images/sculpt4_exo_truss.jpg) | ![Nordic Monolith](images/sculpt5_nordic_monolith.jpg) |
+
+---
+
+## 4. Original 5 Clip-On CMF Concepts *(Exact `v5.1 Rev Q` CAD)*
+
+| 1. Weissach Monolith (`+$24`) | 2. OP-COURT 01 (`+$22` — Memorized Fav) | 3. Centre Court ’78 (`+$32`) |
+| :---: | :---: | :---: |
+| ![Weissach](images/sketch1_weissach_monolith.jpg) | ![OP-COURT 01](images/sketch2_op_court_01.jpg) | ![Centre Court](images/sketch3_centre_court_78.jpg) |
+
+| 4. Phantom Kinetic (`+$34`) | 5. Court Pup Pebble (`+$29`) |
+| :---: | :---: |
+| ![Phantom](images/sketch4_phantom_kinetic.jpg) | ![Court Pup](images/sketch5_court_pup_pebble.jpg) |
