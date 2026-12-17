@@ -92,9 +92,14 @@ static uint8_t g_tof_l_cm = 0;
 static uint8_t g_tof_r_cm = 0;
 static Ld2410Parser g_ld2410;
 
-// V10-Low-Fixed v3.2 Option A Hall wheel encoders (GPIO 36 VP Left / GPIO 39 VN Right)
+// V10-Low-Fixed v5.1 Rev R: Hall wheel encoders (GPIO 36/39), 2x AS5600 wing-flex (Wire1 PCA9546A 0x70),
+// BNO085 internal IMU (Wire0 0x4A), and Rev Q 200 ms drive PWM slew ramp
 static WheelEncoderTracker g_enc;
 static WheelVelocityPI g_vel_pi;
+static DriveSlewLimiter g_drive_slew;
+static RevRWingFlexTracker g_wing_flex;
+static bool g_wing_mux_ok = false;
+static bool g_bno085_ok = false;
 static int8_t g_applied_left_pct = 0;
 static int8_t g_applied_right_pct = 0;
 static uint32_t g_last_loop_ms = 0;
@@ -245,6 +250,61 @@ static void poll_dual_tof() {
   }
 }
 
+// V10-Low-Fixed v5.1 Rev R: PCA9546A (0x70) on Wire1 isolates ONLY 2x AS5600 (0x36):
+// CH0 = Left wing (0x01), CH1 = Right wing (0x02). 2x VL53L1X stay DIRECT on Wire1.
+static bool select_wing_mux_ch(uint8_t ch_mask) {
+  Wire1.beginTransmission(kV10WingMuxPca9546aAddr);
+  Wire1.write(ch_mask);
+  return Wire1.endTransmission() == 0;
+}
+
+static bool read_as5600_raw12(uint8_t ch_mask, uint16_t& out_raw12) {
+  if (!select_wing_mux_ch(ch_mask)) return false;
+  // AS5600 RAW_ANGLE registers: 0x0C (MSB 11:8) and 0x0D (LSB 7:0)
+  Wire1.beginTransmission(kV10WingAs5600Addr);
+  Wire1.write(static_cast<uint8_t>(0x0C));
+  if (Wire1.endTransmission(false) != 0) {
+    (void)select_wing_mux_ch(0x00);
+    return false;
+  }
+  const uint8_t got = Wire1.requestFrom(kV10WingAs5600Addr, static_cast<uint8_t>(2));
+  if (got != 2) {
+    (void)select_wing_mux_ch(0x00);
+    return false;
+  }
+  const uint16_t msb = static_cast<uint16_t>(Wire1.read()) & 0x0Fu;
+  const uint16_t lsb = static_cast<uint16_t>(Wire1.read());
+  out_raw12 = static_cast<uint16_t>((msb << 8) | lsb);
+  (void)select_wing_mux_ch(0x00);  // Deselect mux so Wire1 stays isolated for direct VL53L1X reads
+  return true;
+}
+
+static void init_rev_r_wing_flex_wire1() {
+  // Boot reset PCA9546A register to 0x00 (gracefully skips if unpopulated on Rev Q/Day-1 boards)
+  g_wing_mux_ok = select_wing_mux_ch(0x00);
+  if (!g_wing_mux_ok) return;
+  uint16_t raw_l = 0, raw_r = 0;
+  const bool ok_l = read_as5600_raw12(kV10WingMuxChLeft, raw_l);
+  const bool ok_r = read_as5600_raw12(kV10WingMuxChRight, raw_r);
+  g_wing_flex.tare_left(raw_l, ok_l);
+  g_wing_flex.tare_right(raw_r, ok_r);
+}
+
+static void poll_rev_r_wing_flex() {
+  if (!g_wing_mux_ok) return;
+  uint16_t raw_l = 0, raw_r = 0;
+  const bool ok_l = read_as5600_raw12(kV10WingMuxChLeft, raw_l);
+  const bool ok_r = read_as5600_raw12(kV10WingMuxChRight, raw_r);
+  g_wing_flex.update_left(raw_l, ok_l);
+  g_wing_flex.update_right(raw_r, ok_r);
+}
+
+// Internal Wire0 (GPIO 23/4) BNO085 9-DoF IMU presence probe (0x4A alongside INA219 0x40)
+static void init_bno085_wire0() {
+  Wire.beginTransmission(kV10ImuBno085Addr);
+  g_bno085_ok = (Wire.endTransmission() == 0);
+}
+
 static uint16_t read_ina219_ma() {
   if (!g_ina219_ok) return 0;
   const float ma = g_ina219.getCurrent_mA();
@@ -351,6 +411,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     g_safety.on_ble_disconnect();
 #ifndef TENNISBOT_HW_V8
     g_vel_pi.reset();
+    g_drive_slew.reset();
     g_applied_left_pct = 0;
     g_applied_right_pct = 0;
 #endif
@@ -398,7 +459,9 @@ void setup() {
   init_wheel_encoders_pcnt();
 #ifndef TENNISBOT_MVP_DAY1
   init_ina219();
+  init_bno085_wire0();
   init_dual_tof_wire1();
+  init_rev_r_wing_flex_wire1();
 #endif
 #endif
 
@@ -460,6 +523,7 @@ void loop() {
 #ifndef TENNISBOT_MVP_DAY1
   // Non-blocking sensor polls (10 ms I2C timeouts guarantee 100 Hz safety loop never stalls)
   poll_dual_tof();
+  poll_rev_r_wing_flex();
 #ifdef TENNISBOT_INA219_MAIN_BUS
   // Optional 0.05-ohm main 12V bus shunt: feeds 5500 mA virtual drive bump without false 1800 mA intake stalls
   total_ma = static_cast<uint16_t>(min<uint32_t>(65535u, static_cast<uint32_t>(read_ina219_ma()) * 2u));
@@ -485,12 +549,14 @@ void loop() {
   write_pwm_bridge(kPinDriveR1, 2, kPinDriveR2, 3, out.right_pct);
   write_intake_tb6612(out.intake_pct);
 #else
-  // Closed-loop velocity PI trim (auto-passthrough when encoders are unpopulated; 0% safety stop stays 0%)
+  // Closed-loop velocity PI trim + Rev Q 200 ms drive PWM slew ramp (instant 0% on safety stop)
   const bool enc_live = g_enc.has_encoder_feedback();
-  g_applied_left_pct = g_vel_pi.step_channel(
+  const int8_t pi_l = g_vel_pi.step_channel(
       out.left_pct, g_enc.last_signed_left(), dt_ms, enc_live, enc_stall_bump, true);
-  g_applied_right_pct = g_vel_pi.step_channel(
+  const int8_t pi_r = g_vel_pi.step_channel(
       out.right_pct, g_enc.last_signed_right(), dt_ms, enc_live, enc_stall_bump, false);
+  const bool safety_cut = (out.left_pct == 0 && out.right_pct == 0 && out.intake_pct == 0);
+  g_drive_slew.step(pi_l, pi_r, dt_ms, safety_cut, g_applied_left_pct, g_applied_right_pct);
 
   write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, g_applied_left_pct);
   write_pwm_bridge(kPinDriveR1, 2, kPinDriveR2, 3, g_applied_right_pct);
@@ -512,7 +578,13 @@ void loop() {
 #else
     const bool send_12b = g_enc.has_encoder_feedback();
 #endif
-    if (send_12b) {
+    if (g_wing_flex.any_present()) {
+      uint8_t buf[kTelemLenRevR];
+      SafetyController::encode_telemetry_rev_r(
+          ts, g_tof_l_cm, g_tof_r_cm, enc_dl, enc_dr,
+          g_wing_flex.left_halfdeg(), g_wing_flex.right_halfdeg(), buf);
+      g_telem_char->setValue(buf, sizeof(buf));
+    } else if (send_12b) {
       uint8_t buf[kTelemLenV32];
       SafetyController::encode_telemetry_with_tof_and_enc(
           ts, g_tof_l_cm, g_tof_r_cm, enc_dl, enc_dr, buf);

@@ -565,6 +565,21 @@ class SafetyController {
     out[11] = static_cast<uint8_t>((r_u16 >> 8) & 0xFF);
   }
 
+  /// Backwards-compatible 14-byte V10-Low-Fixed v5.1 Rev R telemetry packet appending
+  /// 2x AS5600 wing-flex deflections (bytes 12..13, 0.5 deg/LSB, 0..120 = 0..60 deg, 0xFF = fault/absent).
+  static void encode_telemetry_rev_r(const TelemState& t, uint8_t tof_left_cm,
+                                     uint8_t tof_right_cm,
+                                     int16_t left_enc_delta,
+                                     int16_t right_enc_delta,
+                                     uint8_t wing_l_halfdeg,
+                                     uint8_t wing_r_halfdeg,
+                                     uint8_t out[14]) {
+    encode_telemetry_with_tof_and_enc(
+        t, tof_left_cm, tof_right_cm, left_enc_delta, right_enc_delta, out);
+    out[12] = wing_l_halfdeg;
+    out[13] = wing_r_halfdeg;
+  }
+
  private:
   struct ArmSwitchGuard {
     bool closed_active = false;

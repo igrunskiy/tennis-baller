@@ -353,5 +353,96 @@ class WheelVelocityPI {
   bool primed_r_ = false;
 };
 
+/// Pure, host-testable Rev R wing-flex tracker for 2x AS5600 on Wire1 PCA9546A (CH0=L, CH1=R).
+/// Boot zero-tares both hinges, unwraps 0/360-deg wraparound, and emits 0xFF on sensor absence/fault.
+class RevRWingFlexTracker {
+ public:
+  // Default sign: left wing tucks clockwise (+1), right wing mirrored (-1); configurable per mount.
+  explicit RevRWingFlexTracker(int8_t left_sign = 1, int8_t right_sign = -1)
+      : sign_l_(left_sign), sign_r_(right_sign) {}
+
+  void tare_left(uint16_t raw12, bool ok) {
+    ok_l_ = ok;
+    zero_l_ = raw12 & 0x0FFF;
+    last_l_halfdeg_ = ok ? 0 : kWingAngleFaultSentinel;
+  }
+
+  void tare_right(uint16_t raw12, bool ok) {
+    ok_r_ = ok;
+    zero_r_ = raw12 & 0x0FFF;
+    last_r_halfdeg_ = ok ? 0 : kWingAngleFaultSentinel;
+  }
+
+  void update_left(uint16_t raw12, bool ok) {
+    if (!ok || !ok_l_) {
+      last_l_halfdeg_ = kWingAngleFaultSentinel;
+      return;
+    }
+    const float deg = as5600_raw_to_tuck_deg(raw12, zero_l_, sign_l_);
+    last_l_halfdeg_ = wing_deg_to_halfdeg(deg, true);
+  }
+
+  void update_right(uint16_t raw12, bool ok) {
+    if (!ok || !ok_r_) {
+      last_r_halfdeg_ = kWingAngleFaultSentinel;
+      return;
+    }
+    const float deg = as5600_raw_to_tuck_deg(raw12, zero_r_, sign_r_);
+    last_r_halfdeg_ = wing_deg_to_halfdeg(deg, true);
+  }
+
+  bool any_present() const { return ok_l_ || ok_r_; }
+  uint8_t left_halfdeg() const { return last_l_halfdeg_; }
+  uint8_t right_halfdeg() const { return last_r_halfdeg_; }
+
+ private:
+  int8_t sign_l_ = 1;
+  int8_t sign_r_ = -1;
+  bool ok_l_ = false;
+  bool ok_r_ = false;
+  uint16_t zero_l_ = 0;
+  uint16_t zero_r_ = 0;
+  uint8_t last_l_halfdeg_ = kWingAngleFaultSentinel;
+  uint8_t last_r_halfdeg_ = kWingAngleFaultSentinel;
+};
+
+/// Pure, host-testable Rev Q 200 ms drive PWM slew limiter (protects Cytron MDD3A < 5 A peak).
+/// Passes instant 0% immediately when emergency_stop is true.
+class DriveSlewLimiter {
+ public:
+  static constexpr float kFullScaleRampMs = 200.0f;  // 0 -> 100% in 200 ms (0.5 %/ms)
+
+  void step(int8_t target_l, int8_t target_r, uint32_t dt_ms, bool emergency_stop,
+            int8_t& out_l, int8_t& out_r) {
+    if (emergency_stop) {
+      cur_l_ = 0.0f;
+      cur_r_ = 0.0f;
+      out_l = 0;
+      out_r = 0;
+      return;
+    }
+    const float max_delta = (dt_ms > 0 ? static_cast<float>(dt_ms) : 10.0f) * (100.0f / kFullScaleRampMs);
+    cur_l_ = ramp(cur_l_, static_cast<float>(target_l), max_delta);
+    cur_r_ = ramp(cur_r_, static_cast<float>(target_r), max_delta);
+    out_l = static_cast<int8_t>(std::lround(cur_l_));
+    out_r = static_cast<int8_t>(std::lround(cur_r_));
+  }
+
+  void reset() {
+    cur_l_ = 0.0f;
+    cur_r_ = 0.0f;
+  }
+
+ private:
+  static float ramp(float cur, float tgt, float step) {
+    const float d = tgt - cur;
+    if (d > step) return cur + step;
+    if (d < -step) return cur - step;
+    return tgt;
+  }
+  float cur_l_ = 0.0f;
+  float cur_r_ = 0.0f;
+};
+
 }  // namespace tennisbot
 

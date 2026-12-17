@@ -1162,6 +1162,99 @@ void main() {
         'Stage-2 crawl intake <= 50% (got ${cmd2.intakePct})');
   });
 
+  test('Rev R 14-byte BLE TELEM codec round-trips AS5600 wing flex + 0xFF fault sentinel', () {
+    final t14 = const TelemPacket(
+      vbatMv: 12850,
+      switchMask: BleSpec.swLeftArm,
+      ballCount: 14,
+      statusFlags: 0,
+      seq: 9,
+      tofLeftCm: 45,
+      tofRightCm: 0,
+      leftEncTicksDelta: -18,
+      rightEncTicksDelta: 24,
+      wingLeftHalfDeg: 21, // 10.5 deg
+      wingRightHalfDeg: TelemPacket.wingFaultSentinel, // fault -> null
+    );
+    final raw = t14.encode();
+    expect(raw.length == 14, 'Rev R TELEM encodes to 14 bytes (got ${raw.length})');
+    final dec = TelemPacket.decode(raw);
+    expect(dec.hasEncoders && dec.leftEncTicksDelta == -18 && dec.rightEncTicksDelta == 24,
+        'encoder deltas round-trip');
+    expect(dec.hasWingFlex, 'hasWingFlex true when left sensor live');
+    expect(dec.wingLeftDeg == 10.5, 'left wing 21 * 0.5 == 10.5 deg (got ${dec.wingLeftDeg})');
+    expect(dec.wingRightDeg == null, '0xFF sentinel decodes to null fault');
+  });
+
+  test('Live Dart FFI -> C++17 V7.3b libtennisbot.so end-to-end bench-start & BLE CmdPacket bridge', () {
+    const libPath = 'core/build/libtennisbot.so';
+    if (!File(libPath).existsSync()) {
+      stdout.writeln('    (skipped: $libPath not built)');
+      return;
+    }
+    final brain = NativeTennisBotBrain.tryOpen(libraryPath: libPath);
+    expect(brain != null, 'libtennisbot.so loads cleanly via dart:ffi');
+    if (brain == null) return;
+    try {
+      brain.reset(
+        priorX: 1.85,
+        priorY: 7.85,
+        priorTh: 0.0,
+        basketCapacity: 30,
+        parallelNetHug: true,
+      );
+      final snap0 = brain.snapshot(0.0);
+      expect((snap0.ekfX - 1.85).abs() < 1e-3 && (snap0.ekfY - 7.85).abs() < 1e-3,
+          'bench-start prior initialized (${snap0.ekfX}, ${snap0.ekfY})');
+
+      // Step brain with 14-byte Rev R telemetry (left wing flexing 9.5 deg)
+      final telem = const TelemPacket(
+        vbatMv: 12900,
+        switchMask: 0,
+        ballCount: 2,
+        statusFlags: 0,
+        seq: 1,
+        tofLeftCm: 120,
+        tofRightCm: 120,
+        leftEncTicksDelta: 12,
+        rightEncTicksDelta: 12,
+        wingLeftHalfDeg: 19, // 9.5 deg
+        wingRightHalfDeg: 0,
+      );
+      final out = brain.step(
+        tSec: 0.067,
+        dtSec: 0.067,
+        estDvM: 0.015,
+        telem: telem,
+        balls: const [BrainBallObs(1.4, -0.2)],
+      );
+      final cmd = out.toCmdPacket();
+      expect(cmd.encode().length == 4, 'BLE CmdPacket encodes to 4 bytes');
+      expect(out.vCmdMps.abs() <= 1.11, 'v_cmd within Rev Q hardware ceiling');
+
+      // Basket full (30/30 verified pickups) cleanly enters kPhaseDone (3) with 0/0/0 command
+      final fullTelem = const TelemPacket(
+        vbatMv: 12600,
+        switchMask: 0,
+        ballCount: 30,
+        statusFlags: BleSpec.statusBasketFull,
+        seq: 2,
+        tofLeftCm: 0,
+        tofRightCm: 0,
+        leftEncTicksDelta: 0,
+        rightEncTicksDelta: 0,
+        wingLeftHalfDeg: 0,
+        wingRightHalfDeg: 0,
+      );
+      final doneOut = brain.step(tSec: 1.0, dtSec: 0.067, telem: fullTelem);
+      expect(doneOut.phase == 3, 'kPhaseDone reached at 30/30 (got ${doneOut.phase})');
+      expect(doneOut.vCmdMps.abs() < 1e-4 && doneOut.rollerPwm == 0,
+          'robot halts cleanly when basket full');
+    } finally {
+      brain.dispose();
+    }
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

@@ -99,11 +99,15 @@ class CmdPacket {
       'Cmd(L=$leftPct, R=$rightPct, I=$intakePct, flags=0x${flags.toRadixString(16)})';
 }
 
-/// 6-byte, 8-byte (with 2× VL53L1X ToF), or 12-byte (V10 v3.2 with 2× Hall wheel encoders)
-/// telemetry packet notified ESP32 -> phone.
+/// 6-byte, 8-byte (2× VL53L1X ToF), 12-byte (V10 v3.2 + 2× Hall wheel encoders),
+/// or 14-byte (V10 v5.1 Rev R + 2× AS5600 wing-flex angles) telemetry packet ESP32 -> phone.
 /// Bytes 6-7 (optional): [tofLeftCm, tofRightCm] in cm (1..250 valid; 0 or 255 = absent/out-of-range).
 /// Bytes 8-11 (optional): [int16_le leftEncTicksDelta, int16_le rightEncTicksDelta] signed wheel ticks.
+/// Bytes 12-13 (optional): [uint8 wingLeftHalfDeg, uint8 wingRightHalfDeg] (0.5 deg/LSB, 0..120 valid; 0xFF = fault/absent).
 class TelemPacket {
+  static const int wingFaultSentinel = 0xFF;
+  static const int wingMaxHalfDeg = 120;
+
   final int vbatMv; // uint16le
   final int switchMask; // uint8
   final int ballCount; // uint8
@@ -113,6 +117,8 @@ class TelemPacket {
   final int? tofRightCm; // optional uint8 (1..250 cm)
   final int? leftEncTicksDelta; // optional int16le (V10 v3.2 Option A GPIO 36)
   final int? rightEncTicksDelta; // optional int16le (V10 v3.2 Option A GPIO 39)
+  final int? wingLeftHalfDeg; // optional uint8 (0..120 -> 0..60.0 deg; null on 0xFF fault/absent)
+  final int? wingRightHalfDeg; // optional uint8 (0..120 -> 0..60.0 deg; null on 0xFF fault/absent)
 
   const TelemPacket({
     required this.vbatMv,
@@ -124,6 +130,8 @@ class TelemPacket {
     this.tofRightCm,
     this.leftEncTicksDelta,
     this.rightEncTicksDelta,
+    this.wingLeftHalfDeg,
+    this.wingRightHalfDeg,
   });
 
   bool get leftArmHit => (switchMask & BleSpec.swLeftArm) != 0;
@@ -145,6 +153,19 @@ class TelemPacket {
 
   bool get hasEncoders =>
       leftEncTicksDelta != null && rightEncTicksDelta != null;
+
+  bool get hasWingFlex =>
+      wingLeftHalfDeg != null || wingRightHalfDeg != null;
+
+  double? get wingLeftDeg =>
+      (wingLeftHalfDeg != null && wingLeftHalfDeg! >= 0 && wingLeftHalfDeg! <= wingMaxHalfDeg)
+          ? wingLeftHalfDeg! * 0.5
+          : null;
+
+  double? get wingRightDeg =>
+      (wingRightHalfDeg != null && wingRightHalfDeg! >= 0 && wingRightHalfDeg! <= wingMaxHalfDeg)
+          ? wingRightHalfDeg! * 0.5
+          : null;
 
   double? get tofLeftM =>
       (tofLeftCm != null && tofLeftCm! >= 1 && tofLeftCm! <= 250)
@@ -174,9 +195,10 @@ class TelemPacket {
       v < -32768 ? -32768 : (v > 32767 ? 32767 : v);
 
   Uint8List encode() {
+    final hasWing = wingLeftHalfDeg != null || wingRightHalfDeg != null;
     final hasEnc = leftEncTicksDelta != null || rightEncTicksDelta != null;
     final hasTof = tofLeftCm != null || tofRightCm != null;
-    final len = hasEnc ? 12 : (hasTof ? 8 : 6);
+    final len = hasWing ? 14 : (hasEnc ? 12 : (hasTof ? 8 : 6));
     final bd = ByteData(len);
     bd.setUint16(0, vbatMv & 0xFFFF, Endian.little);
     bd.setUint8(2, switchMask & 0xFF);
@@ -191,6 +213,10 @@ class TelemPacket {
       bd.setInt16(8, _clampInt16(leftEncTicksDelta ?? 0), Endian.little);
       bd.setInt16(10, _clampInt16(rightEncTicksDelta ?? 0), Endian.little);
     }
+    if (len >= 14) {
+      bd.setUint8(12, (wingLeftHalfDeg ?? wingFaultSentinel) & 0xFF);
+      bd.setUint8(13, (wingRightHalfDeg ?? wingFaultSentinel) & 0xFF);
+    }
     return bd.buffer.asUint8List();
   }
 
@@ -200,6 +226,7 @@ class TelemPacket {
     }
     final bd = ByteData.sublistView(bytes);
     int? parseTof(int raw) => (raw >= 1 && raw <= 250) ? raw : null;
+    int? parseWing(int raw) => (raw <= wingMaxHalfDeg) ? raw : null;
     return TelemPacket(
       vbatMv: bd.getUint16(0, Endian.little),
       switchMask: bd.getUint8(2),
@@ -210,6 +237,8 @@ class TelemPacket {
       tofRightCm: bytes.length >= 8 ? parseTof(bd.getUint8(7)) : null,
       leftEncTicksDelta: bytes.length >= 12 ? bd.getInt16(8, Endian.little) : null,
       rightEncTicksDelta: bytes.length >= 12 ? bd.getInt16(10, Endian.little) : null,
+      wingLeftHalfDeg: bytes.length >= 14 ? parseWing(bd.getUint8(12)) : null,
+      wingRightHalfDeg: bytes.length >= 14 ? parseWing(bd.getUint8(13)) : null,
     );
   }
 }

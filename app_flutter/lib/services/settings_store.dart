@@ -55,6 +55,7 @@ class AppSettings {
   final double nominalPitchDownDeg;
   final int basketCapacity;
   final int driveMaxSpeedPct;
+  final bool useParallelNetHug;
 
   const AppSettings({
     this.hardwareProfile = HardwareProfile.v10Low,
@@ -63,6 +64,7 @@ class AppSettings {
     this.nominalPitchDownDeg = 27.0,
     this.basketCapacity = 30,
     this.driveMaxSpeedPct = 80,
+    this.useParallelNetHug = true,
   });
 
   CameraPose toCameraPose({
@@ -97,6 +99,7 @@ class AppSettings {
     double? nominalPitchDownDeg,
     int? basketCapacity,
     int? driveMaxSpeedPct,
+    bool? useParallelNetHug,
   }) =>
       AppSettings(
         hardwareProfile: hardwareProfile ?? this.hardwareProfile,
@@ -106,6 +109,7 @@ class AppSettings {
         basketCapacity: basketCapacity ?? this.basketCapacity,
         driveMaxSpeedPct:
             (driveMaxSpeedPct ?? this.driveMaxSpeedPct).clamp(30, 100),
+        useParallelNetHug: useParallelNetHug ?? this.useParallelNetHug,
       );
 
   Map<String, Object?> toJson() => {
@@ -117,6 +121,7 @@ class AppSettings {
         'nominalPitchDownDeg': nominalPitchDownDeg,
         'basketCapacity': basketCapacity,
         'driveMaxSpeedPct': driveMaxSpeedPct,
+        'useParallelNetHug': useParallelNetHug,
       };
 
   static AppSettings fromJson(Map<String, dynamic> m) {
@@ -137,6 +142,7 @@ class AppSettings {
           (m['basketCapacity'] as num?)?.toInt() ?? prof.defaultBasketCapacity,
       driveMaxSpeedPct:
           ((m['driveMaxSpeedPct'] as num?)?.toInt() ?? 80).clamp(30, 100),
+      useParallelNetHug: (m['useParallelNetHug'] as bool?) ?? true,
     );
   }
 }

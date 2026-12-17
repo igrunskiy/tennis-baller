@@ -1,7 +1,16 @@
-// TennisBot V6.0 C-ABI Entrypoint (Python ctypes / iOS Swift XCFramework / Dart FFI)
+// TennisBot V7.3b C-ABI Entrypoint (Python ctypes / iOS Swift XCFramework / Dart FFI)
+#include <cstdlib>
 #include "tennisbot/traj_exec.hpp"
 
 extern "C" {
+
+void* tb_alloc(int32_t bytes) {
+  return (bytes > 0) ? std::calloc(1, static_cast<size_t>(bytes)) : nullptr;
+}
+
+void tb_free(void* ptr) {
+  std::free(ptr);
+}
 
 void* tb_create() {
   return new tb::V60Brain();

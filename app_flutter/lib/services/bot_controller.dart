@@ -98,6 +98,7 @@ class BotController extends ChangeNotifier {
   BallChaseFsm fsm;
   final FlightRecorder recorder;
   final WheelOdometryFusion odometry;
+  final NativeTennisBotBrain? nativeBrain;
   final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
@@ -139,6 +140,7 @@ class BotController extends ChangeNotifier {
     BallChaseFsm? fsm,
     FlightRecorder? recorder,
     WheelOdometryFusion? odometry,
+    NativeTennisBotBrain? nativeBrain,
     this.onSpeak,
   })  : transport = transport ??
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
@@ -160,7 +162,12 @@ class BotController extends ChangeNotifier {
               ),
             ),
         recorder = recorder ?? FlightRecorder(),
-        odometry = odometry ?? WheelOdometryFusion() {
+        odometry = odometry ?? WheelOdometryFusion(),
+        nativeBrain = nativeBrain ?? NativeTennisBotBrain.tryOpen() {
+    this.nativeBrain?.reset(
+          basketCapacity: _settings.basketCapacity,
+          parallelNetHug: _settings.useParallelNetHug,
+        );
     _telemSub = this.transport.telemetryStream.listen((t) {
       final now = _nowMs();
       final dtS = _latestTelemMs != null ? (now - _latestTelemMs!) / 1000.0 : null;
@@ -197,6 +204,11 @@ class BotController extends ChangeNotifier {
       negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
   bool get hasWheelEncoders => odometry.hasEncoderLock;
+  bool get hasWingFlex => _latestTelem?.hasWingFlex ?? false;
+  double? get wingLeftDeg => _latestTelem?.wingLeftDeg;
+  double? get wingRightDeg => _latestTelem?.wingRightDeg;
+  bool get nativeBrainAvailable => nativeBrain != null;
+  bool get useParallelNetHug => _settings.useParallelNetHug;
   double get odometryDistanceM => odometry.totalDistanceM;
   double get odometrySpeedMps => odometry.lastSpeedMps;
   VisionFrame? get latestVision => _latestVision;
@@ -555,6 +567,19 @@ class BotController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Toggles between Mode B (smooth parallel net hug) and Mode A (straight-in/out stabs).
+  void setParallelNetHug(bool enabled) {
+    _settings = _settings.copyWith(useParallelNetHug: enabled);
+    nativeBrain?.reset(
+      basketCapacity: _settings.basketCapacity,
+      parallelNetHug: enabled,
+    );
+    settingsStore?.saveSync(_settings);
+    notifyListeners();
+  }
+
+  void toggleNetMode() => setParallelNetHug(!_settings.useParallelNetHug);
+
   String exportFlightLogJsonl() => recorder.toJsonl();
 
   @override
@@ -562,6 +587,7 @@ class BotController extends ChangeNotifier {
     _tickTimer?.cancel();
     _telemSub?.cancel();
     _visionSub?.cancel();
+    nativeBrain?.dispose();
     transport.dispose();
     super.dispose();
   }

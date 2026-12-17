@@ -593,6 +593,54 @@ int main() {
     assert(sc.build_telemetry().ball_count == 2);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 16 SUITES PASSED\n");
+  // Suite 17: Rev R 2x AS5600 wing-flex zero-tare, 0/360 wraparound, 0xFF fault, and 14-byte BLE TELEM
+  {
+    RevRWingFlexTracker wf(/*left_sign=*/1, /*right_sign=*/-1);
+    assert(!wf.any_present());
+    assert(wf.left_halfdeg() == kWingAngleFaultSentinel);
+    assert(wf.right_halfdeg() == kWingAngleFaultSentinel);
+
+    // Boot tare right near the 0/4095 wrap seam (4080 left, 20 right)
+    wf.tare_left(4080, true);
+    wf.tare_right(20, true);
+    assert(wf.any_present());
+    assert(wf.left_halfdeg() == 0 && wf.right_halfdeg() == 0);
+
+    // Left deflects +10.0 deg across 4095 -> 0 wrap (~114 counts: (4080 + 114) % 4096 = 98)
+    // Right deflects +24.0 deg in mirrored (-1) direction across 0 -> 4095 wrap (~273 counts: (20 - 273 + 4096) = 3843)
+    wf.update_left(98, true);
+    wf.update_right(3843, true);
+    assert(wf.left_halfdeg() == 20);   // 10.0 deg = 20 * 0.5 deg
+    assert(wf.right_halfdeg() == 48);  // 24.0 deg = 48 * 0.5 deg
+
+    // Fault on right sensor emits 0xFF sentinel while left remains valid
+    wf.update_right(0, false);
+    assert(wf.left_halfdeg() == 20);
+    assert(wf.right_halfdeg() == kWingAngleFaultSentinel);
+
+    // Encode 14-byte Rev R BLE telemetry and verify byte-exact layout
+    TelemState ts{12850, kSwLeftArm, 14, 0, 7};
+    uint8_t buf[kTelemLenRevR] = {};
+    SafetyController::encode_telemetry_rev_r(ts, 42, 0, -12, 18, wf.left_halfdeg(), wf.right_halfdeg(), buf);
+    assert(buf[6] == 42 && buf[7] == 0);
+    assert(buf[12] == 20 && buf[13] == kWingAngleFaultSentinel);
+  }
+
+  // Suite 18: Rev Q 200 ms drive PWM slew ramp + instant E-stop cut
+  {
+    DriveSlewLimiter slew;
+    int8_t l = 0, r = 0;
+    // 100 ms step from 0 -> 100% caps at +50% (0.5 %/ms)
+    slew.step(100, -100, 100, false, l, r);
+    assert(l == 50 && r == -50);
+    // Another 100 ms reaches full +/-100%
+    slew.step(100, -100, 100, false, l, r);
+    assert(l == 100 && r == -100);
+    // Emergency stop cuts to 0% immediately (0 ms delay)
+    slew.step(100, -100, 10, true, l, r);
+    assert(l == 0 && r == 0);
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 18 SUITES PASSED\n");
   return 0;
 }
