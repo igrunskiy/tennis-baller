@@ -1,35 +1,40 @@
-# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev V`)
+# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev W`)
 
-Clean, up-to-date gallery of the current TennisBot design — simple Ballport-style flip handles/legs, 2-piece carry, live 3D animation, exact 3D CAD views, and matching outdoor court photos.
+Clean, up-to-date gallery of the current TennisBot design — lightweight open-slat basket, 3-position click-in lock plates (UP / DOWN / TRUNK-FOLD FORWARD), 2-piece carry, live 3D animation, exact 3D CAD views, and matching outdoor court photos.
 
-👉 **[View All Live Animations (1-Sec Basket Flip + Net-Glide Arch + Wings)](animations.md)**
+👉 **[View All Live Animations (3-Mode Basket Lock & Fold + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
-## 1. Live 3D Animation — 1-Second Ballport-Style Handle & Leg Flip
+## 1. Live 3D Animation — 3-Position Lock-In Basket Handles & Legs
 
-- **Handles UP (Carry & Drive Mode):** Two simple matte-black steel wire U-handles lock upright behind the forward-looking camera with an orange top grip — grab and lift the 30-ball basket straight out without even bending over.
-- **Handles DOWN (1-Second Flip → 30" Practice Feeding Stand):** Swing both wire U-handles `180°` down into the angled side lock notches — instant, rock-solid waist-height feeding hopper with zero bungees, zero knee joints, and a self-closing orange front gate so zero balls spill.
-- **Trunk Stow:** Squeeze the spring-wire arms slightly inward to pop them off the side pins in 2 seconds and lay them flat.
+- **Mode 1 — LOCKED UP (Carry & Drive):** Top orange spring-latch locks both thin steel wire U-handles upright behind the forward camera — lift the lightweight open-slat basket straight out without bending over.
+- **Mode 2 — LOCKED DOWN (`30"` Practice Feeding Stand):** 1-second `180°` flip into the bottom orange spring-latch — locks both wire legs splayed rock-solid so it can't collapse, with a self-closing orange front gate so zero balls spill.
+- **Mode 3 — LOCKED FORWARD (Car Trunk Mode — `~10"` Tall!):** While the basket is **still mounted in the robot**, swing both handles flat forward into the front orange lock catch — they pass wide around the folded camera pole to clear any car trunk lid without removing anything.
 
-![Ballport Style Basket Handle and Leg Flip Animation](images/basket_legs_fold_demo.gif)
+![3-Mode Open-Grid Basket Handle and Leg Animation](images/basket_legs_fold_demo.gif)
 
 ---
 
 ## 2. Photorealistic Court Photos (`OP-COURT 01` — Exact CAD Match)
 
-### Court-Ready (Open Mode — Upright Ballport Basket Handles)
-Flush-width curved front wings (`16.7"` wide, matching the rear wheel guards), soft orange flexible corner tips, orange net-glide arch, upright sun-shaded phone cradle, and simple wire hopper handles locked upright behind the camera.
+### Court-Ready Open Mode (Lightweight Open-Slat Basket + Handles Locked UP)
+No solid walls (~50% lighter, clay dust & rainwater drain straight through, yellow balls visible 360°), flush curved front wings, and 3-position orange click-in lock plates on the sides.
 
-![OP-COURT 01 Open with Ballport Handles](images/op_court_01_rev_v_open_ballport.jpg)
+![OP-COURT 01 Open Grid Basket](images/op_court_01_rev_w_open_grid.jpg)
 
-### Standing Practice Feeding Basket (`30"` Waist Height — 1-Second Flip)
-Flip both wire handles `180°` downward and click into the splayed side notches — the orange grip sleeves double as non-slip court pads, and the closed orange front gate keeps all 30 balls inside.
+### Mounted Car-Trunk Fold Mode (`~10"` Tall — Handles Folded Forward!)
+Basket stays mounted inside the robot, camera pole folds flat backward, and both wire handles fold flat forward into the front orange lock catch — super low profile for any car trunk.
 
-![OP-COURT 01 Standing Ballport Feeding Hopper](images/op_court_01_rev_v_hopper_ballport.jpg)
+![OP-COURT 01 Mounted Trunk Fold Mode](images/op_court_01_rev_w_trunk_fold.jpg)
 
-### 2-Piece Carry Mode (6 lb Basket + 11 lb Empty Chassis — Zero Rear Arch!)
-Lift the full 30-ball basket out first by its upright handles, drop both detached front wings inside the empty basket bay, and fold the silver camera pole flat backward into a balanced cantilevered briefcase handle.
+### Standing `30"` Practice Feeding Basket (Handles Click-Locked DOWN)
+Lightweight open-slat basket standing at waist height on its splayed wire legs locked into the bottom orange latches, with non-slip orange crossbar pads and closed orange front gate.
+
+![OP-COURT 01 Standing Open Grid Feeding Hopper](images/op_court_01_rev_w_hopper_grid.jpg)
+
+### 2-Piece Carry Mode (Basket Out First + Empty Chassis Briefcase Handle)
+Carry the light 30-ball basket in one hand and the empty 11 lb robot chassis in the other by its folded cantilevered handle (with detached front wings tucked cleanly inside the empty bay).
 
 ![OP-COURT 01 2-Piece Carry Mode](images/op_court_01_rev_u_2piece_carry.jpg)
 
@@ -37,9 +42,9 @@ Lift the full 30-ball basket out first by its upright handles, drop both detache
 
 ## 3. Exact 3D CAD Reference (`cad/v10_v51_curvestrap.scad`)
 
-| Open Court-Ready (Ballport Handles UP) | Standing `30"` Practice Basket (Handles DOWN) | 2-Piece Carry Chassis (In-Bay Wings, No Rear Arch) |
+| Open Court-Ready (Open-Slat + Locked UP) | Mounted Car-Trunk Fold (Locked FORWARD) | Standing `30"` Basket (Locked DOWN) |
 | :---: | :---: | :---: |
-| ![3D CAD Open Ballport](images/rev_v_cad_open.png) | ![3D CAD Standing Ballport Hopper](images/rev_v_cad_hopper_standing.png) | ![3D CAD Carry Chassis](images/rev_u_cad_carry_chassis.png) |
+| ![3D CAD Open Grid](images/rev_w_cad_open_grid.png) | ![3D CAD Trunk Fold](images/rev_w_cad_trunk_fold.png) | ![3D CAD Standing Hopper](images/rev_w_cad_hopper_standing.png) |
 
 ---
 
@@ -50,7 +55,7 @@ Lift the full 30-ball basket out first by its upright handles, drop both detache
 | **Length (Open / Folded)** | **`25.7"`** open / **`21.6"`** folded | **`30.0"`** | **4.3"–8.4" shorter** than the bag |
 | **Width** | **`16.7"`** (`425 mm`) | **`10.5"`** (`267 mm`) | **6.2" wider** *(~same as a 12-racket bag)* |
 | **Basket Height** | **`8.7"`** (`220 mm`) | **`13.0"`** (`330 mm`) | **4.3" shorter** than the bag |
-| **Height (Folded / Upright)** | **`~10"`** folded / **`19.4"`** upright | **`13.0"`** (`330 mm`) | Folded is **3" shorter** than the bag |
+| **Height (Trunk-Folded / Upright)** | **`~10"`** folded / **`19.4"`** mast | **`13.0"`** (`330 mm`) | Trunk-folded is **3" shorter** than the bag |
 
 | Exact 1:1 3D Side-by-Side | Exact 1:1 Top-Down Footprint |
 | :---: | :---: |

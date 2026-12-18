@@ -185,58 +185,72 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
     }
   }
 
-  coro_col = solid_walls ? [0.88, 0.90, 0.93] : [0.92, 0.94, 0.97, 0.88];
-  color(coro_col) {
-    translate([BASK_X0, -73, DECK_Z1 + 0.5]) cube([BASK_X1 - BASK_X0, 146, t]);
-    translate([-114, -BASK_HY, DECK_Z1 + 0.5]) cube([BASK_X1 + 114, BASK_HY*2, t]);
+  // Rev W: Lightweight Open-Grid / Slatted Basket (NO solid walls! ~50% lighter, dust/water drains out, balls visible 360 deg!)
+  color([0.92, 0.94, 0.97]) {
+    // 4 slim vertical corner posts (10x10 mm)
+    for (cx = [BASK_X0 + 5, BASK_X1 - 5])
+      for (cy = [-BASK_HY + 5, BASK_HY - 5])
+        translate([cx, cy, (cx < -100) ? 78 : DECK_Z1 + 0.5])
+          rounded_box(10, 10, BASK_Z1 - ((cx < -100) ? 78 : DECK_Z1 + 0.5), 2);
+    // Open horizontal perimeter slats (10 mm tall, 38 mm pitch < 67 mm ball diameter -> 0 ball escape, ~65% open air!)
+    for (zs = [86, 126, 166, 206]) {
+      // Rear wall horizontal slats
+      translate([BASK_X0, -BASK_HY, zs]) cube([4, BASK_HY * 2, 10]);
+      // Left & Right side wall horizontal slats
+      for (sgn = [-1, 1]) {
+        wy = sgn > 0 ? BASK_HY - 4 : -BASK_HY;
+        translate([BASK_X0, wy, zs]) cube([BASK_X1 - BASK_X0, 4, 10]);
+      }
+      // Front wall horizontal slats (split cleanly around central 92 mm ball-entry chute for Z < 140!)
+      if (zs >= 140) {
+        translate([BASK_X1 - 4, -BASK_HY, zs]) cube([4, BASK_HY * 2, 10]);
+      } else {
+        translate([BASK_X1 - 4, -BASK_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 10]);
+        translate([BASK_X1 - 4,  CHUTE_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 10]);
+      }
+    }
+    // Lower front side ribs below wheel-well step (X=-114..+100, Z=34, 60)
+    for (zs = [34, 58]) {
+      for (sgn = [-1, 1]) {
+        wy = sgn > 0 ? BASK_HY - 4 : -BASK_HY;
+        translate([-114, wy, zs]) cube([BASK_X1 + 114, 4, 8]);
+      }
+      translate([BASK_X1 - 4, -BASK_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 8]);
+      translate([BASK_X1 - 4,  CHUTE_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 8]);
+    }
+    // Open wire-grid bottom floor bars (45 mm spacing -> clay/water falls straight through, balls never fall out!)
+    for (fy = [-115, -70, -25, 25, 70, 115]) {
+      fx0 = abs(fy) > 73 ? -114 : BASK_X0;
+      translate([fx0, fy - 2, DECK_Z1 + 0.5]) cube([BASK_X1 - fx0, 4, 4]);
+    }
+    for (fx = [-165, -114, -60, -5, 48, 94]) {
+      fhy = fx < -114 ? 73 : BASK_HY;
+      translate([fx, -fhy, DECK_Z1 + 0.5]) cube([4, fhy * 2, 4]);
+    }
+    // Rear wheel-well step shelf slats (Z=78, |Y|=73..148)
     for (sgn = [-1, 1]) {
       y_in = sgn > 0 ? 73 : -148;
-      translate([BASK_X0 + t, y_in, 78]) cube([-114 - (BASK_X0 + t) + t, 75, t]);
-      translate([BASK_X0 + t, sgn > 0 ? 73 : -77, DECK_Z1 + 0.5]) cube([-114 - (BASK_X0 + t) + t, t, 82 - DECK_Z1]);
-      translate([-114, y_in, DECK_Z1 + 0.5]) cube([t, 75, 82 - DECK_Z1]);
+      translate([BASK_X0, y_in, 78]) cube([-114 - BASK_X0, 75, 4]);
     }
-    translate([BASK_X0, -BASK_HY, DECK_Z1 + 0.5]) cube([t, BASK_HY*2, BASK_Z1 - DECK_Z1]);
-    for (sgn = [-1, 1]) {
-      wy = sgn > 0 ? BASK_HY - t : -BASK_HY;
-      translate([-114, wy, DECK_Z1 + 0.5]) cube([BASK_X1 + 114, t, BASK_Z1 - DECK_Z1]);
-      translate([BASK_X0, wy, DECK_Z1 + 0.5]) cube([10, t, BASK_Z1 - DECK_Z1]);
-      translate([-184, wy, 78]) cube([70, t, BASK_Z1 - 78]);
-    }
-    translate([BASK_X1 - t, -BASK_HY, DECK_Z1 + 0.5]) cube([t, BASK_HY - CHUTE_HY, BAFFLE_Z1 - DECK_Z1]);
-    translate([BASK_X1 - t,  CHUTE_HY, DECK_Z1 + 0.5]) cube([t, BASK_HY - CHUTE_HY, BAFFLE_Z1 - DECK_Z1]);
-    translate([BASK_X1 - t, -CHUTE_HY, DECK_Z1 + 0.5]) cube([t, CHUTE_HY*2, RAMP_CZ - DECK_Z1 - 0.5]);
-    translate([BASK_X1 - t, -CHUTE_HY, 140])           cube([t, CHUTE_HY*2, BAFFLE_Z1 - 140]);
   }
   if (!solid_walls) {
-    // Rev T: 12x12 mm aluminum perimeter top-rim frame (Z=208..220) — carries all leg & bail torque (0 Coroplast tearing!)
+    // 12x12 mm aluminum perimeter top-rim frame (Z=208..220)
     color([0.74, 0.78, 0.82]) {
       for (sgn = [-1, 1])
         translate([BASK_X0, sgn > 0 ? BASK_HY - 2 : -BASK_HY - 10, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 12, 12]);
       translate([BASK_X0 - 4, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
       translate([BASK_X1 - 6, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
     }
-    // Rev T: Self-closing one-way 2 mm HDPE gravity gate inside front chute window (X=95, Z=56..138 -> zero ball spill when lifted!)
+    // Self-closing one-way orange gravity gate inside front chute window (X=95, Z=56..138 -> zero ball spill!)
     color([0.92, 0.38, 0.12]) {
       translate([94.5, -45, 56]) cube([2.0, 90, 82]);
-      cyl_y(95.5, -46, 46, 138, 2.2); // Top gravity hinge pin
+      cyl_y(95.5, -46, 46, 138, 2.2);
     }
-    // Wire fingers at X=94.0->93.0 (X_max=95.5 < 96.0 Coroplast front wall -> 0.5 mm clear!)
     color([0.70, 0.74, 0.80]) {
       for (ty = [-28, 0, 28]) rod([94.0, ty, 138], [93.0, ty, 44], 1.5);
       rod([94.0, -46, 138], [94.0, 46, 138], 2.0);
     }
-    color([0.16, 0.58, 0.42]) {
-      if (fold_bail) {
-        rod([-42, -143.5, BASK_Z1 - 4], [-72, -90, BASK_Z1 - 4], 3.5);
-        rod([-42,  143.5, BASK_Z1 - 4], [-72,  90, BASK_Z1 - 4], 3.5);
-        rod([-72, -90, BASK_Z1 - 4],    [-72,  90, BASK_Z1 - 4], 4.0);
-      } else {
-        rod([-42, -143.5, BASK_Z1], [-42, -90, BASK_Z1 + 24], 3.5);
-        rod([-42,  143.5, BASK_Z1], [-42,  90, BASK_Z1 + 24], 3.5);
-        rod([-42, -90, BASK_Z1 + 24], [-42,  90, BASK_Z1 + 24], 4.0);
-      }
-    }
-    basket_folding_legs(anim = 0.0);
+    basket_folding_legs(anim = LEG_ANIM);
   }
 }
 
@@ -247,23 +261,31 @@ function add3(a, b) = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 function scale3(v, s) = [v[0]*s, v[1]*s, v[2]*s];
 
 module basket_folding_legs(anim = 0.0) {
-  // Rev V: Ultra-Simple Tourna Ballport-Style Dual U-Wire Handles/Legs (1-second flip! Zero bungees, zero knee joints, zero tools!)
-  // - anim = 0.0: Both Ø6 mm wire U-handles locked UP (Z=155..680) meeting at top as a waist-high carry handle (227 mm BEHIND forward camera!)
-  // - anim = 1.0: Both U-handles swing 180 deg DOWN & click into 14 deg splayed notches -> rock-solid 30" (760 mm) standing feeding basket!
-  // - Trunk stow: Squeeze spring-wire arms 10 mm to pop off side pivot pins in 2 sec (lays flat!).
-  t = clamp01(anim);
-  ang_f = -3.6 + 168.6 * t; // Front U-handle: leans -3.6 deg back at top (meets rear handle cleanly at X=-47!) -> swings to +165 deg (+15 deg forward splay!)
-  ang_r =  3.6 - 168.6 * t; // Rear U-handle: leans +3.6 deg forward at top (meets front handle cleanly at X=-47!) -> swings to -165 deg (-15 deg backward splay!)
-  L_leg = 560.0; // Pivot Z=155 -> down 541 mm + 220 rim = 761 mm (30.0" waist-height feeding rim!)
+  // Rev W: Ballport-Style Dual U-Wire Handles/Legs w/ 3-Position Positive Spring-Lock Side Plates!
+  // - anim =  0.0: LOCKED UP (Carry & Drive, 227 mm behind forward camera)
+  // - anim =  1.0: LOCKED DOWN (1-sec flip -> splayed ±15 deg 30" practice feeding stand, positive bottom lock latch!)
+  // - anim = -1.0: TRUNK-FOLD FORWARD (folds +86 deg flat forward WHILE MOUNTED in robot, passes wide |Y|=157 around folded mast -> ~10" tall!)
+  t_dn = clamp01(anim);
+  t_fw = clamp01(-anim);
+  ang_f = anim >= 0 ? (-3.6 + 168.6 * t_dn) : (-3.6 + 90.0 * t_fw);
+  ang_r = anim >= 0 ? ( 3.6 - 168.6 * t_dn) : ( 3.6 + 83.0 * t_fw);
+  L_leg = 560.0;
 
-  // 1. Left & Right Side Pivot + Up/Down Lock Plates (|Y|=148..156, Z=105..210 -> 29 mm above Z=76 motor shrouds, 14 mm inside deck!)
+  // 1. Left & Right 3-Position Positive Spring-Lock Side Plates (|Y|=148..156, Z=105..210)
   for (sgn = [-1, 1]) {
     color([0.18, 0.21, 0.25])
-      translate([-47, sgn * 151.5, 105]) rounded_box(116, 7.0, 105, 3);
-    // Orange UP/DOWN lock-notch collars on side plates
+      translate([-47, sgn * 151.5, 105]) rounded_box(124, 7.0, 105, 3);
+    // Visible bright orange positive click-lock detents & release levers:
     color([0.92, 0.38, 0.12]) {
+      // Pivot bosses
       translate([-12, sgn * 155, 155]) rotate([90, 0, 0]) cylinder(h = 10, r = 7.5, center = true, $fn = 16);
       translate([-82, sgn * 155, 155]) rotate([90, 0, 0]) cylinder(h = 10, r = 7.5, center = true, $fn = 16);
+      // TOP spring-lock catch (locks handles UP)
+      translate([-47, sgn * 157, 198]) rounded_box(82, 7.0, 12, 2);
+      // BOTTOM spring-lock catch (locks legs DOWN splayed ±15 deg — prevents collapse!)
+      translate([-47, sgn * 157, 110]) rounded_box(106, 7.0, 12, 2);
+      // FRONT trunk-fold lock catch (holds both handles flat forward at +86 deg in car trunk!)
+      translate([ 12, sgn * 157, 150]) rounded_box(14, 8.0, 22, 2);
     }
   }
 
@@ -275,7 +297,6 @@ module basket_folding_legs(anim = 0.0) {
           rod([0, sgn * 157, 0], [0, sgn * 157, L_leg], 3.5);
         rod([0, -157, L_leg], [0, 157, L_leg], 3.8);
       }
-      // Bright safety-orange grip sleeve on center of crossbar (doubles as non-slip court pad when flipped down!)
       color([0.92, 0.38, 0.12])
         cyl_y(0, -65, 65, L_leg, 6.2);
     }
