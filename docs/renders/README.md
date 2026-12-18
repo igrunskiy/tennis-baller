@@ -6,6 +6,20 @@ Permanent, static GitHub-hosted gallery of all industrial design concepts, exact
 
 ---
 
+## Real-World Size Check — `OP-COURT 01` Side-by-Side with a Standard 30" Tennis Bag
+
+### Upright (Court Ready) vs. 6-Racket Tennis Bag
+26" long × 16.7" wide × 19" tall — visibly shorter than a standard 30" tennis bag!
+
+![OP-COURT 01 Open vs 30-inch Tennis Bag](images/op_court_01_vs_tennis_bag_open.jpg)
+
+### Folded Carry-Handle Mode vs. 6-Racket Tennis Bag
+Camera mast folds 90° backward across the basket and locks into a briefcase carry handle (only ~11" tall!).
+
+![OP-COURT 01 Folded Carry-Handle vs 30-inch Tennis Bag](images/op_court_01_folded_handle_vs_bag.jpg)
+
+---
+
 ## 0. Latest Locked Design — `v5.1 Rev R` (`OP-COURT 01` + Wing Angle Sensors + Soft Orange Corner Loops)
 
 ### Real-World Court Photo (`OP-COURT 01 Rev R`)
