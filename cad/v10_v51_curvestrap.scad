@@ -98,6 +98,9 @@ module sheet_deck() {
         for (sgn = [-1, 1]) {
           translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
         }
+        // Rev W Weight Diet: 3x 70x110 mm center truss cutouts under basket bay (~240 g saved, preserves perimeter stiffness!)
+        for (px = [-155, -60, 35])
+          translate([px, 0]) square([66, 108], center = true);
       }
 
   // Coroplast Bin Corner Locator Tabs + Nylon Webbing Chassis Carry-Handle Cleats (X=-25..+55, Y=±160)
