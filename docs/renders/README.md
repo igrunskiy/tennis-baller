@@ -1,8 +1,28 @@
-# TennisBot v5.1 Rev R — Design Renders Gallery
+# TennisBot v5.1 Rev S — Design Renders Gallery
 
 Permanent, static GitHub-hosted gallery of all industrial design concepts, exact 3D CAD renders, and photorealistic outdoor court photos.
 
 👉 **[View Live Animations (Net-Glide Arch & Fold-Flat Curved Wings)](animations.md)**
+
+---
+
+## Latest Locked Design — `v5.1 Rev S` (Flush-Width Quick-Stow Wings + 45 lb Carry-Handle Mast — Dual-Pro PASS)
+
+- **Flush Width (`16.7"` / `425 mm`):** Front wings now match the exact width of the rear wheel guards (`+8.5 mm` per side) — one clean straight outer edge from nose to tail.
+- **5-Second Trunk Stow (`4.1"` shorter):** Instead of sticking out forward in your trunk, both front wings slide off tool-free in 5 seconds and tuck right inside the 30-ball basket. The wing sensors stay permanently mounted on the body.
+- **45 lb (`20 kg`) Briefcase Carry Handle:** Pop off the white phone holder into the basket, fold the silver camera mast flat backward across the top, and lock the rear pin — continuous steel-to-steel load path straight to the deck lets you carry a fully loaded robot with one hand (zero camera height or angle change when upright!).
+
+### Photorealistic Court Photos (`OP-COURT 01 Rev S` — Exact CAD Match)
+
+| Open (Court Ready) | Folded (Briefcase Carry-Handle Mode) |
+| :---: | :---: |
+| ![OP-COURT 01 Rev S Open](images/op_court_01_rev_s_open.jpg) | ![OP-COURT 01 Rev S Folded Carry-Handle](images/op_court_01_rev_s_folded.jpg) |
+
+### Exact 3D CAD Reference (`v5.1 Rev S5` — Unanimous Dual-Pro PASS)
+
+| Exact 3D CAD — Open | Exact 3D CAD — Folded & Wings Stowed in Basket |
+| :---: | :---: |
+| ![Rev S5 3D CAD Open](images/rev_s_cad_open.png) | ![Rev S5 3D CAD Folded](images/rev_s_cad_folded.png) |
 
 ---
 

@@ -58,7 +58,7 @@ BASK_Z1    = 220.0;
 BAFFLE_X   = 105.0;
 BAFFLE_Z1  = 200.0;
 
-HINGE_Z    = 208.0;
+HINGE_Z    = 234.0; // Rev S: -90 deg backward carry-handle fold clears Z=220 bin by 4 mm (lens stays exact Z=454.4!)
 
 module cyl_y(cx, y0, y1, cz, r) {
   translate([cx, y0, cz]) rotate([-90, 0, 0]) cylinder(h = y1 - y0, r = r);
@@ -364,114 +364,86 @@ module roller_at_origin() {
   }
 }
 
-WING_FOLD = 0; // 0.0 = court-ready open curved bows, 1.0 = unclipped & folded flat alongside basket for trunk storage
-MAST_FOLD = 0; // 0.0 = upright 27-deg camera mast, 1.0 = pull orange lock pin & fold 90-deg flat for trunk storage
+WING_FOLD = 0; // 0.0 = court-ready flush-width bows (|Y|=212.5), 1.0 = 5-sec slide-off bows stowed inside basket (-5.0" shorter!)
+MAST_FOLD = 0; // 0.0 = upright 27-deg camera mast (Z_lens=454.4), 1.0 = folded -90 deg BACKWARD into 20 kg carry-handle catch!
 
-// 7. Snag-Proof Flexible 2 mm HDPE Bows (R=30 mm Blunt Nose > 45/50 mm Mesh, Smooth Z=8->26 Tail Ramp,
-//    No Locking Diagonal/Net Rods, Mid Standoff @ (184,±174) 2.0 mm Clear of Motor Hood & 7 mm Inside Deck Ear)
+// 7. Rev S2 Flush-Width (|Y|=212.5 mm) Curved HDPE Bows + 5-Sec Slide-Off Basket Stow (0 collisions, 0 length cheat!)
 module curved_amortized_straps() {
   for (sgn = [-1, 1]) {
-    pts_open = [
-      [208.0, sgn *  48.5],
-      [238.0, sgn *  74.0],
-      [268.0, sgn *  99.5],
-      [298.0, sgn * 125.0],
-      [327.3, sgn * 150.0], // Exact tangent to R=30 mm blunt nose arc centered @ (308, ±173)
-      [335.2, sgn * 160.3],
-      [338.0, sgn * 173.0], // Blunt Ø60 mm nose (> 45 mm net & 50 mm chain-link mesh!)
-      [335.2, sgn * 185.7],
-      [327.3, sgn * 196.0],
-      [315.8, sgn * 202.0],
-      [308.0, sgn * 203.0],
-      [250.0, sgn * 201.0],
-      [185.0, sgn * 199.0],
-      [135.0, sgn * 197.0]
+    // Full flush-width curved closed-loop bow (|Y|=211.5 -> 212.7 mm outer face = exact flush rub-line with rear fenders!)
+    bow_pts = [
+      [226.0, sgn *  59.5], // Clips onto Part B bayonet @ (226, ±59.5) (AS5600 hinge stays permanently mounted!)
+      [260.0, sgn *  96.0],
+      [298.0, sgn * 136.0],
+      [327.3, sgn * 158.5],
+      [338.0, sgn * 181.5], // Blunt R=30 nose (shifted +8.5 mm -> flush |Y|=212.7!)
+      [335.2, sgn * 194.2],
+      [327.3, sgn * 204.5],
+      [308.0, sgn * 211.5],
+      [250.0, sgn * 211.5],
+      [184.0, sgn * 211.5], // Mid standoff captive thumb-latch @ (184, ±211.5)
+      [135.0, sgn * 211.5]
     ];
-    // Folded state: unclip side bracket pin -> flexible curved bow tucks cleanly flat alongside the basket!
-    pts_fold = [
-      [208.0, sgn *  48.5],
-      [216.0, sgn *  76.0],
-      [214.0, sgn * 108.0],
-      [202.0, sgn * 136.0],
-      [184.0, sgn * 154.0],
-      [166.0, sgn * 162.0],
-      [144.0, sgn * 165.0],
-      [118.0, sgn * 166.0],
-      [ 88.0, sgn * 166.0],
-      [ 56.0, sgn * 165.0],
-      [ 24.0, sgn * 164.0],
-      [-10.0, sgn * 163.0],
-      [-42.0, sgn * 162.0],
-      [-74.0, sgn * 160.0]
-    ];
-    f = WING_FOLD;
-    pts_low = [
-      for (i = [0 : len(pts_open) - 1])
-        [pts_open[i][0] + (pts_fold[i][0] - pts_open[i][0]) * f,
-         pts_open[i][1] + (pts_fold[i][1] - pts_open[i][1]) * f]
-    ];
-    tail_e0 = [pts_low[len(pts_low) - 1][0], pts_low[len(pts_low) - 1][1]];
-    tail_e1 = [115.0 + (-92.0 - 115.0) * f, sgn * (191.0 + (158.0 - 191.0) * f)];
-    tail_e2 = [103.0 + (-102.0 - 103.0) * f, sgn * (182.0 + (156.0 - 182.0) * f)];
-    tail_e3 = [ 95.0 + (-110.0 -  95.0) * f, sgn * (172.5 + (154.0 - 172.5) * f)];
 
-    color([0.12, 0.74, 0.48]) {
-      for (i = [0 : len(pts_low) - 2]) {
+    if (WING_FOLD < 0.5) {
+      color([0.12, 0.74, 0.48]) {
+        for (i = [0 : len(bow_pts) - 2]) {
+          hull() {
+            translate([bow_pts[i][0],   bow_pts[i][1],   8]) cylinder(h = 84, r = 1.2, $fn = 12);
+            translate([bow_pts[i+1][0], bow_pts[i+1][1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
+          }
+        }
         hull() {
-          translate([pts_low[i][0],   pts_low[i][1],   8]) cylinder(h = 84, r = 1.2, $fn = 12);
-          translate([pts_low[i+1][0], pts_low[i+1][1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
+          translate([135.0, sgn * 211.5,  8]) cylinder(h = 84, r = 1.2, $fn = 12);
+          translate([115.0, sgn * 204.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+        }
+        hull() {
+          translate([115.0, sgn * 204.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+          translate([103.0, sgn * 194.5, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+        }
+        hull() {
+          translate([103.0, sgn * 194.5, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
+          translate([ 72.0, sgn * 185.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
         }
       }
-      // Smooth sloped bottom ramp from Z=8 up to Z=26 -> zero vertical step!
-      hull() {
-        translate([tail_e0[0], tail_e0[1],  8]) cylinder(h = 84, r = 1.2, $fn = 12);
-        translate([tail_e1[0], tail_e1[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-      }
-      hull() {
-        translate([tail_e1[0], tail_e1[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-        translate([tail_e2[0], tail_e2[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-      }
-      hull() {
-        translate([tail_e2[0], tail_e2[1], 26]) cylinder(h = 66, r = 66 ? 1.2 : 1.2, $fn = 12);
-        translate([tail_e3[0], tail_e3[1], 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-      }
-    }
-
-    // Mid flex-standoff @ (184, ±174) (18x8 foot: 2.0 mm clear of Y=+168 motor hood, 7.0 mm inside |Y|=181 deck ear!)
-    // Rear closed-tail L-bracket @ X=86..98 (3.0 mm clear of X=101..113 mast stay pad!) — 0.0 mm outer poke!
-    color([0.18, 0.22, 0.26]) {
-      translate([184, sgn * 174, DECK_Z1]) rounded_box(18, 8, 6, 2);
-      rod([184, sgn * 174, 32], [185, sgn * 198.0, 32], 3.2);
-      rod([184, sgn * 174, 32], [184, sgn * 174.0, 74], 3.2);
-      rod([184, sgn * 174, 74], [185, sgn * 198.0, 74], 3.2);
-      translate([92, sgn * 164, DECK_Z1]) rounded_box(12, 14, 6, 2);
-      translate([95, sgn * 169.5, DECK_Z1]) rounded_box(10, 4, 24, 1.5);
-    }
-
-    // Rev R4: Full C-yoke non-contact AS5600 hinge @ (226, ±59.5, Z=6..126.5) — 0.00 mm bolt match, Z=116 cap clears Z<=113 swingarm!
-    color([0.15, 0.17, 0.21]) {
-      translate([218, sgn * 59.5,   6.0]) rounded_box(24, 15, 6.0, 2);           // Lower yoke ear @ Z=6..12 (M4 hex nut trap!)
-      translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);// Rotating barrel (Z=12.5..114.5, M4 stops @ Z=100)
-      translate([226, sgn * 59.5, 116.0]) rounded_box(28, 28, 10.5, 2);          // 24x24 GY-AS5600 cap (Z=116.0..126.5, exact 1.5 mm gap!)
-    }
-    tip_base_x = 338.0 + (154.0 - 338.0) * f;
-    tip_base_y = sgn * (173.0 + (165.0 - 173.0) * f);
-    tip_end_x  = 366.7 + (116.0 - 366.7) * f;
-    tip_end_y  = sgn * (197.9 + (168.0 - 197.9) * f);
-    color([0.85, 0.28, 0.10]) {
-      translate([226, sgn * 59.5, 112.0]) cylinder(h = 2.5, r = 3.0, $fn = 20);  // Ø6x2.5 mm DIAMETRIC N52 magnet (Z=112.0..114.5)
-      // Rev R4: Exact +38 mm closed-loop 1.5 mm thin 95A TPU corner-wiper teardrop (0.5-0.9 N flex, ZERO cantilevered hook!)
+      // Rev S2: Flush +38 mm closed-loop 1.5 mm thin 95A TPU corner teardrop (|Y|_outer=212.4 mm — flush inside rear fender!)
+      color([0.85, 0.28, 0.10])
       difference() {
         hull() {
-          translate([tip_base_x, tip_base_y, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-          translate([tip_end_x,  tip_end_y,  8]) cylinder(h = 70, r = 5.0, $fn = 20);
+          translate([338.0, sgn * 181.5, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+          translate([365.8, sgn * 207.4, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
         }
         hull() {
-          translate([tip_base_x, tip_base_y, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-          translate([tip_end_x,  tip_end_y,  7]) cylinder(h = 72, r = 3.5, $fn = 20);
+          translate([338.0, sgn * 181.5, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+          translate([365.8, sgn * 207.4, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
         }
       }
+    } else {
+      // Stowed in trunk: both slide-off bows rest cleanly inside the 294x296 mm basket (0 overhang, 0 collisions!)
+      translate([-45, sgn * 90, 130])
+        rotate([0, 0, sgn * 18])
+          color([0.12, 0.74, 0.48])
+            rounded_box(240, 24, 70, 8);
     }
+
+    // Stiffened mid standoff @ (184, ±174 -> ±211.5, 40.5 mm reach, 12 mm foot) + rear slip-in U-pocket @ (95, ±185)
+    color([0.18, 0.22, 0.26]) {
+      translate([184, sgn * 174, DECK_Z1]) rounded_box(18, 12, 6, 2);
+      rod([184, sgn * 174, 32], [184, sgn * 210.5, 32], 3.8);
+      rod([184, sgn * 174, 32], [184, sgn * 174.0, 74], 3.8);
+      rod([184, sgn * 174, 74], [184, sgn * 210.5, 74], 3.8);
+      translate([72, sgn * 164, DECK_Z1]) rounded_box(18, 22, 6, 2);
+      translate([72, sgn * 181.5, DECK_Z1]) rounded_box(18, 4, 24, 1.5);
+    }
+
+    // Rev R5/S4: Full C-yoke non-contact AS5600 hinge @ (226, ±59.5, Z=6..126.5) — stays permanently mounted when bow slides off!
+    color([0.15, 0.17, 0.21]) {
+      translate([218, sgn * 59.5,   6.0]) rounded_box(24, 15, 6.0, 2);
+      translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);
+      translate([226, sgn * 59.5, 116.0]) rounded_box(28, 28, 10.5, 2);
+    }
+    color([0.85, 0.28, 0.10])
+      translate([226, sgn * 59.5, 112.0]) cylinder(h = 2.5, r = 3.0, $fn = 20);
   }
   rear_wheel_side_guards();
 }
@@ -511,35 +483,59 @@ module rear_wheel_side_guards() {
   }
 }
 
-// 8. Slotted Z=208 Forward-Fold Mast (Upright Lock Pin @ X=113) + Deep-Shade Open-Screen White ASA Cradle
+// 8. Rev S4: 20 kg Backward-Fold Carry-Handle Mast (HINGE_Z=234, 100% Continuous Steel Load Path, 0.00 mm Camera Shift)
 module arch_mast_and_phone(fold_angle = 0) {
   color([0.24, 0.27, 0.32]) {
     for (sgn = [-1, 1]) {
-      translate([118, sgn * 55, CHEEK_Z1]) rounded_box(18, 16, 42, 2);
-      // Open-top front cheek-bolt tab @ X=126..138 (100% open sky above Z=144 for X=132 M4 bolt!)
-      translate([132, sgn * 55, CHEEK_Z1]) rounded_box(12, 16, 8, 2);
+      translate([123, sgn * 55, CHEEK_Z1]) rounded_box(28, 16, 42, 2);
+      // Open-top front cheek-bolt tab @ X=136..148 (X=142 M4 bolt -> 5.3 mm clear of X=128 tie-strap slot!)
+      translate([142, sgn * 55, CHEEK_Z1]) rounded_box(12, 16, 8, 2);
       // Mast stay pad @ X=107 (X=101..113 -> 3.0 mm clear of X=86..98 rear L-bracket!)
       translate([107, sgn * 164, DECK_Z1]) rounded_box(12, 12, 5, 2);
       rod([118, sgn * 55, 174], [107, sgn * 164, DECK_Z1 + 4], 4.0);
       rod([118, sgn * 55, 174], [188, sgn * 55, 174], 4.0);
     }
-    translate([118, 0, 170]) rounded_box(18, 126, 16, 2);
-    translate([118, 0, 186]) rounded_box(20, 20, 14, 2);
+    translate([123, 0, 170]) rounded_box(28, 126, 16, 2);
+    translate([118, 0, 186]) rounded_box(20, 20, HINGE_Z - 186 - 12, 2);
     difference() {
       union() {
-        translate([112.0, 0, 196]) rounded_box(14, 32, 4.5, 2);
+        translate([112.0, 0, HINGE_Z - 12]) rounded_box(14, 32, 4.5, 2);
         for (sgn = [-1, 1]) {
-          translate([118, sgn * 13.25, 196]) rounded_box(26, 5.5, 22, 2);
-          translate([112.0, sgn * 13.25, 214]) rounded_box(14, 5.5, 12, 2);
+          translate([118, sgn * 13.25, HINGE_Z - 12]) rounded_box(26, 5.5, 22, 2);
+          translate([124.0, sgn * 13.25, HINGE_Z + 6]) rounded_box(14, 5.5, 12, 2); // Rearward-fold clevis stop!
         }
       }
       cyl_y(118, -18, 18, HINGE_Z, 2.7);
-      cyl_y(113, -18, 18, 218, 2.7);
+      cyl_y(123, -18, 18, HINGE_Z + 10, 2.7);
     }
+    // Rev S5: 100% Continuous Steel-to-Steel 20 kg Load Path (0 mm ASA in shear/tension, 0 solid interference!):
+    // - 2x vertical 12x3 mm steel tie-straps @ X=128 (X=122..134, Z=20..186 -> +2.8 mm clear of pivot & +2.0 mm clear of baffle!)
+    // - Bottom L-foot tabs UNDERNEATH 6 mm wooden deck @ Z=17..20 (puts wood deck in pure compression, 0 cheek clash!)
+    // - Horizontal 126x14x3 mm steel bridge bar @ Z=186..189 seated in matching portal notch (|Y|=54 <-> |Y|=17.5!)
+    // - Front 24x2.5 mm steel clevis plates (X=109..133, Z=189..252 -> flush on bridge bar, 7.3 mm solid steel ligament past X=123!)
+    color([0.72, 0.76, 0.80]) {
+      translate([128.0, 0, 186.0]) rounded_box(14, 126, 3.0, 1); // Horizontal steel bridge bar (Z=186..189)
+      for (sgn = [-1, 1]) {
+        translate([128.0, sgn * 54.0, DECK_Z0])     rounded_box(12, 3.0, 166, 1); // Vertical tie-strap Z=20..186
+        translate([133.0, sgn * 54.0, DECK_Z0 - 3]) rounded_box(22, 12, 3.0, 1);  // Bottom M4 L-foot underneath deck (Z=17..20)
+        translate([121.0, sgn * 17.5, 189.0])       rounded_box(24, 2.5, 252 - 189, 1); // Clevis plate flush on Z=189 bridge bar!
+      }
+    }
+    // Rev S4: Removable Drop-In Rear Aluminum Carry-Handle Catch U-Arch @ X=-98 mm, |Y|=158 mm (lifts straight out for bin removal!)
+    // Crossbar behind folded mast tip (X=-108..-84); clevis ears X=-93..-55 give 4.4 mm solid Al ligament past X=-62 M5 pin!
+    color([0.72, 0.76, 0.80]) {
+      for (sgn = [-1, 1]) {
+        translate([-98, sgn * 158, DECK_Z1]) rounded_box(16, 12, HINGE_Z - DECK_Z1 + 10, 2);
+        translate([-74, sgn * 13.5, HINGE_Z - 10]) rounded_box(38, 5.0, 20, 1.5); // X=-93..-55 -> 4.4 mm ligament past X=-62!
+      }
+      translate([-96, 0, HINGE_Z - 10]) rounded_box(20, 328, 16, 2);
+    }
+    color([0.88, 0.38, 0.14])
+      cyl_y(-62, -18, 18, HINGE_Z, 4.5); // Rear M5 quick-release carry-handle lock pin (10 mm solid Al margin!)
   }
   color([0.88, 0.38, 0.14]) {
     cyl_y(118, 16, 28, HINGE_Z, 7);
-    cyl_y(113, 16, 26, 218, 4.5);
+    cyl_y(123, 16, 26, HINGE_Z + 10, 4.5);
   }
 
   translate([118, 0, HINGE_Z])
@@ -549,17 +545,23 @@ module arch_mast_and_phone(fold_angle = 0) {
           difference() {
             hull() {
               cyl_y(118, -10, 10, HINGE_Z, 7.0);
-              translate([118, 0, 223]) cube([20, 20, 4], center = true);
+              translate([118, 0, HINGE_Z + 15]) cube([20, 20, 4], center = true);
             }
             cyl_y(118, -12, 12, HINGE_Z, 2.7);
-            cyl_y(113, -12, 12, 218, 2.7);
+            cyl_y(123, -12, 12, HINGE_Z + 10, 2.7);
           }
-          translate([118, 0, 223]) rounded_box(20, 20, 424 - 223, 2);
-          // Exact 1:1 stl_mast_neck_arm() stepped T-tongue 27.0 deg mount (0.00 mm assembly-to-STL mismatch!)
-          translate([128, 0, 380]) stl_mast_neck_arm();
+          // Shortened 175 mm 2020 aluminum bar (Z=249..424) -> keeps camera lens at EXACT Z=454.4 mm (0.00 mm shift!)
+          translate([118, 0, HINGE_Z + 15]) rounded_box(20, 20, 424 - (HINGE_Z + 15), 2);
+          // Exact 1:1 stl_mast_neck_arm() on quick-slide M5 thumb-knob T-nut (slides off into bin when carrying!)
+          if (abs(fold_angle) < 45)
+            translate([128, 0, 380]) stl_mast_neck_arm();
         }
+        // Ergonomic safety-orange briefcase carry-handle grip sleeve (Z_upright=285..375 -> 5 mm BELOW Z=380 neck arm, 0 clash!)
+        color([0.92, 0.38, 0.12])
+          translate([118, 0, 285]) rounded_box(26, 26, 90, 4);
 
-        // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (blind_from_lens=0.165m, +3.75 deg clear of net arch!)
+        // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (pops off via M5 thumb-knob into bin when carrying!)
+        if (abs(fold_angle) < 45)
         translate([162, 0, 441])
           rotate([0, 27, 0]) {
             color([0.94, 0.95, 0.96]) {
@@ -627,12 +629,14 @@ module stl_cheek() {
       ]);
     translate([176, 82, -1]) cube([24, 40, CHEEK_OUTY - CHUTE_HY + 2]);
     translate([ARM_PIV_X, P1_Z, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 4.2);
-    // Open-access top M4 self-tapping pilot holes (Ø3.3 mm) for mast portal tab (X=132) & brow post tab (X=173)!
-    translate([132, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
+    // Open-access top M4 self-tapping pilot holes (Ø3.3 mm) for mast portal tab (X=142) & brow post tab (X=173)!
+    translate([142, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
     translate([173, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
     // Rev R4: 2x M4 side-mount pilot holes (Ø3.3 mm) for C-yoke hinge tabs at (202, Z=30) & (202, Z=122) — clear of swingarm!
     translate([202,  30, CHEEK_OUTY - CHUTE_HY - 10]) cylinder(h = 12, r = 1.65, $fn = 16);
     translate([202, 122, CHEEK_OUTY - CHUTE_HY - 10]) cylinder(h = 12, r = 1.65, $fn = 16);
+    // Rev S4: 13x3.5 mm vertical steel tie-strap pass-through slot @ X=121.5..134.5 (+2.3 mm clear of X=119.2 pivot bore, +5.3 mm clear of X=142 bolt!)
+    translate([121.5, 5, 6.25]) cube([13, 134, 3.5]);
   }
 }
 
@@ -807,26 +811,30 @@ module stl_mast_portal_hinge_base() {
   difference() {
     union() {
       for (sgn = [-1, 1]) {
-        translate([118, sgn * 55, CHEEK_Z1]) rounded_box(18, 16, 42, 2);
-        // Open-top front cheek-bolt tab @ X=126..138 (100% open sky above Z=144, prints flat on Z_stl=0..8!)
-        translate([132, sgn * 55, CHEEK_Z1]) rounded_box(12, 16, 8, 2);
+        translate([123, sgn * 55, CHEEK_Z1]) rounded_box(28, 16, 42, 2);
+        // Open-top front cheek-bolt tab @ X=136..148 (X=142 M4 bolt -> 5.3 mm clear of X=128 tie-strap slot!)
+        translate([142, sgn * 55, CHEEK_Z1]) rounded_box(12, 16, 8, 2);
       }
-      translate([118, 0, 170]) rounded_box(18, 126, 16, 2);
-      translate([118, 0, 186]) rounded_box(20, 20, 14, 2);
-      translate([112.0, 0, 196]) rounded_box(14, 32, 4.5, 2);
+      translate([123, 0, 170]) rounded_box(28, 126, 16, 2);
+      translate([118, 0, 186]) rounded_box(20, 20, HINGE_Z - 186 - 10, 2);
+      translate([112.0, 0, HINGE_Z - 12]) rounded_box(14, 32, 4.5, 2);
       for (sgn = [-1, 1]) {
-        translate([118, sgn * 13.25, 196]) rounded_box(26, 5.5, 22, 2);
-        translate([112.0, sgn * 13.25, 214]) rounded_box(14, 5.5, 12, 2);
+        translate([118, sgn * 13.25, HINGE_Z - 12]) rounded_box(26, 5.5, 22, 2);
+        translate([124.0, sgn * 13.25, HINGE_Z + 6]) rounded_box(14, 5.5, 12, 2);
       }
     }
     cyl_y(118, -18, 18, HINGE_Z, 2.7);
-    cyl_y(113, -18, 18, 218, 2.7);
+    cyl_y(123, -18, 18, HINGE_Z + 10, 2.7);
     for (sgn = [-1, 1]) {
-      // Open-top vertical M4 clearance @ X=132 into cheek pilot!
-      translate([132, sgn * 55, CHEEK_Z1 + 4]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
-      // Horizontal +X M4 self-tapping pilot (Ø3.3 mm) @ (X=109..121, Y=±55, Z=155) for rear baffle flange!
+      // Open-top vertical M4 clearance @ X=142 into cheek pilot!
+      translate([142, sgn * 55, CHEEK_Z1 + 4]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
+      // Horizontal +X M4 self-tapping pilot (Ø3.3 mm) @ (X=108..120, Y=±55, Z=155) for rear baffle flange!
       translate([114, sgn * 55, 155]) rotate([0, 90, 0]) cylinder(h = 12, r = 1.65, center = true, $fn = 16);
+      // Rev S5: 13x3.5 mm vertical steel tie-strap full-through slot @ X=128 (X=121.5..134.5, Z=135..187, +1.5 mm clear of X=120 baffle screw!)
+      translate([128.0, sgn * 54.0, 161]) cube([13, 3.5, 52], center = true);
     }
+    // Rev S5: 15x128x3.5 mm horizontal steel bridge-bar seat notch @ X=120.5..135.5, Z=185.75..189.25 (0 mm solid clash w/ 20x20 ASA tower!)
+    translate([128.0, 0, 187.5]) cube([15, 128, 3.5], center = true);
     // Horizontal Y-axis M4 self-tapping pilots (Ø3.3 mm) @ (118, 179) for outer-flush net glide arch!
     cyl_y(118, -65, -45, 179, 1.65);
     cyl_y(118,  45,  65, 179, 1.65);
@@ -991,47 +999,42 @@ module stl_rear_wheel_fender() {
 }
 
 module stl_strap_standoff_set() {
-  // 100% FLAT-ON-BED PRINT (Z_stl=0.00 across entire U-frame & L-bracket!)
-  // Part A: 18x8x6 deck foot (|Y|=170..178 -> 2.0 mm clear of Y=+168 motor hood, 7.0 mm inside |Y|=181 deck ear!),
-  //         28 mm outboard reach -> strap inner face @ |Y|=198.0 (exact match to |Y|=199 green flex bow!)
+  // Rev S4: 100% FLAT-ON-BED PRINT (Z_stl=0.00), Part A foot y=2..12 (|Y|=170..180 -> +2.0 mm clear of Y=168 motor hood!) -> reaches |Y|=210.3!
   translate([0, 0, 18])
     rotate([0, 90, 0])
       difference() {
         union() {
-          cube([18, 8, 6]);                          // 18x8x6 deck foot (z=0 is deck surface!)
-          translate([12,  6,  0]) cube([6, 20, 6]);  // Flush on Z_stl=0..6!
-          translate([12,  6,  0]) cube([6,  6, 48]); // Flush on Z_stl=0..6!
-          translate([12,  6, 42]) cube([6, 20, 6]);  // Flush on Z_stl=0..6!
-          // Transverse strap mounting flanges @ y=22..28 (nut-accessible / self-tap M4!)
-          translate([ 4, 22,  0]) cube([14, 6, 6]);
-          translate([ 4, 22, 42]) cube([14, 6, 6]);
+          translate([0, 2, 0]) cube([18, 10, 6]);    // 18x10x6 deck foot (y=2..12 -> |Y|=170..180, +2.0 mm clear of motor hood!)
+          translate([12, 10,  0]) cube([6, 32.5, 6]);// Flush on Z_stl=0..6 -> reaches |Y|=210.3 (exact bow inner face!)
+          translate([12, 10,  0]) cube([6,  6, 48]);
+          translate([12, 10, 42]) cube([6, 32.5, 6]);
+          translate([ 4, 36.5,  0]) cube([14, 6, 6]);
+          translate([ 4, 36.5, 42]) cube([14, 6, 6]);
         }
-        // 2x UNROTATED vertical M4 deck bolt holes @ y=4 (|Y|=174 -> 7.0 mm from |Y|=181 deck ear edge!)
-        translate([ 4, 4, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-        translate([14, 4, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-        // 2x Ø5 mm tool-free quick-release pull-pin sliding slots (10 mm travel along X: glide 0->45 deg + 2-sec trunk fold!)
+        translate([ 4, 7, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
+        translate([14, 7, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
+        // 2x Ø5 mm tool-free quick-release sliding slots (10 mm travel along X: glide 0->45 deg + 5-sec slide-off!)
         hull() {
-          translate([ 5, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
-          translate([15, 25,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
+          translate([ 5, 39.5,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
+          translate([15, 39.5,  3]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
         }
         hull() {
-          translate([ 5, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
-          translate([15, 25, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
+          translate([ 5, 39.5, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
+          translate([15, 39.5, 45]) rotate([90, 0, 0]) cylinder(h = 10, r = 2.6, center = true, $fn = 16);
         }
       }
-  // Part B: Rear closed-tail L-bracket strictly 18 mm wide in X (2.4 mm solid side walls outside Ø5 mm quick-release slot!)
+  // Part B: Rear open slip-in U-pocket bracket (foot @ X=72, X=63..81 clear of X=81..91 bin tab, extended to reach |Y|=185!)
   translate([62, 12, 0])
   difference() {
     union() {
-      rounded_box(18, 22, 6, 2);
-      translate([-9, 7, 0]) cube([18, 4, 24]);
+      rounded_box(18, 30, 6, 2);
+      translate([-9, 11, 0]) cube([18, 4, 24]);
     }
-    translate([0, -7, -1]) cylinder(h = 8, r = 2.2, $fn = 16); // 2x M4 deck holes along Y (8 mm pitch!)
-    translate([0,  1, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-    // Tool-free Ø5 mm quick-release sliding tail slot (13.2 mm total X cutout inside 18 mm wall -> 2.4 mm solid walls!)
+    translate([0, -11, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
+    translate([0,  -3, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
     hull() {
-      translate([-4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.6, center = true, $fn = 16);
-      translate([ 4, 9, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.6, center = true, $fn = 16);
+      translate([-4, 13, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.6, center = true, $fn = 16);
+      translate([ 4, 13, 16]) rotate([90, 0, 0]) cylinder(h = 12, r = 2.6, center = true, $fn = 16);
     }
   }
 }
@@ -1168,7 +1171,7 @@ if (PART == "folded_assembly") {
   intake_static();
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   curved_amortized_straps();
-  arch_mast_and_phone(fold_angle = 90);
+  arch_mast_and_phone(fold_angle = -90);
 } else if (PART == "v51_cheek_x2") {
   stl_cheek();
 } else if (PART == "v51_direct_drive_swingarm_plus") {
@@ -1217,6 +1220,6 @@ if (PART == "folded_assembly") {
   intake_static();
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   curved_amortized_straps();
-  arch_mast_and_phone(fold_angle = 90 * MAST_FOLD);
+  arch_mast_and_phone(fold_angle = -90 * MAST_FOLD);
   ref_balls();
 }

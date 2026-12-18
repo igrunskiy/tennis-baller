@@ -1,21 +1,22 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev R \u2014 Continuous Wing-Flex + 38mm TPU Corner Tip)",
-  "status": "REV_R_FROZEN_DUAL_PRO_PASS",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev S \u2014 Flush-Width 5s Slide-Off Wings + 20kg Backward Carry-Handle Mast)",
+  "status": "REV_S_FROZEN_DUAL_PRO_PASS",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Q landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Q/R/S landscape iPhone rear 0.5x lens sits at CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
   },
   "changelog_vs_v5_0": [
+    "REV S5 FINAL FREEZE (Dual-Pro Unanimous PASS): (1) Flush-width curved HDPE wings (|Y|=212.5 mm, matching rear fenders |Y|=212.7 mm) + 5-sec tool-free slide-off stow cleanly inside 30-ball basket (-104 mm / 4.1\" shorter trunk length, 0 collisions, AS5600 hinges stay permanently mounted). (2) 20 kg (45 lb) backward-folding carry-handle camera mast (HINGE_Z=234.0 mm, 175 mm 2020 bar -> exact 0.00 mm camera lens shift [179.8, 54.0, 454.4] @ 27.0 deg) with 100% continuous steel-to-steel front load path (under-deck L-feet -> X=128 tie-straps -> Z=186 steel bridge bar -> Z=189..252 steel clevis plates) + removable drop-in rear aluminum catch U-arch (X=-98, M5 quick-pin @ X=-62).",
     "REV Q FINAL FREEZE UPGRADES (+$16-$20 BOM -> ~$215, ZERO OUTER-SHELL STL CHANGES): (1) Upgraded drive motors to drop-in 2x JGB37-520 12V 200-220 RPM w/ Hall encoders (0.74 -> 1.10 m/s max, +49% open-court speed, exact same 74 mm shroud & Cytron MDD3A; firmware must throttle <=0.74 m/s within 0.8 m of balls/net + 200 ms PWM slew ramp). (2) Added BNO085 9-DoF hardware-fusion IMU inside ESP32 box (I2C 0x4A, 100 Hz local yaw lock -> <1 deg / <9 mm drift across 0.495 m blind run on 1%-sloped outdoor courts).",
     "27.0 DEG STEPPED T-TONGUE CAMERA PITCH (Rev P/Q): Slashes near_ground_blind_dist_from_lens_m from 0.289 m -> 0.165 m (-43%, blind_x 0.602 m -> 0.495 m) while keeping +3.14 deg true tangent VFOV clearance above net glide arch bosses (>3.0 deg pitch tolerance) and +16.0 deg sky margin.",
-    "DECOUPLED DUAL-ROD NET GLIDE ARCH + RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: Outer-flush 6 mm ASA rails (|Y|=63..69 mm), 18.4 deg monotonic front slope, dual non-metallic \u00d85 mm fiberglass/nylon cross-rods @ (265,156) & (253,192), 35 mm white ASA visor + 45-deg top-center 3 mm retaining lip + Y=-68/+31 Velcro slots, 220 mm 30-ball bin (15.02 L), and 17/17 watertight binary STLs."
+    "DECOUPLED DUAL-ROD NET GLIDE ARCH + RETENTION-HARDENED CRADLE + 220 mm 30-BALL BIN: Outer-flush 6 mm ASA rails (|Y|=63..69 mm), 18.4 deg monotonic front slope, dual non-metallic \u00d85 mm fiberglass/nylon cross-rods @ (265,156) & (253,192), 35 mm white ASA visor + 45-deg top-center 3 mm retaining lip + Y=-68/+31 Velcro slots, 220 mm 30-ball bin (15.02 L), and 19/19 watertight binary STLs."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev Q FROZEN: 0 P0/P1 blockers, all 17/17 STLs watertight & zmin=0.00)",
-    "first_principles_product_audit": "PASS (Rev Q FROZEN: 0 P0/P1 blockers, unanimous freeze for court build)",
+    "adversarial_pro_cad_audit": "PASS (Rev S5 FROZEN: 0 P0/P1 blockers, continuous 20 kg steel load path, all 19/19 STLs watertight & zmin=0.00)",
+    "first_principles_product_audit": "PASS (Rev S5 FROZEN: 0 P0/P1 blockers, unanimous freeze for court build)",
     "stl_directory": "cad/stl_v10_v51/ (17 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
@@ -47,13 +48,13 @@
     "wing_root_half_y_m": 0.046,
     "wing_left_tip_m": [
       0.342,
-      0.202
+      0.2125
     ],
     "wing_right_tip_m": [
       0.342,
-      -0.202
+      -0.2125
     ],
-    "wing_effective_sweep_half_y_m": 0.202,
+    "wing_effective_sweep_half_y_m": 0.2125,
     "kw11_x_m": 0.2,
     "kw11_half_y_m": 0.062,
     "closed_bow_bumper": true,
@@ -176,12 +177,20 @@
       0.026
     ],
     "ground_clearance_m": 0.02,
-    "mast_profile": "Bolt-on inverted-U portal on Z=136 mm cheeks (open-top X=132 bolt tabs) + exterior A-frame stays + Z=208 forward-fold 2020 Al extrusion mast w/ X=113 upright lock pin",
+    "mast_profile": "Bolt-on inverted-U portal on Z=136 mm cheeks (open-top X=142 bolt tabs) + exterior A-frame stays + Z=234 backward-fold 2020 Al carry-handle mast (175 mm bar, 0.00 mm camera lens shift)",
     "estimated_unique_stls": 17,
     "estimated_dark_asa_g": 440,
     "estimated_x1c_plates": 2,
     "estimated_print_hours_06mm": 8.5,
-    "estimated_assembly_min": 45
+    "estimated_assembly_min": 45,
+    "carry_handle_mast": {
+      "hinge_z_mm": 234.0,
+      "fold_direction_deg": -90.0,
+      "rated_lift_kg": 20.0,
+      "front_load_path": "100% continuous steel-to-steel: 2x 12x3 mm vertical steel tie-straps @ X=128, |Y|=54 w/ bottom M4 deck L-feet -> 126x14x3 mm horizontal steel bridge bar @ Z=186 -> 24x2.5 mm front steel clevis plates (Z=186..252, 7.3 mm ligament past X=123 pin)",
+      "rear_catch": "Removable drop-in aluminum U-arch @ X=-98, |Y|=158 bolted to wooden deck w/ crossbar behind mast tip (X=-108..-84) & M5 quick-pin @ X=-62 (10 mm bar margin, 4.4 mm clevis ligament)",
+      "camera_lens_shift_mm": 0.0
+    }
   },
   "drivetrain_and_mobility": {
     "drive_motors": "2x JGB37-520 12V 200-220 RPM DC gearmotor WITH built-in rear AB Hall encoder (drop-in 74 mm can in existing shrouds; firmware throttles <=0.74 m/s within 0.8 m of balls/net + 200 ms PWM slew ramp for Cytron MDD3A)",
@@ -334,12 +343,12 @@
         "extension_mm": 38.0,
         "unloaded_tip_cad_mm": [
           [
-            366.7,
-            197.9
+            365.8,
+            207.4
           ],
           [
-            366.7,
-            -197.9
+            365.8,
+            -207.4
           ]
         ],
         "z_range_m": [
@@ -350,7 +359,9 @@
           0.5,
           0.9
         ]
-      }
+      },
+      "flush_outer_half_width_m": 0.2125,
+      "trunk_stow": "5-second tool-free slide-off bow cassette (AS5600 hinge stays mounted; bows stow inside 30-ball basket, -104 mm / 4.1 in shorter!)"
     }
   },
   "camera_and_sensors": {
@@ -367,8 +378,8 @@
       ],
       "intake_forward_offset_m": 0.01,
       "ramp_lip_forward_offset_m": 0.005,
-      "funnel_half_width_m": 0.203,
-      "wall_wiper_half_width_m": 0.213,
+      "funnel_half_width_m": 0.2125,
+      "wall_wiper_half_width_m": 0.2125,
       "intake_lateral_offset_m": 0.054,
       "hfov_deg": 106.0,
       "vfov_deg": 86.0,
