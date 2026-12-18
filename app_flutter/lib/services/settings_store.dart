@@ -43,7 +43,7 @@ enum HardwareProfile {
         'v10Low' => HardwareProfile.v10Low,
         'v9ApexPeak' => HardwareProfile.v9ApexPeak,
         'v88' => HardwareProfile.v88,
-        _ => HardwareProfile.v88,
+        _ => HardwareProfile.v10Low,
       };
 }
 

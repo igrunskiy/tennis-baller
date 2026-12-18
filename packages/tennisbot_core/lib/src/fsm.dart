@@ -470,12 +470,16 @@ class BallChaseFsm {
 
     // 4. MANUAL mode (R9): ignores person/net/vision-stale so bench testing works!
     if (_state == BotState.manual) {
+      final isFullStop = input.manualLeftPct == 0 &&
+          input.manualRightPct == 0 &&
+          input.manualIntakePct == 0;
       final cmd = smoother.step(
         targetLeft: input.manualLeftPct,
         targetRight: input.manualRightPct,
         targetIntake: input.manualIntakePct,
         dtSec: dtSec,
         flags: buildFlags(),
+        instantZeroBypass: isFullStop,
       );
       return FsmTickOutput(
         state: _state,

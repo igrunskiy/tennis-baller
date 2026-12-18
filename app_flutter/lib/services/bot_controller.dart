@@ -43,22 +43,27 @@ class MockBotTransport implements BotTransport {
   @override
   Stream<TelemPacket> get telemetryStream => _telemCtrl.stream;
 
+  void _emitTelem() {
+    if (!_connected) return;
+    var flags = 0;
+    if (_estopLatched) flags |= BleSpec.statusEstopLatched;
+    if (_lastResetEpoch) flags |= BleSpec.statusResetEpochAck;
+    _telemCtrl.add(TelemPacket(
+      vbatMv: 11850,
+      switchMask: 0,
+      ballCount: _ballCount,
+      statusFlags: flags,
+      seq: (_seq++) & 0xFF,
+    ));
+  }
+
   @override
   Future<void> connect() async {
     _connected = true;
+    _emitTelem();
     _telemTimer?.cancel();
     _telemTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (!_connected) return;
-      var flags = 0;
-      if (_estopLatched) flags |= BleSpec.statusEstopLatched;
-      if (_lastResetEpoch) flags |= BleSpec.statusResetEpochAck;
-      _telemCtrl.add(TelemPacket(
-        vbatMv: 11850,
-        switchMask: 0,
-        ballCount: _ballCount,
-        statusFlags: flags,
-        seq: (_seq++) & 0xFF,
-      ));
+      _emitTelem();
     });
   }
 
@@ -184,25 +189,31 @@ class BotController extends ChangeNotifier {
       this.brainAdapter.accumulateOdometry(delta);
       notifyListeners();
     });
-    _visionSub = this.visionBridge?.frames().listen((ev) {
-      _thermalState = ev.thermalState;
-      _batteryPct = ev.batteryPct;
-      _thermalCritical = ev.thermalCritical;
-      _useUltraWide = (ev.lens == '0.5x');
-      _activeDetector = ev.detector;
-      _liveHfovDeg = ev.hfovDeg;
-      _liveVfovDeg = ev.vfovDeg;
-      _liveInferMs = ev.inferMs;
-      _liveFps = ev.fps;
-      if (_sunSoakActive && (ev.frame.timestampMs - _lastSunSoakSampleMs) >= 60000) {
-        _lastSunSoakSampleMs = ev.frame.timestampMs;
-        _sunSoakSamples.add(
-          '{"t":${ev.frame.timestampMs},"thermal":$_thermalState,"batt":${_batteryPct ?? -1},"pitch":${ev.frame.imu.pitchDownDeg.toStringAsFixed(1)}}',
-        );
-      }
-      // Synchronous FSM tick on every VisionFrame (eliminates 66.7 ms timer lag, R5)
-      tickNow(visionOverride: ev.frame);
-    });
+    _visionSub = this.visionBridge?.frames().listen(
+      (ev) {
+        _thermalState = ev.thermalState;
+        _batteryPct = ev.batteryPct;
+        _thermalCritical = ev.thermalCritical;
+        _useUltraWide = (ev.lens == '0.5x');
+        _activeDetector = ev.detector;
+        _liveHfovDeg = ev.hfovDeg;
+        _liveVfovDeg = ev.vfovDeg;
+        _liveInferMs = ev.inferMs;
+        _liveFps = ev.fps;
+        if (_sunSoakActive &&
+            (ev.frame.timestampMs - _lastSunSoakSampleMs) >= 60000) {
+          _lastSunSoakSampleMs = ev.frame.timestampMs;
+          _sunSoakSamples.add(
+            '{"t":${ev.frame.timestampMs},"thermal":$_thermalState,"batt":${_batteryPct ?? -1},"pitch":${ev.frame.imu.pitchDownDeg.toStringAsFixed(1)}}',
+          );
+        }
+        // Synchronous FSM tick on every VisionFrame (eliminates 66.7 ms timer lag, R5)
+        tickNow(visionOverride: ev.frame);
+      },
+      onError: (_) {
+        // Keep subscription resilient; stale vision watchdog handles dropped frames safely.
+      },
+    );
   }
 
   bool get isConnected => transport.isConnected;
@@ -254,20 +265,34 @@ class BotController extends ChangeNotifier {
         vfovDeg: _liveVfovDeg,
       );
 
-  void cycleHardwareProfile() {
-    final next = _settings.hardwareProfile.next;
-    _settings = _settings.copyWith(
-      hardwareProfile: next,
-      mountHeightM: next.defaultMountHeightM,
-      basketCapacity: next.defaultBasketCapacity,
-    );
-    fsm = BallChaseFsm(
-      pose: _settings.toCameraPose(),
+  void _rebuildFsmPreservingSafety() {
+    final wasEstop = fsm.faultReason == FaultReason.estopLatched;
+    final savedHome = fsm.homePose;
+    final nextFsm = BallChaseFsm(
+      pose: activeCameraPose,
       config: FsmConfig(
         basketCapacity: _settings.basketCapacity,
         driveMaxSpeedPct: _settings.driveMaxSpeedPct,
       ),
     );
+    if (savedHome != null) nextFsm.setHomePose(savedHome);
+    if (wasEstop) nextFsm.triggerEstop(_nowMs());
+    fsm = nextFsm;
+    nativeBrain?.reset(
+      basketCapacity: _settings.basketCapacity,
+      parallelNetHug: _settings.useParallelNetHug,
+    );
+  }
+
+  void cycleHardwareProfile() {
+    final next = _settings.hardwareProfile.next;
+    _settings = _settings.copyWith(
+      hardwareProfile: next,
+      mountHeightM: next.defaultMountHeightM,
+      nominalPitchDownDeg: next.defaultPitchDownDeg,
+      basketCapacity: next.defaultBasketCapacity,
+    );
+    _rebuildFsmPreservingSafety();
     settingsStore?.saveSync(_settings);
     notifyListeners();
   }
@@ -364,13 +389,19 @@ class BotController extends ChangeNotifier {
   Future<void> toggleConnection() async {
     if (transport.isConnected) {
       _tickTimer?.cancel();
-      if (!_visionRunning) await visionBridge?.stop();
       await transport.disconnect();
+      tickNow(); // immediately transitions FSM to bleConnected: false
+      if (_visionRunning) {
+        await visionBridge?.stop();
+        _visionRunning = false;
+      }
     } else {
       await transport.connect();
-      await visionBridge?.start();
-      _visionRunning = true;
-      _startLoop();
+      if (transport.isConnected) {
+        await visionBridge?.start();
+        _visionRunning = true;
+        _startLoop();
+      }
     }
     notifyListeners();
   }
@@ -414,23 +445,18 @@ class BotController extends ChangeNotifier {
     );
 
     final out = fsm.tick(input);
-    _lastOutput = out;
-    recorder.record(input, out);
-    _announceIfNeeded(out);
-    _syncVisionHint(out);
 
     // Safety-first handoff: BallChaseFsm always owns E-Stop, BLE watchdog, battery,
-    // thermal critical, manual mode, basket-full, and PersonGuard stop/slow gates.
-    // When actively collecting with zero safety faults, step the C++17 V7.3b native brain.
+    // thermal critical, manual mode, basket-full, avoidObstacle/netStealth emergency
+    // maneuvers, and PersonGuard stop/slow gates.
+    // Only step the C++17 V7.3b native brain during active scan/chase collection.
     CmdPacket activeCmd = out.command;
     final brain = nativeBrain;
-    final isAutoCollecting = out.state == BotState.scan ||
-        out.state == BotState.chase ||
-        out.state == BotState.netStealth ||
-        out.state == BotState.blindCoast ||
-        out.state == BotState.avoidObstacle;
-    if (brain != null && isAutoCollecting) {
+    final brainOwnsDrive = brain != null &&
+        (out.state == BotState.scan || out.state == BotState.chase);
+    if (brainOwnsDrive) {
       var speedCapPct = _settings.driveMaxSpeedPct;
+      var personSlow = false;
       // Honor PersonGuard slow-zone cap if any person is within slow distance
       final vision = _latestVision;
       if (vision != null) {
@@ -441,6 +467,7 @@ class BotController extends ChangeNotifier {
             final gp = geom.projectToGround(d.cx, d.bottom, vision.imu);
             if (gp != null &&
                 gp.distanceFromIntakeM <= fsm.config.personSlowDistM) {
+              personSlow = true;
               if (fsm.config.driveSlowSpeedPct < speedCapPct) {
                 speedCapPct = fsm.config.driveSlowSpeedPct;
               }
@@ -455,6 +482,7 @@ class BotController extends ChangeNotifier {
         vision: _latestVision,
         telem: _latestTelem,
         driveMaxSpeedPct: speedCapPct,
+        maxIntakePct: personSlow ? 40 : 100,
         autoUnjamEn: true,
         resetEpochBit: out.command.resetEpochBit,
       );
@@ -462,12 +490,25 @@ class BotController extends ChangeNotifier {
       activeCmd = brainOut.command;
     }
 
+    // Record & expose the ACTUAL command sent to motors (never a discarded FSM command)
+    final effectiveOut = FsmTickOutput(
+      state: out.state,
+      faultReason: out.faultReason,
+      command: activeCmd,
+      manualResumeRequired: out.manualResumeRequired,
+      note: out.note,
+    );
+    _lastOutput = effectiveOut;
+    recorder.record(input, effectiveOut);
+    _announceIfNeeded(effectiveOut);
+    _syncVisionHint(effectiveOut);
+
     // Update live top-down seen-court & persistent ball map on every fresh vision frame
     if (visionOverride != null) {
       courtMap.updateFromVision(
         frame: visionOverride,
         pose: activeCameraPose,
-        brainSnap: isAutoCollecting ? _lastBrainOutput?.snapshot : null,
+        brainSnap: brainOwnsDrive ? _lastBrainOutput?.snapshot : null,
       );
     }
 
@@ -570,8 +611,12 @@ class BotController extends ChangeNotifier {
     if (fsm.homePose == null) {
       fsm.setHomePose(odometry.pose);
     }
+    final startPose = courtMap.preset.pose;
     brainAdapter.reset(nowMs: now);
     nativeBrain?.reset(
+      priorX: startPose.xM,
+      priorY: startPose.yM,
+      priorTh: startPose.thetaRad,
       basketCapacity: _settings.basketCapacity,
       parallelNetHug: _settings.useParallelNetHug,
     );
@@ -596,9 +641,25 @@ class BotController extends ChangeNotifier {
     tickNow();
   }
 
+  /// Stops both drive wheels AND the intake roller immediately in Manual / Bench mode.
+  void stopManualAll() {
+    _manualLeft = 0;
+    _manualRight = 0;
+    _manualIntake = 0;
+    if (fsm.state != BotState.manual) fsm.enterManual(_nowMs());
+    tickNow();
+  }
+
   void setManualIntake(int pct) {
-    _manualIntake = pct;
-    notifyListeners();
+    _manualIntake = pct.clamp(-100, 100);
+    if (fsm.state != BotState.manual && transport.isConnected) {
+      fsm.enterManual(_nowMs());
+    }
+    if (transport.isConnected) {
+      tickNow();
+    } else {
+      notifyListeners();
+    }
   }
 
   void triggerEstop() {
@@ -646,19 +707,13 @@ class BotController extends ChangeNotifier {
     setDriveMaxSpeedPct(next);
   }
 
-  /// Switches E1 camera mount preset (e.g. V8.8 Upright 0.439m/15deg vs Compact 0.30m/21deg).
+  /// Switches E1 camera mount preset while preserving latched ESTOP, homePose & live FOV.
   void setMountPreset({required double heightM, required double pitchDownDeg}) {
     _settings = _settings.copyWith(
       mountHeightM: heightM,
       nominalPitchDownDeg: pitchDownDeg,
     );
-    fsm = BallChaseFsm(
-      pose: _settings.toCameraPose(),
-      config: FsmConfig(
-        basketCapacity: _settings.basketCapacity,
-        driveMaxSpeedPct: _settings.driveMaxSpeedPct,
-      ),
-    );
+    _rebuildFsmPreservingSafety();
     settingsStore?.saveSync(_settings);
     notifyListeners();
   }

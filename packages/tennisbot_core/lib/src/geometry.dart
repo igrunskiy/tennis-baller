@@ -166,6 +166,9 @@ class CourtGeometry {
   /// horizon at horizontal normalized position `x` (0..1), accounting for
   /// per-frame IMU pitch and roll.
   double horizonY(ImuAttitude imu, {double x = 0.5}) {
+    if (!imu.pitchDownDeg.isFinite || !imu.rollDeg.isFinite || !x.isFinite) {
+      return 0.5;
+    }
     final pitchRad = imu.pitchDownDeg * _deg2Rad;
     final rollRad = imu.rollDeg * _deg2Rad;
     // Centerline horizon: ray at +pitchRad above optical axis.
@@ -174,6 +177,7 @@ class CourtGeometry {
     final aspect = pose.tanHalfHfov / pose.tanHalfVfov;
     final dx = (x - 0.5) * aspect;
     final rolledY = centerY + dx * math.tan(rollRad);
+    if (!rolledY.isFinite) return 0.5;
     return rolledY.clamp(0.0, 1.0);
   }
 
@@ -181,12 +185,19 @@ class CourtGeometry {
   /// through fence or sky), with a small angular margin in normalized Y.
   bool isAboveHorizon(double cx, double bottomY, ImuAttitude imu,
       {double marginNorm = 0.015}) {
+    if (!cx.isFinite || !bottomY.isFinite) return true;
     return bottomY < horizonY(imu, x: cx) + marginNorm;
   }
 
   /// Projects a ground-contact pixel (`cx`, `bottomY` in 0..1) onto the flat
   /// court plane (z = 0). Returns null if the ray points at or above the horizon.
   GroundPoint? projectToGround(double cx, double bottomY, ImuAttitude imu) {
+    if (!cx.isFinite ||
+        !bottomY.isFinite ||
+        !imu.pitchDownDeg.isFinite ||
+        !imu.rollDeg.isFinite) {
+      return null;
+    }
     final u = (cx - 0.5) * 2.0 * pose.tanHalfHfov;
     final v = (bottomY - 0.5) * 2.0 * pose.tanHalfVfov; // +v is downward in image
 
@@ -200,14 +211,16 @@ class CourtGeometry {
     // Angle below optical axis, plus camera pitch-down.
     final rayDownFromAxis = math.atan(vUnrolled);
     final depressionRad = imu.pitchDownDeg * _deg2Rad + rayDownFromAxis;
-    if (depressionRad <= 0.015) {
+    if (!depressionRad.isFinite || depressionRad <= 0.015) {
       // ~0.86 deg below horizon -> effectively at infinity / above horizon.
       return null;
     }
 
     final forwardCam = pose.mountHeightM / math.tan(depressionRad);
+    if (!forwardCam.isFinite || forwardCam <= 0.0) return null;
     final forwardIntake = forwardCam - pose.intakeForwardOffsetM;
     final lateral = forwardCam * uUnrolled - pose.intakeLateralOffsetM;
+    if (!lateral.isFinite) return null;
     final bearing = math.atan2(lateral, math.max(0.05, forwardCam));
 
     return GroundPoint(

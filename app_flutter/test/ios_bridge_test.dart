@@ -179,6 +179,111 @@ void main() {
     expect(ctrl.wingLeftDeg, 9.0);
     expect(ctrl.wingRightDeg, 0.0);
   });
+
+  test('NativeVisionEvent.tryParse survives null, wrong types, NaN/Inf, missing keys & inverted boxes', () {
+    expect(NativeVisionEvent.tryParse(null), isNull);
+    expect(NativeVisionEvent.tryParse('not-a-map'), isNull);
+    expect(NativeVisionEvent.tryParse({'seq': 'bad', 'tsMs': 100}), isNull);
+    expect(NativeVisionEvent.tryParse({'seq': double.nan, 'tsMs': 100}), isNull);
+
+    final ev = NativeVisionEvent.tryParse({
+      'seq': 7,
+      'tsMs': 1700000001000,
+      'pitchDownDeg': double.nan,
+      'rollDeg': 'bad',
+      'yawRad': 1.25,
+      'stepDeltaM': 0.65,
+      'lens': '1x',
+      'hfovDeg': 68.0,
+      'vfovDeg': 54.0,
+      'thermalState': 3, // derives thermalCritical = true
+      'batteryPct': 72,
+      'detections': [
+        'not-a-map',
+        {'cls': 123, 'l': 0.1, 't': 0.1, 'r': 0.2, 'b': 0.2, 'conf': 0.9},
+        {'cls': 'tennisBall', 'l': 0.1, 't': 0.1, 'r': 0.2}, // missing b, conf
+        {'cls': 'tennisBall', 'l': 0.8, 't': 0.1, 'r': 0.2, 'b': 0.4, 'conf': 0.9}, // inverted l > r
+        {'cls': 'tennisBall', 'l': double.nan, 't': 0.1, 'r': 0.2, 'b': 0.4, 'conf': 0.9},
+        {'cls': 'tennisNet', 'l': 0.0, 't': 0.3, 'r': 1.0, 'b': 0.45, 'conf': 0.85},
+      ],
+      'courtLines': [
+        'bad-line',
+        {'x0': double.infinity, 'y0': 0.5, 'x1': 0.8, 'y1': 0.6},
+        {'x0': 0.1, 'y0': 0.6, 'x1': 0.9, 'y1': 0.6, 'cls': 0},
+      ],
+    });
+
+    expect(ev, isNotNull);
+    expect(ev!.frame.imu.pitchDownDeg, 27.0); // fallback on NaN
+    expect(ev.frame.imu.rollDeg, 0.0); // fallback on wrong type
+    expect(ev.frame.yawRad, 1.25);
+    expect(ev.frame.stepDeltaM, 0.65);
+    expect(ev.lens, '1x');
+    expect(ev.hfovDeg, 68.0);
+    expect(ev.thermalCritical, isTrue);
+    expect(ev.batteryPct, 72);
+    expect(ev.frame.detections.length, 1);
+    expect(ev.frame.detections.first.cls, DetectionClass.tennisNet);
+    expect(ev.frame.courtLines.length, 1);
+  });
+
+  test('IosBleTransport ignores sendLatestCommand when disconnected & survives bad EventChannel payloads', () async {
+    final calls = <MethodCall>[];
+    const bleChannel = MethodChannel('com.tennisbot/ble');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(bleChannel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(bleChannel, null);
+    });
+
+    final transport = IosBleTransport();
+    addTearDown(transport.dispose);
+
+    // Must not call sendCmd when disconnected
+    transport.sendLatestCommand(CmdPacket(leftPct: 50, rightPct: 50, intakePct: 0).encode());
+    expect(calls, isEmpty);
+
+    // Inject malformed & valid EventChannel events directly via binary messenger
+    const codec = StandardMethodCodec();
+    final received = <TelemPacket>[];
+    final sub = transport.telemetryStream.listen(received.add);
+    addTearDown(sub.cancel);
+
+    Future<void> pushEvent(dynamic ev) async {
+      final data = codec.encodeSuccessEnvelope(ev);
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage('com.tennisbot/ble/events', data, (_) {});
+    }
+
+    await pushEvent('malformed-string');
+    await pushEvent({'type': 123, 'connected': 'yes'});
+    await pushEvent({'type': 'state', 'connected': true, 'protocolVersion': 2});
+    expect(transport.isConnected, isTrue);
+    expect(transport.negotiatedProtocolVersion, 2);
+
+    // Short (<6 byte) telemetry ignored; valid 14-byte Rev R decoded cleanly
+    await pushEvent({'type': 'telem', 'bytes': Uint8List.fromList([1, 2, 3])});
+    final pkt14 = const TelemPacket(
+      vbatMv: 12900,
+      switchMask: 0,
+      ballCount: 5,
+      statusFlags: 0,
+      seq: 3,
+      wingLeftHalfDeg: 14,
+      wingRightHalfDeg: 6,
+    );
+    await pushEvent({'type': 'telem', 'bytes': pkt14.encode()});
+    await Future<void>.delayed(Duration.zero);
+
+    expect(received.length, 1);
+    expect(received.first.ballCount, 5);
+    expect(received.first.wingLeftDeg, 7.0);
+    expect(received.first.wingRightDeg, 3.0);
+  });
 }
 
 class _EncMockTransport extends MockBotTransport {

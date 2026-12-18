@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tennisbot_app/main.dart';
 import 'package:tennisbot_app/screens/court_vision_test_tab.dart';
@@ -197,5 +198,99 @@ void main() {
     await tester.tap(find.text('Map: Full'));
     await tester.pump();
     expect(find.text('Map: Off'), findsOneWidget);
+
+    // Mount toggle: V10-Low (0.45m/27deg) -> Compact (0.30m/21deg) -> restores V10-Low 27deg!
+    await tester.ensureVisible(find.text('Mount: 0.45m/27°'));
+    await tester.tap(find.text('Mount: 0.45m/27°'));
+    await tester.pump();
+    expect(ctrl.settings.nominalPitchDownDeg, 21.0);
+    await tester.tap(find.text('Mount: 0.30m/21°'));
+    await tester.pump();
+    expect(ctrl.settings.nominalPitchDownDeg, 27.0);
+  });
+
+  test('computeSteeringAdvice caps far-strip explore speed to <=30% when person is in slow zone', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0);
+    final adv = computeSteeringAdvice(
+      pose: pose,
+      maxSpeedPct: 100,
+      frame: const VisionFrame(
+        seq: 10,
+        timestampMs: 2000,
+        imu: imu,
+        farBallBearingRad: 0.35,
+        detections: [
+          // Person ~1.77 m ahead at 27 deg pitch (inside slow zone 2.2 m, outside stop zone 1.35 m)
+          Detection(
+            cls: DetectionClass.person,
+            left: 0.40,
+            top: 0.12,
+            right: 0.60,
+            bottom: 0.38,
+            confidence: 0.90,
+          ),
+        ],
+      ),
+    );
+    expect(adv.leftPct.abs(), lessThanOrEqualTo(30));
+    expect(adv.rightPct.abs(), lessThanOrEqualTo(30));
+    expect(adv.detail, contains('PERSON SLOW'));
+  });
+
+  testWidgets('Vision Test shows HOLD LANDSCAPE on >20deg roll, Reset button clears map, and narrow painters never throw',
+      (WidgetTester tester) async {
+    final ctrl = BotController(transport: MockBotTransport());
+    addTearDown(ctrl.dispose);
+
+    await tester.pumpWidget(TennisBotApp(controller: ctrl));
+    ctrl.injectTestVisionFrame(const VisionFrame(
+      seq: 1,
+      timestampMs: 1000,
+      imu: ImuAttitude(pitchDownDeg: 27.0, rollDeg: 25.0),
+      detections: [
+        Detection(
+          cls: DetectionClass.tennisBall,
+          left: 0.45,
+          top: 0.55,
+          right: 0.55,
+          bottom: 0.65,
+          confidence: 0.90,
+        ),
+      ],
+    ));
+    await tester.pump();
+    expect(find.text('HOLD LANDSCAPE'), findsOneWidget);
+    expect(ctrl.courtMapSnapshot.balls.length, 1);
+
+    // Tap Reset on CourtMapView header
+    await tester.tap(find.text('Reset'));
+    await tester.pump();
+    expect(ctrl.courtMapSnapshot.balls, isEmpty);
+    expect(ctrl.courtMapSnapshot.coveragePct, 0.0);
+
+    // Narrow & degenerate CustomPainter sizes never throw ArgumentError
+    for (final sz in [const Size(0, 0), const Size(15, 15), const Size(60, 45)]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: sz.width,
+              height: sz.height,
+              child: CustomPaint(
+                painter: CourtOverlayPainter(
+                  frame: ctrl.latestVision,
+                  pose: ctrl.activeCameraPose,
+                  advice: computeSteeringAdvice(
+                    frame: ctrl.latestVision,
+                    pose: ctrl.activeCameraPose,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
   });
 }

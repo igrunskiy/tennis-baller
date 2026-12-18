@@ -37,6 +37,7 @@ class BrainStepResult {
     double maxLinearMps = 1.10,
     double trackWidthM = 0.380,
     int driveMaxSpeedPct = 100,
+    int maxIntakePct = 100,
     int flags = BleSpec.cmdFlagAutoUnjamEn,
   }) =>
       CmdPacket.stop(autoUnjamEn: (flags & BleSpec.cmdFlagAutoUnjamEn) != 0);

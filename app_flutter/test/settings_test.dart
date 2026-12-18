@@ -44,4 +44,33 @@ void main() {
     expect(ctrl2.fsm.driveMaxSpeedPct, 100);
     expect(ctrl2.useParallelNetHug, isFalse);
   });
+
+  test('SettingsStore survives missing/corrupt/partial JSON and defaults to v10Low with clamped speed', () {
+    final tmpDir = Directory.systemTemp.createTempSync('tennisbot_settings_bad_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    // 1. Missing file -> clean v10Low defaults
+    final missingFile = File('${tmpDir.path}/does_not_exist.json');
+    final sMissing = SettingsStore(missingFile).loadSync();
+    expect(sMissing.hardwareProfile, HardwareProfile.v10Low);
+    expect(sMissing.nominalPitchDownDeg, 27.0);
+    expect(sMissing.useParallelNetHug, isTrue);
+
+    // 2. Corrupt JSON -> safe fallback, never throws
+    final corruptFile = File('${tmpDir.path}/corrupt.json')
+      ..writeAsStringSync('{not valid json!!!');
+    final sCorrupt = SettingsStore(corruptFile).loadSync();
+    expect(sCorrupt.hardwareProfile, HardwareProfile.v10Low);
+
+    // 3. Partial JSON missing hardwareProfile + out-of-range speed -> v10Low & clamped 30..100
+    final partialFile = File('${tmpDir.path}/partial.json')
+      ..writeAsStringSync('{"driveMaxSpeedPct": 999}');
+    final sPartial = SettingsStore(partialFile).loadSync();
+    expect(sPartial.hardwareProfile, HardwareProfile.v10Low);
+    expect(sPartial.driveMaxSpeedPct, 100);
+
+    final lowSpeedFile = File('${tmpDir.path}/low.json')
+      ..writeAsStringSync('{"driveMaxSpeedPct": 5}');
+    expect(SettingsStore(lowSpeedFile).loadSync().driveMaxSpeedPct, 30);
+  });
 }

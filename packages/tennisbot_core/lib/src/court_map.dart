@@ -193,14 +193,17 @@ class CourtMapTracker {
   }
 
   static double _wrapAngle(double a) {
-    var r = a;
-    while (r > math.pi) {
-      r -= 2.0 * math.pi;
-    }
-    while (r < -math.pi) {
-      r += 2.0 * math.pi;
-    }
+    if (!a.isFinite) return 0.0;
+    var r = a.remainder(2.0 * math.pi);
+    if (r > math.pi) r -= 2.0 * math.pi;
+    if (r < -math.pi) r += 2.0 * math.pi;
     return r;
+  }
+
+  static double _median(List<double> sorted) {
+    final n = sorted.length;
+    final mid = n ~/ 2;
+    return n.isOdd ? sorted[mid] : 0.5 * (sorted[mid - 1] + sorted[mid]);
   }
 
   ({double xM, double yM}) _toCourt(double lx, double ly) {
@@ -226,7 +229,7 @@ class CourtMapTracker {
     double minBasketConf = 0.40,
     double minPersonConf = 0.35,
   }) {
-    _hfovDeg = pose.hfovDeg;
+    _hfovDeg = pose.hfovDeg.isFinite ? pose.hfovDeg.clamp(30.0, 140.0) : 106.0;
     final geom = CourtGeometry(pose);
     final imu = frame.imu;
 
@@ -238,6 +241,15 @@ class CourtMapTracker {
     double bestBasketConf = -1.0;
 
     for (final d in frame.detections) {
+      if (!d.left.isFinite ||
+          !d.right.isFinite ||
+          !d.top.isFinite ||
+          !d.bottom.isFinite ||
+          !d.confidence.isFinite ||
+          d.left > d.right ||
+          d.top > d.bottom) {
+        continue;
+      }
       if (d.cls == DetectionClass.tennisNet && d.confidence >= minNetConf) {
         nets.add(d);
       } else if (d.cls == DetectionClass.ballBasket &&
@@ -251,6 +263,8 @@ class CourtMapTracker {
             cameraForwardFromAxleM: cameraForwardFromAxleM,
           );
           if (pt != null &&
+              pt.lxM.isFinite &&
+              pt.lyM.isFinite &&
               pt.lxM >= 0.35 &&
               pt.lxM <= 9.50 &&
               pt.lyM.abs() <= 8.0) {
@@ -260,20 +274,34 @@ class CourtMapTracker {
         }
       } else if (d.cls == DetectionClass.person &&
           d.confidence >= minPersonConf) {
-        final pt = geom.projectToRobotLocal(
-          d.cx,
-          d.bottom,
-          imu,
-          cameraForwardFromAxleM: cameraForwardFromAxleM,
-        );
-        if (pt != null && pt.lxM >= 0.20 && pt.lxM <= 10.0) {
-          localPeople.add(pt);
+        if (!geom.isAboveHorizon(d.cx, d.bottom, imu, marginNorm: 0.005)) {
+          final pt = geom.projectToRobotLocal(
+            d.cx,
+            d.bottom,
+            imu,
+            cameraForwardFromAxleM: cameraForwardFromAxleM,
+          );
+          if (pt != null &&
+              pt.lxM.isFinite &&
+              pt.lyM.isFinite &&
+              pt.lxM >= 0.20 &&
+              pt.lxM <= 10.0) {
+            localPeople.add(pt);
+          }
         }
       }
     }
 
     for (final d in frame.detections) {
-      if (d.cls != DetectionClass.tennisBall || d.confidence < minBallConf) {
+      if (d.cls != DetectionClass.tennisBall ||
+          !d.confidence.isFinite ||
+          d.confidence < minBallConf ||
+          !d.left.isFinite ||
+          !d.right.isFinite ||
+          !d.top.isFinite ||
+          !d.bottom.isFinite ||
+          d.left > d.right ||
+          d.top > d.bottom) {
         continue;
       }
       if (geom.isAboveHorizon(d.cx, d.bottom, imu)) continue;
@@ -284,21 +312,37 @@ class CourtMapTracker {
         imu,
         cameraForwardFromAxleM: cameraForwardFromAxleM,
       );
-      if (pt == null) continue;
+      if (pt == null || !pt.lxM.isFinite || !pt.lyM.isFinite) continue;
       if (pt.lxM < 0.20 || pt.lxM > 10.0 || pt.lyM.abs() > 8.5) continue;
       localBalls.add(pt);
     }
 
     // 2. Update live pose
-    if (brainSnap != null) {
+    final validBrain = brainSnap != null &&
+        brainSnap.ekfX.isFinite &&
+        brainSnap.ekfY.isFinite &&
+        brainSnap.ekfTh.isFinite;
+    if (validBrain) {
       _xM = brainSnap.ekfX;
       _yM = brainSnap.ekfY;
       _thetaRad = _wrapAngle(brainSnap.ekfTh);
-      _fenceXmax = brainSnap.learnedXmax.clamp(14.0, 21.0);
-      _fenceYleft = brainSnap.learnedYleft.clamp(6.5, 11.0);
-      _fenceYright = brainSnap.learnedYright.clamp(-11.0, -6.5);
+      if (brainSnap.learnedXmax.isFinite) {
+        _fenceXmax = brainSnap.learnedXmax.clamp(14.0, 21.0);
+      }
+      if (brainSnap.learnedYleft.isFinite) {
+        _fenceYleft = brainSnap.learnedYleft.clamp(6.5, 11.0);
+      }
+      if (brainSnap.learnedYright.isFinite) {
+        _fenceYright = brainSnap.learnedYright.clamp(-11.0, -6.5);
+      }
       _ekfLocked = true;
-      if (brainSnap.basketKnown) {
+      // Keep _lastYawRad synchronized while EKF owns pose so handoff back to handheld never jumps
+      if (frame.yawRad != null && frame.yawRad!.isFinite) {
+        _lastYawRad = frame.yawRad;
+      }
+      if (brainSnap.basketKnown &&
+          brainSnap.basketWx.isFinite &&
+          brainSnap.basketWy.isFinite) {
         _basket = (xM: brainSnap.basketWx, yM: brainSnap.basketWy);
       }
     } else {
@@ -306,60 +350,68 @@ class CourtMapTracker {
       var dth = 0.0;
       if (frame.yawRad != null && frame.yawRad!.isFinite) {
         if (_lastYawRad != null) {
-          dth = _wrapAngle(frame.yawRad! - _lastYawRad!).clamp(-0.65, 0.65);
+          dth = _wrapAngle(frame.yawRad! - _lastYawRad!);
         }
         _lastYawRad = frame.yawRad;
       }
 
-      // Estimate handheld translation from static ground balls (gyro-compensated)
-      // falling back to CoreMotion footstep cadence when no balls are visible.
+      // Estimate handheld translation from >=2 uniquely matched static ground balls
+      // (prevents 1 rolling ball from dragging the court), falling back to footsteps.
       double dv = 0.0;
       double dlat = 0.0;
       bool usedVisualOdom = false;
 
-      if (_prevLocalBalls.isNotEmpty && localBalls.isNotEmpty) {
+      if (_prevLocalBalls.length >= 2 && localBalls.length >= 2) {
         final cosNeg = math.cos(-dth);
         final sinNeg = math.sin(-dth);
         final dvs = <double>[];
         final dlats = <double>[];
+        final usedCur = <int>{};
 
         for (final prev in _prevLocalBalls) {
           if (prev.lxM > 6.0) continue; // trust near/mid-field balls most
           final predLx = cosNeg * prev.lxM - sinNeg * prev.lyM;
           final predLy = sinNeg * prev.lxM + cosNeg * prev.lyM;
-          RobotLocalPoint? bestMatch;
+          int bestIdx = -1;
           var bestDist = 0.55;
-          for (final cur in localBalls) {
+          for (int ci = 0; ci < localBalls.length; ci++) {
+            if (usedCur.contains(ci)) continue;
+            final cur = localBalls[ci];
             final dist = math.sqrt(
               (cur.lxM - predLx) * (cur.lxM - predLx) +
                   (cur.lyM - predLy) * (cur.lyM - predLy),
             );
             if (dist < bestDist) {
               bestDist = dist;
-              bestMatch = cur;
+              bestIdx = ci;
             }
           }
-          if (bestMatch != null) {
-            dvs.add(predLx - bestMatch.lxM);
-            dlats.add(predLy - bestMatch.lyM);
+          if (bestIdx >= 0) {
+            usedCur.add(bestIdx);
+            final m = localBalls[bestIdx];
+            dvs.add(predLx - m.lxM);
+            dlats.add(predLy - m.lyM);
           }
         }
 
-        if (dvs.isNotEmpty) {
+        if (dvs.length >= 2) {
           dvs.sort();
           dlats.sort();
-          final mid = dvs.length ~/ 2;
-          dv = dvs[mid].clamp(-0.35, 0.35);
-          dlat = dlats[mid].clamp(-0.25, 0.25);
-          // Reject tiny pinhole jitter when standing still
-          if (dv.abs() < 0.015) dv = 0.0;
-          if (dlat.abs() < 0.015) dlat = 0.0;
-          usedVisualOdom = true;
+          final medDv = _median(dvs).clamp(-0.35, 0.35);
+          final medDlat = _median(dlats).clamp(-0.25, 0.25);
+          // Only claim visual odom when displacement exceeds pinhole jitter floor
+          if (medDv.abs() >= 0.015 || medDlat.abs() >= 0.015) {
+            dv = medDv.abs() >= 0.015 ? medDv : 0.0;
+            dlat = medDlat.abs() >= 0.015 ? medDlat : 0.0;
+            usedVisualOdom = true;
+          }
         }
       }
 
-      if (!usedVisualOdom && frame.stepDeltaM.abs() > 1e-4) {
-        dv = frame.stepDeltaM.clamp(-0.85, 0.85);
+      final safeStep =
+          frame.stepDeltaM.isFinite ? frame.stepDeltaM.clamp(-0.85, 0.85) : 0.0;
+      if (!usedVisualOdom && safeStep.abs() > 1e-4) {
+        dv = safeStep;
       }
 
       final thMid = _thetaRad + 0.5 * dth;
@@ -393,7 +445,7 @@ class CourtMapTracker {
     _markSeenFovWedge();
 
     // 5. Fuse standing basket (when not already owned by native brain snapshot)
-    if (localBasket != null && brainSnap == null) {
+    if (localBasket != null && !validBrain) {
       final bCourt = _toCourt(localBasket.lxM, localBasket.lyM);
       if (_basket == null) {
         _basket = bCourt;
@@ -413,7 +465,7 @@ class CourtMapTracker {
       }
     }
 
-    // 6. Fuse persistent court-frame balls
+    // 6. Fuse persistent court-frame balls (1-to-1 per frame so close pairs stay distinct!)
     for (final b in _balls) {
       b.seenNow = false;
     }
@@ -426,10 +478,11 @@ class CourtMapTracker {
           wc.yM > _fenceYleft) {
         continue;
       }
-      // Match nearest existing track within 0.48 m
+      // Match nearest UNCLAIMED existing track within 0.45 m
       _BallTrackEntry? match;
-      var bestDist = 0.48;
+      var bestDist = 0.45;
       for (final existing in _balls) {
+        if (existing.seenNow) continue;
         final d = math.sqrt(
           (existing.xM - wc.xM) * (existing.xM - wc.xM) +
               (existing.yM - wc.yM) * (existing.yM - wc.yM),
@@ -447,18 +500,32 @@ class CourtMapTracker {
         match.lastSeenMs = frame.timestampMs;
         match.missedInView = 0;
         match.seenNow = true;
-      } else if (_balls.length < 96) {
-        _balls.add(_BallTrackEntry(
-          xM: wc.xM,
-          yM: wc.yM,
-          hits: 1,
-          lastSeenMs: frame.timestampMs,
-          seenNow: true,
-        ));
+      } else {
+        if (_balls.length >= 96) {
+          // Evict oldest not-currently-seen track so new balls are never blocked
+          var evictIdx = -1;
+          var oldestMs = frame.timestampMs + 1;
+          for (int i = 0; i < _balls.length; i++) {
+            if (!_balls[i].seenNow && _balls[i].lastSeenMs < oldestMs) {
+              oldestMs = _balls[i].lastSeenMs;
+              evictIdx = i;
+            }
+          }
+          if (evictIdx >= 0) _balls.removeAt(evictIdx);
+        }
+        if (_balls.length < 96) {
+          _balls.add(_BallTrackEntry(
+            xM: wc.xM,
+            yM: wc.yM,
+            hits: 1,
+            lastSeenMs: frame.timestampMs,
+            seenNow: true,
+          ));
+        }
       }
     }
 
-    // Decay balls that are squarely inside close clear view yet no longer detected
+    // Decay balls that are squarely inside close/mid clear view yet no longer detected
     final cosT = math.cos(_thetaRad);
     final sinT = math.sin(_thetaRad);
     final halfFovRad = 0.45 * _hfovDeg * math.pi / 180.0;
@@ -468,22 +535,32 @@ class CourtMapTracker {
       final dy = b.yM - _yM;
       final lx = cosT * dx + sinT * dy;
       final ly = -sinT * dx + cosT * dy;
-      if (lx >= 1.0 && lx <= 4.8) {
+      if (lx >= 0.55 && lx <= 5.0) {
         final ang = math.atan2(ly, lx).abs();
         if (ang <= halfFovRad * 0.72) {
           b.missedInView += 1;
         }
       }
     }
-    _balls.removeWhere((b) => b.missedInView >= 14);
+    _balls.removeWhere((b) => b.missedInView >= 12);
 
-    // 7. Project live people & painted court lines into court frame for overlay
+    // 7. Project live people & below-horizon painted court lines into court frame
     _livePeople = [
       for (final p in localPeople) _toCourt(p.lxM, p.lyM),
     ];
 
     final courtLines = <MappedLine>[];
     for (final seg in frame.courtLines) {
+      if (!seg.x0.isFinite ||
+          !seg.y0.isFinite ||
+          !seg.x1.isFinite ||
+          !seg.y1.isFinite) {
+        continue;
+      }
+      if (geom.isAboveHorizon(seg.x0, seg.y0, imu, marginNorm: 0.005) ||
+          geom.isAboveHorizon(seg.x1, seg.y1, imu, marginNorm: 0.005)) {
+        continue;
+      }
       final p0 = geom.projectToRobotLocal(
         seg.x0,
         seg.y0,

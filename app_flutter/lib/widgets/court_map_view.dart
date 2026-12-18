@@ -39,63 +39,71 @@ class CourtMapView extends StatelessWidget {
         children: [
           // Compact stats & 1-tap start/reset bar
           Container(
+            width: double.infinity,
             color: const Color(0xFF0F172A),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
               children: [
-                Expanded(
-                  child: Text(
-                    'COURT MAP · Seen $seenPct% · $nBalls ball${nBalls == 1 ? "" : "s"}'
-                    '${hasBasket ? " · Basket" : ""}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFE2E8F0),
-                    ),
+                Text(
+                  'COURT MAP · Seen $seenPct% · $nBalls ball${nBalls == 1 ? "" : "s"}'
+                  '${hasBasket ? " · Basket" : ""}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFE2E8F0),
                   ),
                 ),
-                InkWell(
-                  onTap: onCycleStartPreset,
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: onCycleStartPreset,
                       borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'Start: ${startPreset.label}',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF38BDF8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'Start: ${startPreset.label}',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF38BDF8),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                InkWell(
-                  onTap: onResetMap,
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: onResetMap,
                       borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'Reset',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFFF8FAFC),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'Reset',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFF8FAFC),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -125,6 +133,16 @@ class CourtMapPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width < 20 || size.height < 20) return;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    try {
+      _paintClipped(canvas, size);
+    } finally {
+      canvas.restore();
+    }
+  }
+
+  void _paintClipped(Canvas canvas, Size size) {
 
     final maxX = math.max(18.5, snapshot.fenceXmax + 0.4);
     final minY = math.min(-9.2, snapshot.fenceYright - 0.3);

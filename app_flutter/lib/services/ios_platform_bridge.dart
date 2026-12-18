@@ -25,16 +25,19 @@ class IosBleTransport implements BotTransport {
 
   void _onNativeEvent(dynamic raw) {
     if (raw is! Map) return;
-    final type = raw['type'] as String?;
+    final type = raw['type'] is String ? raw['type'] as String : null;
     switch (type) {
       case 'state':
-        _connected = (raw['connected'] as bool?) ?? false;
-        if (raw['protocolVersion'] is num) {
-          _protocolVersion = (raw['protocolVersion'] as num).toInt();
+        final conn = raw['connected'];
+        _connected = conn is bool ? conn : false;
+        final pv = raw['protocolVersion'];
+        if (pv is num && pv.isFinite) {
+          _protocolVersion = pv.toInt();
         }
       case 'proto':
-        if (raw['protocolVersion'] is num) {
-          _protocolVersion = (raw['protocolVersion'] as num).toInt();
+        final pv = raw['protocolVersion'];
+        if (pv is num && pv.isFinite) {
+          _protocolVersion = pv.toInt();
         }
       case 'telem':
         final bytes = raw['bytes'];
@@ -105,42 +108,57 @@ class NativeVisionEvent {
     this.batteryPct,
   });
 
+  static int? _asInt(dynamic v) => (v is num && v.isFinite) ? v.toInt() : null;
+  static double? _asDouble(dynamic v) =>
+      (v is num && v.isFinite) ? v.toDouble() : null;
+  static String? _asString(dynamic v) => v is String ? v : null;
+  static bool? _asBool(dynamic v) => v is bool ? v : null;
+
   static NativeVisionEvent? tryParse(dynamic raw) {
     if (raw is! Map) return null;
-    final seq = (raw['seq'] as num?)?.toInt();
-    final tsMs = (raw['tsMs'] as num?)?.toInt();
+    final seq = _asInt(raw['seq']);
+    final tsMs = _asInt(raw['tsMs']);
     if (seq == null || tsMs == null) return null;
 
-    final pitch = (raw['pitchDownDeg'] as num?)?.toDouble() ?? 27.0;
-    final roll = (raw['rollDeg'] as num?)?.toDouble() ?? 0.0;
-    final yawRad = (raw['yawRad'] as num?)?.toDouble();
-    final stepDeltaM = (raw['stepDeltaM'] as num?)?.toDouble() ?? 0.0;
-    final lens = (raw['lens'] as String?) ?? '0.5x';
-    final hfov = (raw['hfovDeg'] as num?)?.toDouble() ?? 106.0;
-    final vfov = (raw['vfovDeg'] as num?)?.toDouble() ?? 86.0;
-    final detector = (raw['detector'] as String?) ?? 'optic_yellow';
-    final inferMs = (raw['inferMs'] as num?)?.toDouble() ?? 0.0;
-    final fps = (raw['fps'] as num?)?.toDouble() ?? 15.0;
-    final thermalState = (raw['thermalState'] as num?)?.toInt() ?? 0;
-    final thermal = (raw['thermalCritical'] as bool?) ?? (thermalState >= 3);
-    final batteryPct = (raw['batteryPct'] as num?)?.toInt();
-    final farBearing = (raw['farBallBearingRad'] as num?)?.toDouble();
+    final pitch = _asDouble(raw['pitchDownDeg']) ?? 27.0;
+    final roll = _asDouble(raw['rollDeg']) ?? 0.0;
+    final yawRad = _asDouble(raw['yawRad']);
+    final stepDeltaM = _asDouble(raw['stepDeltaM']) ?? 0.0;
+    final lens = _asString(raw['lens']) ?? '0.5x';
+    final hfov = _asDouble(raw['hfovDeg']) ?? 106.0;
+    final vfov = _asDouble(raw['vfovDeg']) ?? 86.0;
+    final detector = _asString(raw['detector']) ?? 'optic_yellow';
+    final inferMs = _asDouble(raw['inferMs']) ?? 0.0;
+    final fps = _asDouble(raw['fps']) ?? 15.0;
+    final thermalState = _asInt(raw['thermalState']) ?? 0;
+    final thermal = _asBool(raw['thermalCritical']) ?? (thermalState >= 3);
+    final batteryPct = _asInt(raw['batteryPct']);
+    final farBearing = _asDouble(raw['farBallBearingRad']);
 
     final dets = <Detection>[];
     final rawDets = raw['detections'];
     if (rawDets is List) {
       for (final item in rawDets) {
         if (item is! Map) continue;
-        final cls = _parseClass(item['cls'] as String?);
+        final cls = _parseClass(_asString(item['cls']));
         if (cls == null) continue;
+        final l = _asDouble(item['l']);
+        final t = _asDouble(item['t']);
+        final r = _asDouble(item['r']);
+        final b = _asDouble(item['b']);
+        final conf = _asDouble(item['conf']);
+        if (l == null || t == null || r == null || b == null || conf == null) {
+          continue;
+        }
+        if (l > r || t > b) continue;
         dets.add(Detection(
           cls: cls,
-          left: (item['l'] as num).toDouble(),
-          top: (item['t'] as num).toDouble(),
-          right: (item['r'] as num).toDouble(),
-          bottom: (item['b'] as num).toDouble(),
-          confidence: (item['conf'] as num).toDouble(),
-          fromFarStrip: (item['far'] as bool?) ?? false,
+          left: l.clamp(0.0, 1.0),
+          top: t.clamp(0.0, 1.0),
+          right: r.clamp(0.0, 1.0),
+          bottom: b.clamp(0.0, 1.0),
+          confidence: conf.clamp(0.0, 1.0),
+          fromFarStrip: _asBool(item['far']) ?? false,
         ));
       }
     }
@@ -150,17 +168,17 @@ class NativeVisionEvent {
     if (rawLines is List) {
       for (final item in rawLines) {
         if (item is! Map) continue;
-        final x0 = (item['x0'] as num?)?.toDouble();
-        final y0 = (item['y0'] as num?)?.toDouble();
-        final x1 = (item['x1'] as num?)?.toDouble();
-        final y1 = (item['y1'] as num?)?.toDouble();
+        final x0 = _asDouble(item['x0']);
+        final y0 = _asDouble(item['y0']);
+        final x1 = _asDouble(item['x1']);
+        final y1 = _asDouble(item['y1']);
         if (x0 == null || y0 == null || x1 == null || y1 == null) continue;
         lines.add(CourtLineImageSeg(
-          x0: x0,
-          y0: y0,
-          x1: x1,
-          y1: y1,
-          cls: (item['cls'] as num?)?.toInt() ?? 0,
+          x0: x0.clamp(0.0, 1.0),
+          y0: y0.clamp(0.0, 1.0),
+          x1: x1.clamp(0.0, 1.0),
+          y1: y1.clamp(0.0, 1.0),
+          cls: _asInt(item['cls']) ?? 0,
         ));
       }
     }

@@ -1534,8 +1534,8 @@ void main() {
         detections: const [],
       ),
     );
-    expect((s2.thetaRad - math.pi / 2.0).abs() < 0.05 || s2.thetaRad > 0.5,
-        'heading turns CCW with CoreMotion yaw');
+    expect((s2.thetaRad - math.pi / 2.0).abs() < 1e-4,
+        'heading turns exact +pi/2 CCW with CoreMotion yaw (got ${s2.thetaRad})');
     expect(s2.trail.length >= 2, 'walk breadcrumb trail advances');
     expect(s2.balls.length == 1 && !s2.balls.first.seenNow,
         'ball stays pinned on map even after looking away');
@@ -1545,6 +1545,299 @@ void main() {
     tracker.reset(preset: CourtStartPreset.baselineCenter);
     expect(tracker.snapshot.balls.isEmpty && tracker.snapshot.coveragePct == 0.0,
         'reset clears map cleanly');
+  });
+
+  test('CourtMapTracker handles +/-pi yaw wraparound (CCW & CW) and fast turns without lost rotation', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    final tracker = CourtMapTracker(preset: CourtStartPreset.serviceCenter);
+
+    // Seed at yaw = +3.0 rad
+    tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 1, timestampMs: 100, imu: imu, yawRad: 3.0, detections: []),
+    );
+    // Cross +pi -> -3.0 rad (+0.2832 rad CCW turn)
+    final sCCW = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 2, timestampMs: 167, imu: imu, yawRad: -3.0, detections: []),
+    );
+    final expectedCCW = (2.0 * math.pi - 6.0); // ~+0.283185
+    expect((sCCW.thetaRad - expectedCCW).abs() < 1e-3,
+        'CCW wrap +3.0 -> -3.0 yields +0.283 rad (got ${sCCW.thetaRad})');
+
+    // Cross back -3.0 -> +3.0 rad (-0.2832 rad CW turn) -> returns to 0.0
+    final sCW = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 3, timestampMs: 234, imu: imu, yawRad: 3.0, detections: []),
+    );
+    expect(sCW.thetaRad.abs() < 1e-3,
+        'CW wrap -3.0 -> +3.0 returns cleanly to 0 rad (got ${sCW.thetaRad})');
+
+    // Fast 180-deg turn in 2 steps (+1.57, +1.57) must NOT drop angle
+    tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 4, timestampMs: 300, imu: imu, yawRad: 3.0 + math.pi / 2, detections: []),
+    );
+    final s180 = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 5, timestampMs: 367, imu: imu, yawRad: 3.0 + math.pi, detections: []),
+    );
+    expect((s180.thetaRad.abs() - math.pi).abs() < 1e-3,
+        'fast 180-deg turn preserves full pi rad rotation (got ${s180.thetaRad})');
+  });
+
+  test('CourtMapTracker visual odom ignores 1 rolling ball, tracks 2+ static balls, and preserves footsteps', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+
+    ({double x, double y}) toPx(double lx, double ly) {
+      final forwardCam = lx - 0.18;
+      final lateralRight = -ly;
+      final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
+      final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+      final dep = math.atan(pose.mountHeightM / forwardCam);
+      final rayDown = dep - imu.pitchDownDeg * math.pi / 180.0;
+      final bottomY = 0.5 + math.tan(rayDown) / (2.0 * pose.tanHalfVfov);
+      return (x: cx, y: bottomY);
+    }
+
+    Detection detAt(double lx, double ly) {
+      final p = toPx(lx, ly);
+      return Detection(
+        cls: DetectionClass.tennisBall,
+        left: p.x - 0.015,
+        top: p.y - 0.02,
+        right: p.x + 0.015,
+        bottom: p.y,
+        confidence: 0.90,
+      );
+    }
+
+    // 1. Standing still while 1 ball rolls 0.30 m closer must NOT move phone pose
+    final t1 = CourtMapTracker(preset: CourtStartPreset.serviceCenter);
+    t1.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(seq: 1, timestampMs: 100, imu: imu, yawRad: 0.0, detections: [detAt(3.0, 0.0)]),
+    );
+    final afterRoll = t1.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(seq: 2, timestampMs: 167, imu: imu, yawRad: 0.0, detections: [detAt(2.7, 0.0)]),
+    );
+    expect((afterRoll.xM - 6.40).abs() < 1e-4,
+        'single rolling ball cannot drag phone pose (got x=${afterRoll.xM})');
+
+    // 2. Walking forward 0.20 m past 2 static balls -> visual odom advances xM by +0.20 m
+    final t2 = CourtMapTracker(preset: CourtStartPreset.serviceCenter);
+    t2.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(
+        seq: 1,
+        timestampMs: 100,
+        imu: imu,
+        yawRad: 0.0,
+        detections: [detAt(3.0, -0.6), detAt(3.6, 0.7)],
+      ),
+    );
+    final afterWalk = t2.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(
+        seq: 2,
+        timestampMs: 167,
+        imu: imu,
+        yawRad: 0.0,
+        detections: [detAt(2.8, -0.6), detAt(3.4, 0.7)],
+      ),
+    );
+    expect((afterWalk.xM - 6.60).abs() < 0.03,
+        '2 static balls yield accurate +0.20 m walk displacement (got x=${afterWalk.xM})');
+
+    // 3. Static balls (0 visual delta) with footstep pulse still applies stepDeltaM!
+    final afterStep = t2.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(
+        seq: 3,
+        timestampMs: 500,
+        imu: imu,
+        yawRad: 0.0,
+        stepDeltaM: 0.65,
+        detections: [detAt(2.8, -0.6), detAt(3.4, 0.7)],
+      ),
+    );
+    expect((afterStep.xM - (afterWalk.xM + 0.65)).abs() < 0.03,
+        'deadzone visual odom does not suppress footstep stepDeltaM');
+  });
+
+  test('CourtMapTracker preserves same-frame close balls, prunes picked-up balls, and rejects net/sky detections', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+
+    ({double x, double y}) toPx(double lx, double ly) {
+      final forwardCam = lx - 0.18;
+      final lateralRight = -ly;
+      final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
+      final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+      final dep = math.atan(pose.mountHeightM / forwardCam);
+      final rayDown = dep - imu.pitchDownDeg * math.pi / 180.0;
+      final bottomY = 0.5 + math.tan(rayDown) / (2.0 * pose.tanHalfVfov);
+      return (x: cx, y: bottomY);
+    }
+
+    // Two distinct balls only 0.32 m apart (within 0.45 m track match radius) + 1 sky ball + 1 beyond-net ball
+    final pA = toPx(1.80, -0.16);
+    final pB = toPx(1.80, 0.16);
+    final pFar = toPx(4.50, 0.0);
+    final pNet = toPx(3.00, 0.0);
+    final tracker = CourtMapTracker(preset: CourtStartPreset.serviceCenter);
+
+    final s1 = tracker.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(
+        seq: 1,
+        timestampMs: 1000,
+        imu: imu,
+        yawRad: 0.0,
+        detections: [
+          Detection(cls: DetectionClass.tennisBall, left: pA.x - 0.01, top: pA.y - 0.02, right: pA.x + 0.01, bottom: pA.y, confidence: 0.9),
+          Detection(cls: DetectionClass.tennisBall, left: pB.x - 0.01, top: pB.y - 0.02, right: pB.x + 0.01, bottom: pB.y, confidence: 0.9),
+          // Sky ball above horizon -> rejected
+          const Detection(cls: DetectionClass.tennisBall, left: 0.48, top: 0.05, right: 0.52, bottom: 0.10, confidence: 0.95),
+          // Net at 3.0 m + ball beyond net at 4.5 m -> rejected
+          Detection(cls: DetectionClass.tennisNet, left: 0.1, top: 0.30, right: 0.9, bottom: pNet.y, confidence: 0.9),
+          Detection(cls: DetectionClass.tennisBall, left: pFar.x - 0.01, top: pFar.y - 0.02, right: pFar.x + 0.01, bottom: pFar.y, confidence: 0.9),
+          // Sky person -> rejected; Ground person at 2.5 m -> accepted
+          const Detection(cls: DetectionClass.person, left: 0.1, top: 0.02, right: 0.2, bottom: 0.08, confidence: 0.9),
+          Detection(cls: DetectionClass.person, left: 0.45, top: 0.25, right: 0.55, bottom: toPx(2.5, 0.0).y, confidence: 0.9),
+        ],
+      ),
+    );
+    expect(s1.balls.length == 2,
+        '2 close balls in same frame stay distinct while sky & beyond-net balls rejected (got ${s1.balls.length})');
+    expect(s1.livePeople.length == 1, 'only ground person mapped (got ${s1.livePeople.length})');
+
+    // Now pick up both balls -> 12 empty frames staring straight at them prunes them cleanly
+    late CourtMapSnapshot sPruned;
+    for (int k = 0; k < 12; k++) {
+      sPruned = tracker.updateFromVision(
+        pose: pose,
+        frame: VisionFrame(seq: 2 + k, timestampMs: 1100 + k * 67, imu: imu, yawRad: 0.0, detections: const []),
+      );
+    }
+    expect(sPruned.balls.isEmpty, 'picked-up balls pruned after 12 clear frames (got ${sPruned.balls.length})');
+  });
+
+  test('CourtMapTracker brainSnap authority, clean EKF->handheld yaw handoff, and complete reset()', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    final tracker = CourtMapTracker(preset: CourtStartPreset.netBenchLeft);
+
+    const snap = BrainStateSnapshot(
+      ekfX: 5.5,
+      ekfY: 2.2,
+      ekfTh: 0.40,
+      ekfSigXy: 0.05,
+      learnedXmax: 19.1,
+      learnedYleft: 9.4,
+      learnedYright: -8.8,
+      coveragePct: 20.0,
+      nTrackedBalls: 2,
+      planEpoch: 1,
+      phase: 1,
+      basketKnown: true,
+      basketWx: 7.0,
+      basketWy: 6.5,
+    );
+
+    // While EKF owns pose, phone yaw advances to 1.25 rad
+    final sEkf = tracker.updateFromVision(
+      pose: pose,
+      brainSnap: snap,
+      frame: const VisionFrame(seq: 1, timestampMs: 1000, imu: imu, yawRad: 1.25, detections: []),
+    );
+    expect(sEkf.ekfLocked && (sEkf.xM - 5.5).abs() < 1e-4 && (sEkf.fenceXmax - 19.1).abs() < 1e-4,
+        'brainSnap takes full pose & fence authority');
+    expect(sEkf.basket != null && (sEkf.basket!.xM - 7.0).abs() < 1e-4, 'brainSnap basket adopted');
+
+    // Handoff back to handheld with same yawRad=1.25 -> dth MUST be 0.0 (no sudden jump!)
+    final sHand = tracker.updateFromVision(
+      pose: pose,
+      brainSnap: null,
+      frame: const VisionFrame(seq: 2, timestampMs: 1067, imu: imu, yawRad: 1.25, detections: []),
+    );
+    expect(!sHand.ekfLocked && (sHand.thetaRad - 0.40).abs() < 1e-4,
+        'EKF->handheld handoff preserves exact heading with zero yaw jump (got ${sHand.thetaRad})');
+
+    // Reset clears _lastYawRad so next frame at arbitrary yawRad=2.5 produces zero jump
+    tracker.reset(preset: CourtStartPreset.serviceCenter);
+    final sAfterReset = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 3, timestampMs: 1134, imu: imu, yawRad: 2.50, detections: []),
+    );
+    expect(sAfterReset.thetaRad.abs() < 1e-4,
+        'reset() clears _lastYawRad so first post-reset frame has dth == 0 (got ${sAfterReset.thetaRad})');
+  });
+
+  test('NaN, +/-Infinity, and inverted boxes never throw or hang across geometry, odometry, and CourtMapTracker', () {
+    const pose = CameraPose.v10Low();
+    const geom = CourtGeometry(pose);
+    const badImu = ImuAttitude(pitchDownDeg: double.nan, rollDeg: double.infinity);
+
+    expect(geom.horizonY(badImu).isFinite, 'horizonY finite on NaN/Inf IMU');
+    expect(geom.projectToGround(double.nan, 0.5, const ImuAttitude(pitchDownDeg: 27.0)) == null,
+        'projectToGround returns null on NaN');
+    expect(geom.projectLineToRobotFrame(double.nan, 0.5, 0.6, 0.7, const ImuAttitude(pitchDownDeg: 27.0)) == null,
+        'projectLineToRobotFrame returns null on NaN');
+
+    final odom = WheelOdometryFusion();
+    final d = odom.integrateTelem(
+      const TelemPacket(
+        vbatMv: 12800,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: 1,
+        leftEncTicksDelta: 10,
+        rightEncTicksDelta: 10,
+      ),
+      gyroDthRad: double.infinity,
+    );
+    expect(d.valid && odom.pose.thetaRad.isFinite, 'odometry _wrapAngle does not hang on Infinity');
+
+    final tracker = CourtMapTracker();
+    final sBad = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(
+        seq: 1,
+        timestampMs: 1000,
+        imu: badImu,
+        yawRad: double.infinity,
+        stepDeltaM: double.nan,
+        detections: [
+          Detection(cls: DetectionClass.tennisBall, left: 0.8, top: 0.7, right: 0.2, bottom: 0.3, confidence: double.nan),
+        ],
+        courtLines: [
+          CourtLineImageSeg(x0: double.nan, y0: double.infinity, x1: 0.5, y1: 0.8),
+        ],
+      ),
+    );
+    expect(sBad.xM.isFinite && sBad.yM.isFinite && sBad.thetaRad.isFinite,
+        'CourtMapTracker stays finite & never throws on NaN/Infinity/inverted boxes');
+  });
+
+  test('BrainStepResult.toCmdPacket hard-clamps combined v+w speed to driveMaxSpeedPct and caps intakePct', () {
+    const res = BrainStepResult(
+      vCmdMps: 1.05,
+      wCmdRadps: 2.50, // vr = 1.05 + 2.5*0.19 = 1.525 m/s (> 1.10 max!)
+      rollerPwm: 100,
+      planEpoch: 1,
+      phase: 1,
+      chkEvent: 0,
+      chkMatched: 0,
+    );
+    final slowCmd = res.toCmdPacket(driveMaxSpeedPct: 30, maxIntakePct: 40);
+    expect(slowCmd.leftPct.abs() <= 30 && slowCmd.rightPct.abs() <= 30,
+        'combined v+w hard-clamped to PersonGuard 30% cap (got L:${slowCmd.leftPct} R:${slowCmd.rightPct})');
+    expect(slowCmd.intakePct == 40, 'intake capped to 40% (got ${slowCmd.intakePct})');
   });
 
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');

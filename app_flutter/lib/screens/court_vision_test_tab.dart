@@ -94,14 +94,18 @@ SteeringAdvice computeSteeringAdvice({
   }
 
   final clampedMax = maxSpeedPct.clamp(30, 100);
+  final personSlow =
+      closestPersonM != null && closestPersonM <= 2.20;
+  final effectiveMax = personSlow ? math.min(clampedMax, 30) : clampedMax;
+
   if (balls.isEmpty) {
-    if (frame.farBallBearingRad != null) {
+    if (frame.farBallBearingRad != null && frame.farBallBearingRad!.isFinite) {
       final b = frame.farBallBearingRad!;
       final deg = CourtGeometry.radToDeg(b);
       final steer = (b * 55.0).clamp(-35.0, 35.0);
-      final fwd = (clampedMax * 0.85).round();
-      final l = (fwd + steer).round().clamp(-clampedMax, clampedMax);
-      final r = (fwd - steer).round().clamp(-clampedMax, clampedMax);
+      final fwd = (effectiveMax * 0.85).round();
+      final l = (fwd + steer).round().clamp(-effectiveMax, effectiveMax);
+      final r = (fwd - steer).round().clamp(-effectiveMax, effectiveMax);
       final dir = deg.abs() < 6
           ? '↑ FAR BALL AHEAD'
           : (deg < 0
@@ -109,7 +113,8 @@ SteeringAdvice computeSteeringAdvice({
               : '→ FAR RIGHT ${deg.toStringAsFixed(0)}°');
       return SteeringAdvice(
         headline: dir,
-        detail: 'Far-strip explore · L:$l% R:$r% Belt:OFF',
+        detail:
+            '${personSlow ? "PERSON SLOW · " : ""}Far-strip explore · L:$l% R:$r% Belt:OFF',
         accent: const Color(0xFFF59E0B),
         bearingRad: b,
         leftPct: l,
@@ -180,6 +185,7 @@ class CourtVisionTestTab extends StatefulWidget {
 
 class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
   _VisionLayoutMode _layoutMode = _VisionLayoutMode.split;
+  int? _lastSpokenSeq;
 
   String get _mapButtonLabel => switch (_layoutMode) {
         _VisionLayoutMode.split => 'Map: Split',
@@ -209,7 +215,8 @@ class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
     );
     final isIosDevice = !kIsWeb && Platform.isIOS;
 
-    if (ctrl.voiceCoaching && frame != null) {
+    if (ctrl.voiceCoaching && frame != null && frame.seq != _lastSpokenSeq) {
+      _lastSpokenSeq = frame.seq;
       final cue = advice.headline.contains('PERSON')
           ? 'Stop'
           : (advice.headline.contains('LEFT')
@@ -372,7 +379,9 @@ class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
                 if (_layoutMode == _VisionLayoutMode.camFull) {
                   return buildCameraPanel();
                 }
-                final isLandscape = constraints.maxWidth > constraints.maxHeight;
+                final isLandscape =
+                    constraints.maxWidth > constraints.maxHeight &&
+                        constraints.maxWidth >= 520;
                 if (isLandscape) {
                   return Row(
                     children: [
@@ -480,11 +489,11 @@ class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
                         padding: const EdgeInsets.symmetric(horizontal: 10)),
                     onPressed: () {
                       final isTall = ctrl.settings.mountHeightM >= 0.36;
+                      final prof = ctrl.settings.hardwareProfile;
                       ctrl.setMountPreset(
-                        heightM: isTall
-                            ? 0.30
-                            : ctrl.settings.hardwareProfile.defaultMountHeightM,
-                        pitchDownDeg: isTall ? 21.0 : 15.0,
+                        heightM: isTall ? 0.30 : prof.defaultMountHeightM,
+                        pitchDownDeg:
+                            isTall ? 21.0 : prof.defaultPitchDownDeg,
                       );
                     },
                     child: Text(
@@ -533,6 +542,7 @@ class CourtOverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width < 10 || size.height < 10) return;
     final geom = CourtGeometry(pose);
     final imu = frame?.imu ?? ImuAttitude(pitchDownDeg: pose.nominalPitchDownDeg);
 
@@ -649,10 +659,11 @@ class CourtOverlayPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
+      final maxLabelX = math.max(0.0, size.width - tp.width);
       tp.paint(
         canvas,
-        Offset(rect.left.clamp(0, size.width - tp.width),
-            math.max(2, rect.top - tp.height - 2)),
+        Offset(rect.left.clamp(0.0, maxLabelX),
+            math.max(2.0, rect.top - tp.height - 2.0)),
       );
     }
 

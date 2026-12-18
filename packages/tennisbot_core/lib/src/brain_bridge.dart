@@ -73,6 +73,7 @@ class VisionToBrainAdapter {
     VisionFrame? vision,
     TelemPacket? telem,
     int driveMaxSpeedPct = 100,
+    int maxIntakePct = 100,
     bool autoUnjamEn = true,
     bool resetEpochBit = false,
     double cameraForwardFromAxleM = 0.18,
@@ -88,8 +89,8 @@ class VisionToBrainAdapter {
     final tSec = math.max(0.0, (nowMs - _missionStartMs!) / 1000.0);
 
     // Consume accumulated wheel/gyro odometry (clamped against BLE burst glitches)
-    final dv = _accumDvM.clamp(-0.60, 0.60);
-    final dth = _accumDthRad.clamp(-1.20, 1.20);
+    final dv = _accumDvM.isFinite ? _accumDvM.clamp(-0.60, 0.60) : 0.0;
+    final dth = _accumDthRad.isFinite ? _accumDthRad.clamp(-1.20, 1.20) : 0.0;
     _accumDvM = 0.0;
     _accumDthRad = 0.0;
 
@@ -106,6 +107,15 @@ class VisionToBrainAdapter {
       Detection? bestBasket;
 
       for (final d in vision.detections) {
+        if (!d.left.isFinite ||
+            !d.right.isFinite ||
+            !d.top.isFinite ||
+            !d.bottom.isFinite ||
+            !d.confidence.isFinite ||
+            d.left > d.right ||
+            d.top > d.bottom) {
+          continue;
+        }
         if (d.cls == DetectionClass.tennisNet && d.confidence >= minNetConf) {
           nets.add(d);
           // Forward-ray distance to the net along the robot's heading axis.
@@ -150,7 +160,15 @@ class VisionToBrainAdapter {
       }
 
       for (final d in vision.detections) {
-        if (d.cls != DetectionClass.tennisBall || d.confidence < minBallConf) {
+        if (d.cls != DetectionClass.tennisBall ||
+            !d.confidence.isFinite ||
+            d.confidence < minBallConf ||
+            !d.left.isFinite ||
+            !d.right.isFinite ||
+            !d.top.isFinite ||
+            !d.bottom.isFinite ||
+            d.left > d.right ||
+            d.top > d.bottom) {
           continue;
         }
         if (geom.isAboveHorizon(d.cx, d.bottom, imu)) continue;
@@ -209,6 +227,7 @@ class VisionToBrainAdapter {
 
     final cmd = stepRes.toCmdPacket(
       driveMaxSpeedPct: driveMaxSpeedPct,
+      maxIntakePct: maxIntakePct,
       flags: flags,
     );
 

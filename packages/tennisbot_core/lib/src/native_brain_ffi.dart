@@ -216,22 +216,27 @@ class BrainStepResult {
 
   /// Convert (v_cmd m/s, w_cmd rad/s, roller_pwm) into a 4-byte ESP32 BLE CmdPacket
   /// for Rev Q/R 200-220 RPM drive motors (1.10 m/s max, 0.380 m track width).
+  /// Guarantees `|leftPct|, |rightPct| <= driveMaxSpeedPct` even when linear + yaw combine.
   CmdPacket toCmdPacket({
     double maxLinearMps = 1.10,
     double trackWidthM = 0.380,
     int driveMaxSpeedPct = 100,
+    int maxIntakePct = 100,
     int flags = BleSpec.cmdFlagAutoUnjamEn,
   }) {
+    final cap = driveMaxSpeedPct.clamp(30, 100);
+    final intakeCap = maxIntakePct.clamp(0, 100);
     final halfW = 0.5 * trackWidthM;
     final vl = vCmdMps - wCmdRadps * halfW;
     final vr = vCmdMps + wCmdRadps * halfW;
-    final scale = (driveMaxSpeedPct.clamp(30, 100)) / maxLinearMps;
-    final lPct = (vl * scale).round().clamp(-100, 100);
-    final rPct = (vr * scale).round().clamp(-100, 100);
+    final scale = cap / maxLinearMps;
+    final lPct = (vl * scale).round().clamp(-cap, cap);
+    final rPct = (vr * scale).round().clamp(-cap, cap);
+    final roller = rollerPwm.clamp(-intakeCap, intakeCap);
     return CmdPacket(
       leftPct: lPct,
       rightPct: rPct,
-      intakePct: rollerPwm.clamp(-100, 100),
+      intakePct: roller,
       flags: flags,
     );
   }

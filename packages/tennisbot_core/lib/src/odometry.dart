@@ -89,13 +89,10 @@ class WheelOdometryFusion {
   bool get hasEncoderLock => _hasEncoderLock;
 
   static double _wrapAngle(double rad) {
-    var a = rad;
-    while (a > math.pi) {
-      a -= 2.0 * math.pi;
-    }
-    while (a < -math.pi) {
-      a += 2.0 * math.pi;
-    }
+    if (!rad.isFinite) return 0.0;
+    var a = rad.remainder(2.0 * math.pi);
+    if (a > math.pi) a -= 2.0 * math.pi;
+    if (a < -math.pi) a += 2.0 * math.pi;
     return a;
   }
 

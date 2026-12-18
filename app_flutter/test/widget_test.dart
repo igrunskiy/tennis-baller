@@ -1,6 +1,10 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tennisbot_app/main.dart';
 import 'package:tennisbot_app/services/bot_controller.dart';
+import 'package:tennisbot_app/services/settings_store.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
 class _MismatchTransport extends MockBotTransport {
@@ -63,5 +67,138 @@ void main() {
 
     ctrl.startAuto();
     expect(ctrl.fsm.state, BotState.idle);
+  });
+
+  testWidgets('Auto HUD Net-Hug toggle, speed buttons, START/PAUSE, and SET HOME work & persist',
+      (WidgetTester tester) async {
+    final tmpDir = Directory.systemTemp.createTempSync('tennisbot_hud_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+    final store = SettingsStore(File('${tmpDir.path}/settings.json'));
+    final ctrl = BotController(
+      transport: MockBotTransport(),
+      settingsStore: store,
+    );
+    addTearDown(ctrl.dispose);
+
+    await tester.pumpWidget(TennisBotApp(controller: ctrl, initialTabIndex: 1));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+
+    // 1-tap Net Pickup toggle: Smooth Hug -> Straight -> persisted to disk
+    expect(find.text('NET: SMOOTH HUG'), findsOneWidget);
+    await tester.tap(find.text('NET: SMOOTH HUG'));
+    await tester.pump();
+    expect(find.text('NET: STRAIGHT'), findsOneWidget);
+    expect(store.loadSync().useParallelNetHug, isFalse);
+
+    // Set Home Baseline
+    await tester.tap(find.text('SET HOME BASELINE'));
+    await tester.pump();
+    expect(find.text('HOME SET (UPDATE)'), findsOneWidget);
+
+    // Speed buttons 50% -> 100%
+    await tester.tap(find.text('50%'));
+    await tester.pump();
+    expect(ctrl.driveMaxSpeedPct, 50);
+    await tester.tap(find.text('100%'));
+    await tester.pump();
+    expect(ctrl.driveMaxSpeedPct, 100);
+
+    // START AUTO -> PAUSE
+    await tester.tap(find.text('START AUTO'));
+    await tester.pump();
+    expect(find.text('PAUSE'), findsOneWidget);
+    await tester.tap(find.text('PAUSE'));
+    await tester.pump();
+    expect(find.text('START AUTO'), findsOneWidget);
+    expect(ctrl.fsm.state, BotState.pausedUser);
+  });
+
+  testWidgets('Manual / Bench tab drive, polarity flip, intake STOP, and EMERGENCY STOP',
+      (WidgetTester tester) async {
+    final transport = MockBotTransport();
+    final ctrl = BotController(transport: transport);
+    addTearDown(ctrl.dispose);
+
+    await tester.pumpWidget(TennisBotApp(controller: ctrl, initialTabIndex: 2));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+
+    // FWD ramps smoothly (+L == +R > 0)
+    await tester.tap(find.text('FWD (80%)'));
+    await tester.pump();
+    final fwdCmd = CmdPacket.decode(transport.lastSentBytes!);
+    expect(fwdCmd.leftPct, greaterThan(0));
+    expect(fwdCmd.rightPct, fwdCmd.leftPct);
+
+    // Flip Left polarity -> FWD now sends opposite signs (-L == +R)
+    ctrl.setPolarity(invertLeft: true);
+    await tester.tap(find.text('FWD (80%)'));
+    await tester.pump();
+    final invCmd = CmdPacket.decode(transport.lastSentBytes!);
+    expect(invCmd.leftPct, lessThan(0));
+    expect(invCmd.rightPct, greaterThan(0));
+    expect(invCmd.leftPct, -invCmd.rightPct);
+
+    // Spin intake roller -> red STOP must zero BOTH drive AND intake!
+    ctrl.setManualIntake(100);
+    await tester.pump();
+    expect(CmdPacket.decode(transport.lastSentBytes!).intakePct, greaterThan(0));
+
+    await tester.tap(find.text('STOP'));
+    await tester.pump();
+    final afterStop = CmdPacket.decode(transport.lastSentBytes!);
+    expect(afterStop.leftPct, 0);
+    expect(afterStop.rightPct, 0);
+    expect(afterStop.intakePct, 0);
+
+    // Emergency Stop button directly on Manual tab latches ESTOP
+    await tester.tap(find.text('EMERGENCY STOP'));
+    await tester.pump();
+    expect(ctrl.fsm.faultReason, FaultReason.estopLatched);
+    expect(find.text('CLEAR ESTOP'), findsOneWidget);
+  });
+
+  testWidgets('Zero RenderFlex overflow across portrait & landscape phone sizes on all 3 tabs',
+      (WidgetTester tester) async {
+    final sizes = <Size>[
+      const Size(320, 568), // iPhone SE 1st gen portrait
+      const Size(390, 844), // iPhone 14 portrait
+      const Size(844, 390), // iPhone 14 landscape (mounted court orientation!)
+      const Size(667, 375), // iPhone SE landscape
+    ];
+
+    final overflowMsgs = <String>[];
+    String activeCtx = '';
+    final prevHandler = FlutterError.onError;
+    FlutterError.onError = (details) {
+      final msg = details.exceptionAsString();
+      if (msg.contains('overflowed')) {
+        overflowMsgs.add('[$activeCtx] ${details.toStringShort()} :: $details');
+      } else {
+        prevHandler?.call(details);
+      }
+    };
+
+    try {
+      for (final sz in sizes) {
+        tester.view.physicalSize = sz;
+        tester.view.devicePixelRatio = 1.0;
+
+        for (int tab = 0; tab < 3; tab++) {
+          activeCtx = '${sz.width.toInt()}x${sz.height.toInt()} tab=$tab';
+          final ctrl = BotController(transport: MockBotTransport());
+          await tester.pumpWidget(TennisBotApp(controller: ctrl, initialTabIndex: tab));
+          await tester.pump();
+          ctrl.dispose();
+        }
+      }
+    } finally {
+      FlutterError.onError = prevHandler;
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    }
+    expect(overflowMsgs, isEmpty,
+        reason: 'Unexpected layout overflows: ${overflowMsgs.join("\n")}');
   });
 }

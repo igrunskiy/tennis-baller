@@ -136,206 +136,253 @@ class _AutoHudTab extends StatelessWidget {
         telem == null ? '--.- V' : '${(telem.vbatMv / 1000.0).toStringAsFixed(2)} V';
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _StatusPill(
-                  label: 'TILT ${ctrl.currentImu.pitchDownDeg.toStringAsFixed(0)}°',
-                  ok: ctrl.tiltWithinTolerance,
-                ),
-                _StatusPill(label: vbatStr, ok: !(telem?.lowBattLatched ?? false)),
-                _StatusPill(
-                  label: 'LOG ${ctrl.recorder.length}',
-                  ok: true,
-                ),
-              ],
-            ),
-            const Spacer(),
-            Center(
-              child: Text(
-                '${telem?.ballCount ?? 0}',
-                style: const TextStyle(
-                  fontSize: 72,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFFCCFF00),
-                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 32).clamp(0.0, 2000.0),
               ),
-            ),
-            Center(
-              child: Text(
-                state.name.toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 24,
-                  letterSpacing: 1.5,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            if (ctrl.hasWheelEncoders)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Center(
-                  child: Text(
-                    'ODO ${ctrl.odometryDistanceM.toStringAsFixed(1)} m • ${ctrl.odometrySpeedMps.toStringAsFixed(2)} m/s',
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      color: Colors.white70,
-                    ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _StatusPill(
+                        label:
+                            'TILT ${ctrl.currentImu.pitchDownDeg.toStringAsFixed(0)}°',
+                        ok: ctrl.tiltWithinTolerance,
+                      ),
+                      _StatusPill(
+                          label: vbatStr,
+                          ok: !(telem?.lowBattLatched ?? false)),
+                      _StatusPill(
+                        label: 'LOG ${ctrl.recorder.length}',
+                        ok: true,
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Center(
-                child: OutlinedButton.icon(
-                  onPressed: ctrl.setHomeHere,
-                  icon: Icon(
-                    ctrl.fsm.homePose != null ? Icons.home : Icons.home_outlined,
-                    size: 16,
-                  ),
-                  label: Text(
-                    ctrl.fsm.homePose != null ? 'HOME SET (UPDATE)' : 'SET HOME BASELINE',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ),
-            ),
-            if (ctrl.fsm.faultReason != FaultReason.none)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Center(
-                  child: Text(
-                    'FAULT: ${ctrl.fsm.faultReason.name}',
-                    style: const TextStyle(color: Color(0xFFFF3B30), fontSize: 16),
-                  ),
-                ),
-              ),
-            if (ctrl.protocolMismatch)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Center(
-                  child: Text(
-                    'FIRMWARE MISMATCH: bot v${ctrl.negotiatedProtocolVersion} != app v${BleSpec.protocolVersion}',
-                    style: const TextStyle(color: Color(0xFFFF3B30), fontSize: 14),
-                  ),
-                ),
-              ),
-            const Spacer(),
-            Row(
-              children: [
-                Text(
-                  'SPEED ${ctrl.driveMaxSpeedPct}%',
-                  style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFCCFF00)),
-                ),
-                Expanded(
-                  child: Slider(
-                    value: ctrl.driveMaxSpeedPct.toDouble(),
-                    min: 30,
-                    max: 100,
-                    divisions: 14,
-                    activeColor: const Color(0xFFCCFF00),
-                    onChanged: (v) => ctrl.setDriveMaxSpeedPct(v.round()),
-                  ),
-                ),
-                for (final spd in [50, 85, 100])
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(44, 32),
-                        side: BorderSide(
-                          color: ctrl.driveMaxSpeedPct == spd
-                              ? const Color(0xFFCCFF00)
-                              : Colors.white24,
+                  const SizedBox(height: 6),
+                  Column(
+                    children: [
+                      Text(
+                        '${telem?.ballCount ?? 0}',
+                        style: const TextStyle(
+                          fontSize: 56,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFCCFF00),
                         ),
                       ),
-                      onPressed: () => ctrl.setDriveMaxSpeedPct(spd),
-                      child: Text('$spd%',
-                          style: const TextStyle(fontSize: 11)),
-                    ),
+                      Text(
+                        state.name.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          letterSpacing: 1.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (ctrl.hasWheelEncoders)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'ODO ${ctrl.odometryDistanceM.toStringAsFixed(1)} m • ${ctrl.odometrySpeedMps.toStringAsFixed(2)} m/s',
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 13,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: ctrl.setHomeHere,
+                              icon: Icon(
+                                ctrl.fsm.homePose != null
+                                    ? Icons.home
+                                    : Icons.home_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                ctrl.fsm.homePose != null
+                                    ? 'HOME SET (UPDATE)'
+                                    : 'SET HOME BASELINE',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: ctrl.toggleNetMode,
+                              icon: const Icon(Icons.linear_scale, size: 16),
+                              label: Text(
+                                ctrl.useParallelNetHug
+                                    ? 'NET: SMOOTH HUG'
+                                    : 'NET: STRAIGHT',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (ctrl.fsm.faultReason != FaultReason.none)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'FAULT: ${ctrl.fsm.faultReason.name}',
+                            style: const TextStyle(
+                                color: Color(0xFFFF3B30), fontSize: 16),
+                          ),
+                        ),
+                      if (ctrl.protocolMismatch)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'FIRMWARE MISMATCH: bot v${ctrl.negotiatedProtocolVersion} != app v${BleSpec.protocolVersion}',
+                            style: const TextStyle(
+                                color: Color(0xFFFF3B30), fontSize: 14),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 64,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: isRunning
-                      ? const Color(0xFFFF9500)
-                      : const Color(0xFFCCFF00),
-                  foregroundColor: Colors.black,
-                ),
-                onPressed: ctrl.isConnected && !ctrl.protocolMismatch
-                    ? (isRunning ? ctrl.pauseAuto : ctrl.startAuto)
-                    : null,
-                child: Text(
-                  isRunning ? 'PAUSE' : 'START AUTO',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                ),
+                  const SizedBox(height: 6),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'SPEED ${ctrl.driveMaxSpeedPct}%',
+                            style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFCCFF00)),
+                          ),
+                          Expanded(
+                            child: Slider(
+                              value: ctrl.driveMaxSpeedPct.toDouble(),
+                              min: 30,
+                              max: 100,
+                              divisions: 14,
+                              activeColor: const Color(0xFFCCFF00),
+                              onChanged: (v) =>
+                                  ctrl.setDriveMaxSpeedPct(v.round()),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 6,
+                        children: [
+                          for (final spd in [50, 85, 100])
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                minimumSize: const Size(44, 28),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                side: BorderSide(
+                                  color: ctrl.driveMaxSpeedPct == spd
+                                      ? const Color(0xFFCCFF00)
+                                      : Colors.white24,
+                                ),
+                              ),
+                              onPressed: () => ctrl.setDriveMaxSpeedPct(spd),
+                              child: Text('$spd%',
+                                  style: const TextStyle(fontSize: 11)),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 54,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: isRunning
+                                ? const Color(0xFFFF9500)
+                                : const Color(0xFFCCFF00),
+                            foregroundColor: Colors.black,
+                          ),
+                          onPressed: ctrl.isConnected && !ctrl.protocolMismatch
+                              ? (isRunning ? ctrl.pauseAuto : ctrl.startAuto)
+                              : null,
+                          child: Text(
+                            isRunning ? 'PAUSE' : 'START AUTO',
+                            style: const TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFFFF3B30),
+                                side:
+                                    const BorderSide(color: Color(0xFFFF3B30)),
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                              onPressed: ctrl.fsm.state == BotState.fault &&
+                                      ctrl.fsm.faultReason ==
+                                          FaultReason.estopLatched
+                                  ? ctrl.clearEstop
+                                  : ctrl.triggerEstop,
+                              child: Text(
+                                ctrl.fsm.faultReason ==
+                                        FaultReason.estopLatched
+                                    ? 'CLEAR ESTOP'
+                                    : 'ESTOP',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                              onPressed: ctrl.isConnected
+                                  ? ctrl.requestBallCountReset
+                                  : null,
+                              child: const Text('RESET COUNT'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.outlined(
+                            tooltip: 'Copy JSONL flight log',
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(
+                                  text: ctrl.exportFlightLogJsonl()));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Copied ${ctrl.recorder.length} JSONL log entries'),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.copy_all),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFFF3B30),
-                      side: const BorderSide(color: Color(0xFFFF3B30)),
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: ctrl.fsm.state == BotState.fault &&
-                            ctrl.fsm.faultReason == FaultReason.estopLatched
-                        ? ctrl.clearEstop
-                        : ctrl.triggerEstop,
-                    child: Text(
-                      ctrl.fsm.faultReason == FaultReason.estopLatched
-                          ? 'CLEAR ESTOP'
-                          : 'ESTOP',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: ctrl.isConnected ? ctrl.requestBallCountReset : null,
-                    child: const Text('RESET COUNT'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  tooltip: 'Copy JSONL flight log',
-                  onPressed: () {
-                    Clipboard.setData(
-                        ClipboardData(text: ctrl.exportFlightLogJsonl()));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                            'Copied ${ctrl.recorder.length} JSONL log entries'),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.copy_all),
-                ),
-              ],
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -380,6 +427,24 @@ class _ManualBenchTab extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFFF3B30),
+            side: const BorderSide(color: Color(0xFFFF3B30)),
+            minimumSize: const Size.fromHeight(44),
+          ),
+          onPressed: ctrl.fsm.state == BotState.fault &&
+                  ctrl.fsm.faultReason == FaultReason.estopLatched
+              ? ctrl.clearEstop
+              : ctrl.triggerEstop,
+          child: Text(
+            ctrl.fsm.faultReason == FaultReason.estopLatched
+                ? 'CLEAR ESTOP'
+                : 'EMERGENCY STOP',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -407,21 +472,21 @@ class _ManualBenchTab extends StatelessWidget {
                   onPressed: () => ctrl.setManualDrive(fwd, fwd),
                   child: Text('FWD ($fwd%)'),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     ElevatedButton(
                       onPressed: () => ctrl.setManualDrive(-turn, turn),
                       child: const Text('LEFT'),
                     ),
-                    const SizedBox(width: 12),
                     FilledButton(
                       style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFFFF3B30)),
-                      onPressed: () => ctrl.setManualDrive(0, 0),
+                      onPressed: ctrl.stopManualAll,
                       child: const Text('STOP'),
                     ),
-                    const SizedBox(width: 12),
                     ElevatedButton(
                       onPressed: () => ctrl.setManualDrive(turn, -turn),
                       child: const Text('RIGHT'),
