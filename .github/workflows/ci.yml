@@ -39,12 +39,16 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Analyze, unit-test & run S01-S06 closed-loop scenarios (packages/tennisbot_core)
-        working-directory: packages/tennisbot_core
+      - name: Build & test C++17 V7.3b brain (core/libtennisbot.so)
         run: |
-          dart analyze --fatal-infos
-          dart run test/run_all.dart
-          dart run bin/replay.dart
+          cmake -S core -B core/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build core/build -j
+          ./core/build/test_core
+      - name: Analyze, unit-test & run S01-S06 closed-loop scenarios (packages/tennisbot_core)
+        run: |
+          dart analyze --fatal-infos packages/tennisbot_core
+          dart run packages/tennisbot_core/test/run_all.dart
+          dart run packages/tennisbot_core/bin/replay.dart
       - name: End-to-end Python E1 JSONL -> Dart replay check
         run: |
           python3 tools/e1_e3_offline_eval.py --synthetic --out /tmp/e1_ci.jsonl
@@ -64,11 +68,14 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Build iOS Runner (no-codesign) on macOS
+      - name: Build frozen V7.3b C++17 iOS XCFramework
+        run: bash core/build_ios_xcframework.sh
+      - name: Build iOS Runner (no-codesign) with linked V7.3b brain on macOS
         working-directory: app_flutter
         run: |
           flutter pub get
           flutter build ios --no-codesign --debug
+          nm -gU build/ios/iphoneos/Runner.app/Runner | grep -q "tb_step"
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
           (cd build/ipa && zip -qr TennisBot-unsigned.ipa Payload)
@@ -86,8 +93,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install PlatformIO & compile ESP32 firmware (both prod & USB bench envs)
+      - name: Install PlatformIO & compile ESP32 Rev R firmware (prod, MVP, USB bench)
         run: |
           python3 -m pip install --quiet platformio
           pio run -d firmware -e esp32dev
+          pio run -d firmware -e esp32dev_v10_mvp
           pio run -d firmware -e esp32dev_usb_bench
+      - name: Upload compiled ESP32 firmware binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: TennisBot-ESP32-RevR-firmware
+          path: |
+            firmware/.pio/build/esp32dev/firmware.bin
+            firmware/.pio/build/esp32dev_v10_mvp/firmware.bin
+            firmware/.pio/build/esp32dev_usb_bench/firmware.bin
+          retention-days: 14

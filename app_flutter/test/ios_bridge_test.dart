@@ -9,11 +9,11 @@ import 'package:tennisbot_core/tennisbot_core.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('NativeVisionEvent parses IMU attitude, thermal flag, and detections', () {
+  test('NativeVisionEvent parses IMU attitude, thermal flag, detections, ballBasket, and courtLines', () {
     final ev = NativeVisionEvent.tryParse({
       'seq': 42,
       'tsMs': 1700000000000,
-      'pitchDownDeg': 20.5,
+      'pitchDownDeg': 27.0,
       'rollDeg': -1.2,
       'detector': 'hybrid_ycbcr',
       'thermalCritical': false,
@@ -26,6 +26,15 @@ void main() {
           'r': 0.50,
           'b': 0.56,
           'conf': 0.88,
+          'far': false,
+        },
+        {
+          'cls': 'ballBasket',
+          'l': 0.62,
+          't': 0.42,
+          'r': 0.74,
+          'b': 0.76,
+          'conf': 0.65,
           'far': false,
         },
         {
@@ -46,17 +55,23 @@ void main() {
           'conf': 0.99,
         },
       ],
+      'courtLines': [
+        {'x0': 0.15, 'y0': 0.62, 'x1': 0.85, 'y1': 0.62, 'cls': 0},
+      ],
     });
 
     expect(ev, isNotNull);
     expect(ev!.frame.seq, 42);
     expect(ev.detector, 'hybrid_ycbcr');
-    expect(ev.frame.imu.pitchDownDeg, 20.5);
+    expect(ev.frame.imu.pitchDownDeg, 27.0);
     expect(ev.frame.imu.rollDeg, -1.2);
     expect(ev.frame.farBallBearingRad, 0.18);
-    expect(ev.frame.detections.length, 2);
-    expect(ev.frame.detections.first.cls, DetectionClass.tennisBall);
-    expect(ev.frame.detections.last.cls, DetectionClass.person);
+    expect(ev.frame.detections.length, 3);
+    expect(ev.frame.detections[0].cls, DetectionClass.tennisBall);
+    expect(ev.frame.detections[1].cls, DetectionClass.ballBasket);
+    expect(ev.frame.detections[2].cls, DetectionClass.person);
+    expect(ev.frame.courtLines.length, 1);
+    expect(ev.frame.courtLines.first.cls, 0);
     expect(ev.thermalCritical, isFalse);
   });
 
@@ -137,25 +152,32 @@ void main() {
     expect(calls.map((c) => c.method).toList(), ['connect', 'sendCmd', 'disconnect']);
   });
 
-  test('BotController integrates 12-byte V10 v3.2 TELEM into live WheelOdometryFusion', () async {
+  test('BotController integrates 14-byte V10 v5.1 Rev R TELEM into WheelOdometryFusion & wing flex', () async {
     final transport = _EncMockTransport();
     final ctrl = BotController(transport: transport);
     addTearDown(ctrl.dispose);
 
     expect(ctrl.hasWheelEncoders, isFalse);
+    expect(ctrl.hasWingFlex, isFalse);
+    // Rev Q/R 200-220 RPM encoders: 248 ticks/rev * 1.27 mm/tick = 0.31496 m per rev
     transport.emit(const TelemPacket(
-      vbatMv: 19400,
+      vbatMv: 12850,
       switchMask: 0,
       ballCount: 0,
       statusFlags: 0,
       seq: 1,
-      leftEncTicksDelta: 374,
-      rightEncTicksDelta: 374,
+      leftEncTicksDelta: 248,
+      rightEncTicksDelta: 248,
+      wingLeftHalfDeg: 18, // 9.0 deg
+      wingRightHalfDeg: 0,
     ));
     await Future<void>.delayed(Duration.zero);
 
     expect(ctrl.hasWheelEncoders, isTrue);
-    expect(ctrl.odometryDistanceM, closeTo(0.31416, 1e-4));
+    expect(ctrl.odometryDistanceM, closeTo(0.31496, 1e-4));
+    expect(ctrl.hasWingFlex, isTrue);
+    expect(ctrl.wingLeftDeg, 9.0);
+    expect(ctrl.wingRightDeg, 0.0);
   });
 }
 

@@ -17,8 +17,9 @@ void main() {
     expect(ctrl1.settings.hardwareProfile, HardwareProfile.v10Low);
     expect(ctrl1.settings.basketCapacity, 30);
     ctrl1.setPolarity(invertLeft: true, invertIntake: true);
-    ctrl1.setMountPreset(heightM: 0.445, pitchDownDeg: 15.0);
+    ctrl1.setMountPreset(heightM: 0.454, pitchDownDeg: 27.0);
     ctrl1.setDriveMaxSpeedPct(100);
+    ctrl1.setParallelNetHug(false);
     ctrl1.setHomeHere();
     expect(ctrl1.fsm.homePose, isNotNull);
     ctrl1.dispose();
@@ -32,14 +33,15 @@ void main() {
     expect(ctrl2.polarity.invertLeft, isTrue);
     expect(ctrl2.polarity.invertRight, isFalse);
     expect(ctrl2.polarity.invertIntake, isTrue);
-    expect(ctrl2.fsm.geometry.pose.mountHeightM, 0.445);
-    expect(ctrl2.fsm.geometry.pose.nominalPitchDownDeg, 15.0);
-    expect(ctrl2.fsm.geometry.pose.funnelHalfWidthM, 0.202);
-    expect(ctrl2.fsm.geometry.pose.wallWiperHalfWidthM, 0.202);
-    expect(ctrl2.fsm.geometry.pose.rampLipForwardOffsetM, 0.050);
-    expect(ctrl2.fsm.geometry.pose.intakeLateralOffsetM, 0.0);
+    expect(ctrl2.fsm.geometry.pose.mountHeightM, 0.454);
+    expect(ctrl2.fsm.geometry.pose.nominalPitchDownDeg, 27.0);
+    expect(ctrl2.fsm.geometry.pose.funnelHalfWidthM, 0.203);
+    expect(ctrl2.fsm.geometry.pose.wallWiperHalfWidthM, 0.213);
+    expect(ctrl2.fsm.geometry.pose.rampLipForwardOffsetM, 0.005);
+    expect(ctrl2.fsm.geometry.pose.intakeLateralOffsetM, 0.054);
     expect(ctrl2.settings.basketCapacity, 30);
     expect(ctrl2.driveMaxSpeedPct, 100);
     expect(ctrl2.fsm.driveMaxSpeedPct, 100);
+    expect(ctrl2.useParallelNetHug, isFalse);
   });
 }

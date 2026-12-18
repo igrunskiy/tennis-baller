@@ -218,7 +218,7 @@ class CourtVisionTestTab extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${advice.detail} · ${ctrl.activeDetector} · ${ctrl.useUltraWide ? "0.5x" : "1x"} (${pose.hfovDeg.toStringAsFixed(0)}°)'
+                        '${advice.detail} · ${ctrl.liveCourtLineCount} line(s) · ${ctrl.activeDetector} · ${ctrl.useUltraWide ? "0.5x" : "1x"} (${pose.hfovDeg.toStringAsFixed(0)}°)'
                         '${ctrl.liveFps > 0 ? " · ${ctrl.liveFps.toStringAsFixed(0)}fps/${ctrl.liveInferMs.toStringAsFixed(1)}ms" : ""}',
                         style: const TextStyle(
                           fontSize: 11,
