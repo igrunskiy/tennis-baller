@@ -168,7 +168,9 @@
       "volume_l": 15.02,
       "removal_mode": "manual_lift_out_ballport_3pos_handles",
       "basket_lift_present": false,
-      "basket_construction": "Lightweight open-slat ventilated white frame (no solid walls, ~50% lighter) w/ self-closing orange one-way front gravity flap & 3-pos spring-lock Ballport wire handles (UP carry/drive behind camera, DOWN 30-in feeding stand, FORWARD mounted trunk-fold ~10-in tall)"
+      "basket_tilt_deg": -6.0,
+      "basket_autonomous_fill_balls": "34-38 (41-44 max physical)",
+      "basket_construction": "Lightweight open-slat ventilated white frame mounted on 25 g front riser wedge (6.0 deg rear tilt flush w/ Z=56 ramp crest + 15 deg rearward upper baffle deflector -> balls auto-roll to rear, 0 deg flat when lifted onto 30-in Ballport legs) w/ self-closing orange one-way front gravity flap & 3-pos spring-lock Ballport wire handles"
     }
   },
   "structure_and_print": {
@@ -178,7 +180,7 @@
       0.026
     ],
     "ground_clearance_m": 0.023,
-    "mast_profile": "Featherweight \u00d812 mm matte-black pultruded carbon-fiber camera tube (22 g, >65 Hz stiff) on compact ASA fold-flat hinge @ Z=234 (0.00 mm camera lens shift [179.8, +54.0, 454.4] @ 27.0 deg) + anti-rattle orange Velcro handle tether",
+    "mast_profile": "Featherweight \u00d812 mm matte-black pultruded carbon-fiber camera tube (22 g, >65 Hz stiff, positive M3 anti-yaw cross-pin in hinge socket & neck arm for <=1 deg yaw lock during 360 deg self-localization) on compact ASA fold-flat hinge @ Z=234 (0.00 mm camera lens shift [179.8, +54.0, 454.4] @ 27.0 deg) + anti-rattle orange Velcro handle tether",
     "carry_handle": "25 mm safety-orange nylon webbing strap ($2, 30 g) across empty deck bay @ X=-65 right over ~3.2 kg (7.1 lb) dry CG (lies flat under basket while driving)",
     "estimated_unique_stls": 19,
     "estimated_dark_asa_g": 340,

@@ -171,20 +171,33 @@ module rear_power_bay() {
   color([0.18, 0.20, 0.24]) translate([-283, 0, DECK_Z1 + 12]) cube([5, 320, 24], center = true);
 }
 
-// 5. Stationary Chassis Ramp Lip & Upper Baffle + Self-Closing 1-Hand Lift-Out Coroplast Bin
+// 5. Stationary Chassis Ramp Lip & Upper Baffle + 6.0-deg Rear-Tilted Open-Slat Basket (34-38 autonomous ball fill!)
 module basket_and_baffle(solid_walls = false, fold_bail = false) {
   t = 4.0;
   color([0.22, 0.25, 0.30]) {
     translate([BAFFLE_X - t, -CHUTE_HY, DECK_Z1]) cube([t, CHUTE_HY*2, RAMP_CZ - DECK_Z1]);
     translate([BAFFLE_X - t, -CHUTE_HY, 134])     cube([t, CHUTE_HY*2, BAFFLE_Z1 - 134]);
+    // Rev X+: 15-deg rearward-angled upper chute deflector guiding incoming balls smoothly toward the back of the basket!
+    translate([BAFFLE_X - t, -CHUTE_HY, 148])
+      rotate([0, -15, 0])
+        translate([-18, 0, 0]) cube([18, CHUTE_HY*2, 3.0]);
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHEEK_OUTY;
-      // Rear-bolt flanges (X=101..109, Z=144..166) bolt horizontally (+X) into X=109 mast portal legs (100% open rear wrench access!)
       translate([BAFFLE_X - t, y0, 144]) cube([8, CHEEK_OUTY - CHUTE_HY, 22]);
+    }
+    // Rev X+: Slim 25 g front basket tilt-riser wedge on deck (lifts front basket edge +30.7 mm -> exact 6.0 deg rearward tilt flush w/ Z=56 ramp!)
+    if (!solid_walls) {
+      for (sgn = [-1, 1])
+        translate([86, sgn * 105, DECK_Z1]) rounded_box(22, 72, 28, 3);
     }
   }
 
-  // Rev W: Lightweight Open-Grid / Slatted Basket (NO solid walls! ~50% lighter, dust/water drains out, balls visible 360 deg!)
+  // Whole basket tilts 6.0 deg backward when mounted on deck (0 deg flat & level when lifted out onto 30" Ballport legs!)
+  tilt_a = solid_walls ? 0.0 : -6.0;
+  translate([BASK_X0, 0, DECK_Z1])
+    rotate([0, tilt_a, 0])
+      translate([-BASK_X0, 0, -DECK_Z1]) {
+  // Rev W/X+: Lightweight Open-Grid / Slatted Basket (NO solid walls! ~50% lighter, dust/water drains out, balls visible 360 deg!)
   color([0.92, 0.94, 0.97]) {
     // 4 slim vertical corner posts (10x10 mm)
     for (cx = [BASK_X0 + 5, BASK_X1 - 5])
@@ -193,14 +206,11 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
           rounded_box(10, 10, BASK_Z1 - ((cx < -100) ? 78 : DECK_Z1 + 0.5), 2);
     // Open horizontal perimeter slats (10 mm tall, 38 mm pitch < 67 mm ball diameter -> 0 ball escape, ~65% open air!)
     for (zs = [86, 126, 166, 206]) {
-      // Rear wall horizontal slats
       translate([BASK_X0, -BASK_HY, zs]) cube([4, BASK_HY * 2, 10]);
-      // Left & Right side wall horizontal slats
       for (sgn = [-1, 1]) {
         wy = sgn > 0 ? BASK_HY - 4 : -BASK_HY;
         translate([BASK_X0, wy, zs]) cube([BASK_X1 - BASK_X0, 4, 10]);
       }
-      // Front wall horizontal slats (split cleanly around central 92 mm ball-entry chute for Z < 140!)
       if (zs >= 140) {
         translate([BASK_X1 - 4, -BASK_HY, zs]) cube([4, BASK_HY * 2, 10]);
       } else {
@@ -208,7 +218,6 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
         translate([BASK_X1 - 4,  CHUTE_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 10]);
       }
     }
-    // Lower front side ribs below wheel-well step (X=-114..+100, Z=34, 60)
     for (zs = [34, 58]) {
       for (sgn = [-1, 1]) {
         wy = sgn > 0 ? BASK_HY - 4 : -BASK_HY;
@@ -217,7 +226,6 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
       translate([BASK_X1 - 4, -BASK_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 8]);
       translate([BASK_X1 - 4,  CHUTE_HY, zs]) cube([4, BASK_HY - CHUTE_HY, 8]);
     }
-    // Open wire-grid bottom floor bars (45 mm spacing -> clay/water falls straight through, balls never fall out!)
     for (fy = [-115, -70, -25, 25, 70, 115]) {
       fx0 = abs(fy) > 73 ? -114 : BASK_X0;
       translate([fx0, fy - 2, DECK_Z1 + 0.5]) cube([BASK_X1 - fx0, 4, 4]);
@@ -226,21 +234,18 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
       fhy = fx < -114 ? 73 : BASK_HY;
       translate([fx, -fhy, DECK_Z1 + 0.5]) cube([4, fhy * 2, 4]);
     }
-    // Rear wheel-well step shelf slats (Z=78, |Y|=73..148)
     for (sgn = [-1, 1]) {
       y_in = sgn > 0 ? 73 : -148;
       translate([BASK_X0, y_in, 78]) cube([-114 - BASK_X0, 75, 4]);
     }
   }
   if (!solid_walls) {
-    // 12x12 mm aluminum perimeter top-rim frame (Z=208..220)
     color([0.74, 0.78, 0.82]) {
       for (sgn = [-1, 1])
         translate([BASK_X0, sgn > 0 ? BASK_HY - 2 : -BASK_HY - 10, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 12, 12]);
       translate([BASK_X0 - 4, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
       translate([BASK_X1 - 6, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
     }
-    // Self-closing one-way orange gravity gate inside front chute window (X=95, Z=56..138 -> zero ball spill!)
     color([0.92, 0.38, 0.12]) {
       translate([94.5, -45, 56]) cube([2.0, 90, 82]);
       cyl_y(95.5, -46, 46, 138, 2.2);
@@ -251,6 +256,7 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
     }
     basket_folding_legs(anim = LEG_ANIM);
   }
+      }
 }
 
 function clamp01(v) = v < 0 ? 0 : (v > 1 ? 1 : v);
