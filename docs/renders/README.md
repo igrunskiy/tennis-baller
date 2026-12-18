@@ -1,4 +1,4 @@
-# TennisBot v5.1 Rev S — Design Renders Gallery
+# TennisBot v5.1 Rev T — Design Renders Gallery
 
 Permanent, static GitHub-hosted gallery of all industrial design concepts, exact 3D CAD renders, and photorealistic outdoor court photos.
 
@@ -6,7 +6,27 @@ Permanent, static GitHub-hosted gallery of all industrial design concepts, exact
 
 ---
 
-## Latest Locked Design — `v5.1 Rev S` (Flush-Width Quick-Stow Wings + 45 lb Carry-Handle Mast — Dual-Pro PASS)
+## Latest Design — `v5.1 Rev T` (Outside Side-Clipped Wings for Full Basket + Standing 30" Practice Feeding Hopper)
+
+- **Clip-On Outside Wing Holsters (Works With Basket 100% Full!):** When your basket is packed with all 30 tennis balls, both front wings slide off tool-free and snap into orange side clips right above the rear wheel guards — zero wings inside the basket, zero sticking out in front, and zero blocking the battery or carry handle.
+- **30-Inch Standing Practice Feeding Basket:** Lift the 30-ball basket straight out of the robot, flip down its 4 clay-proof knee-fold aluminum legs (they tuck flat along the upper basket sides while driving), and stand it right next to you at waist height (`30.1"` / `76 cm`) like a classic ball hopper.
+- **Self-Closing Front Gate:** A lightweight one-way orange gravity flap inside the front entry slot lets balls roll freely in from the roller and swings shut the instant you lift the basket out — zero balls spill on your shoes.
+
+### Photorealistic Court Photos (`OP-COURT 01 Rev T` — Exact CAD Match)
+
+| Folded Carry Mode (Full 30-Ball Basket + Outside Side-Clipped Wings) | Standing Practice Feeding Basket (`30"` Waist Height) |
+| :---: | :---: |
+| ![OP-COURT 01 Rev T Folded Side-Clipped Wings](images/op_court_01_rev_t_folded_side_wings.jpg) | ![OP-COURT 01 Rev T Standing Feeding Hopper](images/op_court_01_rev_t_hopper_standing.jpg) |
+
+### Exact 3D CAD Reference (`v5.1 Rev T`)
+
+| Exact 3D CAD — Folded + Side-Clipped Wings + Folded Legs | Exact 3D CAD — Standing `30.1"` Feeding Basket |
+| :---: | :---: |
+| ![Rev T 3D CAD Folded Side Wings](images/rev_t_cad_folded_side_wings.png) | ![Rev T 3D CAD Standing Hopper](images/rev_t_cad_hopper_standing.png) |
+
+---
+
+## Previous Rev S — Open Court Ready vs. Folded Carry-Handle (`v5.1 Rev S5` — Dual-Pro PASS)
 
 - **Flush Width (`16.7"` / `425 mm`):** Front wings now match the exact width of the rear wheel guards (`+8.5 mm` per side) — one clean straight outer edge from nose to tail.
 - **5-Second Trunk Stow (`4.1"` shorter):** Instead of sticking out forward in your trunk, both front wings slide off tool-free in 5 seconds and tuck right inside the 30-ball basket. The wing sensors stay permanently mounted on the body.
