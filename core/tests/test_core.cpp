@@ -212,7 +212,122 @@ int main() {
   int d_real = brain.map.on_ir_update(6, brain.ekf, /*bumper_rub=*/false, /*vlock_active=*/true);
   assert(d_real == 1 && brain.map.verified_pickups == 1);
 
-  std::printf("libtennisbot C++17 unit tests: ALL 15 PASSED (learned_xmax=%.2f, yleft=%.2f)\n",
-              brain.ekf.fence_xmax, brain.ekf.fence_yleft);
+  // 16) Unknown-start 360-deg self-localization from 3 completely different random court spots!
+  auto check = [](bool ok, const char* msg) {
+    if (!ok) {
+      std::fprintf(stderr, "FAIL: %s\n", msg);
+      std::exit(1);
+    }
+  };
+  struct TestSpot { float x; float y; float th0; };
+  const TestSpot spots[3] = {
+    { 2.00f, -7.20f,  0.90f},  // Opposite (right) bench
+    {13.50f,  3.20f, -2.40f},  // Back-left baseline runoff
+    { 5.50f, -1.80f,  0.40f},  // Mid service box
+  };
+  float max_loc_pos_err = 0.0f;
+  float max_loc_th_err = 0.0f;
+  for (const auto& sp : spots) {
+    tb::Config loc_cfg = cfg;
+    loc_cfg.prior_x = 1.85f; loc_cfg.prior_y = 7.85f; loc_cfg.prior_th = 0.0f;  // intentionally WRONG prior!
+    loc_cfg.require_self_localize = 1;
+    brain.reset(loc_cfg);
+    check(brain.snapshot(0.0f).phase == tb::kPhaseLocalize, "starts in kPhaseLocalize");
+
+    float true_th = sp.th0;
+    bool localized = false;
+    for (int k = 0; k < 160; ++k) {
+      tb::SensorInput sinp{};
+      sinp.t = k * (1.0f / 15.0f);
+      sinp.dt = 1.0f / 15.0f;
+      sinp.tof_l = -1.0f; sinp.tof_r = -1.0f; sinp.radar_m = -1.0f;
+      sinp.basket_lx = -99.0f; sinp.net_lx = -1.0f;
+
+      sinp.est_dth = (k == 0) ? 0.0f : (0.95f * sinp.dt);
+      true_th = tb::wrap_angle(true_th + sinp.est_dth);
+
+      // Generate realistic in-FOV (106 deg, <= 8.5 m) court lines & net ray from TRUE unknown pose
+      tb::VisionLine vis_lines[16]{};
+      int n_vis = 0;
+      for (int li = 0; li < tb::CourtEkf::kNumLines; ++li) {
+        const auto& ln = brain.ekf.lines[li];
+        if (ln.cls == 2) continue;
+        float r_hat = ln.d - (ln.nx * sp.x + ln.ny * sp.y);
+        float a_hat = std::atan2(ln.ny, ln.nx) - true_th;
+        if (r_hat < 0.0f) { r_hat = -r_hat; a_hat += 3.14159265f; }
+        a_hat = tb::wrap_angle(a_hat);
+        const float signed_d = ln.d - (ln.nx * sp.x + ln.ny * sp.y);
+        const float fx = sp.x + signed_d * ln.nx;
+        const float fy = sp.y + signed_d * ln.ny;
+        const float cx = std::max(std::min(ln.x0, ln.x1), std::min(std::max(ln.x0, ln.x1), fx));
+        const float cy = std::max(std::min(ln.y0, ln.y1), std::min(std::max(ln.y0, ln.y1), fy));
+        const float seg_dist = std::hypot(cx - sp.x, cy - sp.y);
+        const float seg_brg = std::fabs(tb::wrap_angle(std::atan2(cy - sp.y, cx - sp.x) - true_th));
+        if (r_hat >= 0.35f && seg_dist <= 8.5f && seg_brg <= 0.96f && n_vis < 16) {
+          vis_lines[n_vis++] = {r_hat, a_hat, ln.cls};
+        }
+      }
+      const float c_net = -std::cos(true_th);
+      if (c_net > 0.35f) {
+        const float nlx = sp.x / c_net;
+        const float y_hit = sp.y + nlx * std::sin(true_th);
+        if (nlx >= 0.30f && nlx <= 10.5f && std::fabs(y_hit) <= 6.4f) {
+          sinp.net_lx = nlx;
+        }
+      }
+      sinp.lines = vis_lines;
+      sinp.n_lines = n_vis;
+
+      out = brain.step(sinp);
+      if (out.phase == tb::kPhaseLocalize) {
+        check(std::fabs(out.v_cmd) < 1e-4f, "zero forward velocity during look-around");
+        check(out.roller_pwm == 0, "roller off during look-around");
+      } else {
+        check(out.phase != tb::kPhaseNeedOperatorPose, "random court spot localized cleanly");
+        localized = true;
+        break;
+      }
+    }
+    check(localized, "finished 360-deg self-localization");
+    const float pos_err = std::hypot(brain.ekf.x - sp.x, brain.ekf.y - sp.y);
+    const float th_err = std::fabs(tb::wrap_angle(brain.ekf.th - true_th));
+    if (pos_err > max_loc_pos_err) max_loc_pos_err = pos_err;
+    if (th_err > max_loc_th_err) max_loc_th_err = th_err;
+    check(pos_err < 0.35f, "solved position within 35 cm of true unknown start");
+    check(th_err < 0.15f, "solved heading within 8.5 deg of true unknown start");
+  }
+
+  // 17) Failed / ambiguous self-localization (indoor room, zero court lines) MUST HALT & ask operator!
+  {
+    tb::Config loc_cfg = cfg;
+    loc_cfg.require_self_localize = 1;
+    brain.reset(loc_cfg);
+    bool halted_for_operator = false;
+    for (int k = 0; k < 160; ++k) {
+      tb::SensorInput sinp{};
+      sinp.t = k * (1.0f / 15.0f);
+      sinp.dt = 1.0f / 15.0f;
+      sinp.tof_l = -1.0f; sinp.tof_r = -1.0f; sinp.radar_m = -1.0f;
+      sinp.basket_lx = -99.0f; sinp.net_lx = -1.0f;
+      sinp.est_dth = 0.95f * sinp.dt;
+      out = brain.step(sinp);
+      if (out.phase == tb::kPhaseNeedOperatorPose) {
+        halted_for_operator = true;
+        check(out.v_cmd == 0.0f && out.w_cmd == 0.0f && out.roller_pwm == 0, "hard halt when operator pose needed");
+      }
+    }
+    check(halted_for_operator, "enters kPhaseNeedOperatorPose on zero landmarks");
+    check(brain.snapshot(12.0f).phase == tb::kPhaseNeedOperatorPose, "snapshot reports kPhaseNeedOperatorPose");
+
+    // 18) Human operator confirms starting position -> unlocks robot cleanly at exact pose!
+    brain.set_operator_pose(12.0f, -3.5f, 3.14159f);
+    check(std::fabs(brain.ekf.x - 12.0f) < 1e-3f, "operator X applied");
+    check(std::fabs(brain.ekf.y - (-3.5f)) < 1e-3f, "operator Y applied");
+    check(brain.snapshot(12.1f).phase != tb::kPhaseNeedOperatorPose, "operator pose clears halt");
+    check(brain.snapshot(12.1f).phase != tb::kPhaseLocalize, "operator pose skips re-localize");
+  }
+
+  std::printf("libtennisbot C++17 unit tests: ALL 18 PASSED (learned_xmax=%.2f, yleft=%.2f, max_loc_err=%.2fm/%.1fdeg)\n",
+              brain.ekf.fence_xmax, brain.ekf.fence_yleft, max_loc_pos_err, max_loc_th_err * 180.0f / 3.14159265f);
   return 0;
 }

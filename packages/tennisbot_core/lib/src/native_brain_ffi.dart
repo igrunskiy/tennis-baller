@@ -177,6 +177,8 @@ final class NativeConfig extends Struct {
   external int netMode;
   @Uint8()
   external int disableStepoff;
+  @Uint8()
+  external int requireSelfLocalize;
 }
 
 // ---- High-level Dart Value Types ----
@@ -196,6 +198,13 @@ class BrainLineObs {
 }
 
 class BrainStepResult {
+  static const int phaseRecon = 0;
+  static const int phaseCollect = 1;
+  static const int phaseFrontier = 2;
+  static const int phaseDone = 3;
+  static const int phaseLocalize = 4;
+  static const int phaseNeedOperatorPose = 5;
+
   final double vCmdMps;
   final double wCmdRadps;
   final int rollerPwm;
@@ -203,6 +212,9 @@ class BrainStepResult {
   final int phase;
   final int chkEvent;
   final int chkMatched;
+
+  bool get isLocalizing => phase == phaseLocalize;
+  bool get needsOperatorPose => phase == phaseNeedOperatorPose;
 
   const BrainStepResult({
     required this.vCmdMps,
@@ -258,6 +270,9 @@ class BrainStateSnapshot {
   final double basketWx;
   final double basketWy;
 
+  bool get isLocalizing => phase == BrainStepResult.phaseLocalize;
+  bool get needsOperatorPose => phase == BrainStepResult.phaseNeedOperatorPose;
+
   const BrainStateSnapshot({
     required this.ekfX,
     required this.ekfY,
@@ -290,6 +305,8 @@ typedef _DefCfgNative = Void Function(Pointer<NativeConfig>);
 typedef _DefCfgDart = void Function(Pointer<NativeConfig>);
 typedef _ResetNative = Void Function(Pointer<Void>, Pointer<NativeConfig>);
 typedef _ResetDart = void Function(Pointer<Void>, Pointer<NativeConfig>);
+typedef _SetOpPoseNative = Void Function(Pointer<Void>, Float, Float, Float);
+typedef _SetOpPoseDart = void Function(Pointer<Void>, double, double, double);
 typedef _StepNative = NativeStepOutput Function(
     Pointer<Void>, Pointer<NativeSensorInput>);
 typedef _StepDart = NativeStepOutput Function(
@@ -311,6 +328,7 @@ class NativeTennisBotBrain {
   late final _DestroyDart _destroy;
   late final _DefCfgDart _defaultConfig;
   late final _ResetDart _reset;
+  late final _SetOpPoseDart _setOperatorPose;
   late final _StepDart _step;
   late final _StateDart _getState;
 
@@ -329,6 +347,8 @@ class NativeTennisBotBrain {
     _defaultConfig =
         _lib.lookupFunction<_DefCfgNative, _DefCfgDart>('tb_default_config');
     _reset = _lib.lookupFunction<_ResetNative, _ResetDart>('tb_reset');
+    _setOperatorPose = _lib.lookupFunction<_SetOpPoseNative, _SetOpPoseDart>(
+        'tb_set_operator_pose');
     _step = _lib.lookupFunction<_StepNative, _StepDart>('tb_step');
     _getState = _lib.lookupFunction<_StateNative, _StateDart>('tb_get_state');
 
@@ -366,7 +386,7 @@ class NativeTennisBotBrain {
     }
   }
 
-  /// Reset brain with V7.3b defaults (bench-start, parallel net-hug, flex wings) + overrides.
+  /// Reset brain with V7.3b defaults (360-deg self-localization first, parallel net-hug, flex wings).
   void reset({
     double priorX = 1.85,
     double priorY = 7.85,
@@ -374,6 +394,7 @@ class NativeTennisBotBrain {
     int basketCapacity = 30,
     bool parallelNetHug = true,
     bool enableRecon = false,
+    bool requireSelfLocalize = true,
   }) {
     if (_disposed) return;
     _defaultConfig(_cfgPtr);
@@ -385,7 +406,18 @@ class NativeTennisBotBrain {
     c.netMode = parallelNetHug ? 1 : 0;
     c.enableRecon = enableRecon ? 1 : 0;
     c.disableStepoff = 1;
+    c.requireSelfLocalize = requireSelfLocalize ? 1 : 0;
     _reset(_handle, _cfgPtr);
+  }
+
+  /// Applies a human-confirmed starting court pose when self-localization fails or is ambiguous.
+  void setOperatorPose({
+    required double xM,
+    required double yM,
+    required double thetaRad,
+  }) {
+    if (_disposed || !xM.isFinite || !yM.isFinite || !thetaRad.isFinite) return;
+    _setOperatorPose(_handle, xM, yM, thetaRad);
   }
 
   /// Step the C++17 brain at ~15 Hz from fused BLE telemetry + vision detections.

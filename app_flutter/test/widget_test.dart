@@ -201,4 +201,74 @@ void main() {
     expect(overflowMsgs, isEmpty,
         reason: 'Unexpected layout overflows: ${overflowMsgs.join("\n")}');
   });
+
+  testWidgets('Auto HUD shows interactive Operator Start-Position Picker when self-localization fails',
+      (WidgetTester tester) async {
+    final libPath = '${Directory.current.path}/../core/build/libtennisbot.so';
+    if (!File(libPath).existsSync()) return;
+    final brain = NativeTennisBotBrain.tryOpen(libraryPath: libPath);
+    if (brain == null) return;
+
+    final transport = MockBotTransport();
+    final ctrl = BotController(transport: transport, nativeBrain: brain);
+    addTearDown(ctrl.dispose);
+
+    await tester.pumpWidget(TennisBotApp(controller: ctrl, initialTabIndex: 1));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    ctrl.injectTestVisionFrame(VisionFrame(
+      seq: 1,
+      timestampMs: now,
+      imu: const ImuAttitude(pitchDownDeg: 27.0),
+      detections: const [],
+    ));
+    ctrl.startAuto();
+    await tester.pump();
+    expect(find.textContaining('LOOKING AROUND'), findsOneWidget);
+
+    // Exhaust 360-deg scan with zero court lines via wheel rotation ticks
+    for (int k = 0; k < 155 && !ctrl.needsOperatorPose; k++) {
+      ctrl.odometry.integrateTelem(TelemPacket(
+        vbatMv: 12800,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: k + 2,
+        leftEncTicksDelta: -10,
+        rightEncTicksDelta: 10,
+      ));
+      ctrl.brainAdapter.accumulateOdometry(const OdometryDelta(
+        linearDispM: 0.0,
+        dThetaRad: 0.065,
+        speedMps: 0.0,
+        valid: true,
+      ));
+      ctrl.tickNow(
+        visionOverride: VisionFrame(
+          seq: k + 2,
+          timestampMs: DateTime.now().millisecondsSinceEpoch,
+          imu: const ImuAttitude(pitchDownDeg: 27.0),
+          detections: const [],
+        ),
+      );
+    }
+    await tester.pump();
+
+    expect(ctrl.needsOperatorPose, isTrue);
+    expect(find.text('COULD NOT IDENTIFY COURT POSITION — PAUSED'), findsOneWidget);
+    expect(find.text('CONFIRM START'), findsOneWidget);
+
+    // Pick facing direction and confirm start -> clears halt card!
+    await tester.ensureVisible(find.text('Face Net'));
+    await tester.tap(find.text('Face Net'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('CONFIRM START'));
+    await tester.tap(find.text('CONFIRM START'));
+    await tester.pump();
+
+    expect(ctrl.needsOperatorPose, isFalse);
+    expect(find.text('COULD NOT IDENTIFY COURT POSITION — PAUSED'), findsNothing);
+  });
 }

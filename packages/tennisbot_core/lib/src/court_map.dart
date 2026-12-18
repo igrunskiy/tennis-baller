@@ -197,6 +197,25 @@ class CourtMapTracker {
     _mappedFences.clear();
   }
 
+  /// Moves the map's pose to an operator-confirmed or self-localized court coordinate.
+  void setPose({
+    required double xM,
+    required double yM,
+    required double thetaRad,
+    bool clearTrail = true,
+  }) {
+    if (!xM.isFinite || !yM.isFinite || !thetaRad.isFinite) return;
+    _xM = xM.clamp(0.25, _fenceXmax - 0.25);
+    _yM = yM.clamp(_fenceYright + 0.25, _fenceYleft - 0.25);
+    _thetaRad = _wrapAngle(thetaRad);
+    _prevLocalBalls = const [];
+    if (clearTrail) {
+      _trail
+        ..clear()
+        ..add((xM: _xM, yM: _yM));
+    }
+  }
+
   static double _wrapAngle(double a) {
     if (!a.isFinite) return 0.0;
     var r = a.remainder(2.0 * math.pi);

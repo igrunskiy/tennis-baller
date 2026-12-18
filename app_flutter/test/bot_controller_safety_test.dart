@@ -337,4 +337,62 @@ void main() {
     expect(ctrl.fsm.state, BotState.fault);
     expect(ctrl.fsm.faultReason, FaultReason.bleDisconnected);
   });
+
+  test('startAuto spins to self-localize first, halts & prompts operator on failure, and unlocks on confirm', () async {
+    if (!hasNativeLib) return;
+    final transport = _RecordingTransport();
+    final brain = openNative();
+    expect(brain, isNotNull);
+    final spoken = <String>[];
+    final ctrl = BotController(
+      transport: transport,
+      nativeBrain: brain,
+      onSpeak: spoken.add,
+    );
+    addTearDown(ctrl.dispose);
+
+    await transport.connect();
+    transport.emitTelem(okTelem(1));
+    await Future<void>.delayed(Duration.zero);
+
+    final baseMs = DateTime.now().millisecondsSinceEpoch;
+    ctrl.injectTestVisionFrame(ballFrame(0, baseMs));
+    ctrl.startAuto(); // defaults to requireSelfLocalize: true!
+    expect(ctrl.isSelfLocalizing, isTrue);
+    expect(ctrl.needsOperatorPose, isFalse);
+    expect(transport.sent.last.intakePct, 0); // roller OFF during look-around!
+
+    // Spin 360 deg with zero court lines visible (e.g. indoor room) via synthetic encoder rotation
+    var seq = 2;
+    for (int k = 0; k < 155; k++) {
+      // Simulate pure in-place CCW wheel spin (L = -10 ticks, R = +10 ticks => ~+0.067 rad/tick)
+      transport.emitTelem(TelemPacket(
+        vbatMv: 12800,
+        switchMask: 0,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: seq++,
+        leftEncTicksDelta: -10,
+        rightEncTicksDelta: 10,
+      ));
+      await Future<void>.delayed(Duration.zero);
+      ctrl.tickNow(visionOverride: ballFrame(seq, DateTime.now().millisecondsSinceEpoch));
+      if (ctrl.needsOperatorPose) break;
+    }
+
+    expect(ctrl.needsOperatorPose, isTrue);
+    expect(ctrl.isSelfLocalizing, isFalse);
+    expect(transport.sent.last.leftPct, 0);
+    expect(transport.sent.last.rightPct, 0);
+    expect(transport.sent.last.intakePct, 0);
+    expect(spoken.any((s) => s.contains('starting spot')), isTrue);
+
+    // Human confirms starting spot on map -> unlocks cleanly!
+    ctrl.confirmOperatorStartPose(xM: 12.0, yM: -3.5, thetaRad: 3.14159);
+    expect(ctrl.needsOperatorPose, isFalse);
+    expect(ctrl.isSelfLocalizing, isFalse);
+    expect(ctrl.courtMapSnapshot.xM, closeTo(12.0, 1e-2));
+    expect(ctrl.courtMapSnapshot.yM, closeTo(-3.5, 1e-2));
+    expect(spoken.any((s) => s.contains('confirmed')), isTrue);
+  });
 }

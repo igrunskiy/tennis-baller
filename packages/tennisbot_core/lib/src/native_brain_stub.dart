@@ -15,6 +15,13 @@ class BrainLineObs {
 }
 
 class BrainStepResult {
+  static const int phaseRecon = 0;
+  static const int phaseCollect = 1;
+  static const int phaseFrontier = 2;
+  static const int phaseDone = 3;
+  static const int phaseLocalize = 4;
+  static const int phaseNeedOperatorPose = 5;
+
   final double vCmdMps;
   final double wCmdRadps;
   final int rollerPwm;
@@ -22,6 +29,9 @@ class BrainStepResult {
   final int phase;
   final int chkEvent;
   final int chkMatched;
+
+  bool get isLocalizing => phase == phaseLocalize;
+  bool get needsOperatorPose => phase == phaseNeedOperatorPose;
 
   const BrainStepResult({
     required this.vCmdMps,
@@ -59,6 +69,9 @@ class BrainStateSnapshot {
   final double basketWx;
   final double basketWy;
 
+  bool get isLocalizing => phase == BrainStepResult.phaseLocalize;
+  bool get needsOperatorPose => phase == BrainStepResult.phaseNeedOperatorPose;
+
   const BrainStateSnapshot({
     required this.ekfX,
     required this.ekfY,
@@ -88,6 +101,13 @@ class NativeTennisBotBrain {
     int basketCapacity = 30,
     bool parallelNetHug = true,
     bool enableRecon = false,
+    bool requireSelfLocalize = true,
+  }) {}
+
+  void setOperatorPose({
+    required double xM,
+    required double yM,
+    required double thetaRad,
   }) {}
 
   BrainStepResult step({

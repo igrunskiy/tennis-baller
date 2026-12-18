@@ -1203,6 +1203,7 @@ void main() {
         priorTh: 0.0,
         basketCapacity: 30,
         parallelNetHug: true,
+        requireSelfLocalize: false,
       );
       final snap0 = brain.snapshot(0.0);
       expect((snap0.ekfX - 1.85).abs() < 1e-3 && (snap0.ekfY - 7.85).abs() < 1e-3,
@@ -1340,6 +1341,7 @@ void main() {
         priorTh: -0.28,
         basketCapacity: 30,
         parallelNetHug: true,
+        requireSelfLocalize: false,
       );
 
       // Helper: project true court (wx, wy) -> robot axle local -> normalized iPhone pixel
@@ -1891,6 +1893,58 @@ void main() {
     expect(s3.mappedFences.length == 1, 'mapped fence persists when camera looks away');
     tracker.reset();
     expect(tracker.snapshot.mappedFences.isEmpty, 'reset clears mappedFences');
+  });
+
+  test('Live FFI defaults to 360-deg self-localization, halts if unknown, and unlocks on setOperatorPose', () {
+    final libPath = '${Directory.current.path}/core/build/libtennisbot.so';
+    if (!File(libPath).existsSync()) {
+      stdout.writeln('    (skipped: build core/build/libtennisbot.so first)');
+      return;
+    }
+    final brain = NativeTennisBotBrain.tryOpen(libraryPath: libPath);
+    expect(brain != null, 'libtennisbot.so opens cleanly');
+    if (brain == null) return;
+    try {
+      // Default reset requires 360-deg look-around first (never assumes fixed bench!)
+      brain.reset();
+      final s0 = brain.snapshot(0.0);
+      expect(s0.isLocalizing, 'brain starts in kPhaseLocalize (phase 4) by default');
+
+      // Spin 360 deg with zero court lines visible -> MUST refuse to start & halt!
+      BrainStepResult? lastStep;
+      for (int k = 0; k < 160; k++) {
+        lastStep = brain.step(
+          tSec: k / 15.0,
+          dtSec: 1.0 / 15.0,
+          estDthRad: 0.95 / 15.0,
+        );
+        if (lastStep.isLocalizing) {
+          expect(lastStep.vCmdMps.abs() < 1e-4 && lastStep.rollerPwm == 0,
+              'in-place look-around only with roller off');
+        }
+        if (lastStep.needsOperatorPose) break;
+      }
+      expect(lastStep != null && lastStep.needsOperatorPose,
+          'failed self-localization enters kPhaseNeedOperatorPose (phase 5)');
+      expect(lastStep!.vCmdMps == 0.0 && lastStep.wCmdRadps == 0.0 && lastStep.rollerPwm == 0,
+          'robot stays completely halted when asking operator for starting pose');
+
+      // Human operator confirms starting pose -> unlocks cleanly!
+      brain.setOperatorPose(xM: 12.2, yM: -3.4, thetaRad: math.pi);
+      final sUnlocked = brain.snapshot(12.0);
+      expect(!sUnlocked.needsOperatorPose && !sUnlocked.isLocalizing,
+          'setOperatorPose clears halt and unlocks collection');
+      expect((sUnlocked.ekfX - 12.2).abs() < 1e-3 && (sUnlocked.ekfY - (-3.4)).abs() < 1e-3,
+          'EKF snapped to exact operator-confirmed court pose');
+
+      // CourtMapTracker.setPose moves map pose & resets trail cleanly
+      final map = CourtMapTracker();
+      map.setPose(xM: 12.2, yM: -3.4, thetaRad: math.pi);
+      expect((map.snapshot.xM - 12.2).abs() < 1e-3 && (map.snapshot.yM - (-3.4)).abs() < 1e-3,
+          'CourtMapTracker.setPose updates map coordinates');
+    } finally {
+      brain.dispose();
+    }
   });
 
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');

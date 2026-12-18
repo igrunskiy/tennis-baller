@@ -119,6 +119,7 @@ class ConfigC(ctypes.Structure):
         ("learn_fences", ctypes.c_uint8),
         ("net_mode", ctypes.c_uint8),
         ("disable_stepoff", ctypes.c_uint8),
+        ("require_self_localize", ctypes.c_uint8),
     ]
 
 
@@ -133,6 +134,7 @@ def _load_lib():
         lib.tb_destroy.argtypes = [ctypes.c_void_p]
         lib.tb_default_config.argtypes = [ctypes.POINTER(ConfigC)]
         lib.tb_reset.argtypes = [ctypes.c_void_p, ctypes.POINTER(ConfigC)]
+        lib.tb_set_operator_pose.argtypes = [ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float]
         lib.tb_step.argtypes = [ctypes.c_void_p, ctypes.POINTER(SensorInputC)]
         lib.tb_step.restype = StepOutputC
         lib.tb_get_plan.argtypes = [ctypes.c_void_p, ctypes.POINTER(PlanWaypointC), ctypes.c_int32]
@@ -157,6 +159,7 @@ class V60NativeController:
         self.cfg.map_xmax = float(map_xmax)
         self.cfg.map_ymax = float(map_ymax)
         self.cfg.v_hw_max = float(getattr(geom, "v_hw_max", 1.10))
+        self.cfg.require_self_localize = 0  # explicit prior supplied by simulator unless overridden
         for k, v in cfg_overrides.items():
             if hasattr(self.cfg, k):
                 setattr(self.cfg, k, v)

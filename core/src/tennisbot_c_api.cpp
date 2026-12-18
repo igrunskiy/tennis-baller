@@ -44,11 +44,17 @@ void tb_default_config(tb::Config* cfg) {
   cfg->learn_fences = 1;
   cfg->net_mode = 1;
   cfg->disable_stepoff = 1;
+  cfg->require_self_localize = 1;
 }
 
 void tb_reset(void* handle, const tb::Config* cfg) {
   if (!handle || !cfg) return;
   static_cast<tb::V60Brain*>(handle)->reset(*cfg);
+}
+
+void tb_set_operator_pose(void* handle, float x, float y, float th) {
+  if (!handle) return;
+  static_cast<tb::V60Brain*>(handle)->set_operator_pose(x, y, th);
 }
 
 tb::StepOutput tb_step(void* handle, const tb::SensorInput* in) {

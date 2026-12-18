@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include "tennisbot/ekf.hpp"
+#include "tennisbot/localizer.hpp"
 #include "tennisbot/planner.hpp"
 #include "tennisbot/protocol.hpp"
 #include "tennisbot/world_map.hpp"
@@ -17,10 +18,16 @@ namespace tb {
 
 class V60Brain {
  public:
-  Config        cfg{};
-  CourtEkf      ekf;
-  WorldMap      map;
-  GlobalPlanner planner;
+  Config          cfg{};
+  CourtEkf        ekf;
+  GlobalLocalizer localizer;
+  WorldMap        map;
+  GlobalPlanner   planner;
+
+  // Startup global self-localization state (0=locked, 1=360-deg look-around, 2=failed/need operator)
+  uint8_t loc_state = 0;
+  float   loc_scan_yaw = 0.0f;
+  float   loc_elapsed_t = 0.0f;
 
   // Checkpoint relocalization state (every 5 m or after every corner)
   float m_since_fix = 0.0f;
@@ -76,8 +83,13 @@ class V60Brain {
   void reset(const Config& c) {
     cfg = c;
     ekf.reset(cfg);
+    localizer.reset();
     map.reset();
     planner.reset(cfg, ekf, map);
+
+    loc_state = (cfg.require_self_localize != 0) ? 1 : 0;
+    loc_scan_yaw = 0.0f;
+    loc_elapsed_t = 0.0f;
 
     m_since_fix = 0.0f;
     chk_due = false;
@@ -120,11 +132,117 @@ class V60Brain {
     basket_rep_dir = 0.0f;
   }
 
+  /// Sets a human-confirmed starting pose on the court (used when 360-deg self-localization
+  /// could not uniquely identify the robot's position, or when operator manually taps the map).
+  void set_operator_pose(float x, float y, float th) {
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(th)) return;
+    const float max_x = std::max(14.5f, cfg.map_xmax - 0.30f);
+    const float max_y = std::max(6.5f, cfg.map_ymax - 0.30f);
+    ekf.x = std::max(0.30f, std::min(max_x, x));
+    ekf.y = std::max(-max_y, std::min(max_y, y));
+    ekf.th = wrap_angle(th);
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) ekf.P[i][j] = 0.0f;
+    ekf.P[0][0] = 0.35f * 0.35f;
+    ekf.P[1][1] = 0.35f * 0.35f;
+    ekf.P[2][2] = (10.0f * 3.14159265f / 180.0f) * (10.0f * 3.14159265f / 180.0f);
+    cfg.prior_x = ekf.x;
+    cfg.prior_y = ekf.y;
+    cfg.prior_th = ekf.th;
+    map.reset();
+    planner.reset(cfg, ekf, map);
+    last_plan_epoch = planner.plan_epoch;
+    plan_origin_x = ekf.x;
+    plan_origin_y = ekf.y;
+    loc_state = 0;
+    loc_scan_yaw = 0.0f;
+    loc_elapsed_t = 0.0f;
+    last_v = 0.0f;
+    last_w = 0.0f;
+  }
+
   StepOutput step(const SensorInput& in) {
     const float dt = (in.dt > 1e-4f) ? in.dt : (1.0f / 15.0f);
     StepOutput out{};
     out.chk_event = 0;
     out.chk_matched = 0;
+
+    // =========================================================================
+    // 0. STARTUP GLOBAL SELF-LOCALIZATION GATE (Never assume a fixed start!)
+    // =========================================================================
+    if (loc_state == 2) {
+      // Failed to identify position: stay completely halted until human sets starting point!
+      last_v = 0.0f;
+      last_w = 0.0f;
+      out.v_cmd = 0.0f;
+      out.w_cmd = 0.0f;
+      out.roller_pwm = 0;
+      out.plan_epoch = planner.plan_epoch;
+      out.phase = kPhaseNeedOperatorPose;
+      return out;
+    }
+
+    if (loc_state == 1) {
+      loc_elapsed_t += dt;
+      if (std::isfinite(in.est_dth)) {
+        loc_scan_yaw += in.est_dth;
+      }
+      localizer.ingest(in.lines, in.n_lines, in.net_lx, loc_scan_yaw);
+
+      if (std::fabs(loc_scan_yaw) >= 6.45f || loc_elapsed_t >= 9.5f) {
+        float sx = 0.0f, sy = 0.0f, sth0 = 0.0f;
+        if (localizer.solve(ekf, sx, sy, sth0)) {
+          ekf.x = sx;
+          ekf.y = sy;
+          ekf.th = wrap_angle(sth0 + loc_scan_yaw);
+          for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) ekf.P[i][j] = 0.0f;
+          ekf.P[0][0] = 0.18f * 0.18f;
+          ekf.P[1][1] = 0.18f * 0.18f;
+          ekf.P[2][2] = (5.0f * 3.14159265f / 180.0f) * (5.0f * 3.14159265f / 180.0f);
+          cfg.prior_x = ekf.x;
+          cfg.prior_y = ekf.y;
+          cfg.prior_th = ekf.th;
+          map.reset();
+          planner.reset(cfg, ekf, map);
+          last_plan_epoch = planner.plan_epoch;
+          plan_origin_x = ekf.x;
+          plan_origin_y = ekf.y;
+          loc_state = 0;
+          last_v = 0.0f;
+          last_w = 0.0f;
+          out.v_cmd = 0.0f;
+          out.w_cmd = 0.0f;
+          out.roller_pwm = 0;
+          out.plan_epoch = planner.plan_epoch;
+          out.phase = planner.phase;
+          return out;
+        } else {
+          // Could not confidently identify court position -> HALT & ask human operator!
+          loc_state = 2;
+          last_v = 0.0f;
+          last_w = 0.0f;
+          out.v_cmd = 0.0f;
+          out.w_cmd = 0.0f;
+          out.roller_pwm = 0;
+          out.plan_epoch = planner.plan_epoch;
+          out.phase = kPhaseNeedOperatorPose;
+          return out;
+        }
+      }
+
+      // Smooth in-place 360-deg look-around spin (zero translation, roller OFF)
+      const float target_w = 0.95f;
+      const float max_dw = 10.5f * dt;
+      last_v = 0.0f;
+      last_w = last_w + std::max(-max_dw, std::min(max_dw, target_w - last_w));
+      out.v_cmd = 0.0f;
+      out.w_cmd = last_w;
+      out.roller_pwm = 0;
+      out.plan_epoch = planner.plan_epoch;
+      out.phase = kPhaseLocalize;
+      return out;
+    }
 
     // =========================================================================
     // 1. STATE ESTIMATION (EKF predict + continuous line/net/fence updates)
@@ -1051,7 +1169,9 @@ class V60Brain {
     s.n_corner_ops = n_corner_ops;
     s.n_miss_recov = n_miss_recov;
     s.n_cte_replan = n_cte_replan;
-    s.phase = planner.phase;
+    s.phase = (loc_state == 1)
+        ? static_cast<uint8_t>(kPhaseLocalize)
+        : ((loc_state == 2) ? static_cast<uint8_t>(kPhaseNeedOperatorPose) : planner.phase);
     s.basket_known = map.basket_known ? 1 : 0;
     s.basket_wx = map.basket_wx;
     s.basket_wy = map.basket_wy;

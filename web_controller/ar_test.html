@@ -1618,6 +1618,27 @@
   $('btnStartPreset').addEventListener('click', () => resetCourtMap((presetIdx + 1) % START_PRESETS.length));
   $('btnResetMap').addEventListener('click', () => resetCourtMap());
 
+  // Tap anywhere on the top-down Court Map to set your starting position!
+  mapCanvas.addEventListener('pointerdown', ev => {
+    const rect = mapCanvas.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) return;
+    const maxX = Math.max(18.5, mapState.fenceXmax + 0.4);
+    const minY = Math.min(-9.2, mapState.fenceYright - 0.3);
+    const maxY = Math.max(9.2, mapState.fenceYleft + 0.3);
+    const worldW = maxY - minY, worldH = maxX;
+    const scale = Math.min(rect.width / worldW, rect.height / worldH);
+    if (scale <= 1e-4) return;
+    const ox = 0.5 * (rect.width - worldW * scale);
+    const oy = 0.5 * (rect.height - worldH * scale);
+    const wy = minY + (ev.clientX - rect.left - ox) / scale;
+    const wx = (ev.clientY - rect.top - oy) / scale;
+    mapState.xM = Math.max(0.30, Math.min(mapState.fenceXmax - 0.30, wx));
+    mapState.yM = Math.max(mapState.fenceYright + 0.30, Math.min(mapState.fenceYleft - 0.30, wy));
+    mapState.prevLocalBalls = [];
+    mapState.trail = [{ xM: mapState.xM, yM: mapState.yM }];
+    showToast(`Start spot set (${mapState.xM.toFixed(1)}m, ${mapState.yM.toFixed(1)}m)`);
+  });
+
   requestAnimationFrame(processLoop);
 })();
 </script>

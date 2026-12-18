@@ -34,10 +34,12 @@ enum WaypointType : uint8_t {
 
 // High-level mission phase
 enum MissionPhase : uint8_t {
-  kPhaseRecon    = 0,
-  kPhaseCollect  = 1,
-  kPhaseFrontier = 2,
-  kPhaseDone     = 3,
+  kPhaseRecon            = 0,
+  kPhaseCollect          = 1,
+  kPhaseFrontier         = 2,
+  kPhaseDone             = 3,
+  kPhaseLocalize         = 4,  // Initial 360-deg look-around to find own court position
+  kPhaseNeedOperatorPose = 5,  // Self-localization failed/ambiguous -> HALT & ask human operator
 };
 
 // ---- Packed Wire Structs (BLE / UART / .tblog compatible) ----
@@ -186,6 +188,7 @@ struct Config {
   uint8_t learn_fences; // 1 = refine fence bounds from visual fence_base + ToF/KW11/wing-flex
   uint8_t net_mode;     // 0 = straight-in/out net stabs, 1 = smooth parallel curved-bow net-hug glide
   uint8_t disable_stepoff; // 1 = clean continuous wall pass (no blind pre-baked step-offs)
+  uint8_t require_self_localize; // 1 = look around 360 deg first to identify own court pose; halt & ask operator if unsure
 };
 
 }  // namespace tb

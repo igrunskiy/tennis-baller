@@ -138,6 +138,8 @@ class BotController extends ChangeNotifier {
   bool _voiceCoaching = false;
   int _lastCoachSpokenMs = 0;
   bool _arRecording = false;
+  bool _spokeNeedOperatorPose = false;
+  ({double xM, double yM, double thetaRad})? _operatorDraftPose;
   final List<String> _sunSoakSamples = <String>[];
   int _lastSunSoakSampleMs = 0;
   bool _sunSoakActive = false;
@@ -230,6 +232,14 @@ class BotController extends ChangeNotifier {
   bool get nativeBrainAvailable => nativeBrain != null;
   bool get useParallelNetHug => _settings.useParallelNetHug;
   BrainBridgeOutput? get lastBrainOutput => _lastBrainOutput;
+  bool get isSelfLocalizing => _lastBrainOutput?.step.isLocalizing ?? false;
+  bool get needsOperatorPose =>
+      _lastBrainOutput?.step.needsOperatorPose ?? false;
+  ({double xM, double yM, double thetaRad}) get operatorDraftPose {
+    final snap = courtMap.snapshot;
+    return _operatorDraftPose ??
+        (xM: snap.xM, yM: snap.yM, thetaRad: snap.thetaRad);
+  }
   CourtMapSnapshot get courtMapSnapshot => courtMap.snapshot;
   CourtStartPreset get courtStartPreset => courtMap.preset;
   int get liveCourtLineCount =>
@@ -522,7 +532,23 @@ class BotController extends ChangeNotifier {
         resetEpochBit: out.command.resetEpochBit,
       );
       _lastBrainOutput = brainOut;
-      activeCmd = brainOut.command;
+      if (brainOut.step.needsOperatorPose) {
+        // Hard belt-and-suspenders halt: never move until human operator sets starting pose!
+        activeCmd = CmdPacket.stop(
+          autoUnjamEn: true,
+          resetEpochBit: out.command.resetEpochBit,
+        );
+        if (!_spokeNeedOperatorPose) {
+          _spokeNeedOperatorPose = true;
+          const msg =
+              'Cannot find court position. Please set starting spot on the map.';
+          onSpeak?.call(msg);
+          visionBridge?.speak(msg);
+        }
+      } else {
+        _spokeNeedOperatorPose = false;
+        activeCmd = brainOut.command;
+      }
     }
 
     // Record & expose the ACTUAL command sent to motors (never a discarded FSM command)
@@ -540,10 +566,14 @@ class BotController extends ChangeNotifier {
 
     // Update live top-down seen-court & persistent ball map on every fresh vision frame
     if (visionOverride != null) {
+      final useEkfSnap = brainOwnsDrive &&
+          _lastBrainOutput != null &&
+          !_lastBrainOutput!.step.isLocalizing &&
+          !_lastBrainOutput!.step.needsOperatorPose;
       courtMap.updateFromVision(
         frame: visionOverride,
         pose: activeCameraPose,
-        brainSnap: brainOwnsDrive ? _lastBrainOutput?.snapshot : null,
+        brainSnap: useEkfSnap ? _lastBrainOutput?.snapshot : null,
       );
     }
 
@@ -640,13 +670,17 @@ class BotController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startAuto() {
+  /// Starts autonomous mode. By default (`requireSelfLocalize: true`), the robot ALWAYS
+  /// spins in place 360 deg first to identify its own court position instead of assuming
+  /// a fixed starting spot — halting to ask the human operator if it cannot tell where it is.
+  void startAuto({bool requireSelfLocalize = true}) {
     if (protocolMismatch) return;
     final now = _nowMs();
     if (fsm.homePose == null) {
       fsm.setHomePose(odometry.pose);
     }
-    final startPose = courtMap.preset.pose;
+    _spokeNeedOperatorPose = false;
+    final startPose = operatorDraftPose;
     brainAdapter.reset(nowMs: now);
     nativeBrain?.reset(
       priorX: startPose.xM,
@@ -654,9 +688,60 @@ class BotController extends ChangeNotifier {
       priorTh: startPose.thetaRad,
       basketCapacity: _settings.basketCapacity,
       parallelNetHug: _settings.useParallelNetHug,
+      requireSelfLocalize: requireSelfLocalize,
     );
     fsm.startAutonomous(now);
     tickNow();
+  }
+
+  /// Moves the draft robot starting position/heading when the human taps the court map.
+  void updateOperatorDraftPose({
+    double? xM,
+    double? yM,
+    double? thetaRad,
+  }) {
+    final cur = operatorDraftPose;
+    final next = (
+      xM: (xM ?? cur.xM).clamp(0.30, courtMap.snapshot.fenceXmax - 0.30),
+      yM: (yM ?? cur.yM).clamp(
+          courtMap.snapshot.fenceYright + 0.30, courtMap.snapshot.fenceYleft - 0.30),
+      thetaRad: thetaRad ?? cur.thetaRad,
+    );
+    _operatorDraftPose = next;
+    courtMap.setPose(
+      xM: next.xM,
+      yM: next.yM,
+      thetaRad: next.thetaRad,
+    );
+    notifyListeners();
+  }
+
+  /// Confirms the human-selected starting position on the court map and unlocks the robot.
+  void confirmOperatorStartPose({
+    double? xM,
+    double? yM,
+    double? thetaRad,
+  }) {
+    updateOperatorDraftPose(xM: xM, yM: yM, thetaRad: thetaRad);
+    final p = operatorDraftPose;
+    _spokeNeedOperatorPose = false;
+    nativeBrain?.setOperatorPose(
+      xM: p.xM,
+      yM: p.yM,
+      thetaRad: p.thetaRad,
+    );
+    onSpeak?.call('Starting position confirmed');
+    visionBridge?.speak('Starting position confirmed');
+    if (fsm.state == BotState.scan || fsm.state == BotState.chase) {
+      tickNow();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Restarts the 360-deg look-around self-localization scan.
+  void retrySelfLocalize() {
+    startAuto(requireSelfLocalize: true);
   }
 
   void pauseAuto() {

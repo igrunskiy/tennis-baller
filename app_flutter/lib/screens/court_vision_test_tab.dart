@@ -335,6 +335,8 @@ class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
           startPreset: ctrl.courtStartPreset,
           onCycleStartPreset: ctrl.cycleCourtStartPreset,
           onResetMap: ctrl.resetCourtMap,
+          onTapCourt: (xM, yM) =>
+              ctrl.updateOperatorDraftPose(xM: xM, yM: yM),
         ),
       );
     }

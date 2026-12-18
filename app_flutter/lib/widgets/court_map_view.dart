@@ -13,6 +13,8 @@ class CourtMapView extends StatelessWidget {
   final CourtStartPreset startPreset;
   final VoidCallback onCycleStartPreset;
   final VoidCallback onResetMap;
+  final void Function(double xM, double yM)? onTapCourt;
+  final bool showHeader;
 
   const CourtMapView({
     super.key,
@@ -20,6 +22,8 @@ class CourtMapView extends StatelessWidget {
     required this.startPreset,
     required this.onCycleStartPreset,
     required this.onResetMap,
+    this.onTapCourt,
+    this.showHeader = true,
   });
 
   @override
@@ -38,86 +42,121 @@ class CourtMapView extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          // Compact stats & 1-tap start/reset bar
-          Container(
-            width: double.infinity,
-            color: const Color(0xFF0F172A),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                Text(
-                  'COURT MAP · Seen $seenPct% · $nBalls ball${nBalls == 1 ? "" : "s"}'
-                  '${nFences > 0 ? " · $nFences fence" : ""}'
-                  '${hasBasket ? " · Basket" : ""}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFFE2E8F0),
+          if (showHeader)
+            // Compact stats & 1-tap start/reset bar
+            Container(
+              width: double.infinity,
+              color: const Color(0xFF0F172A),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'COURT MAP · Seen $seenPct% · $nBalls ball${nBalls == 1 ? "" : "s"}'
+                    '${nFences > 0 ? " · $nFences fence" : ""}'
+                    '${hasBasket ? " · Basket" : ""}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFE2E8F0),
+                    ),
                   ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    InkWell(
-                      onTap: onCycleStartPreset,
-                      borderRadius: BorderRadius.circular(4),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'Start: ${startPreset.label}',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF38BDF8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: onCycleStartPreset,
+                        borderRadius: BorderRadius.circular(4),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'Start: ${startPreset.label}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF38BDF8),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      onTap: onResetMap,
-                      borderRadius: BorderRadius.circular(4),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'Reset',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFF8FAFC),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: onResetMap,
+                        borderRadius: BorderRadius.circular(4),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'Reset',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFF8FAFC),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
 
-          // Live Top-Down Half-Court Canvas
+          // Live Top-Down Half-Court Canvas (tap anywhere to place starting position!)
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(6),
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: CourtMapPainter(snapshot: snapshot),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: onTapCourt == null
+                        ? null
+                        : (details) {
+                            final w = constraints.maxWidth;
+                            final h = constraints.maxHeight;
+                            if (w < 20 || h < 20) return;
+                            final maxX = math.max(18.5, snapshot.fenceXmax + 0.4);
+                            final minY =
+                                math.min(-9.2, snapshot.fenceYright - 0.3);
+                            final maxY =
+                                math.max(9.2, snapshot.fenceYleft + 0.3);
+                            final worldW = maxY - minY;
+                            final worldH = maxX;
+                            final scale = math.min(w / worldW, h / worldH);
+                            if (scale <= 1e-4) return;
+                            final originX = 0.5 * (w - worldW * scale);
+                            final originY = 0.5 * (h - worldH * scale);
+                            final wy = minY +
+                                (details.localPosition.dx - originX) / scale;
+                            final wx =
+                                (details.localPosition.dy - originY) / scale;
+                            onTapCourt!(
+                              wx.clamp(0.30, snapshot.fenceXmax - 0.30),
+                              wy.clamp(snapshot.fenceYright + 0.30,
+                                  snapshot.fenceYleft - 0.30),
+                            );
+                          },
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: CourtMapPainter(snapshot: snapshot),
+                    ),
+                  );
+                },
               ),
             ),
           ),

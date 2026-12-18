@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
@@ -5,6 +7,7 @@ import 'package:tennisbot_core/tennisbot_core.dart';
 import 'screens/court_vision_test_tab.dart';
 import 'services/bot_controller.dart';
 import 'services/settings_store.dart';
+import 'widgets/court_map_view.dart';
 
 void main() {
   runApp(const TennisBotApp());
@@ -233,6 +236,132 @@ class _AutoHudTab extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (ctrl.isSelfLocalizing)
+                        Container(
+                          margin: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A1D2E),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF38BDF8)),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.explore,
+                                  size: 18, color: Color(0xFF38BDF8)),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'LOOKING AROUND — FINDING COURT POSITION...',
+                                  style: TextStyle(
+                                    color: Color(0xFF38BDF8),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (ctrl.needsOperatorPose)
+                        Container(
+                          margin: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1F120A),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: const Color(0xFFFF9500), width: 1.4),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'COULD NOT IDENTIFY COURT POSITION — PAUSED',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Color(0xFFFF9500),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Tap where the robot is on the map, pick facing direction, then confirm:',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    color: Colors.white70, fontSize: 11.5),
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 185,
+                                child: CourtMapView(
+                                  snapshot: ctrl.courtMapSnapshot,
+                                  startPreset: ctrl.courtStartPreset,
+                                  onCycleStartPreset: ctrl.cycleCourtStartPreset,
+                                  onResetMap: ctrl.resetCourtMap,
+                                  showHeader: false,
+                                  onTapCourt: (xM, yM) =>
+                                      ctrl.updateOperatorDraftPose(
+                                          xM: xM, yM: yM),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final dir in [
+                                    ('Face Net', math.pi),
+                                    ('Face Back', 0.0),
+                                    ('Face Left', math.pi / 2),
+                                    ('Face Right', -math.pi / 2),
+                                  ])
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 4),
+                                        minimumSize: const Size(0, 30),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () =>
+                                          ctrl.updateOperatorDraftPose(
+                                              thetaRad: dir.$2),
+                                      child: Text(dir.$1,
+                                          style: const TextStyle(fontSize: 11)),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFFCCFF00),
+                                      foregroundColor: Colors.black,
+                                    ),
+                                    onPressed: () =>
+                                        ctrl.confirmOperatorStartPose(),
+                                    icon: const Icon(Icons.check, size: 18),
+                                    label: const Text('CONFIRM START'),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: ctrl.retrySelfLocalize,
+                                    icon: const Icon(Icons.refresh, size: 16),
+                                    label: const Text('SCAN AGAIN'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       if (ctrl.fsm.faultReason != FaultReason.none)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
