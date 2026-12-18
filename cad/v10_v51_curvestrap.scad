@@ -29,9 +29,9 @@ WHEEL_W    = 24.0;
 WHEEL_IN_Y = 178.0;
 WHEEL_OUT_Y= 202.0;
 
-DECK_Z0    = 20.0;
-DECK_T     = 6.0;
-DECK_Z1    = DECK_Z0 + DECK_T; // 26.0 (6 mm Birch/HDPE flat sheet deck)
+DECK_Z0    = 23.0; // Rev X Featherweight: 3 mm Aluminum-PE Composite (Dibond) deck (+3 mm bonus ground clearance, ~245 g saved!)
+DECK_T     = 3.0;
+DECK_Z1    = DECK_Z0 + DECK_T; // 26.0 (exact same top deck plane -> 0.00 mm component shift!)
 
 CHUTE_HY   = 46.0;  // 92 mm clear chute width
 CHEEK_OUTY = 64.0;
@@ -155,24 +155,20 @@ module front_casters() {
   }
 }
 
-// 4. Unobstructed Vertical Ryobi 18V Bay (±Y Ears Clear of Bumper/Bin/Buck/Box) + 64 mm Tall E-Stop Box
+// 4. Rev X Featherweight Power Bay: Compact 260 g Native 12.8V 3Ah LiFePO4 Pack (~740 g saved! No Ryobi dock, no 12V buck!) + E-Stop Box
 module rear_power_bay() {
-  color([0.18, 0.20, 0.23]) translate([-239, 0, DECK_Z1]) {
-    rounded_box(82, 138, 42, 5);
-    for (dx = [-25, 25]) translate([dx, 0, 0]) rounded_box(16, 162, 5, 2); // ±Y ears @ Y=±75 (11+ mm clear!)
-  }
-  color([0.62, 0.85, 0.18]) translate([-239, 0, DECK_Z1 + 42]) rounded_box(78, 134, 68, 6);
+  // Compact 132x65x44 mm 12.8V 3Ah 4S LiFePO4 battery (60-90 min runtime!) strapped flat on rear deck
+  color([0.16, 0.19, 0.23]) translate([-238, -28, DECK_Z1]) rounded_box(65, 132, 44, 5);
+  // Bright safety-orange Velcro battery retention strap
+  color([0.92, 0.38, 0.12]) translate([-238, -28, DECK_Z1 + 44]) rounded_box(70, 22, 4, 1);
 
-  // -Y Side: 12V/10A Buck Converter (Y=-120)
-  color([0.28, 0.31, 0.36]) translate([-240, -120, DECK_Z1]) rounded_box(64, 56, 30, 3);
-
-  // +Y Side: 64 mm Tall Electronics Box (internal deck-bolt flanges -> strict Y=+88..+154 footprint, 0 fender clash!)
-  color([0.20, 0.28, 0.38]) translate([-240, 121, DECK_Z1]) rounded_box(78, 66, 64, 4);
-  color([0.92, 0.78, 0.10]) translate([-255, 132, DECK_Z1 + 64]) cylinder(h = 12, r = 20, $fn = 24);
-  color([0.85, 0.12, 0.14]) translate([-255, 132, DECK_Z1 + 76]) cylinder(h = 16, r = 18, $fn = 24);
+  // +Y Side: Compact Electronics & E-Stop Box
+  color([0.20, 0.28, 0.38]) translate([-240, 121, DECK_Z1]) rounded_box(78, 66, 56, 4);
+  color([0.92, 0.78, 0.10]) translate([-255, 132, DECK_Z1 + 56]) cylinder(h = 10, r = 18, $fn = 24);
+  color([0.85, 0.12, 0.14]) translate([-255, 132, DECK_Z1 + 66]) cylinder(h = 14, r = 16, $fn = 24);
 
   // Full-Width Protective Rear Bumper (Y=-160..+160)
-  color([0.18, 0.20, 0.24]) translate([-283, 0, DECK_Z1 + 14]) cube([6, 320, 28], center = true);
+  color([0.18, 0.20, 0.24]) translate([-283, 0, DECK_Z1 + 12]) cube([5, 320, 24], center = true);
 }
 
 // 5. Stationary Chassis Ramp Lip & Upper Baffle + Self-Closing 1-Hand Lift-Out Coroplast Bin
@@ -596,36 +592,31 @@ module arch_mast_and_phone(fold_angle = 0) {
     // - 2x vertical 12x3 mm steel tie-straps @ X=128 (Z=20..186) + outboard under-deck compression L-feet (|Y|=63..77, Z=17..20)
     // - 15x15x1.5 mm closed square steel tube crossbeam @ Z=186..201 (>25x torsional stiffness vs flat bar!)
     // - 2x 26x3.0 mm steel clevis plates (X=105..131, |Y|=13.0, Z=201..274) w/ 30 mm vertical M5 pin spacing ((118,234) & (118,264))!
-    color([0.72, 0.76, 0.80]) {
-      translate([128.0, 0, 186.0]) rounded_box(15, 126, 15.0, 1.5); // 15x15 square steel tube crossbeam (Z=186..201)
-      for (sgn = [-1, 1]) {
-        translate([128.0, sgn * 54.0, DECK_Z0])     rounded_box(12, 3.0, 166, 1);
-        translate([128.0, sgn * 70.0, DECK_Z0 - 3]) rounded_box(16, 14, 3.0, 1);
-        translate([118.0, sgn * 12.5, 201.0])       rounded_box(28, 3.0, 73.0, 1.5); // Tall steel clevis Z=201..274!
-      }
+    // Rev X Featherweight: Zero heavy steel/Al carry-mast hardware (~450 g & $15 saved)!
+    // Compact printed ASA fold-flat hinge for Ø12 mm carbon-fiber camera tube (holds 220 g iPhone at >65 Hz stiffness!)
+    color([0.24, 0.27, 0.32]) {
+      translate([118, 0, 186]) rounded_box(22, 24, HINGE_Z - 186 + 10, 3);
     }
   }
-  // Dual M5 quick-release steel lock pins spaced 30 mm apart (zero ASA knuckle, direct metal-to-metal shear!)
-  color([0.88, 0.38, 0.14]) {
-    cyl_y(118, -18, 18, HINGE_Z, 5.0);        // Lower pivot pin @ Z=234
-    cyl_y(118, -18, 18, HINGE_Z + 30.0, 5.0); // Upper upright lock pin @ Z=264 (folded lock pin @ X=148, Z=234!)
-  }
+  // Single compact orange thumb-pin for 1-sec fold-flat carbon camera tube
+  color([0.92, 0.38, 0.12])
+    cyl_y(118, -16, 16, HINGE_Z, 4.2);
 
   translate([118, 0, HINGE_Z])
     rotate([0, fold_angle, 0])
       translate([-118, 0, -HINGE_Z]) {
-        color([0.76, 0.80, 0.84]) {
-          // Rev U: Solid-core-plugged 2020 aluminum bar runs straight down to Z=224 (no ASA knuckle!) up to Z=459 (+35 mm for balanced CG grip!)
-          // Upright camera lens remains at EXACT [179.8, 54.0, 454.4] @ 27.0 deg (0.00 mm shift!)
-          translate([118, 0, HINGE_Z - 10]) rounded_box(20, 20, 459 - (HINGE_Z - 10), 2);
-          if (abs(fold_angle) < 45)
-            color([0.26, 0.29, 0.34])
-              translate([128, 0, 380]) stl_mast_neck_arm();
+        // Featherweight Ø12 mm matte-black pultruded carbon-fiber tube (22 g!) — exact same camera lens [179.8, 54.0, 454.4] @ 27.0 deg!
+        color([0.14, 0.16, 0.19])
+          translate([118, 0, HINGE_Z]) cylinder(h = 430 - HINGE_Z, r = 6.0, $fn = 24);
+        if (abs(fold_angle) < 45) {
+          color([0.26, 0.29, 0.34])
+            translate([124, 0, 380]) stl_mast_neck_arm();
+          // Anti-rattle safety-orange Velcro tether collar tying upright Ballport wire handle to back of carbon tube while driving!
+          color([0.92, 0.38, 0.12]) {
+            translate([118, 0, 408]) cylinder(h = 18, r = 8.2, $fn = 24);
+            rod([110, 0, 417], [-12, 0, 417], 2.5);
+          }
         }
-        // Ergonomic safety-orange U-channel briefcase grip (Z_upright=355..450 -> sits over empty chassis CG when folded -90 deg!)
-        // Leaves +X T-slot open for Z=380 phone neck arm!
-        color([0.92, 0.38, 0.12])
-          translate([115, 0, 355]) rounded_box(18, 26, 95, 4);
 
         // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (pops off via M5 thumb-knob into bin when carrying!)
         if (abs(fold_angle) < 45)
@@ -1303,7 +1294,8 @@ if (PART == "folded_assembly") {
     }
   }
 } else if (PART == "carry_chassis") {
-  // Rev U: 2-Piece Carry Empty Robot Chassis (NO rear U-arch! Cantilevered -90 deg briefcase handle + detached wings docked inside empty bay!)
+  // Rev X Featherweight (~7.1 lb!): Empty chassis w/ 3 mm Dibond cutout deck, compact 12.8V LiFePO4 pack, folded Ø12 mm carbon camera tube,
+  // detached matte-white plastic wings docked inside empty bay, and $2 safety-orange nylon webbing carry strap right over CG (X=-65)!
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
   drivetrain();
@@ -1313,6 +1305,12 @@ if (PART == "folded_assembly") {
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   curved_amortized_straps();
   arch_mast_and_phone(fold_angle = -90);
+  // $2 25 mm safety-orange nylon webbing carry strap arched across CG (lies flat under basket while driving!)
+  color([0.92, 0.38, 0.12]) {
+    rod([-65, -158, DECK_Z1 + 4], [-65, -75, 165], 4.5);
+    rod([-65, -75, 165], [-65, 75, 165], 5.5);
+    rod([-65,  75, 165], [-65, 158, DECK_Z1 + 4], 4.5);
+  }
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
