@@ -6,7 +6,22 @@ Permanent, static GitHub-hosted gallery of all industrial design concepts, exact
 
 ---
 
-## Real-World Size Check — `OP-COURT 01` Side-by-Side with a Standard 30" Tennis Bag
+## Exact 1:1 Scale Check (Millimeter-Accurate CAD) — Robot vs. Standard 30" 6-Racket Tennis Bag
+
+| Dimension | **TennisBot `v5.1 Rev R`** | **Standard 6-Racket Tennis Bag** | Difference |
+| :--- | :---: | :---: | :--- |
+| **Length** | **`25.7"`** (`653 mm`) | **`30.0"`** (`762 mm`) | Robot is **4.3" shorter** |
+| **Width** | **`16.7"`** (`425 mm`) | **`10.5"`** (`267 mm`) | Robot is **6.2" wider** *(~same as a 12-racket bag)* |
+| **Body / Basket Height** | **`8.7"`** (`220 mm`) | **`13.0"`** (`330 mm`) | Basket is **4.3" shorter** than the bag |
+| **Mast Height (Folded / Upright)** | **`~10"` folded / `19.4"` upright** | **`13.0"`** (`330 mm`) | Folded is **3" shorter** than the bag |
+
+| Exact 1:1 3D Side-by-Side | Exact 1:1 Top-Down Footprint |
+| :---: | :---: |
+| ![True 1:1 3D Scale](images/true_scale_vs_bag_34.png) | ![True 1:1 Top Scale](images/true_scale_vs_bag_top.png) |
+
+---
+
+## Concept Photos — `OP-COURT 01` Look Side-by-Side with a Tennis Bag
 
 ### Upright (Court Ready) vs. 6-Racket Tennis Bag
 26" long × 16.7" wide × 19" tall — visibly shorter than a standard 30" tennis bag!
