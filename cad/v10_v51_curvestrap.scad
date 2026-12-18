@@ -20,7 +20,8 @@
 // =============================================================================
 $fn = 36;
 
-PART = "assembly"; // "assembly" | "folded_assembly" | "v51_*"
+PART = "assembly"; // "assembly" | "folded_assembly" | "carry_chassis" | "hopper_standing" | "v51_*"
+LEG_ANIM = 0.0;    // 0.0 = folded flat on basket sides, 0.35 = upper legs splayed down, 0.75 = lower U-skid unfolded on shock-cords, 1.0 = snapped locked standing!
 
 AXLE_X     = -150.0;
 WHEEL_R    = 50.0;
@@ -235,52 +236,99 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
         rod([-42, -90, BASK_Z1 + 24], [-42,  90, BASK_Z1 + 24], 4.0);
       }
     }
-    basket_folding_legs(open = false);
+    basket_folding_legs(anim = 0.0);
   }
 }
 
-module basket_folding_legs(open = false) {
-  // Rev T: 4x 2-Stage Knee-Fold Aluminum Hopper Legs (285 + 285 mm = 570 mm drop -> 764 mm / 30.1" waist-height feeding rim!)
-  // - Folded: sits 10 mm thin horizontally along upper basket sides (|Y|=148..158, Z=90..215 -> clears |Y|=164 carry U-arch!)
-  // - Standing: 11 deg outward splay (~520x520 mm ground stance + rubber cane tips) + loose-fit gravity slide-down knee sleeves (clay-grit proof!)
+function clamp01(v) = v < 0 ? 0 : (v > 1 ? 1 : v);
+function lerp3(a, b, t) = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function unit3(v) = let(L = sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])) L > 1e-6 ? [v[0]/L, v[1]/L, v[2]/L] : [0, 0, -1];
+function add3(a, b) = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+function scale3(v, s) = [v[0]*s, v[1]*s, v[2]*s];
+
+module basket_folding_legs(anim = 0.0) {
+  // Rev U: Exact 3-Stage Kinematic Paired Shock-Corded U-Legs (5 sec unfold, 0 wobble, 0 clay-grit jam, 0 motor clash!)
+  // - anim 0.00->0.35: Front (Z=206, -X) & Rear (Z=186, +X) 265 mm upper aluminum legs swing 90 deg down into 11 deg outward splay stops!
+  // - anim 0.35->0.75: Rigid lower aluminum U-skid (2x lower legs + bottom foot-skid bar) swings down 180 deg on bright orange 4 mm internal shock-cords!
+  // - anim 0.75->1.00: Internal bungee auto-snaps stepped metal ferrules 28 mm straight up into upper tubes (click-click! 764 mm / 30.1" rim height!)
+  t1 = clamp01(anim / 0.35);
+  t2 = clamp01((anim - 0.35) / 0.40);
+  t3 = clamp01((anim - 0.75) / 0.25);
+
   for (sgn = [-1, 1]) {
-    if (!open) {
-      // Folded horizontally flat against outer ±Y basket walls (|Y|=148..158, Z=100..208)
-      color([0.74, 0.78, 0.82]) {
-        translate([-188, sgn > 0 ? 148.5 : -158.0, 192]) cube([282, 9.5, 14]); // Upper knee segment
-        translate([-188, sgn > 0 ? 148.5 : -158.0, 174]) cube([282, 9.5, 14]); // Lower knee segment folded underneath
+    // 1. Permanently riveted orange corner hinge blocks on 12x12 mm aluminum top rim (staggered 20 mm in Z -> 0 overlap when folded!)
+    pf0 = [  84, sgn * 154, 206];
+    pr0 = [-178, sgn * 154, 186];
+    color([0.92, 0.38, 0.12]) {
+      translate([pf0[0], pf0[1], pf0[2]]) cube([18, 13, 16], center = true);
+      translate([pr0[0], pr0[1], pr0[2]]) cube([18, 13, 16], center = true);
+      // Mid-side orange snap-clip retaining folded legs cleanly at 1.10 m/s
+      translate([-47, sgn * 154, 152]) cube([20, 12, 16], center = true);
+    }
+
+    // 2. Stage 1: Front & Rear 265 mm upper legs swing smoothly along exact spherical arc (L=265 mm) from horizontal -> 11 deg splayed down
+    df_fold = [-1.0, 0.0, 0.0];
+    df_open = unit3([ 55.0, sgn * 55.0, -254.0]);
+    df_cur  = unit3(lerp3(df_fold, df_open, t1));
+    pf_m    = add3(pf0, scale3(df_cur, 265.0));
+
+    dr_fold = [ 1.0, 0.0, 0.0];
+    dr_open = unit3([-55.0, sgn * 55.0, -254.0]);
+    dr_cur  = unit3(lerp3(dr_fold, dr_open, t1));
+    pr_m    = add3(pr0, scale3(dr_cur, 265.0));
+
+    color([0.76, 0.80, 0.84]) {
+      rod(pf0, pf_m, 6.2);
+      rod(pr0, pr_m, 6.2);
+    }
+    // Orange ferrule collar rings at lower ends of upper tubes
+    color([0.92, 0.38, 0.12]) {
+      translate(pf_m) sphere(r = 7.6, $fn = 16);
+      translate(pr_m) sphere(r = 7.6, $fn = 16);
+    }
+
+    // 3. Stage 2 & 3: Rigid Lower Aluminum U-Skid (2x 295 mm lower legs + bottom horizontal foot-skid bar + black rubber court feet)
+    // Folded rest pose tucked cleanly flat at Z=128..162, |Y|=156 (52 mm ABOVE Z=76 motor shrouds!)
+    gap = 34.0 * (1.0 - t3); // 34 mm visible shock-cord gap before Stage 3 bungee auto-snap!
+    pf_lo_open_top = add3(pf_m, scale3(df_open, gap));
+    pr_lo_open_top = add3(pr_m, scale3(dr_open, gap));
+    pf_lo_open_bot = add3(pf_lo_open_top, scale3(df_open, 295.0));
+    pr_lo_open_bot = add3(pr_lo_open_top, scale3(dr_open, 295.0));
+
+    // When t1 ramps 0->1, folded U-skid rides outward smoothly; as t2 ramps 0->1, it flips 180 deg down into alignment!
+    pf_lo_fold_top = [-155, sgn * (157 + 18 * t1), 156 - 20 * t1];
+    pr_lo_fold_top = [  65, sgn * (157 + 18 * t1), 156 - 20 * t1];
+    pf_lo_fold_bot = [-155, sgn * (157 + 18 * t1), 124 - 20 * t1];
+    pr_lo_fold_bot = [  65, sgn * (157 + 18 * t1), 124 - 20 * t1];
+
+    pf_lt = lerp3(pf_lo_fold_top, pf_lo_open_top, t2);
+    pr_lt = lerp3(pr_lo_fold_top, pr_lo_open_top, t2);
+    pf_lb = lerp3(pf_lo_fold_bot, pf_lo_open_bot, t2);
+    pr_lb = lerp3(pr_lo_fold_bot, pr_lo_open_bot, t2);
+
+    // Bright safety-orange 4 mm internal shock-cords visibly tethering upper leg tips to lower U-skid ferrules!
+    if (t3 < 0.98) {
+      color([1.0, 0.32, 0.05]) {
+        rod(pf_m, pf_lt, 2.4);
+        rod(pr_m, pr_lt, 2.4);
       }
-      // Orange gravity-lock collar sleeves + rim snap-clips (keeps legs rattle-free at 1.10 m/s!)
-      color([0.92, 0.38, 0.12]) {
-        translate([-55, sgn > 0 ? 147.5 : -159.0, 172]) cube([26, 11.5, 36]);
-        translate([ 76, sgn > 0 ? 147.5 : -159.0, 190]) cube([16, 11.5, 18]);
+      // Stepped silver plug-in metal ferrules protruding 16 mm from top of lower U-skid
+      color([0.60, 0.64, 0.68]) {
+        rod(pf_lt, lerp3(pf_lt, pf_m, 0.45), 4.2);
+        rod(pr_lt, lerp3(pr_lt, pr_m, 0.45), 4.2);
       }
-    } else {
-      // Standing Practice Feeding-Hopper Mode: 4 splayed 570 mm legs (11 deg outward X & Y -> ~520x520 mm stance!)
-      for (sx = [-1, 1]) {
-        px0 = sx > 0 ? 84 : -178;
-        py0 = sgn * 153;
-        pz0 = 208; // Hinged directly to aluminum top-rim frame!
-        px1 = px0 + sx * 110;
-        py1 = py0 + sgn * 110;
-        pz1 = -544; // Ground level relative to basket (total rim height = 220 - (-544) = 764 mm = 30.1"!)
-        pxm = (px0 + px1) / 2;
-        pym = (py0 + py1) / 2;
-        pzm = (pz0 + pz1) / 2;
-        color([0.74, 0.78, 0.82]) {
-          rod([px0, py0, pz0], [pxm, pym, pzm], 6.5);
-          rod([pxm, pym, pzm], [px1, py1, pz1 + 18], 6.0);
-        }
-        // Loose-fit orange gravity slide-down knee lock collar (>1 mm radial clearance -> clay-grit proof!)
-        color([0.92, 0.38, 0.12])
-          rod([pxm - sx * 6, pym - sgn * 6, pzm + 24], [pxm + sx * 6, pym + sgn * 6, pzm - 24], 9.0);
-        // Non-slip black rubber court foot
-        color([0.14, 0.16, 0.19])
-          translate([px1, py1, pz1]) cylinder(h = 20, r1 = 12, r2 = 9, $fn = 16);
-      }
-      // Side X-braces linking front/rear leg pairs for rock-solid zero-wobble ball feeding!
-      color([0.74, 0.78, 0.82])
-        rod([-178 - 55, sgn * (153 + 55), -168], [84 + 55, sgn * (153 + 55), -168], 4.5);
+    }
+
+    // Rigid Lower Aluminum U-Skid (left/right closed trapezoid — ZERO front-to-back wobble!)
+    color([0.76, 0.80, 0.84]) {
+      rod(pf_lt, pf_lb, 5.8);
+      rod(pr_lt, pr_lb, 5.8);
+      rod(pf_lb, pr_lb, 5.8); // Permanent rigid bottom aluminum foot-skid bar!
+    }
+    // Non-slip black rubber court feet on the foot-skid corners
+    color([0.14, 0.16, 0.19]) {
+      translate(pf_lb) sphere(r = 10.0, $fn = 16);
+      translate(pr_lb) sphere(r = 10.0, $fn = 16);
     }
   }
 }
@@ -478,23 +526,22 @@ module curved_amortized_straps() {
         }
       }
     } else {
-      // Rev T: External Left & Right Side-Quiver Snap-Clips (works when 30-ball basket is 100% FULL! 0 clash w/ Ryobi, E-stop, or basket lift!)
-      // Mounted on chassis/U-arch upright @ X=-98 & front deck ear @ X=+72, |Y|=170..230, Z=104..220 (above Z=100 wheels & Z=72 fenders!)
-      color([0.92, 0.38, 0.12]) {
-        translate([-98, sgn * 176, 132]) rounded_box(16, 22, 18, 3); // Rear TPU-lined C-clip on U-arch upright
-        translate([ 72, sgn * 176, 132]) rounded_box(16, 22, 18, 3); // Front TPU-lined C-clip on side stay
+      // Rev U: 2-Piece Carry In-Bay Wing Dock — after lifting full 30-ball basket out first, both detached wings drop vertically
+      // into slim matte-charcoal slots INSIDE the empty basket bay (|Y|=115..140, X=-160..+90, Z=30..114) flanking the folded handle!
+      // Zero wings inside ball basket, zero front overhang, zero side protrusions!
+      color([0.18, 0.21, 0.25]) {
+        translate([-125, sgn * 128, DECK_Z1]) rounded_box(24, 24, 18, 3);
+        translate([  55, sgn * 128, DECK_Z1]) rounded_box(24, 24, 18, 3);
       }
-      // Detached curved HDPE bow clipped flat-vertical along outside of robot (0 forward overhang, 0 inside-basket space!)
-      translate([-35, sgn * 198, 108])
+      translate([-35, sgn * 128, 32])
         color([0.12, 0.74, 0.48])
-          rounded_box(265, 28, 84, 8);
-      // Soft orange TPU corner tip tucked safely at rear-top of clipped bow
-      translate([-174, sgn * 204, 114])
+          rounded_box(250, 18, 82, 6);
+      translate([-168, sgn * 128, 36])
         color([0.85, 0.28, 0.10])
-          rounded_box(34, 14, 70, 5);
+          rounded_box(32, 12, 70, 5);
     }
 
-    // Stiffened mid standoff @ (184, ±174 -> ±211.5, 40.5 mm reach, 12 mm foot) + rear slip-in U-pocket @ (95, ±185)
+    // Stiffened mid standoff @ (184, ±174 -> ±211.5, 40.5 mm reach, 12 mm foot) + rear slip-in U-pocket @ (72, ±185)
     color([0.18, 0.22, 0.26]) {
       translate([184, sgn * 174, DECK_Z1]) rounded_box(18, 12, 6, 2);
       rod([184, sgn * 174, 32], [184, sgn * 210.5, 32], 3.8);
@@ -504,7 +551,7 @@ module curved_amortized_straps() {
       translate([72, sgn * 181.5, DECK_Z1]) rounded_box(18, 4, 24, 1.5);
     }
 
-    // Rev R5/S4: Full C-yoke non-contact AS5600 hinge @ (226, ±59.5, Z=6..126.5) — stays permanently mounted when bow slides off!
+    // Rev R5/U: Full C-yoke non-contact AS5600 hinge @ (226, ±59.5, Z=6..126.5) — stays permanently mounted when bow slides off!
     color([0.15, 0.17, 0.21]) {
       translate([218, sgn * 59.5,   6.0]) rounded_box(24, 15, 6.0, 2);
       translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);
@@ -538,7 +585,6 @@ module rear_wheel_side_guards() {
     color([0.20, 0.24, 0.28]) {
       translate([-66,  sgn * 163, DECK_Z1]) rounded_box(32, 14, 6, 2);
       translate([-215, sgn * 163, DECK_Z1]) rounded_box(28, 14, 6, 2);
-      // Symmetric full-height gusset ribs solidly joining feet to inner fender wall (0.0 mm gap on both ±Y!)
       hull() {
         translate([-72, sgn * 170, DECK_Z1 + 23]) cube([5, 4, 46], center = true);
         translate([-86, sgn * 207, DECK_Z1 + 23]) cube([5, 3, 46], center = true);
@@ -551,82 +597,51 @@ module rear_wheel_side_guards() {
   }
 }
 
-// 8. Rev S4: 20 kg Backward-Fold Carry-Handle Mast (HINGE_Z=234, 100% Continuous Steel Load Path, 0.00 mm Camera Shift)
+// 8. Rev U: 2-Piece Carry Pure-Cantilever Briefcase Mast (ZERO Rear U-Arch! 15x15 Square Steel Tube Crossbeam + 30 mm Pin Spacing + 0.00 mm Camera Shift)
 module arch_mast_and_phone(fold_angle = 0) {
   color([0.24, 0.27, 0.32]) {
     for (sgn = [-1, 1]) {
       translate([123, sgn * 55, CHEEK_Z1]) rounded_box(28, 16, 42, 2);
-      // Open-top front cheek-bolt tab @ X=136..148 (X=142 M4 bolt -> 5.3 mm clear of X=128 tie-strap slot!)
       translate([142, sgn * 55, CHEEK_Z1]) rounded_box(12, 16, 8, 2);
-      // Mast stay pad @ X=107 (X=101..113 -> 3.0 mm clear of X=86..98 rear L-bracket!)
       translate([107, sgn * 164, DECK_Z1]) rounded_box(12, 12, 5, 2);
       rod([118, sgn * 55, 174], [107, sgn * 164, DECK_Z1 + 4], 4.0);
       rod([118, sgn * 55, 174], [188, sgn * 55, 174], 4.0);
     }
     translate([123, 0, 170]) rounded_box(28, 126, 16, 2);
-    translate([118, 0, 186]) rounded_box(20, 20, HINGE_Z - 186 - 12, 2);
-    difference() {
-      union() {
-        translate([112.0, 0, HINGE_Z - 12]) rounded_box(14, 32, 4.5, 2);
-        for (sgn = [-1, 1]) {
-          translate([118, sgn * 13.25, HINGE_Z - 12]) rounded_box(26, 5.5, 22, 2);
-          translate([124.0, sgn * 13.25, HINGE_Z + 6]) rounded_box(14, 5.5, 12, 2); // Rearward-fold clevis stop!
-        }
-      }
-      cyl_y(118, -18, 18, HINGE_Z, 2.7);
-      cyl_y(123, -18, 18, HINGE_Z + 10, 2.7);
-    }
-    // Rev S5: 100% Continuous Steel-to-Steel 20 kg Load Path (0 mm ASA in shear/tension, 0 solid interference!):
-    // - 2x vertical 12x3 mm steel tie-straps @ X=128 (X=122..134, Z=20..186 -> +2.8 mm clear of pivot & +2.0 mm clear of baffle!)
-    // - Bottom L-foot tabs UNDERNEATH 6 mm wooden deck @ Z=17..20 (puts wood deck in pure compression, 0 cheek clash!)
-    // - Horizontal 126x14x3 mm steel bridge bar @ Z=186..189 seated in matching portal notch (|Y|=54 <-> |Y|=17.5!)
-    // - Front 24x2.5 mm steel clevis plates (X=109..133, Z=189..252 -> flush on bridge bar, 7.3 mm solid steel ligament past X=123!)
+    // Rev U: Zero Rear U-Arch! 100% Continuous Anti-Torsion Steel Cantilever Load Path for 5.5 kg empty chassis (3x shock = 162 N):
+    // - 2x vertical 12x3 mm steel tie-straps @ X=128 (Z=20..186) + outboard under-deck compression L-feet (|Y|=63..77, Z=17..20)
+    // - 15x15x1.5 mm closed square steel tube crossbeam @ Z=186..201 (>25x torsional stiffness vs flat bar!)
+    // - 2x 26x3.0 mm steel clevis plates (X=105..131, |Y|=13.0, Z=201..274) w/ 30 mm vertical M5 pin spacing ((118,234) & (118,264))!
     color([0.72, 0.76, 0.80]) {
-      translate([128.0, 0, 186.0]) rounded_box(14, 126, 3.0, 1); // Horizontal steel bridge bar (Z=186..189)
+      translate([128.0, 0, 186.0]) rounded_box(15, 126, 15.0, 1.5); // 15x15 square steel tube crossbeam (Z=186..201)
       for (sgn = [-1, 1]) {
-        translate([128.0, sgn * 54.0, DECK_Z0])     rounded_box(12, 3.0, 166, 1); // Vertical tie-strap Z=20..186
-        translate([128.0, sgn * 70.0, DECK_Z0 - 3]) rounded_box(16, 14, 3.0, 1);  // Outboard under-deck L-foot (|Y|=63..77, clear of cheek!)
-        translate([121.0, sgn * 17.5, 189.0])       rounded_box(24, 2.5, 252 - 189, 1); // Clevis plate flush on Z=189 bridge bar!
+        translate([128.0, sgn * 54.0, DECK_Z0])     rounded_box(12, 3.0, 166, 1);
+        translate([128.0, sgn * 70.0, DECK_Z0 - 3]) rounded_box(16, 14, 3.0, 1);
+        translate([118.0, sgn * 12.5, 201.0])       rounded_box(28, 3.0, 73.0, 1.5); // Tall steel clevis Z=201..274!
       }
     }
-    // Rev T: Removable Drop-In Rear Aluminum Carry-Handle Catch U-Arch @ X=-98 mm, |Y|=164 mm (clears folded |Y|=148..158 basket legs!)
-    // Crossbar behind folded mast tip (X=-108..-84); clevis ears X=-93..-55 give 4.4 mm solid Al ligament past X=-62 M5 pin!
-    color([0.72, 0.76, 0.80]) {
-      for (sgn = [-1, 1]) {
-        translate([-98, sgn * 164, DECK_Z1]) rounded_box(16, 12, HINGE_Z - DECK_Z1 + 10, 2);
-        translate([-74, sgn * 13.5, HINGE_Z - 10]) rounded_box(38, 5.0, 20, 1.5); // X=-93..-55 -> 4.4 mm ligament past X=-62!
-      }
-      translate([-96, 0, HINGE_Z - 10]) rounded_box(20, 340, 16, 2);
-    }
-    color([0.88, 0.38, 0.14])
-      cyl_y(-62, -18, 18, HINGE_Z, 4.5); // Rear M5 quick-release carry-handle lock pin (10 mm solid Al margin!)
   }
+  // Dual M5 quick-release steel lock pins spaced 30 mm apart (zero ASA knuckle, direct metal-to-metal shear!)
   color([0.88, 0.38, 0.14]) {
-    cyl_y(118, 16, 28, HINGE_Z, 7);
-    cyl_y(123, 16, 26, HINGE_Z + 10, 4.5);
+    cyl_y(118, -18, 18, HINGE_Z, 5.0);        // Lower pivot pin @ Z=234
+    cyl_y(118, -18, 18, HINGE_Z + 30.0, 5.0); // Upper upright lock pin @ Z=264 (folded lock pin @ X=148, Z=234!)
   }
 
   translate([118, 0, HINGE_Z])
     rotate([0, fold_angle, 0])
       translate([-118, 0, -HINGE_Z]) {
-        color([0.26, 0.29, 0.34]) {
-          difference() {
-            hull() {
-              cyl_y(118, -10, 10, HINGE_Z, 7.0);
-              translate([118, 0, HINGE_Z + 15]) cube([20, 20, 4], center = true);
-            }
-            cyl_y(118, -12, 12, HINGE_Z, 2.7);
-            cyl_y(123, -12, 12, HINGE_Z + 10, 2.7);
-          }
-          // Shortened 175 mm 2020 aluminum bar (Z=249..424) -> keeps camera lens at EXACT Z=454.4 mm (0.00 mm shift!)
-          translate([118, 0, HINGE_Z + 15]) rounded_box(20, 20, 424 - (HINGE_Z + 15), 2);
-          // Exact 1:1 stl_mast_neck_arm() on quick-slide M5 thumb-knob T-nut (slides off into bin when carrying!)
+        color([0.76, 0.80, 0.84]) {
+          // Rev U: Solid-core-plugged 2020 aluminum bar runs straight down to Z=224 (no ASA knuckle!) up to Z=459 (+35 mm for balanced CG grip!)
+          // Upright camera lens remains at EXACT [179.8, 54.0, 454.4] @ 27.0 deg (0.00 mm shift!)
+          translate([118, 0, HINGE_Z - 10]) rounded_box(20, 20, 459 - (HINGE_Z - 10), 2);
           if (abs(fold_angle) < 45)
-            translate([128, 0, 380]) stl_mast_neck_arm();
+            color([0.26, 0.29, 0.34])
+              translate([128, 0, 380]) stl_mast_neck_arm();
         }
-        // Ergonomic safety-orange briefcase carry-handle grip sleeve (Z_upright=285..375 -> 5 mm BELOW Z=380 neck arm, 0 clash!)
+        // Ergonomic safety-orange U-channel briefcase grip (Z_upright=355..450 -> sits over empty chassis CG when folded -90 deg!)
+        // Leaves +X T-slot open for Z=380 phone neck arm!
         color([0.92, 0.38, 0.12])
-          translate([118, 0, 285]) rounded_box(26, 26, 90, 4);
+          translate([115, 0, 355]) rounded_box(18, 26, 95, 4);
 
         // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (pops off via M5 thumb-knob into bin when carrying!)
         if (abs(fold_angle) < 45)
@@ -1279,10 +1294,11 @@ if (PART == "folded_assembly") {
 } else if (PART == "v51_rev_r_tpu_corner_tip_x2") {
   stl_rev_r_tpu_corner_tip();
 } else if (PART == "hopper_standing") {
-  // Rev T: Standalone 30-Ball Practice Feeding Hopper Mode (764 mm / 30.1" waist-height rim, 11 deg splayed legs!)
-  color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([900, 900, 2], center = true);
-  translate([47, 0, 544]) {
-    // Coroplast 30-ball bin body + aluminum top rim + closed orange gravity chute gate + splayed legs
+  // Rev U: Standalone 30-Ball Practice Feeding Hopper Mode (LEG_ANIM=0.0 folded -> 1.0 standing 30.1" waist height!)
+  color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([950, 950, 2], center = true);
+  // Smoothly lift basket vertically as legs unfold below it (so feet stay right on the court floor at Z=0!)
+  lift_z = 20 + 515 * clamp01((LEG_ANIM - 0.15) / 0.85);
+  translate([47, 0, lift_z]) {
     basket_and_baffle(solid_walls = true, fold_bail = true);
     color([0.74, 0.78, 0.82]) {
       for (sgn = [-1, 1])
@@ -1294,8 +1310,7 @@ if (PART == "folded_assembly") {
       translate([94.5, -45, 56]) cube([2.0, 90, 82]);
       cyl_y(95.5, -46, 46, 138, 2.2);
     }
-    basket_folding_legs(open = true);
-    // 25+ tennis balls stacked cleanly inside the 30-ball feeding basket!
+    basket_folding_legs(anim = LEG_ANIM);
     color([0.84, 0.92, 0.14]) {
       for (bx = [-145, -80, -15, 50])
         for (by = [-82, 0, 82])
@@ -1303,6 +1318,17 @@ if (PART == "folded_assembly") {
             translate([bx, by, bz]) sphere(r = 33.5, $fn = 20);
     }
   }
+} else if (PART == "carry_chassis") {
+  // Rev U: 2-Piece Carry Empty Robot Chassis (NO rear U-arch! Cantilevered -90 deg briefcase handle + detached wings docked inside empty bay!)
+  color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
+  sheet_deck();
+  drivetrain();
+  front_casters();
+  rear_power_bay();
+  intake_static();
+  translate([P1_X, 0, P1_Z]) roller_at_origin();
+  curved_amortized_straps();
+  arch_mast_and_phone(fold_angle = -90);
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();

@@ -1,39 +1,48 @@
-# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev T`)
+# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev U`)
 
-Clean, up-to-date gallery of the current TennisBot design — exact 3D CAD views, millimeter-accurate size comparison, and matching outdoor court photos.
+Clean, up-to-date gallery of the current TennisBot design — exact 3D CAD views, live folding-leg animation, millimeter-accurate size check, and matching outdoor court photos.
 
-👉 **[View Live Animations (Net-Glide Arch & Curved Wings)](animations.md)**
+👉 **[View All Live Animations (Basket Legs + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
-## 1. Photorealistic Court Photos (`OP-COURT 01` — Exact CAD Match)
+## 1. Live 3D Animation — How the 30" Practice Basket Legs Fold & Unfold (5 Seconds)
 
-### Court-Ready (Open Mode)
+- **Folded flat:** Front & rear upper aluminum legs swing horizontally along the upper basket walls (staggered so they never overlap, 2 inches clear above the rear motors), with the rigid lower U-skid tucked cleanly underneath.
+- **5-second unfold:** Unclip → upper legs swing down `90°` into `11°` outward stops → rigid bottom U-skids flip down on bright orange internal bungee cords → bungee **auto-snaps the metal joints straight home (`click-click`!)** — zero clay-grit jamming and zero wobble.
+
+![Basket Legs Fold and Unfold Animation](images/basket_legs_fold_demo.gif)
+
+---
+
+## 2. Photorealistic Court Photos (`OP-COURT 01` — Exact CAD Match)
+
+### 2-Piece Carry Mode (6 lb Basket + 11 lb Empty Chassis — Zero Rear Arch!)
+Lift the full 30-ball basket out first by its orange carry handle, drop both detached front wings inside the empty basket bay, and fold the silver camera pole flat backward into a balanced cantilevered briefcase handle.
+
+![OP-COURT 01 2-Piece Carry Mode](images/op_court_01_rev_u_2piece_carry.jpg)
+
+### Standing Practice Feeding Basket (`30"` Waist Height — Paired U-Legs)
+Rigid bottom aluminum foot-skid bars join the front and rear legs on each side into a rock-solid splayed stance (`20" × 20"`), while the self-closing orange front gate keeps zero balls from spilling out.
+
+![OP-COURT 01 Standing Feeding Hopper](images/op_court_01_rev_u_hopper_legs.jpg)
+
+### Court-Ready (Open Driving Mode)
 Flush-width curved wings (`16.7"` wide, matching the rear wheel guards), soft orange flexible corner tips, orange net-glide arch, and upright sun-shaded phone cradle.
 
 ![OP-COURT 01 Open Court Ready](images/op_court_01_rev_s_open.jpg)
 
-### Folded Briefcase Carry Mode (Full 30-Ball Basket + Outside Side-Clipped Wings)
-Camera pole folds flat backward into a 45 lb briefcase carry handle, folded aluminum legs tuck along the upper basket sides, and both detached front wings snap onto the outside sides above the rear wheels — leaving the basket 100% free for all 30 balls.
-
-![OP-COURT 01 Folded Side-Clipped Wings](images/op_court_01_rev_t_folded_side_wings.jpg)
-
-### Standing Practice Feeding Basket (`30"` Waist Height)
-Lift the 30-ball basket straight out of the robot, flip down its 4 clay-proof aluminum knee-fold legs with rubber feet, and feed balls right at waist height — while the self-closing orange front gate keeps zero balls from spilling out.
-
-![OP-COURT 01 Standing Feeding Hopper](images/op_court_01_rev_t_hopper_standing.jpg)
-
 ---
 
-## 2. Exact 3D CAD Views (`cad/v10_v51_curvestrap.scad`)
+## 3. Exact 3D CAD Reference (`cad/v10_v51_curvestrap.scad`)
 
-| Open (Court Ready) | Folded + Side-Clipped Wings + Folded Legs | Standing `30.1"` Practice Basket |
+| 2-Piece Carry Chassis (In-Bay Wings, No Rear Arch) | Standing `30.1"` Basket (Paired U-Legs) | Open Court-Ready |
 | :---: | :---: | :---: |
-| ![3D CAD Open](images/rev_s_cad_open.png) | ![3D CAD Folded Side Wings](images/rev_t_cad_folded_side_wings.png) | ![3D CAD Standing Hopper](images/rev_t_cad_hopper_standing.png) |
+| ![3D CAD Carry Chassis](images/rev_u_cad_carry_chassis.png) | ![3D CAD Standing Hopper](images/rev_u_cad_hopper_standing.png) | ![3D CAD Open](images/rev_s_cad_open.png) |
 
 ---
 
-## 3. Exact 1:1 Size Check — Robot vs. Standard 30" 6-Racket Tennis Bag
+## 4. Exact 1:1 Size Check — Robot vs. Standard 30" 6-Racket Tennis Bag
 
 | Dimension | **TennisBot** | **Standard 6-Racket Tennis Bag** | Difference |
 | :--- | :---: | :---: | :--- |
