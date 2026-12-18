@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TennisBot AR">
+<title>TennisBot — Safari AR Vision &amp; Court Map</title>
+<style>
+  :root {
+    --bg: #000000;
+    --bar: #0a0a0a;
+    --panel: #0a1220;
+    --border: #1e293b;
+    --accent: #ccff00;
+    --cyan: #38bdf8;
+    --orange: #f97316;
+    --danger: #ff3b30;
+    --fg: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    touch-action: manipulation;
+  }
+  .app {
+    display: flex; flex-direction: column;
+    width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--bar); border-bottom: 1px solid #18181b;
+    padding: 7px 12px; flex-shrink: 0;
+  }
+  .banner-left { min-width: 0; flex: 1; }
+  .headline {
+    font-size: 16px; font-weight: 800; letter-spacing: 0.3px;
+    color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .subline {
+    font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+  .banner-right { text-align: right; flex-shrink: 0; }
+  .imu-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; font-weight: 700; color: var(--accent);
+  }
+  .roll-warn {
+    font-size: 9.5px; font-weight: 800; color: var(--danger);
+    display: none; margin-top: 2px;
+  }
+  .stage {
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+    gap: 6px; padding: 6px; overflow: hidden;
+  }
+  @media (min-width: 560px) and (orientation: landscape) {
+    .stage.split { flex-direction: row; }
+    .stage.split .cam-wrap { flex: 58; }
+    .stage.split .map-wrap { flex: 42; }
+  }
+  .stage.split .cam-wrap { flex: 54; }
+  .stage.split .map-wrap { flex: 46; }
+  .stage.cam-full .cam-wrap { flex: 1; }
+  .stage.cam-full .map-wrap { display: none; }
+  .stage.map-full .cam-wrap { display: none; }
+  .stage.map-full .map-wrap { flex: 1; }
+
+  .cam-wrap {
+    position: relative; min-height: 0; min-width: 0;
+    background: #0b192c; border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  #video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: none;
+  }
+  #arCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; cursor: crosshair;
+  }
+  .cam-placeholder {
+    position: relative; z-index: 1; text-align: center; padding: 14px;
+    pointer-events: none;
+  }
+  .cam-placeholder h2 {
+    margin: 0 0 6px; font-size: 15px; color: var(--accent);
+  }
+  .cam-placeholder p {
+    margin: 0; font-size: 12px; color: #cbd5e1; line-height: 1.4;
+  }
+  .rec-badge {
+    position: absolute; top: 8px; left: 8px; z-index: 3;
+    display: none; align-items: center; gap: 5px;
+    background: rgba(255, 59, 48, 0.88); color: #fff;
+    padding: 3px 9px; border-radius: 99px; font-size: 10px; font-weight: 800;
+  }
+  .rec-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #fff;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  .map-wrap {
+    display: flex; flex-direction: column; min-height: 0; min-width: 0;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden;
+  }
+  .map-header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 5px 8px; background: #0f172a; border-bottom: 1px solid #1e293b;
+    flex-shrink: 0;
+  }
+  .map-stats {
+    font-size: 11px; font-weight: 600; color: #e2e8f0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .map-btns { display: flex; gap: 5px; flex-shrink: 0; }
+  .chip {
+    background: #1e293b; color: var(--fg); border: none; border-radius: 5px;
+    padding: 4px 8px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+  }
+  .chip.sky { color: var(--cyan); }
+  .map-body { flex: 1; min-height: 0; position: relative; padding: 4px; }
+  #mapCanvas { width: 100%; height: 100%; display: block; }
+
+  .toolbar {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 8px; background: var(--bar); border-top: 1px solid #18181b;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; flex-shrink: 0;
+    scrollbar-width: none;
+  }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .btn {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px;
+    background: #141923; color: #e2e8f0; border: 1px solid #2d3748;
+    border-radius: 99px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn.primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  .btn.running { background: #ff9500; color: #000; border-color: #ff9500; }
+  .btn.rec-on { border-color: var(--danger); color: var(--danger); background: rgba(255,59,48,0.12); }
+  .btn.active { border-color: var(--cyan); color: var(--cyan); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.96); color: #f8fafc;
+    border: 1px solid #334155; border-radius: 10px;
+    padding: 9px 14px; font-size: 12px; font-weight: 600;
+    z-index: 20; max-width: 90vw; text-align: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner">
+    <div class="banner-left">
+      <div id="headline" class="headline">TAP START CAM</div>
+      <div id="subline" class="subline">Safari AR · 0 lines · 0 fence · 0.5x (106°)</div>
+    </div>
+    <div class="banner-right">
+      <div id="imuPill" class="imu-pill">IMU 27°</div>
+      <div id="rollWarn" class="roll-warn">HOLD LEVEL</div>
+    </div>
+  </div>
+
+  <div id="stage" class="stage split">
+    <div class="cam-wrap" id="camWrap">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="arCanvas"></canvas>
+      <div id="recBadge" class="rec-badge"><span class="rec-dot"></span>REC AR</div>
+      <div id="placeholder" class="cam-placeholder">
+        <h2>Safari AR Court Test</h2>
+        <p>Tap <b>Start Cam</b> for live balls, white lines, fence walls &amp; court map.<br>Or tap anywhere here to drop a test ball offline.</p>
+      </div>
+    </div>
+
+    <div class="map-wrap">
+      <div class="map-header">
+        <div id="mapStats" class="map-stats">COURT MAP · Seen 0% · 0 balls</div>
+        <div class="map-btns">
+          <button id="btnStartPreset" class="chip sky">Start: Bench</button>
+          <button id="btnResetMap" class="chip">Reset</button>
+        </div>
+      </div>
+      <div class="map-body">
+        <canvas id="mapCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button id="btnCam" class="btn primary">▶ Start Cam</button>
+    <button id="btnRec" class="btn">● Rec AR</button>
+    <button id="btnAr" class="btn active">AR: Full</button>
+    <button id="btnMap" class="btn">Map: Split</button>
+    <button id="btnLens" class="btn">Lens: 0.5x</button>
+    <button id="btnLight" class="btn">Light: normal</button>
+    <button id="btnVoice" class="btn">Voice: Off</button>
+    <button id="btnTilt" class="btn">Tilt: 27°</button>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // --- Camera Pose & Physics Constants (matches TennisBot V10-Low v5.1) ---
+  const DEG2RAD = Math.PI / 180;
+  const pose = {
+    mountHeightM: 0.454,
+    nominalPitchDownDeg: 27.0,
+    hfovDeg: 106.0,
+    vfovDeg: 86.0,
+    intakeForwardOffsetM: 0.010,
+    intakeLateralOffsetM: 0.054,
+    funnelHalfWidthM: 0.203,
+    cameraForwardFromAxleM: 0.18,
+  };
+
+  // --- App State ---
+  let stream = null;
+  let camRunning = false;
+  let arMode = true;
+  let layoutMode = 'split'; // 'split' | 'map-full' | 'cam-full'
+  let useUltraWide = true;
+  let lightPreset = 'normal'; // 'normal' | 'sun' | 'shade'
+  let voiceOn = false;
+  let lastSpokenMs = 0;
+  let lastSpokenCue = '';
+  let backCameras = [];
+  let backCamIdx = 0;
+
+  // Live IMU (DeviceOrientation + DeviceMotion on iPhone Safari)
+  const imu = {
+    active: false,
+    pitchDownDeg: 27.0,
+    rollDeg: 0.0,
+    yawRad: 0.0,
+    lastMotionTs: 0,
+    lastStepTs: 0,
+    pendingStepM: 0.0,
+  };
+
+  // Recording state
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let isRecording = false;
+
+  // Processing offscreen canvas (240x180 fast CV pipeline)
+  const procW = 240;
+  const procH = 180;
+  const procCanvas = document.createElement('canvas');
+  procCanvas.width = procW;
+  procCanvas.height = procH;
+  const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+  const maskBuf = new Uint8Array(procW * procH);
+  const visitBuf = new Uint8Array(procW * procH);
+
+  // Latest vision frame
+  let frameSeq = 0;
+  let latestFrame = null;
+  let latestFps = 0;
+  let latestInferMs = 0;
+  let prevTickTs = 0;
+
+  // --- DOM Elements ---
+  const $ = id => document.getElementById(id);
+  const video = $('video');
+  const arCanvas = $('arCanvas');
+  const arCtx = arCanvas.getContext('2d');
+  const mapCanvas = $('mapCanvas');
+  const mapCtx = mapCanvas.getContext('2d');
+  const stage = $('stage');
+  const placeholder = $('placeholder');
+  const recBadge = $('recBadge');
+  const headlineEl = $('headline');
+  const sublineEl = $('subline');
+  const imuPill = $('imuPill');
+  const rollWarn = $('rollWarn');
+  const mapStatsEl = $('mapStats');
+  const toastEl = $('toast');
+
+  let toastTimer = null;
+  function showToast(msg, ms = 2800) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+  }
+
+  function wrapAngle(a) {
+    if (!Number.isFinite(a)) return 0;
+    let r = a % (2 * Math.PI);
+    if (r > Math.PI) r -= 2 * Math.PI;
+    if (r < -Math.PI) r += 2 * Math.PI;
+    return r;
+  }
+
+  // --- Pinhole + IMU Ground Geometry (exact match to Dart CourtGeometry) ---
+  function tanHalfH() { return Math.tan(0.5 * pose.hfovDeg * DEG2RAD); }
+  function tanHalfV() { return Math.tan(0.5 * pose.vfovDeg * DEG2RAD); }
+
+  function horizonY(xNorm = 0.5) {
+    const pitchRad = imu.pitchDownDeg * DEG2RAD;
+    const rollRad = imu.rollDeg * DEG2RAD;
+    const u = (xNorm - 0.5) * 2.0 * tanHalfH();
+    const cosR = Math.cos(rollRad);
+    const sinR = Math.sin(rollRad);
+    if (Math.abs(cosR) < 0.05) return 0.5;
+    const v = (-Math.tan(pitchRad) + u * sinR) / cosR;
+    return Math.max(0.02, Math.min(0.95, 0.5 + v / (2.0 * tanHalfV())));
+  }
+
+  function isAboveHorizon(xNorm, yNorm, margin = 0.015) {
+    return yNorm <= horizonY(xNorm) + margin;
+  }
+
+  function projectToGround(xNorm, yNorm) {
+    if (!Number.isFinite(xNorm) || !Number.isFinite(yNorm)) return null;
+    const u = (xNorm - 0.5) * 2.0 * tanHalfH();
+    const v = (yNorm - 0.5) * 2.0 * tanHalfV();
+    const rollRad = imu.rollDeg * DEG2RAD;
+    const cosR = Math.cos(rollRad);
+    const sinR = Math.sin(rollRad);
+    const uUnr = u * cosR + v * sinR;
+    const vUnr = -u * sinR + v * cosR;
+    const rayDown = imu.pitchDownDeg * DEG2RAD + Math.atan(vUnr);
+    if (rayDown <= 0.025 || rayDown >= 1.48) return null;
+    const fwdCam = pose.mountHeightM / Math.tan(rayDown);
+    if (!Number.isFinite(fwdCam) || fwdCam < 0.15 || fwdCam > 14.0) return null;
+    const fwdIntake = fwdCam - pose.intakeForwardOffsetM;
+    const latRight = uUnr * fwdCam - pose.intakeLateralOffsetM;
+    const dist = Math.hypot(fwdIntake, latRight);
+    const bearing = Math.atan2(latRight, Math.max(0.05, fwdIntake));
+    return {
+      forwardFromCameraM: fwdCam,
+      forwardFromIntakeM: fwdIntake,
+      lateralM: latRight,
+      distanceFromIntakeM: dist,
+      bearingRad: bearing,
+      // Right-handed robot/court local (+lx fwd, +ly left)
+      lxM: fwdCam + pose.cameraForwardFromAxleM,
+      lyM: -latRight,
+    };
+  }
+
+  function projectGroundToImage(latRightM, fwdCamM) {
+    if (!Number.isFinite(latRightM) || !Number.isFinite(fwdCamM) || fwdCamM <= 0.08) return null;
+    const dep = Math.atan2(pose.mountHeightM, fwdCamM);
+    const rayDown = dep - imu.pitchDownDeg * DEG2RAD;
+    if (Math.abs(rayDown) >= Math.PI * 0.44) return null;
+    const vUnr = Math.tan(rayDown);
+    const uUnr = (latRightM + pose.intakeLateralOffsetM) / fwdCamM;
+    const rollRad = imu.rollDeg * DEG2RAD;
+    const cosR = Math.cos(rollRad);
+    const sinR = Math.sin(rollRad);
+    const u = uUnr * cosR - vUnr * sinR;
+    const v = uUnr * sinR + vUnr * cosR;
+    const nx = 0.5 + u / (2.0 * tanHalfH());
+    const ny = 0.5 + v / (2.0 * tanHalfV());
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || ny < -0.05 || ny > 1.08) return null;
+    return { x: Math.max(0, Math.min(1, nx)), y: Math.max(0, Math.min(1, ny)) };
+  }
+
+  // --- Live Top-Down Court Map Tracker (matches Dart CourtMapTracker) ---
+  const START_PRESETS = [
+    { key: 'bench', label: 'Bench', xM: 1.85, yM: 7.60, thetaRad: -0.55 },
+    { key: 'baseline', label: 'Baseline', xM: 12.10, yM: 0.0, thetaRad: Math.PI },
+    { key: 'center', label: 'Center T', xM: 6.40, yM: 0.0, thetaRad: 0.0 },
+  ];
+  let presetIdx = 0;
+
+  const mapState = {
+    gridCols: 38,
+    gridRows: 38,
+    cellSizeM: 0.50,
+    minY: -9.50,
+    fenceXmax: 18.30,
+    fenceYleft: 9.00,
+    fenceYright: -9.00,
+    xM: 1.85,
+    yM: 7.60,
+    thetaRad: -0.55,
+    lastYawRad: null,
+    prevLocalBalls: [],
+    trail: [],
+    balls: [],
+    basket: null,
+    liveLines: [],
+    mappedFences: [],
+    seenCells: new Uint8Array(38 * 38),
+    coveragePct: 0,
+  };
+
+  function resetCourtMap(nextIdx = null) {
+    if (nextIdx !== null) presetIdx = nextIdx;
+    const p = START_PRESETS[presetIdx];
+    mapState.xM = p.xM;
+    mapState.yM = p.yM;
+    mapState.thetaRad = p.thetaRad;
+    mapState.lastYawRad = imu.active ? imu.yawRad : null;
+    mapState.prevLocalBalls = [];
+    mapState.trail = [{ xM: p.xM, yM: p.yM }];
+    mapState.balls = [];
+    mapState.basket = null;
+    mapState.liveLines = [];
+    mapState.mappedFences = [];
+    mapState.seenCells.fill(0);
+    mapState.coveragePct = 0;
+    $('btnStartPreset').textContent = 'Start: ' + p.label;
+  }
+  resetCourtMap(0);
+
+  function toCourt(lx, ly) {
+    const c = Math.cos(mapState.thetaRad);
+    const s = Math.sin(mapState.thetaRad);
+    return { xM: mapState.xM + c * lx - s * ly, yM: mapState.yM + s * lx + c * ly };
+  }
+
+  function median(arr) {
+    const a = arr.slice().sort((x, y) => x - y);
+    const mid = a.length >> 1;
+    return a.length % 2 ? a[mid] : 0.5 * (a[mid - 1] + a[mid]);
+  }
+
+  function fuseFenceSegment(seg) {
+    const len = Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0);
+    if (!Number.isFinite(len) || len < 0.35 || len > 14.0) return;
+    const mx = 0.5 * (seg.x0 + seg.x1);
+    const my = 0.5 * (seg.y0 + seg.y1);
+    const ux = (seg.x1 - seg.x0) / len;
+    const uy = (seg.y1 - seg.y0) / len;
+
+    for (let i = 0; i < mapState.mappedFences.length; i++) {
+      const ex = mapState.mappedFences[i];
+      const exLen = Math.hypot(ex.x1 - ex.x0, ex.y1 - ex.y0);
+      if (exLen < 1e-4) continue;
+      const dist = Math.hypot(mx - 0.5 * (ex.x0 + ex.x1), my - 0.5 * (ex.y0 + ex.y1));
+      const dot = ((ex.x1 - ex.x0) / exLen) * ux + ((ex.y1 - ex.y0) / exLen) * uy;
+      if (dist <= 0.85 && Math.abs(dot) >= 0.92) {
+        const flip = dot < 0;
+        const sx0 = flip ? seg.x1 : seg.x0;
+        const sy0 = flip ? seg.y1 : seg.y0;
+        const sx1 = flip ? seg.x0 : seg.x1;
+        const sy1 = flip ? seg.y0 : seg.y1;
+        mapState.mappedFences[i] = {
+          x0: 0.7 * ex.x0 + 0.3 * sx0,
+          y0: 0.7 * ex.y0 + 0.3 * sy0,
+          x1: 0.7 * ex.x1 + 0.3 * sx1,
+          y1: 0.7 * ex.y1 + 0.3 * sy1,
+          cls: 1,
+        };
+        return;
+      }
+    }
+    if (mapState.mappedFences.length >= 24) mapState.mappedFences.shift();
+    mapState.mappedFences.push(seg);
+  }
+
+  function updateCourtMap(frame) {
+    const localBalls = [];
+    let localBasket = null;
+    for (const d of frame.detections) {
+      if (isAboveHorizon(d.cx, d.b, 0.01)) continue;
+      const gp = projectToGround(d.cx, d.b);
+      if (!gp || gp.lxM < 0.20 || gp.lxM > 10.0 || Math.abs(gp.lyM) > 8.5) continue;
+      if (d.cls === 'tennisBall') localBalls.push(gp);
+      else if (d.cls === 'ballBasket' && !localBasket) localBasket = gp;
+    }
+
+    // Pose update: gyro yaw + >=2 static ball visual odometry + footstep fallback
+    let dth = 0;
+    if (frame.yawRad !== null && Number.isFinite(frame.yawRad)) {
+      if (mapState.lastYawRad !== null) dth = wrapAngle(frame.yawRad - mapState.lastYawRad);
+      mapState.lastYawRad = frame.yawRad;
+    }
+    let dv = 0, dlat = 0, usedVis = false;
+    if (mapState.prevLocalBalls.length >= 2 && localBalls.length >= 2) {
+      const c = Math.cos(-dth), s = Math.sin(-dth);
+      const dvs = [], dlats = [];
+      const usedCur = new Set();
+      for (const prev of mapState.prevLocalBalls) {
+        if (prev.lxM > 6.0) continue;
+        const plx = c * prev.lxM - s * prev.lyM;
+        const ply = s * prev.lxM + c * prev.lyM;
+        let bestIdx = -1, bestDist = 0.55;
+        for (let ci = 0; ci < localBalls.length; ci++) {
+          if (usedCur.has(ci)) continue;
+          const dist = Math.hypot(localBalls[ci].lxM - plx, localBalls[ci].lyM - ply);
+          if (dist < bestDist) { bestDist = dist; bestIdx = ci; }
+        }
+        if (bestIdx >= 0) {
+          usedCur.add(bestIdx);
+          dvs.push(plx - localBalls[bestIdx].lxM);
+          dlats.push(ply - localBalls[bestIdx].lyM);
+        }
+      }
+      if (dvs.length >= 2) {
+        const mdv = Math.max(-0.35, Math.min(0.35, median(dvs)));
+        const mdlat = Math.max(-0.25, Math.min(0.25, median(dlats)));
+        if (Math.abs(mdv) >= 0.015 || Math.abs(mdlat) >= 0.015) {
+          dv = Math.abs(mdv) >= 0.015 ? mdv : 0;
+          dlat = Math.abs(mdlat) >= 0.015 ? mdlat : 0;
+          usedVis = true;
+        }
+      }
+    }
+    if (!usedVis && Math.abs(frame.stepDeltaM) > 1e-4) {
+      dv = Math.max(-0.85, Math.min(0.85, frame.stepDeltaM));
+    }
+    const thMid = mapState.thetaRad + 0.5 * dth;
+    const cm = Math.cos(thMid), sm = Math.sin(thMid);
+    mapState.xM = Math.max(0.25, Math.min(mapState.fenceXmax - 0.25, mapState.xM + dv * cm - dlat * sm));
+    mapState.yM = Math.max(mapState.fenceYright + 0.25, Math.min(mapState.fenceYleft - 0.25, mapState.yM + dv * sm + dlat * cm));
+    mapState.thetaRad = wrapAngle(mapState.thetaRad + dth);
+    mapState.prevLocalBalls = localBalls;
+
+    // Trail
+    const last = mapState.trail[mapState.trail.length - 1];
+    if (!last || Math.hypot(mapState.xM - last.xM, mapState.yM - last.yM) >= 0.20) {
+      mapState.trail.push({ xM: mapState.xM, yM: mapState.yM });
+      if (mapState.trail.length > 220) mapState.trail.shift();
+    }
+
+    // Seen-court coverage wedge
+    const cosT = Math.cos(mapState.thetaRad), sinT = Math.sin(mapState.thetaRad);
+    const halfFov = 0.5 * pose.hfovDeg * DEG2RAD;
+    const maxR = 8.5;
+    for (let col = 0; col < mapState.gridCols; col++) {
+      const cx = (col + 0.5) * mapState.cellSizeM;
+      if (cx > mapState.fenceXmax) continue;
+      for (let row = 0; row < mapState.gridRows; row++) {
+        const cy = mapState.minY + (row + 0.5) * mapState.cellSizeM;
+        if (cy < mapState.fenceYright || cy > mapState.fenceYleft) continue;
+        const dx = cx - mapState.xM, dy = cy - mapState.yM;
+        const lx = cosT * dx + sinT * dy;
+        if (lx < 0.45 || lx > maxR) continue;
+        const ly = -sinT * dx + cosT * dy;
+        if (lx * lx + ly * ly > maxR * maxR) continue;
+        if (Math.abs(Math.atan2(ly, lx)) <= halfFov) {
+          const idx = col * mapState.gridRows + row;
+          mapState.seenCells[idx] = Math.min(255, mapState.seenCells[idx] + 45);
+        }
+      }
+    }
+
+    // Coverage %
+    let tot = 0, seen = 0;
+    for (let col = 0; col < mapState.gridCols; col++) {
+      const cx = (col + 0.5) * mapState.cellSizeM;
+      if (cx > mapState.fenceXmax) continue;
+      for (let row = 0; row < mapState.gridRows; row++) {
+        const cy = mapState.minY + (row + 0.5) * mapState.cellSizeM;
+        if (cy < mapState.fenceYright || cy > mapState.fenceYleft) continue;
+        tot++;
+        if (mapState.seenCells[col * mapState.gridRows + row] > 0) seen++;
+      }
+    }
+    mapState.coveragePct = tot > 0 ? (100 * seen / tot) : 0;
+
+    // Standing basket
+    if (localBasket) {
+      const bc = toCourt(localBasket.lxM, localBasket.lyM);
+      if (!mapState.basket) mapState.basket = bc;
+      else if (Math.hypot(bc.xM - mapState.basket.xM, bc.yM - mapState.basket.yM) < 1.8) {
+        mapState.basket = {
+          xM: 0.72 * mapState.basket.xM + 0.28 * bc.xM,
+          yM: 0.72 * mapState.basket.yM + 0.28 * bc.yM,
+        };
+      } else {
+        mapState.basket = bc;
+      }
+    }
+
+    // Persistent 1-to-1 mapped balls
+    for (const b of mapState.balls) b.seenNow = false;
+    for (const lb of localBalls) {
+      const wc = toCourt(lb.lxM, lb.lyM);
+      if (wc.xM < 0.05 || wc.xM > mapState.fenceXmax || wc.yM < mapState.fenceYright || wc.yM > mapState.fenceYleft) continue;
+      let match = null, bestD = 0.45;
+      for (const ex of mapState.balls) {
+        if (ex.seenNow) continue;
+        const d = Math.hypot(ex.xM - wc.xM, ex.yM - wc.yM);
+        if (d < bestD) { bestD = d; match = ex; }
+      }
+      if (match) {
+        const a = lb.lxM < 3.0 ? 0.38 : 0.22;
+        match.xM = (1 - a) * match.xM + a * wc.xM;
+        match.yM = (1 - a) * match.yM + a * wc.yM;
+        match.seenNow = true;
+        match.missed = 0;
+        match.lastMs = frame.tsMs;
+      } else {
+        if (mapState.balls.length >= 96) {
+          let evict = -1, oldest = Infinity;
+          for (let i = 0; i < mapState.balls.length; i++) {
+            if (!mapState.balls[i].seenNow && mapState.balls[i].lastMs < oldest) {
+              oldest = mapState.balls[i].lastMs;
+              evict = i;
+            }
+          }
+          if (evict >= 0) mapState.balls.splice(evict, 1);
+        }
+        if (mapState.balls.length < 96) {
+          mapState.balls.push({ xM: wc.xM, yM: wc.yM, seenNow: true, missed: 0, lastMs: frame.tsMs });
+        }
+      }
+    }
+    // Prune picked-up balls missing inside close/mid view
+    for (const b of mapState.balls) {
+      if (b.seenNow) continue;
+      const dx = b.xM - mapState.xM, dy = b.yM - mapState.yM;
+      const lx = cosT * dx + sinT * dy;
+      const ly = -sinT * dx + cosT * dy;
+      if (lx >= 0.55 && lx <= 5.0 && Math.abs(Math.atan2(ly, lx)) <= halfFov * 0.72) {
+        b.missed++;
+      }
+    }
+    mapState.balls = mapState.balls.filter(b => b.missed < 12);
+
+    // Project live painted lines & fence bases
+    mapState.liveLines = [];
+    for (const seg of frame.courtLines) {
+      if (isAboveHorizon(seg.x0, seg.y0, 0.005) || isAboveHorizon(seg.x1, seg.y1, 0.005)) continue;
+      const p0 = projectToGround(seg.x0, seg.y0);
+      const p1 = projectToGround(seg.x1, seg.y1);
+      if (!p0 || !p1) continue;
+      if (Math.hypot(p0.lxM, p0.lyM) > 12 || Math.hypot(p1.lxM, p1.lyM) > 12) continue;
+      const w0 = toCourt(p0.lxM, p0.lyM);
+      const w1 = toCourt(p1.lxM, p1.lyM);
+      const mapped = { x0: w0.xM, y0: w0.yM, x1: w1.xM, y1: w1.yM, cls: seg.cls };
+      mapState.liveLines.push(mapped);
+      if (seg.cls === 1) fuseFenceSegment(mapped);
+    }
+  }
+
+  // --- Fast On-Device Vision Pipeline (Balls + Court Lines + Fence Base + Basket) ---
+  function rgbToYCbCr(r, g, b) {
+    const y = 0.299 * r + 0.587 * g + 0.114 * b;
+    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+    const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+    return [y, cb, cr];
+  }
+
+  function detectOpticYellowBalls(rgba) {
+    let minY = 115, maxCb = 100, minCr = 115, maxCr = 145;
+    if (lightPreset === 'sun') { minY = 150; maxCb = 94; minCr = 116; maxCr = 142; }
+    else if (lightPreset === 'shade') { minY = 82; maxCb = 106; minCr = 114; maxCr = 148; }
+
+    const total = procW * procH;
+    maskBuf.fill(0);
+    visitBuf.fill(0);
+
+    for (let i = 0; i < total; i++) {
+      const p = i << 2;
+      const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+      const y = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (y < minY) continue;
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      if (cb > maxCb) continue;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      if (cr >= minCr && cr <= maxCr) maskBuf[i] = 1;
+    }
+
+    const results = [];
+    const queue = [];
+    for (let idx = 0; idx < total; idx++) {
+      if (!maskBuf[idx] || visitBuf[idx]) continue;
+      visitBuf[idx] = 1;
+      queue.length = 0;
+      queue.push(idx);
+      let minX = idx % procW, maxX = minX, minY2 = (idx / procW) | 0, maxY2 = minY2;
+      let count = 0, head = 0;
+
+      while (head < queue.length) {
+        const cur = queue[head++];
+        count++;
+        const cx = cur % procW, cy = (cur / procW) | 0;
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY2) minY2 = cy;
+        if (cy > maxY2) maxY2 = cy;
+
+        if (cx > 0 && maskBuf[cur - 1] && !visitBuf[cur - 1]) { visitBuf[cur - 1] = 1; queue.push(cur - 1); }
+        if (cx + 1 < procW && maskBuf[cur + 1] && !visitBuf[cur + 1]) { visitBuf[cur + 1] = 1; queue.push(cur + 1); }
+        if (cy > 0 && maskBuf[cur - procW] && !visitBuf[cur - procW]) { visitBuf[cur - procW] = 1; queue.push(cur - procW); }
+        if (cy + 1 < procH && maskBuf[cur + procW] && !visitBuf[cur + procW]) { visitBuf[cur + procW] = 1; queue.push(cur + procW); }
+      }
+
+      const bw = maxX - minX + 1, bh = maxY2 - minY2 + 1;
+      if (count < 3 || bw > 72 || bh > 72) continue;
+      const aspect = bw / Math.max(1, bh);
+      if (aspect < 0.45 || aspect > 2.2) continue;
+      const fill = count / (bw * bh);
+      if (fill < 0.35) continue;
+
+      const l = minX / procW, t = minY2 / procH, r = (maxX + 1) / procW, b = (maxY2 + 1) / procH;
+      results.push({
+        cls: 'tennisBall', l, t, r, b,
+        cx: 0.5 * (l + r), cy: 0.5 * (t + b),
+        conf: Math.min(0.95, 0.50 + 0.45 * fill),
+      });
+    }
+
+    results.sort((a, b) => b.conf - a.conf);
+    return results.slice(0, 16);
+  }
+
+  function ransacFitLines(ptsX, ptsY, maxLines, cls, opts) {
+    let active = [];
+    for (let i = 0; i < ptsX.length; i++) active.push(i);
+    const out = [];
+    let rng = (cls === 1 ? 1357924681 : 2463534242) >>> 0;
+
+    for (let k = 0; k < maxLines; k++) {
+      if (active.length < opts.minPts) break;
+      const nAct = active.length;
+      let bestCount = 0, bestNx = 0, bestNy = 0, bestC = 0;
+
+      for (let it = 0; it < 36; it++) {
+        rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+        const i1 = rng % nAct;
+        rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+        const i2 = rng % nAct;
+        if (i1 === i2) continue;
+        const p1 = active[i1], p2 = active[i2];
+        const dx = ptsX[p2] - ptsX[p1], dy = ptsY[p2] - ptsY[p1];
+        const len = Math.hypot(dx, dy);
+        if (len < opts.minPair) continue;
+        if (opts.maxVertRatio && Math.abs(dy) > opts.maxVertRatio * len) continue;
+        const nx = -dy / len, ny = dx / len;
+        const c = nx * ptsX[p1] + ny * ptsY[p1];
+        let count = 0;
+        for (let m = 0; m < nAct; m++) {
+          const idx = active[m];
+          if (Math.abs(nx * ptsX[idx] + ny * ptsY[idx] - c) <= opts.tol) count++;
+        }
+        if (count > bestCount) { bestCount = count; bestNx = nx; bestNy = ny; bestC = c; }
+      }
+      if (bestCount < opts.minPts) break;
+
+      const inliers = [];
+      let sx = 0, sy = 0;
+      for (const idx of active) {
+        if (Math.abs(bestNx * ptsX[idx] + bestNy * ptsY[idx] - bestC) <= opts.tol * 1.2) {
+          inliers.push(idx); sx += ptsX[idx]; sy += ptsY[idx];
+        }
+      }
+      if (inliers.length < opts.minPts) break;
+      const mx = sx / inliers.length, my = sy / inliers.length;
+      let cxx = 0, cxy = 0, cyy = 0;
+      for (const idx of inliers) {
+        const vx = ptsX[idx] - mx, vy = ptsY[idx] - my;
+        cxx += vx * vx; cxy += vx * vy; cyy += vy * vy;
+      }
+      const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+      const ux = Math.cos(ang), uy = Math.sin(ang);
+      const proj = inliers.map(idx => (ptsX[idx] - mx) * ux + (ptsY[idx] - my) * uy).sort((a, b) => a - b);
+
+      let runStart = 0, bStart = 0, bEnd = 0;
+      for (let i = 1; i < proj.length; i++) {
+        if (proj[i] - proj[i - 1] > opts.maxGap) {
+          if (i - 1 - runStart > bEnd - bStart) { bStart = runStart; bEnd = i - 1; }
+          runStart = i;
+        }
+      }
+      if (proj.length - 1 - runStart > bEnd - bStart) { bStart = runStart; bEnd = proj.length - 1; }
+      const runCnt = bEnd - bStart + 1;
+      const t0 = proj[bStart], t1 = proj[bEnd], span = t1 - t0;
+
+      const fNx = -uy, fNy = ux;
+      active = active.filter(idx => Math.abs(fNx * (ptsX[idx] - mx) + fNy * (ptsY[idx] - my)) > opts.removeTol);
+
+      if (runCnt >= opts.minRun && span >= opts.minSpan && (!opts.maxVertRatio || Math.abs(uy) <= opts.maxVertRatio)) {
+        out.push({
+          x0: Math.max(0, Math.min(1, mx + t0 * ux)),
+          y0: Math.max(0, Math.min(1, my + t0 * uy)),
+          x1: Math.max(0, Math.min(1, mx + t1 * ux)),
+          y1: Math.max(0, Math.min(1, my + t1 * uy)),
+          cls,
+        });
+      }
+    }
+    return out;
+  }
+
+  function detectCourtLines(rgba, hY) {
+    const minWhiteY = lightPreset === 'sun' ? 205 : (lightPreset === 'shade' ? 155 : 185);
+    const startGy = Math.max(4, Math.min(procH - 8, Math.floor((hY + 0.03) * procH)));
+    const endGy = procH - 4;
+    if (startGy >= endGy) return [];
+
+    const ptsX = [], ptsY = [];
+    const yAt = (x, y) => {
+      const p = ((y * procW + x) << 2);
+      return 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+    };
+
+    outer: for (let gy = startGy; gy < endGy; gy += 2) {
+      for (let gx = 6; gx < procW - 6; gx += 2) {
+        const p = (gy * procW + gx) << 2;
+        const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+        const [yv, cb, cr] = rgbToYCbCr(r, g, b);
+        if (yv < minWhiteY || Math.abs(cb - 128) > 18 || Math.abs(cr - 128) > 18) continue;
+        const hRidge = (yv - yAt(gx - 5, gy) >= 24) && (yv - yAt(gx + 5, gy) >= 24);
+        const vRidge = (yv - yAt(gx, Math.max(0, gy - 5)) >= 24) && (yv - yAt(gx, Math.min(procH - 1, gy + 5)) >= 24);
+        if (!hRidge && !vRidge) continue;
+        ptsX.push((gx + 0.5) / procW);
+        ptsY.push((gy + 0.5) / procH);
+        if (ptsX.length >= 600) break outer;
+      }
+    }
+    return ransacFitLines(ptsX, ptsY, 4, 0, {
+      minPts: 14, minPair: 0.08, tol: 0.014, removeTol: 0.024, maxGap: 0.06, minRun: 12, minSpan: 0.14,
+    });
+  }
+
+  function detectFenceBaseLines(rgba, hY) {
+    const startGy = Math.max(10, Math.min(procH - 18, Math.floor((hY + 0.015) * procH)));
+    const endGy = procH - 8;
+    if (startGy >= endGy - 8) return [];
+
+    const ycc = (x, y) => {
+      const cx = Math.max(0, Math.min(procW - 1, x));
+      const cy = Math.max(0, Math.min(procH - 1, y));
+      const p = (cy * procW + cx) << 2;
+      return rgbToYCbCr(rgba[p], rgba[p + 1], rgba[p + 2]);
+    };
+
+    const ptsX = [], ptsY = [];
+    for (let gx = 6; gx < procW - 6; gx += 4) {
+      let foundGy = -1;
+      for (let gy = endGy; gy >= startGy; gy -= 2) {
+        const [yCur] = ycc(gx, gy);
+        const [yBel, cbBel, crBel] = ycc(gx, gy + 4);
+        const [yAbv, cbAbv, crAbv] = ycc(gx, gy - 4);
+        const lumaDiff = Math.abs(yAbv - yBel);
+        const chromaDiff = Math.abs(cbAbv - cbBel) + Math.abs(crAbv - crBel);
+        const edgeStep = Math.abs(yCur - yAbv);
+        if (lumaDiff < 26 && chromaDiff < 22 && edgeStep < 24) continue;
+
+        let texAbove = 0, texBelow = 0, persist = 0;
+        for (let k = 1; k <= 5; k++) {
+          const gyA = Math.max(0, gy - k * 2);
+          const [yA, cbA, crA] = ycc(gx, gyA);
+          const [yAL] = ycc(gx - 2, gyA);
+          const [yAR] = ycc(gx + 2, gyA);
+          texAbove += Math.abs(yAR - yAL);
+          if (Math.abs(yA - yBel) >= 22 || (Math.abs(cbA - cbBel) + Math.abs(crA - crBel)) >= 18) persist++;
+
+          const gyB = Math.min(procH - 1, gy + k * 2);
+          const [yBL] = ycc(gx - 2, gyB);
+          const [yBR] = ycc(gx + 2, gyB);
+          texBelow += Math.abs(yBR - yBL);
+        }
+        const avgTA = texAbove / 5, avgTB = texBelow / 5;
+        const isTextured = avgTA >= 10 && avgTA >= avgTB + 4;
+        const isDarkScreen = (yBel - yAbv >= 34 && yAbv <= 95);
+        const isWallCurb = (lumaDiff >= 34 && avgTA >= 5 && edgeStep >= 20);
+        if (persist >= 4 && (isTextured || isDarkScreen || isWallCurb)) {
+          foundGy = gy;
+          break;
+        }
+      }
+      if (foundGy >= 0) {
+        ptsX.push((gx + 0.5) / procW);
+        ptsY.push((foundGy + 0.5) / procH);
+      }
+    }
+
+    return ransacFitLines(ptsX, ptsY, 2, 1, {
+      minPts: 10, minPair: 0.10, tol: 0.026, removeTol: 0.038,
+      maxGap: 0.095, minRun: 9, minSpan: 0.20, maxVertRatio: 0.72,
+    });
+  }
+
+  function detectStandingBasket(balls, hY) {
+    const cand = balls.filter(b => b.b >= Math.max(0.05, hY - 0.05) && b.b <= 0.85);
+    if (cand.length < 3) return null;
+    let best = [];
+    for (const s of cand) {
+      const cl = cand.filter(o => Math.abs(o.cx - s.cx) <= 0.14 && Math.abs(o.cy - s.cy) <= 0.12);
+      if (cl.length > best.length) best = cl;
+    }
+    if (best.length < 3) return null;
+    let l = 1, t = 1, r = 0, b = 0;
+    for (const x of best) { l = Math.min(l, x.l); t = Math.min(t, x.t); r = Math.max(r, x.r); b = Math.max(b, x.b); }
+    const w = r - l, h = b - t;
+    if (w < 0.04 || w > 0.26 || h > 0.22 || b > 0.80) return null;
+    const groundB = Math.min(0.95, b + Math.max(0.12, 1.8 * Math.max(h, w * 0.6)));
+    return { cls: 'ballBasket', l, t, r, b: groundB, cx: 0.5 * (l + r), cy: 0.5 * (t + groundB), conf: 0.65 };
+  }
+
+  function computeAdvice(frame) {
+    if (!frame) return { headline: 'TAP START CAM', detail: 'Point sideways at court', accent: '#ccff00', target: null };
+    let best = null, bestScore = 1e9;
+    for (const d of frame.detections) {
+      if (d.cls !== 'tennisBall' || isAboveHorizon(d.cx, d.b)) continue;
+      const gp = projectToGround(d.cx, d.b);
+      if (!gp) continue;
+      const score = gp.distanceFromIntakeM + 0.6 * Math.abs(gp.bearingRad);
+      if (score < bestScore) { bestScore = score; best = { det: d, gp }; }
+    }
+    if (!best) return { headline: 'SCANNING COURT', detail: 'No ground balls in view', accent: '#94a3b8', target: null };
+    const deg = best.gp.bearingRad / DEG2RAD;
+    const dist = best.gp.distanceFromIntakeM.toFixed(1);
+    if (Math.abs(deg) <= 8) return { headline: `GO STRAIGHT · ${dist}m`, detail: `Target locked (${Math.round(deg)}°)`, accent: '#ccff00', target: best };
+    if (deg < 0) return { headline: `TURN LEFT ${Math.abs(Math.round(deg))}° · ${dist}m`, detail: `Steer left toward ball`, accent: '#38bdf8', target: best };
+    return { headline: `TURN RIGHT ${Math.round(deg)}° · ${dist}m`, detail: `Steer right toward ball`, accent: '#38bdf8', target: best };
+  }
+
+  // --- Full AR Live Video Overlay Renderer ---
+  function drawPill(ctx, W, H, text, x, y, color) {
+    ctx.font = 'bold 11px -apple-system, system-ui, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 10, ph = 18;
+    const px = Math.max(2, Math.min(W - pw - 2, x));
+    const py = Math.max(2, Math.min(H - ph - 2, y));
+    ctx.fillStyle = 'rgba(10, 15, 26, 0.78)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, 4);
+    else ctx.rect(px, py, pw, ph);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(text, px + 5, py + 12.5);
+  }
+
+  function drawGroundCircle(ctx, W, H, latM, fwdM, radiusM, fill, stroke, lw = 1.8) {
+    const pts = [];
+    for (let i = 0; i < 20; i++) {
+      const a = (2 * Math.PI * i) / 20;
+      const fwd = fwdM + radiusM * Math.cos(a);
+      if (fwd <= 0.15) continue;
+      const p = projectGroundToImage(latM + radiusM * Math.sin(a), fwd);
+      if (p) pts.push([p.x * W, p.y * H]);
+    }
+    if (pts.length < 4) return;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
+  }
+
+  function drawCornerReticle(ctx, x, y, w, h, color, lw) {
+    const c = Math.min(12, Math.min(w, h) * 0.35);
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'round';
+    if (c < 2.5) { ctx.strokeRect(x, y, w, h); return; }
+    ctx.beginPath();
+    ctx.moveTo(x, y + c); ctx.lineTo(x, y); ctx.lineTo(x + c, y);
+    ctx.moveTo(x + w - c, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + c);
+    ctx.moveTo(x, y + h - c); ctx.lineTo(x, y + h); ctx.lineTo(x + c, y + h);
+    ctx.moveTo(x + w - c, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - c);
+    ctx.stroke();
+  }
+
+  function renderArFrame(frame, advice) {
+    const rect = arCanvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(10, Math.round(rect.width * dpr));
+    const H = Math.max(10, Math.round(rect.height * dpr));
+    if (arCanvas.width !== W || arCanvas.height !== H) {
+      arCanvas.width = W; arCanvas.height = H;
+    }
+    arCtx.save();
+    arCtx.scale(dpr, dpr);
+    const w = rect.width, h = rect.height;
+    arCtx.clearRect(0, 0, w, h);
+
+    // Draw live video onto canvas so MediaRecorder captures video + AR overlays together!
+    if (camRunning && video.readyState >= 2) {
+      const vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+      const vr = vw / vh, cr = w / h;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (vr > cr) { sw = vh * cr; sx = (vw - sw) * 0.5; }
+      else { sh = vw / cr; sy = (vh - sh) * 0.5; }
+      arCtx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+    } else {
+      arCtx.fillStyle = '#0c1e34';
+      arCtx.fillRect(0, 0, w, h);
+    }
+
+    // 1. AR 3D Ground Floor Grid & Distance Arcs (1m, 2m, 4m, 6m)
+    if (arMode) {
+      arCtx.strokeStyle = 'rgba(34, 211, 238, 0.18)';
+      arCtx.lineWidth = 1;
+      for (const lat of [-1.5, -0.75, 0, 0.75, 1.5]) {
+        arCtx.beginPath();
+        let started = false;
+        for (let i = 0; i <= 10; i++) {
+          const p = projectGroundToImage(lat, 0.6 + 5.4 * (i / 10));
+          if (!p) continue;
+          if (!started) { arCtx.moveTo(p.x * w, p.y * h); started = true; }
+          else arCtx.lineTo(p.x * w, p.y * h);
+        }
+        if (started) arCtx.stroke();
+      }
+      arCtx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
+      arCtx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
+      for (const distM of [1, 2, 4, 6]) {
+        arCtx.beginPath();
+        let started = false, lPos = null;
+        for (let i = -10; i <= 10; i++) {
+          const ang = (i / 10) * 0.72;
+          const p = projectGroundToImage(distM * Math.sin(ang), pose.intakeForwardOffsetM + distM * Math.cos(ang));
+          if (!p) continue;
+          if (!started) { arCtx.moveTo(p.x * w, p.y * h); started = true; }
+          else arCtx.lineTo(p.x * w, p.y * h);
+          if (i === 6) lPos = [p.x * w, p.y * h];
+        }
+        if (started) {
+          arCtx.stroke();
+          if (lPos && w >= 150) {
+            arCtx.fillStyle = 'rgba(103, 232, 249, 0.75)';
+            arCtx.fillText(distM + 'm', Math.min(w - 22, lPos[0]), Math.max(12, lPos[1] - 3));
+          }
+        }
+      }
+    }
+
+    // 2. IMU Horizon Line
+    arCtx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+    arCtx.lineWidth = 1.4;
+    arCtx.beginPath();
+    arCtx.moveTo(0, horizonY(0) * h);
+    arCtx.lineTo(w, horizonY(1) * h);
+    arCtx.stroke();
+
+    // 3. Funnel Corridor
+    const hw = pose.funnelHalfWidthM;
+    const nL = projectGroundToImage(-hw, pose.intakeForwardOffsetM + 0.15);
+    const nR = projectGroundToImage(hw, pose.intakeForwardOffsetM + 0.15);
+    const fL = projectGroundToImage(-hw, 2.8);
+    const fR = projectGroundToImage(hw, 2.8);
+    if (arMode && nL && nR && fL && fR) {
+      arCtx.fillStyle = 'rgba(204, 255, 0, 0.09)';
+      arCtx.beginPath();
+      arCtx.moveTo(nL.x * w, nL.y * h); arCtx.lineTo(fL.x * w, fL.y * h);
+      arCtx.lineTo(fR.x * w, fR.y * h); arCtx.lineTo(nR.x * w, nR.y * h);
+      arCtx.closePath(); arCtx.fill();
+    }
+    arCtx.strokeStyle = 'rgba(204, 255, 0, 0.42)';
+    arCtx.lineWidth = 1.5;
+    if (nL && fL) { arCtx.beginPath(); arCtx.moveTo(nL.x * w, nL.y * h); arCtx.lineTo(fL.x * w, fL.y * h); arCtx.stroke(); }
+    if (nR && fR) { arCtx.beginPath(); arCtx.moveTo(nR.x * w, nR.y * h); arCtx.lineTo(fR.x * w, fR.y * h); arCtx.stroke(); }
+
+    // 4. Painted Court Lines (sky-blue) & 3D AR Fence Wall Curtains (glowing orange)
+    const lines = frame ? frame.courtLines : [];
+    for (const seg of lines) {
+      const ax = seg.x0 * w, ay = seg.y0 * h, bx = seg.x1 * w, by = seg.y1 * h;
+      if (seg.cls === 1) {
+        const midGp = projectToGround(0.5 * (seg.x0 + seg.x1), 0.5 * (seg.y0 + seg.y1));
+        const distM = midGp ? midGp.distanceFromIntakeM : null;
+        if (arMode) {
+          const wallH = distM && distM > 0.3
+            ? Math.max(16, Math.min(h * 0.30, (h * 0.20) / (distM / 3.5)))
+            : h * 0.14;
+          const ayT = Math.max(0, ay - wallH), byT = Math.max(0, by - wallH);
+          const grad = arCtx.createLinearGradient(0, Math.max(ay, by), 0, Math.min(ayT, byT));
+          grad.addColorStop(0, 'rgba(249, 115, 22, 0.42)');
+          grad.addColorStop(1, 'rgba(249, 115, 22, 0.05)');
+          arCtx.fillStyle = grad;
+          arCtx.beginPath();
+          arCtx.moveTo(ax, ay); arCtx.lineTo(bx, by); arCtx.lineTo(bx, byT); arCtx.lineTo(ax, ayT);
+          arCtx.closePath(); arCtx.fill();
+
+          arCtx.strokeStyle = 'rgba(251, 146, 60, 0.38)'; arCtx.lineWidth = 1.1;
+          for (let i = 0; i <= 4; i++) {
+            const t = i / 4;
+            arCtx.beginPath();
+            arCtx.moveTo(ax + (bx - ax) * t, ay + (by - ay) * t);
+            arCtx.lineTo(ax + (bx - ax) * t, ayT + (byT - ayT) * t);
+            arCtx.stroke();
+          }
+          arCtx.strokeStyle = 'rgba(251, 146, 60, 0.6)'; arCtx.lineWidth = 1.3;
+          arCtx.beginPath(); arCtx.moveTo(ax, ayT); arCtx.lineTo(bx, byT); arCtx.stroke();
+        }
+        arCtx.strokeStyle = 'rgba(249, 115, 22, 0.35)'; arCtx.lineWidth = 7; arCtx.lineCap = 'round';
+        arCtx.beginPath(); arCtx.moveTo(ax, ay); arCtx.lineTo(bx, by); arCtx.stroke();
+        arCtx.strokeStyle = '#ff7a1a'; arCtx.lineWidth = 3;
+        arCtx.beginPath(); arCtx.moveTo(ax, ay); arCtx.lineTo(bx, by); arCtx.stroke();
+        drawPill(arCtx, w, h, distM ? `FENCE ${distM.toFixed(1)}m` : 'FENCE', 0.5 * (ax + bx) - 34, 0.5 * (ay + by) - 24, '#fb923c');
+      } else {
+        if (arMode) {
+          arCtx.strokeStyle = 'rgba(56, 189, 248, 0.28)'; arCtx.lineWidth = 7; arCtx.lineCap = 'round';
+          arCtx.beginPath(); arCtx.moveTo(ax, ay); arCtx.lineTo(bx, by); arCtx.stroke();
+        }
+        arCtx.strokeStyle = '#38bdf8'; arCtx.lineWidth = 2.6;
+        arCtx.beginPath(); arCtx.moveTo(ax, ay); arCtx.lineTo(bx, by); arCtx.stroke();
+      }
+    }
+
+    // 5. Curved AR Floor Drive Ribbon toward Target Ball
+    if (arMode && advice.target) {
+      const endLat = advice.target.gp.lateralM;
+      const endFwd = advice.target.gp.forwardFromCameraM;
+      const startFwd = Math.max(0.25, pose.intakeForwardOffsetM + 0.15);
+      if (endFwd > startFwd + 0.08) {
+        const ctrlLat = 0.20 * endLat;
+        const ctrlFwd = startFwd + 0.55 * (endFwd - startFwd);
+        const lPts = [], rPts = [], cPts = [];
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16, omt = 1 - t;
+          const lat = 2 * omt * t * ctrlLat + t * t * endLat;
+          const fwd = omt * omt * startFwd + 2 * omt * t * ctrlFwd + t * t * endFwd;
+          const dLat = 2 * omt * ctrlLat + 2 * t * (endLat - ctrlLat);
+          const dFwd = 2 * omt * (ctrlFwd - startFwd) + 2 * t * (endFwd - ctrlFwd);
+          const norm = Math.hypot(dLat, dFwd);
+          if (norm < 1e-4) continue;
+          const pLat = dFwd / norm, pFwd = -dLat / norm;
+          const halfW = pose.funnelHalfWidthM * 0.85 * (1 - 0.45 * t);
+          const cP = projectGroundToImage(lat, fwd);
+          const lP = projectGroundToImage(lat - pLat * halfW, Math.max(0.15, fwd - pFwd * halfW));
+          const rP = projectGroundToImage(lat + pLat * halfW, Math.max(0.15, fwd + pFwd * halfW));
+          if (cP) cPts.push([cP.x * w, cP.y * h]);
+          if (lP && rP) { lPts.push([lP.x * w, lP.y * h]); rPts.push([rP.x * w, rP.y * h]); }
+        }
+        if (lPts.length >= 2) {
+          arCtx.fillStyle = 'rgba(204, 255, 0, 0.20)';
+          arCtx.beginPath();
+          arCtx.moveTo(lPts[0][0], lPts[0][1]);
+          for (let i = 1; i < lPts.length; i++) arCtx.lineTo(lPts[i][0], lPts[i][1]);
+          for (let i = rPts.length - 1; i >= 0; i--) arCtx.lineTo(rPts[i][0], rPts[i][1]);
+          arCtx.closePath(); arCtx.fill();
+          arCtx.strokeStyle = 'rgba(204, 255, 0, 0.65)'; arCtx.lineWidth = 1.4; arCtx.stroke();
+
+          arCtx.strokeStyle = advice.accent; arCtx.lineWidth = 2.2; arCtx.lineCap = 'round';
+          for (const idx of [4, 8, 12]) {
+            if (idx + 1 < lPts.length && idx + 1 < cPts.length) {
+              arCtx.beginPath();
+              arCtx.moveTo(0.7 * lPts[idx][0] + 0.3 * cPts[idx][0], 0.7 * lPts[idx][1] + 0.3 * cPts[idx][1]);
+              arCtx.lineTo(cPts[idx + 1][0], cPts[idx + 1][1]);
+              arCtx.lineTo(0.7 * rPts[idx][0] + 0.3 * cPts[idx][0], 0.7 * rPts[idx][1] + 0.3 * cPts[idx][1]);
+              arCtx.stroke();
+            }
+          }
+        }
+        if (cPts.length >= 2) {
+          arCtx.strokeStyle = advice.accent; arCtx.lineWidth = 2.5;
+          arCtx.beginPath(); arCtx.moveTo(cPts[0][0], cPts[0][1]);
+          for (let i = 1; i < cPts.length; i++) arCtx.lineTo(cPts[i][0], cPts[i][1]);
+          arCtx.stroke();
+        }
+      }
+    }
+
+    // 6. Detections (Balls + Standing Basket + Ground Rings + Corner Reticles)
+    const dets = frame ? frame.detections : [];
+    for (const d of dets) {
+      const isTarget = advice.target && advice.target.det === d;
+      const above = d.cls === 'tennisBall' && isAboveHorizon(d.cx, d.b);
+      const x = d.l * w, y = d.t * h, bw = (d.r - d.l) * w, bh = (d.b - d.t) * h;
+      const color = d.cls === 'ballBasket' ? '#f59e0b'
+        : (above ? 'rgba(148,163,184,0.65)' : (isTarget ? '#ccff00' : '#22c55e'));
+      const gp = above ? null : projectToGround(d.cx, d.b);
+
+      if (arMode && gp) {
+        if (d.cls === 'ballBasket') {
+          drawGroundCircle(arCtx, w, h, gp.lateralM, gp.forwardFromCameraM, 1.08, 'rgba(245,158,11,0.16)', 'rgba(245,158,11,0.85)', 1.8);
+        } else if (d.cls === 'tennisBall') {
+          drawGroundCircle(arCtx, w, h, gp.lateralM, gp.forwardFromCameraM, isTarget ? 0.16 : 0.11,
+            isTarget ? 'rgba(204,255,0,0.22)' : 'rgba(34,197,94,0.14)', color, isTarget ? 2.2 : 1.4);
+          if (isTarget) {
+            drawGroundCircle(arCtx, w, h, gp.lateralM, gp.forwardFromCameraM, 0.28, null, 'rgba(204,255,0,0.5)', 1.2);
+          }
+        }
+      }
+      if (arMode) drawCornerReticle(arCtx, x, y, bw, bh, color, isTarget ? 2.6 : 1.8);
+      else { arCtx.strokeStyle = color; arCtx.lineWidth = isTarget ? 2.8 : 1.8; arCtx.strokeRect(x, y, bw, bh); }
+
+      const label = above ? 'SKY'
+        : (d.cls === 'ballBasket'
+          ? (gp ? `BASKET ${gp.distanceFromIntakeM.toFixed(1)}m` : 'BASKET')
+          : (gp ? `${gp.distanceFromIntakeM.toFixed(1)}m` : 'BALL'));
+      drawPill(arCtx, w, h, label, x, y - 20, color);
+    }
+
+    // 7. Classic Steering Arrow in HUD mode
+    if (!arMode && advice.target) {
+      const ox = w * 0.5, oy = h * 0.94;
+      const tx = advice.target.det.cx * w, ty = advice.target.det.cy * h;
+      arCtx.strokeStyle = advice.accent; arCtx.lineWidth = 4; arCtx.lineCap = 'round';
+      arCtx.beginPath(); arCtx.moveTo(ox, oy); arCtx.lineTo(tx, ty); arCtx.stroke();
+    }
+
+    arCtx.restore();
+  }
+
+  // --- Top-Down Court Map Renderer (matches Dart CourtMapPainter) ---
+  function renderCourtMap() {
+    const rect = mapCanvas.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(rect.width * dpr), H = Math.round(rect.height * dpr);
+    if (mapCanvas.width !== W || mapCanvas.height !== H) { mapCanvas.width = W; mapCanvas.height = H; }
+
+    mapCtx.save();
+    mapCtx.scale(dpr, dpr);
+    const w = rect.width, h = rect.height;
+    mapCtx.clearRect(0, 0, w, h);
+
+    const maxX = Math.max(18.5, mapState.fenceXmax + 0.4);
+    const minY = Math.min(-9.2, mapState.fenceYright - 0.3);
+    const maxY = Math.max(9.2, mapState.fenceYleft + 0.3);
+    const worldW = maxY - minY, worldH = maxX;
+    const scale = Math.min(w / worldW, h / worldH);
+    const ox = 0.5 * (w - worldW * scale), oy = 0.5 * (h - worldH * scale);
+    const toPx = (wx, wy) => [ox + (wy - minY) * scale, oy + wx * scale];
+
+    // Runoff & ITF Blue Court
+    const [fx0, fy0] = toPx(0, mapState.fenceYright);
+    const [fx1, fy1] = toPx(mapState.fenceXmax, mapState.fenceYleft);
+    mapCtx.fillStyle = '#0f2138'; mapCtx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+
+    const [px0, py0] = toPx(0, -5.485);
+    const [px1, py1] = toPx(11.885, 5.485);
+    mapCtx.fillStyle = '#1d4e89'; mapCtx.fillRect(px0, py0, px1 - px0, py1 - py0);
+
+    // Seen-court coverage cells
+    const cPx = mapState.cellSizeM * scale;
+    for (let col = 0; col < mapState.gridCols; col++) {
+      const wx0 = col * mapState.cellSizeM;
+      if (wx0 >= mapState.fenceXmax) continue;
+      for (let row = 0; row < mapState.gridRows; row++) {
+        const heat = mapState.seenCells[col * mapState.gridRows + row];
+        if (!heat) continue;
+        const wy0 = mapState.minY + row * mapState.cellSizeM;
+        if (wy0 + mapState.cellSizeM <= mapState.fenceYright || wy0 >= mapState.fenceYleft) continue;
+        const [cx, cy] = toPx(wx0, wy0);
+        const alpha = Math.min(0.40, 0.12 + 0.24 * (heat / 255));
+        mapCtx.fillStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+        mapCtx.fillRect(cx, cy, cPx + 0.5, cPx + 0.5);
+      }
+    }
+
+    // Official ITF White Lines
+    mapCtx.strokeStyle = '#e2e8f0'; mapCtx.lineWidth = Math.max(1.2, 0.08 * scale);
+    mapCtx.strokeRect(px0, py0, px1 - px0, py1 - py0);
+    const seg = (x0, y0, x1, y1) => {
+      const [a, b] = toPx(x0, y0), [c, d] = toPx(x1, y1);
+      mapCtx.beginPath(); mapCtx.moveTo(a, b); mapCtx.lineTo(c, d); mapCtx.stroke();
+    };
+    seg(0, -4.115, 11.885, -4.115); seg(0, 4.115, 11.885, 4.115);
+    seg(6.4, -4.115, 6.4, 4.115); seg(0, 0, 6.4, 0); seg(11.65, 0, 11.885, 0);
+
+    // Outer Fence Border & Net Bar
+    mapCtx.strokeStyle = '#475569'; mapCtx.lineWidth = 1.4;
+    mapCtx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    mapCtx.strokeStyle = '#f97316'; mapCtx.lineWidth = 3; mapCtx.lineCap = 'round';
+    seg(0, -6.4, 0, 6.4);
+
+    // Persistent Mapped Fences (amber-orange glow)
+    for (const f of mapState.mappedFences) {
+      mapCtx.strokeStyle = 'rgba(249, 115, 22, 0.30)'; mapCtx.lineWidth = 6.5; seg(f.x0, f.y0, f.x1, f.y1);
+      mapCtx.strokeStyle = '#fb923c'; mapCtx.lineWidth = 2.6; seg(f.x0, f.y0, f.x1, f.y1);
+    }
+
+    // Live Detected Court Lines & Fences
+    for (const ln of mapState.liveLines) {
+      mapCtx.strokeStyle = ln.cls === 1 ? '#ff7a1a' : '#38bdf8';
+      mapCtx.lineWidth = ln.cls === 1 ? 3.2 : 2.5;
+      seg(ln.x0, ln.y0, ln.x1, ln.y1);
+    }
+
+    // Live Camera FOV Cone
+    const [ux, uy] = toPx(mapState.xM, mapState.yM);
+    const halfFov = 0.5 * pose.hfovDeg * DEG2RAD;
+    mapCtx.beginPath(); mapCtx.moveTo(ux, uy);
+    for (let i = 0; i <= 14; i++) {
+      const ang = mapState.thetaRad - halfFov + 2 * halfFov * (i / 14);
+      const [px, py] = toPx(mapState.xM + 7.5 * Math.cos(ang), mapState.yM + 7.5 * Math.sin(ang));
+      mapCtx.lineTo(px, py);
+    }
+    mapCtx.closePath();
+    mapCtx.fillStyle = 'rgba(204, 255, 0, 0.16)'; mapCtx.fill();
+    mapCtx.strokeStyle = 'rgba(204, 255, 0, 0.35)'; mapCtx.lineWidth = 1; mapCtx.stroke();
+
+    // Walk Trail
+    if (mapState.trail.length >= 2) {
+      mapCtx.strokeStyle = 'rgba(34, 211, 238, 0.7)'; mapCtx.lineWidth = 2;
+      mapCtx.beginPath();
+      const [t0x, t0y] = toPx(mapState.trail[0].xM, mapState.trail[0].yM);
+      mapCtx.moveTo(t0x, t0y);
+      for (let i = 1; i < mapState.trail.length; i++) {
+        const [tx, ty] = toPx(mapState.trail[i].xM, mapState.trail[i].yM);
+        mapCtx.lineTo(tx, ty);
+      }
+      mapCtx.stroke();
+    }
+
+    // Basket
+    if (mapState.basket) {
+      const [bx, by] = toPx(mapState.basket.xM, mapState.basket.yM);
+      mapCtx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+      mapCtx.beginPath(); mapCtx.arc(bx, by, Math.max(8, 0.9 * scale), 0, 2 * Math.PI); mapCtx.fill();
+      mapCtx.fillStyle = '#f59e0b';
+      mapCtx.beginPath(); mapCtx.arc(bx, by, Math.max(5, 0.28 * scale), 0, 2 * Math.PI); mapCtx.fill();
+    }
+
+    // Mapped Balls
+    const bR = Math.max(3.6, Math.min(6.5, 0.18 * scale));
+    for (const b of mapState.balls) {
+      const [bx, by] = toPx(b.xM, b.yM);
+      if (b.seenNow) {
+        mapCtx.strokeStyle = 'rgba(255, 255, 255, 0.65)'; mapCtx.lineWidth = 1.3;
+        mapCtx.beginPath(); mapCtx.arc(bx, by, bR + 3, 0, 2 * Math.PI); mapCtx.stroke();
+      }
+      mapCtx.fillStyle = '#ccff00';
+      mapCtx.beginPath(); mapCtx.arc(bx, by, bR, 0, 2 * Math.PI); mapCtx.fill();
+      mapCtx.strokeStyle = '#0f172a'; mapCtx.lineWidth = 1; mapCtx.stroke();
+    }
+
+    // Live Position Arrow
+    const dx = Math.sin(mapState.thetaRad), dy = Math.cos(mapState.thetaRad);
+    const px = -dy, py = dx;
+    mapCtx.fillStyle = '#ffffff'; mapCtx.strokeStyle = '#0f172a'; mapCtx.lineWidth = 1.4;
+    mapCtx.beginPath();
+    mapCtx.moveTo(ux + dx * 11, uy + dy * 11);
+    mapCtx.lineTo(ux - dx * 7 + px * 6.5, uy - dy * 7 + py * 6.5);
+    mapCtx.lineTo(ux - dx * 3, uy - dy * 3);
+    mapCtx.lineTo(ux - dx * 7 - px * 6.5, uy - dy * 7 - py * 6.5);
+    mapCtx.closePath(); mapCtx.fill(); mapCtx.stroke();
+
+    mapCtx.restore();
+
+    const nB = mapState.balls.length, nF = mapState.mappedFences.length;
+    mapStatsEl.textContent = `COURT MAP · Seen ${Math.round(mapState.coveragePct)}% · ${nB} ball${nB === 1 ? '' : 's'}${nF ? ` · ${nF} fence` : ''}${mapState.basket ? ' · Basket' : ''}`;
+  }
+
+  // --- iOS Safari IMU & Step Listeners ---
+  async function enableImuSensors() {
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        await DeviceMotionEvent.requestPermission();
+      }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        await DeviceOrientationEvent.requestPermission();
+      }
+    } catch (_) {
+      // User declined or desktop browser; fall back gracefully to manual tilt preset
+    }
+    window.addEventListener('devicemotion', ev => {
+      const g = ev.accelerationIncludingGravity;
+      if (!g || g.x === null || g.y === null || g.z === null) return;
+      const gNorm = Math.hypot(g.x, g.y, g.z);
+      if (gNorm < 2) return;
+      const gx = g.x / gNorm, gy = g.y / gNorm, gz = g.z / gNorm;
+      // Camera looks along -Z; downward tilt => gz > 0 or < 0 depending on Safari sign
+      const pitchDeg = Math.atan2(Math.abs(gz), Math.max(0.05, Math.hypot(gx, gy))) / DEG2RAD;
+      if (Number.isFinite(pitchDeg)) {
+        imu.pitchDownDeg = Math.max(5, Math.min(60, 0.75 * imu.pitchDownDeg + 0.25 * pitchDeg));
+      }
+      const isLand = window.innerWidth > window.innerHeight;
+      const rollDeg = isLand ? (Math.atan2(gy, Math.max(0.05, Math.abs(gx))) / DEG2RAD)
+        : (Math.atan2(gx, Math.max(0.05, Math.abs(gy))) / DEG2RAD);
+      if (Number.isFinite(rollDeg)) imu.rollDeg = 0.75 * imu.rollDeg + 0.25 * rollDeg;
+
+      const ts = ev.timeStamp / 1000;
+      const rr = ev.rotationRate;
+      if (imu.lastMotionTs > 0 && rr && rr.alpha !== null) {
+        const dt = Math.max(0, Math.min(0.25, ts - imu.lastMotionTs));
+        const yawRateRad = -(rr.alpha * gx + rr.beta * gy + rr.gamma * gz) * DEG2RAD;
+        if (Number.isFinite(yawRateRad) && Math.abs(yawRateRad) > 0.02) {
+          imu.yawRad += yawRateRad * dt;
+        }
+      }
+      imu.lastMotionTs = ts;
+
+      const ua = ev.acceleration;
+      if (ua && ua.x !== null) {
+        const vertA = Math.abs(ua.x * gx + ua.y * gy + ua.z * gz);
+        if (vertA > 2.2 && (ts - imu.lastStepTs) >= 0.36) {
+          imu.lastStepTs = ts;
+          imu.pendingStepM += 0.65;
+        }
+      }
+      imu.active = true;
+    }, { passive: true });
+  }
+
+  // --- Camera Start / Stop ---
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Camera requires HTTPS in Safari');
+      return;
+    }
+    await enableImuSensors();
+    try {
+      const constraints = {
+        audio: false,
+        video: backCameras.length > 0
+          ? { deviceId: { exact: backCameras[backCamIdx].deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }
+          : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = stream;
+      await video.play();
+      camRunning = true;
+      placeholder.style.display = 'none';
+      $('btnCam').textContent = '■ Stop Cam';
+      $('btnCam').className = 'btn running';
+
+      // Discover rear cameras (0.5x Ultra-Wide vs 1x Wide) after permission granted
+      try {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        const backs = devs.filter(d => d.kind === 'videoinput' && /back|rear|ultra|wide|environment/i.test(d.label));
+        if (backs.length > 0) backCameras = backs;
+      } catch (_) {}
+      showToast('Live AR camera active');
+    } catch (err) {
+      showToast('Camera blocked: allow Camera in Safari Settings');
+    }
+  }
+
+  function stopCamera() {
+    if (isRecording) toggleRecording();
+    if (stream) {
+      for (const tr of stream.getTracks()) tr.stop();
+      stream = null;
+    }
+    video.srcObject = null;
+    camRunning = false;
+    placeholder.style.display = 'block';
+    $('btnCam').textContent = '▶ Start Cam';
+    $('btnCam').className = 'btn primary';
+  }
+
+  // --- 1-Tap AR Video Recording (Live Camera + AR Overlays baked into MP4/WebM) ---
+  function toggleRecording() {
+    if (!isRecording) {
+      if (typeof MediaRecorder === 'undefined' || typeof arCanvas.captureStream !== 'function') {
+        showToast('Use iPhone Screen Recording for clips on this iOS version');
+        return;
+      }
+      try {
+        const cStream = arCanvas.captureStream(20);
+        const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
+          : (MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : '');
+        recordedChunks = [];
+        mediaRecorder = mime ? new MediaRecorder(cStream, { mimeType: mime }) : new MediaRecorder(cStream);
+        mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const ext = (mediaRecorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+          const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'video/mp4' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `tennisbot_ar_${Date.now()}.${ext}`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+          showToast(`Saved AR clip (.${ext}) to Downloads!`);
+        };
+        mediaRecorder.start(500);
+        isRecording = true;
+        recBadge.style.display = 'inline-flex';
+        $('btnRec').textContent = '■ Stop Rec';
+        $('btnRec').className = 'btn rec-on';
+      } catch (_) {
+        showToast('Tip: swipe Control Center → Screen Record on iPhone');
+      }
+    } else {
+      isRecording = false;
+      recBadge.style.display = 'none';
+      $('btnRec').textContent = '● Rec AR';
+      $('btnRec').className = 'btn';
+      try { mediaRecorder && mediaRecorder.stop(); } catch (_) {}
+    }
+  }
+
+  // --- Main Loop (~15 Hz CV + smooth AR canvas render) ---
+  function processLoop(now) {
+    requestAnimationFrame(processLoop);
+    if (now - prevTickTs < 64) return;
+    const dt = prevTickTs ? (now - prevTickTs) : 66;
+    prevTickTs = now;
+    latestFps = 0.8 * latestFps + 0.2 * (1000 / Math.max(16, dt));
+
+    if (camRunning && video.readyState >= 2) {
+      const t0 = performance.now();
+      procCtx.drawImage(video, 0, 0, procW, procH);
+      const rgba = procCtx.getImageData(0, 0, procW, procH).data;
+      const hY = horizonY(0.5);
+      const dets = detectOpticYellowBalls(rgba);
+      const basket = detectStandingBasket(dets, hY);
+      if (basket) dets.push(basket);
+      const paintLines = detectCourtLines(rgba, hY);
+      const fenceLines = detectFenceBaseLines(rgba, hY);
+      const allLines = paintLines.concat(fenceLines);
+
+      const stepDeltaM = imu.pendingStepM;
+      imu.pendingStepM = 0;
+
+      latestFrame = {
+        seq: ++frameSeq,
+        tsMs: Date.now(),
+        detections: dets,
+        courtLines: allLines,
+        yawRad: imu.active ? imu.yawRad : null,
+        stepDeltaM,
+      };
+      latestInferMs = performance.now() - t0;
+      updateCourtMap(latestFrame);
+    }
+
+    const advice = computeAdvice(latestFrame);
+    headlineEl.textContent = advice.headline;
+    headlineEl.style.color = advice.accent;
+    const nPaint = latestFrame ? latestFrame.courtLines.filter(l => l.cls === 0).length : 0;
+    const nFence = latestFrame ? latestFrame.courtLines.filter(l => l.cls === 1).length : 0;
+    sublineEl.textContent = `${advice.detail} · ${nPaint} line · ${nFence} fence · ${useUltraWide ? '0.5x' : '1x'} (${Math.round(pose.hfovDeg)}°)${camRunning ? ` · ${Math.round(latestFps)}fps/${latestInferMs.toFixed(0)}ms` : ''}`;
+
+    imuPill.textContent = `IMU ${Math.round(imu.pitchDownDeg)}°`;
+    imuPill.style.color = Math.abs(imu.pitchDownDeg - pose.nominalPitchDownDeg) <= 4 ? '#ccff00' : '#f59e0b';
+    rollWarn.style.display = Math.abs(imu.rollDeg) > 20 ? 'block' : 'none';
+
+    if (voiceOn && latestFrame && typeof speechSynthesis !== 'undefined') {
+      const cue = advice.headline.includes('LEFT') ? 'Left'
+        : (advice.headline.includes('RIGHT') ? 'Right'
+          : (advice.headline.includes('STRAIGHT') ? 'Straight' : ''));
+      if (cue && (Date.now() - lastSpokenMs > 1800 || cue !== lastSpokenCue)) {
+        lastSpokenMs = Date.now();
+        lastSpokenCue = cue;
+        try {
+          const u = new SpeechSynthesisUtterance(cue);
+          u.rate = 1.05;
+          speechSynthesis.speak(u);
+        } catch (_) {}
+      }
+    }
+
+    renderArFrame(latestFrame, advice);
+    renderCourtMap();
+  }
+
+  // --- Tap Canvas Offline to Drop Test Ball + Demo Fence ---
+  arCanvas.addEventListener('pointerdown', ev => {
+    if (camRunning) return;
+    const rect = arCanvas.getBoundingClientRect();
+    const nx = Math.max(0.06, Math.min(0.94, (ev.clientX - rect.left) / rect.width));
+    const ny = Math.max(0.06, Math.min(0.94, (ev.clientY - rect.top) / rect.height));
+    placeholder.style.display = 'none';
+    latestFrame = {
+      seq: ++frameSeq,
+      tsMs: Date.now(),
+      detections: [
+        { cls: 'tennisBall', l: nx - 0.03, t: ny - 0.035, r: nx + 0.03, b: ny + 0.035, cx: nx, cy: ny, conf: 0.92 },
+      ],
+      courtLines: [
+        { x0: 0.14, y0: 0.66, x1: 0.86, y1: 0.68, cls: 0 },
+        { x0: 0.10, y0: 0.36, x1: 0.90, y1: 0.37, cls: 1 },
+      ],
+      yawRad: imu.active ? imu.yawRad : null,
+      stepDeltaM: 0,
+    };
+    updateCourtMap(latestFrame);
+  });
+
+  // --- Toolbar Wiring ---
+  $('btnCam').addEventListener('click', () => camRunning ? stopCamera() : startCamera());
+  $('btnRec').addEventListener('click', toggleRecording);
+  $('btnAr').addEventListener('click', () => {
+    arMode = !arMode;
+    $('btnAr').textContent = arMode ? 'AR: Full' : 'AR: HUD';
+    $('btnAr').classList.toggle('active', arMode);
+  });
+  $('btnMap').addEventListener('click', () => {
+    layoutMode = layoutMode === 'split' ? 'map-full' : (layoutMode === 'map-full' ? 'cam-full' : 'split');
+    stage.className = 'stage ' + layoutMode;
+    $('btnMap').textContent = layoutMode === 'split' ? 'Map: Split' : (layoutMode === 'map-full' ? 'Map: Full' : 'Map: Off');
+  });
+  $('btnLens').addEventListener('click', async () => {
+    useUltraWide = !useUltraWide;
+    pose.hfovDeg = useUltraWide ? 106.0 : 68.0;
+    pose.vfovDeg = useUltraWide ? 86.0 : 54.0;
+    $('btnLens').textContent = 'Lens: ' + (useUltraWide ? '0.5x' : '1x');
+    if (camRunning && backCameras.length > 1) {
+      backCamIdx = (backCamIdx + 1) % backCameras.length;
+      stopCamera();
+      await startCamera();
+    }
+  });
+  $('btnLight').addEventListener('click', () => {
+    const order = ['normal', 'sun', 'shade'];
+    lightPreset = order[(order.indexOf(lightPreset) + 1) % order.length];
+    $('btnLight').textContent = 'Light: ' + lightPreset;
+  });
+  $('btnVoice').addEventListener('click', () => {
+    voiceOn = !voiceOn;
+    $('btnVoice').textContent = voiceOn ? 'Voice: ON' : 'Voice: Off';
+    $('btnVoice').classList.toggle('active', voiceOn);
+  });
+  $('btnTilt').addEventListener('click', () => {
+    const tilts = [27, 21, 15];
+    const next = tilts[(tilts.indexOf(Math.round(pose.nominalPitchDownDeg)) + 1) % tilts.length];
+    pose.nominalPitchDownDeg = next;
+    if (!imu.active) imu.pitchDownDeg = next;
+    $('btnTilt').textContent = `Tilt: ${next}°`;
+  });
+  $('btnStartPreset').addEventListener('click', () => resetCourtMap((presetIdx + 1) % START_PRESETS.length));
+  $('btnResetMap').addEventListener('click', () => resetCourtMap());
+
+  requestAnimationFrame(processLoop);
+})();
+</script>
+</body>
+</html>
