@@ -1,8 +1,8 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev S \u2014 Flush-Width 5s Slide-Off Wings + 20kg Backward Carry-Handle Mast)",
-  "status": "REV_S_FROZEN_DUAL_PRO_PASS",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev X Featherweight ~7.1 lb — Open-Slat Ballport Basket + Carbon Tube + Compact 12.8V LiFePO4)",
+  "status": "REV_X_FEATHERWEIGHT_SYNCED",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
@@ -166,31 +166,25 @@
         50
       ],
       "volume_l": 15.02,
-      "removal_mode": "manual_lift_out_top_handle",
-      "basket_lift_present": false
+      "removal_mode": "manual_lift_out_ballport_3pos_handles",
+      "basket_lift_present": false,
+      "basket_construction": "Lightweight open-slat ventilated white frame (no solid walls, ~50% lighter) w/ self-closing orange one-way front gravity flap & 3-pos spring-lock Ballport wire handles (UP carry/drive behind camera, DOWN 30-in feeding stand, FORWARD mounted trunk-fold ~10-in tall)"
     }
   },
   "structure_and_print": {
-    "frame_profile": "6 mm Birch/HDPE flat deck (Z=20..26, flared front corners + |Y|=181 local standoff ear @ X=172..194, open center chute cutout X=105..208 Y=\u00b146, \u00d868 mm swivel-caster wells @ X=146 Y=\u00b1132)",
+    "frame_profile": "3 mm Aluminum-PE Composite (Dibond) deck w/ 3x center truss cutouts (Z=23..26, +3 mm ground clearance, ~245 g saved, open center chute cutout X=105..208 Y=\u00b146, \u00d868 mm swivel-caster wells @ X=146 Y=\u00b1132)",
     "deck_z_range_m": [
-      0.02,
+      0.023,
       0.026
     ],
-    "ground_clearance_m": 0.02,
-    "mast_profile": "Bolt-on inverted-U portal on Z=136 mm cheeks (open-top X=142 bolt tabs) + exterior A-frame stays + Z=234 backward-fold 2020 Al carry-handle mast (175 mm bar, 0.00 mm camera lens shift)",
-    "estimated_unique_stls": 17,
-    "estimated_dark_asa_g": 440,
+    "ground_clearance_m": 0.023,
+    "mast_profile": "Featherweight \u00d812 mm matte-black pultruded carbon-fiber camera tube (22 g, >65 Hz stiff) on compact ASA fold-flat hinge @ Z=234 (0.00 mm camera lens shift [179.8, +54.0, 454.4] @ 27.0 deg) + anti-rattle orange Velcro handle tether",
+    "carry_handle": "25 mm safety-orange nylon webbing strap ($2, 30 g) across empty deck bay @ X=-65 right over ~3.2 kg (7.1 lb) dry CG (lies flat under basket while driving)",
+    "estimated_unique_stls": 19,
+    "estimated_dark_asa_g": 340,
     "estimated_x1c_plates": 2,
-    "estimated_print_hours_06mm": 8.5,
-    "estimated_assembly_min": 45,
-    "carry_handle_mast": {
-      "hinge_z_mm": 234.0,
-      "fold_direction_deg": -90.0,
-      "rated_lift_kg": 20.0,
-      "front_load_path": "100% continuous steel-to-steel: 2x 12x3 mm vertical steel tie-straps @ X=128, |Y|=54 w/ bottom M4 deck L-feet -> 126x14x3 mm horizontal steel bridge bar @ Z=186 -> 24x2.5 mm front steel clevis plates (Z=186..252, 7.3 mm ligament past X=123 pin)",
-      "rear_catch": "Removable drop-in aluminum U-arch @ X=-98, |Y|=158 bolted to wooden deck w/ crossbar behind mast tip (X=-108..-84) & M5 quick-pin @ X=-62 (10 mm bar margin, 4.4 mm clevis ligament)",
-      "camera_lens_shift_mm": 0.0
-    }
+    "estimated_print_hours_06mm": 7.5,
+    "estimated_assembly_min": 40
   },
   "drivetrain_and_mobility": {
     "drive_motors": "2x JGB37-520 12V 200-220 RPM DC gearmotor WITH built-in rear AB Hall encoder (drop-in 74 mm can in existing shrouds; firmware throttles <=0.74 m/s within 0.8 m of balls/net + 200 ms PWM slew ramp for Cytron MDD3A)",
@@ -472,7 +466,7 @@
     }
   },
   "power_and_thermal": {
-    "battery_primary": "12.8V 6Ah 4S LiFePO4 (151x65x94 mm, 0.85 kg, centered transversely INBOARD at X=-280..-215 mm) + 15 A blade fuse",
+    "battery_primary": "Compact 12.8V 3Ah 4S LiFePO4 (132x65x44 mm, ~260 g, 60-90 min pickup runtime, strapped flat in rear bay X=-270..-205 mm — no 18V buck or dock needed) + 15 A blade fuse",
     "battery_mvp_option": "Ryobi 18V ONE+ 4Ah/6Ah heavy-duty pack (82x138x102-122 mm, 0.85-1.05 kg, vertical +Z drop-in rear bay X=-280..-198 mm) + 15 A blade fuse + waterproof 18V->12V/10A buck (VBAT 82k/10k divider tapped BEFORE buck on GPIO 34)",
     "battery_voltage_range_v": [
       10.8,
