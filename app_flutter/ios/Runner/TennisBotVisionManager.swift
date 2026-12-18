@@ -56,9 +56,14 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var pendingSnapshotTag: String?
   private var pendingSnapshotResult: FlutterResult?
 
-  // Latest IMU attitude (degrees) — defaults to V8.8 upright 15 deg
-  private var latestPitchDownDeg: Double = 15.0
+  // Latest IMU attitude (degrees) — defaults to V10-Low 27 deg
+  private var latestPitchDownDeg: Double = 27.0
   private var latestRollDeg: Double = 0.0
+  private let motionLock = NSLock()
+  private var latestYawRad: Double = 0.0
+  private var lastMotionTimestamp: TimeInterval = 0.0
+  private var lastStepTimestamp: TimeInterval = 0.0
+  private var pendingStepMeters: Double = 0.0
 
   // Nominal 4:3 FOV (updated dynamically from activeFormat.videoFieldOfView)
   private var hfovDeg: Double = 106.0
@@ -307,7 +312,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     guard motionManager.isDeviceMotionAvailable else { return }
     motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
     motionManager.startDeviceMotionUpdates(to: OperationQueue()) { [weak self] motion, _ in
-      guard let self = self, let g = motion?.gravity else { return }
+      guard let self = self, let m = motion else { return }
+      let g = m.gravity
       // Camera faces -Z; tilting camera downward gives negative g.z in any landscape orientation.
       let pitchRad = atan2(-g.z, max(0.01, sqrt(g.x * g.x + g.y * g.y)))
       let rollRad = self.isLandscapeLeft
@@ -315,6 +321,27 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         : atan2(-g.y, max(0.01, g.x))
       self.latestPitchDownDeg = pitchRad * 180.0 / .pi
       self.latestRollDeg = rollRad * 180.0 / .pi
+
+      // Gravity-projected horizontal yaw rate (+ = CCW / turning left, invariant to pitch & landscape side)
+      let r = m.rotationRate
+      let yawRate = -(r.x * g.x + r.y * g.y + r.z * g.z)
+      let ua = m.userAcceleration
+      let vertAccG = -(ua.x * g.x + ua.y * g.y + ua.z * g.z)
+      let ts = m.timestamp
+
+      self.motionLock.lock()
+      if self.lastMotionTimestamp > 0.0 {
+        let dt = max(0.0, min(0.25, ts - self.lastMotionTimestamp))
+        if abs(yawRate) > 0.015 {
+          self.latestYawRad += yawRate * dt
+        }
+      }
+      self.lastMotionTimestamp = ts
+      if vertAccG > 0.22 && (ts - self.lastStepTimestamp) >= 0.36 {
+        self.lastStepTimestamp = ts
+        self.pendingStepMeters += 0.65
+      }
+      self.motionLock.unlock()
     }
   }
 
@@ -629,11 +656,19 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let fps = prevEmitTime > 0 ? min(60.0, 1.0 / max(0.001, t1 - prevEmitTime)) : sched.emitFps
     prevEmitTime = t1
 
+    motionLock.lock()
+    let frameYawRad = latestYawRad
+    let frameStepDeltaM = pendingStepMeters
+    pendingStepMeters = 0.0
+    motionLock.unlock()
+
     var payload: [String: Any] = [
       "seq": seq,
       "tsMs": tsMs,
       "pitchDownDeg": latestPitchDownDeg,
       "rollDeg": latestRollDeg,
+      "yawRad": frameYawRad,
+      "stepDeltaM": frameStepDeltaM,
       "lens": useUltraWide ? "0.5x" : "1x",
       "hfovDeg": hfovDeg,
       "vfovDeg": vfovDeg,

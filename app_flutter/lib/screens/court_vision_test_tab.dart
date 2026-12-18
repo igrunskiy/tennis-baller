@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
 import '../services/bot_controller.dart';
+import '../widgets/court_map_view.dart';
 
 /// Pure steering-vector calculation for standalone handheld court testing
 /// (mirrors BallChaseFsm steering math without requiring a live BLE robot).
@@ -164,15 +165,41 @@ SteeringAdvice computeSteeringAdvice({
   );
 }
 
+enum _VisionLayoutMode { split, mapFull, camFull }
+
 /// Handheld court-testing tab: live camera preview + bounding boxes + IMU horizon
-/// + glowing steering vector arrow (works standalone without BLE robot).
-class CourtVisionTestTab extends StatelessWidget {
+/// + glowing steering vector arrow + live top-down seen-court & ball map.
+class CourtVisionTestTab extends StatefulWidget {
   final BotController ctrl;
 
   const CourtVisionTestTab({super.key, required this.ctrl});
 
   @override
+  State<CourtVisionTestTab> createState() => _CourtVisionTestTabState();
+}
+
+class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
+  _VisionLayoutMode _layoutMode = _VisionLayoutMode.split;
+
+  String get _mapButtonLabel => switch (_layoutMode) {
+        _VisionLayoutMode.split => 'Map: Split',
+        _VisionLayoutMode.mapFull => 'Map: Full',
+        _VisionLayoutMode.camFull => 'Map: Off',
+      };
+
+  void _cycleLayoutMode() {
+    setState(() {
+      _layoutMode = switch (_layoutMode) {
+        _VisionLayoutMode.split => _VisionLayoutMode.mapFull,
+        _VisionLayoutMode.mapFull => _VisionLayoutMode.camFull,
+        _VisionLayoutMode.camFull => _VisionLayoutMode.split,
+      };
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ctrl = widget.ctrl;
     final pose = ctrl.activeCameraPose;
     final frame = ctrl.latestVision;
     final advice = computeSteeringAdvice(
@@ -193,6 +220,85 @@ class CourtVisionTestTab extends StatelessWidget {
                       ? 'Straight'
                       : 'No ball')));
       ctrl.maybeSpeakCoaching(cue);
+    }
+
+    Widget buildCameraPanel() {
+      return Center(
+        child: AspectRatio(
+          aspectRatio: 4 / 3,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return GestureDetector(
+                // On desktop/tests (no iOS camera), tap anywhere to place a test ball!
+                onTapDown: isIosDevice
+                    ? null
+                    : (details) {
+                        final nx = (details.localPosition.dx /
+                                constraints.maxWidth)
+                            .clamp(0.05, 0.95);
+                        final ny = (details.localPosition.dy /
+                                constraints.maxHeight)
+                            .clamp(0.05, 0.95);
+                        ctrl.injectTestVisionFrame(VisionFrame(
+                          seq: (ctrl.latestVision?.seq ?? 0) + 1,
+                          timestampMs: DateTime.now().millisecondsSinceEpoch,
+                          imu: ImuAttitude(
+                              pitchDownDeg: pose.nominalPitchDownDeg),
+                          detections: [
+                            Detection(
+                              cls: DetectionClass.tennisBall,
+                              left: nx - 0.03,
+                              top: ny - 0.04,
+                              right: nx + 0.03,
+                              bottom: ny + 0.04,
+                              confidence: 0.90,
+                            ),
+                          ],
+                        ));
+                      },
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (isIosDevice)
+                      const UiKitView(
+                          viewType: 'com.tennisbot/camera_preview')
+                    else
+                      Container(
+                        color: const Color(0xFF0F2942),
+                        child: const Center(
+                          child: Text(
+                            'Offline Preview — Tap anywhere to place test ball',
+                            style:
+                                TextStyle(color: Colors.white38, fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    CustomPaint(
+                      painter: CourtOverlayPainter(
+                        frame: frame,
+                        pose: pose,
+                        advice: advice,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    Widget buildMapPanel() {
+      return Padding(
+        padding: const EdgeInsets.all(4),
+        child: CourtMapView(
+          snapshot: ctrl.courtMapSnapshot,
+          startPreset: ctrl.courtStartPreset,
+          onCycleStartPreset: ctrl.cycleCourtStartPreset,
+          onResetMap: ctrl.resetCourtMap,
+        ),
+      );
     }
 
     return SafeArea(
@@ -256,72 +362,32 @@ class CourtVisionTestTab extends StatelessWidget {
             ),
           ),
 
-          // Live 4:3 Camera Preview + Pixel-Aligned Steering Vector Overlay
+          // Live Camera + Live Top-Down Seen Court Map (responsive side-by-side in landscape!)
           Expanded(
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return GestureDetector(
-                      // On desktop/tests (no iOS camera), tap anywhere to place a test ball!
-                      onTapDown: isIosDevice
-                          ? null
-                          : (details) {
-                              final nx = (details.localPosition.dx /
-                                      constraints.maxWidth)
-                                  .clamp(0.05, 0.95);
-                              final ny = (details.localPosition.dy /
-                                      constraints.maxHeight)
-                                  .clamp(0.05, 0.95);
-                              ctrl.injectTestVisionFrame(VisionFrame(
-                                seq: (ctrl.latestVision?.seq ?? 0) + 1,
-                                timestampMs:
-                                    DateTime.now().millisecondsSinceEpoch,
-                                imu: ImuAttitude(
-                                    pitchDownDeg: pose.nominalPitchDownDeg),
-                                detections: [
-                                  Detection(
-                                    cls: DetectionClass.tennisBall,
-                                    left: nx - 0.03,
-                                    top: ny - 0.04,
-                                    right: nx + 0.03,
-                                    bottom: ny + 0.04,
-                                    confidence: 0.90,
-                                  ),
-                                ],
-                              ));
-                            },
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (isIosDevice)
-                            const UiKitView(
-                                viewType: 'com.tennisbot/camera_preview')
-                          else
-                            Container(
-                              color: const Color(0xFF0F2942),
-                              child: const Center(
-                                child: Text(
-                                  'Offline Preview — Tap anywhere to place test ball',
-                                  style: TextStyle(
-                                      color: Colors.white38, fontSize: 12),
-                                ),
-                              ),
-                            ),
-                          CustomPaint(
-                            painter: CourtOverlayPainter(
-                              frame: frame,
-                              pose: pose,
-                              advice: advice,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (_layoutMode == _VisionLayoutMode.mapFull) {
+                  return buildMapPanel();
+                }
+                if (_layoutMode == _VisionLayoutMode.camFull) {
+                  return buildCameraPanel();
+                }
+                final isLandscape = constraints.maxWidth > constraints.maxHeight;
+                if (isLandscape) {
+                  return Row(
+                    children: [
+                      Expanded(flex: 58, child: buildCameraPanel()),
+                      Expanded(flex: 42, child: buildMapPanel()),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    Expanded(flex: 52, child: buildCameraPanel()),
+                    Expanded(flex: 48, child: buildMapPanel()),
+                  ],
+                );
+              },
             ),
           ),
 
@@ -348,6 +414,14 @@ class CourtVisionTestTab extends StatelessWidget {
                         size: 16),
                     label:
                         Text(ctrl.visionRunning ? 'Stop Cam' : 'Start Cam'),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    onPressed: _cycleLayoutMode,
+                    icon: const Icon(Icons.map_outlined, size: 16),
+                    label: Text(_mapButtonLabel),
                   ),
                   const SizedBox(width: 6),
                   OutlinedButton(

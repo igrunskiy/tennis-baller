@@ -1,4 +1,5 @@
 export 'src/brain_bridge.dart';
+export 'src/court_map.dart';
 export 'src/flight_log.dart';
 export 'src/fsm.dart';
 export 'src/geometry.dart';

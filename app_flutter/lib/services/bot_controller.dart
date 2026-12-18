@@ -100,6 +100,7 @@ class BotController extends ChangeNotifier {
   final WheelOdometryFusion odometry;
   final NativeTennisBotBrain? nativeBrain;
   final VisionToBrainAdapter brainAdapter;
+  final CourtMapTracker courtMap;
   final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
@@ -144,6 +145,7 @@ class BotController extends ChangeNotifier {
     WheelOdometryFusion? odometry,
     NativeTennisBotBrain? nativeBrain,
     VisionToBrainAdapter? brainAdapter,
+    CourtMapTracker? courtMap,
     this.onSpeak,
   })  : transport = transport ??
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
@@ -167,7 +169,8 @@ class BotController extends ChangeNotifier {
         recorder = recorder ?? FlightRecorder(),
         odometry = odometry ?? WheelOdometryFusion(),
         nativeBrain = nativeBrain ?? NativeTennisBotBrain.tryOpen(),
-        brainAdapter = brainAdapter ?? VisionToBrainAdapter() {
+        brainAdapter = brainAdapter ?? VisionToBrainAdapter(),
+        courtMap = courtMap ?? CourtMapTracker() {
     this.nativeBrain?.reset(
           basketCapacity: _settings.basketCapacity,
           parallelNetHug: _settings.useParallelNetHug,
@@ -215,10 +218,13 @@ class BotController extends ChangeNotifier {
   bool get nativeBrainAvailable => nativeBrain != null;
   bool get useParallelNetHug => _settings.useParallelNetHug;
   BrainBridgeOutput? get lastBrainOutput => _lastBrainOutput;
+  CourtMapSnapshot get courtMapSnapshot => courtMap.snapshot;
+  CourtStartPreset get courtStartPreset => courtMap.preset;
   int get liveCourtLineCount =>
       _lastBrainOutput?.projectedLinesCount ??
       (_latestVision?.courtLines.length ?? 0);
-  bool get basketSeenByBrain => brainAdapter.basketKnown;
+  bool get basketSeenByBrain =>
+      brainAdapter.basketKnown || courtMap.snapshot.basket != null;
   double get odometryDistanceM => odometry.totalDistanceM;
   double get odometrySpeedMps => odometry.lastSpeedMps;
   VisionFrame? get latestVision => _latestVision;
@@ -317,6 +323,22 @@ class BotController extends ChangeNotifier {
   /// Injects a test VisionFrame (for offline/desktop interactive Court Vision testing).
   void injectTestVisionFrame(VisionFrame frame) {
     _latestVision = frame;
+    courtMap.updateFromVision(
+      frame: frame,
+      pose: activeCameraPose,
+    );
+    notifyListeners();
+  }
+
+  /// Clears seen-court cells, walk trail, and mapped balls, snapping pose to [preset].
+  void resetCourtMap({CourtStartPreset? preset}) {
+    courtMap.reset(preset: preset);
+    notifyListeners();
+  }
+
+  /// Cycles handheld starting spot (Bench -> Baseline -> Center T) and resets map.
+  void cycleCourtStartPreset() {
+    courtMap.reset(preset: courtMap.preset.next);
     notifyListeners();
   }
 
@@ -438,6 +460,15 @@ class BotController extends ChangeNotifier {
       );
       _lastBrainOutput = brainOut;
       activeCmd = brainOut.command;
+    }
+
+    // Update live top-down seen-court & persistent ball map on every fresh vision frame
+    if (visionOverride != null) {
+      courtMap.updateFromVision(
+        frame: visionOverride,
+        pose: activeCameraPose,
+        brainSnap: isAutoCollecting ? _lastBrainOutput?.snapshot : null,
+      );
     }
 
     final calibrated = _settings.polarity.apply(activeCmd);

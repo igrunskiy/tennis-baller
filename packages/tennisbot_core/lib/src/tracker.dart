@@ -63,6 +63,12 @@ class VisionFrame {
   /// Optional heading hint (radians, + right) from the latest far-strip pass.
   final double? farBallBearingRad;
 
+  /// Optional gyro-integrated horizontal heading (radians, + left / CCW) from CoreMotion.
+  final double? yawRad;
+
+  /// Optional handheld walking displacement (meters) since the previous frame.
+  final double stepDeltaM;
+
   const VisionFrame({
     required this.seq,
     required this.timestampMs,
@@ -70,6 +76,8 @@ class VisionFrame {
     required this.detections,
     this.courtLines = const [],
     this.farBallBearingRad,
+    this.yawRad,
+    this.stepDeltaM = 0.0,
   });
 }
 

@@ -1466,6 +1466,87 @@ void main() {
     }
   });
 
+  test('CourtMapTracker tracks handheld yaw, walking steps, seen coverage, persistent balls, and basket', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    final tracker = CourtMapTracker(preset: CourtStartPreset.serviceCenter);
+    // Start at (6.40, 0.0, theta=0) facing baseline (+X)
+    expect((tracker.snapshot.xM - 6.40).abs() < 1e-3, 'starts at service T');
+
+    // Helper: robot-local (+lx fwd, +ly left) -> pixel
+    ({double x, double y}) toPx(double lx, double ly) {
+      final forwardCam = lx - 0.18;
+      final lateralRight = -ly;
+      final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
+      final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
+      final dep = math.atan(pose.mountHeightM / forwardCam);
+      final rayDown = dep - imu.pitchDownDeg * math.pi / 180.0;
+      final bottomY = 0.5 + math.tan(rayDown) / (2.0 * pose.tanHalfVfov);
+      return (x: cx, y: bottomY);
+    }
+
+    // Frame 1: see ball 2.5 m ahead at court (8.90, 0.40) and standing basket at (9.40, -1.50)
+    final ball1 = toPx(2.50, 0.40);
+    final bsk1 = toPx(3.00, -1.50);
+    final s1 = tracker.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(
+        seq: 1,
+        timestampMs: 1000,
+        imu: imu,
+        yawRad: 0.0,
+        detections: [
+          Detection(
+            cls: DetectionClass.tennisBall,
+            left: ball1.x - 0.015,
+            top: ball1.y - 0.02,
+            right: ball1.x + 0.015,
+            bottom: ball1.y,
+            confidence: 0.90,
+          ),
+          Detection(
+            cls: DetectionClass.ballBasket,
+            left: bsk1.x - 0.04,
+            top: bsk1.y - 0.16,
+            right: bsk1.x + 0.04,
+            bottom: bsk1.y,
+            confidence: 0.70,
+          ),
+        ],
+      ),
+    );
+    expect(s1.coveragePct > 3.0, 'camera FOV paints seen-court cells (got ${s1.coveragePct})');
+    expect(s1.balls.length == 1, '1 persistent ball mapped');
+    expect((s1.balls.first.xM - 8.90).abs() < 0.05 && (s1.balls.first.yM - 0.40).abs() < 0.05,
+        'mapped ball sits at court (8.90, 0.40)');
+    expect(s1.basket != null && (s1.basket!.xM - 9.40).abs() < 0.05,
+        'mapped basket sits at court X=9.40');
+
+    // Frame 2: turn 90 deg LEFT (+pi/2) and take 1 walking step (+0.65 m) with empty view
+    final s2 = tracker.updateFromVision(
+      pose: pose,
+      frame: VisionFrame(
+        seq: 2,
+        timestampMs: 1500,
+        imu: imu,
+        yawRad: math.pi / 2.0,
+        stepDeltaM: 0.65,
+        detections: const [],
+      ),
+    );
+    expect((s2.thetaRad - math.pi / 2.0).abs() < 0.05 || s2.thetaRad > 0.5,
+        'heading turns CCW with CoreMotion yaw');
+    expect(s2.trail.length >= 2, 'walk breadcrumb trail advances');
+    expect(s2.balls.length == 1 && !s2.balls.first.seenNow,
+        'ball stays pinned on map even after looking away');
+    expect(s2.coveragePct > s1.coveragePct,
+        'turning expands seen-court coverage');
+
+    tracker.reset(preset: CourtStartPreset.baselineCenter);
+    expect(tracker.snapshot.balls.isEmpty && tracker.snapshot.coveragePct == 0.0,
+        'reset clears map cleanly');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

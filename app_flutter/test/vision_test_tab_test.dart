@@ -158,11 +158,11 @@ void main() {
     await tester.pump();
     expect(find.text('Voice ON'), findsOneWidget);
 
-    // Inject a ball on the right -> steering banner updates & speaks "Right"
+    // Inject a ball on the right -> steering banner updates, speaks "Right", and maps ball on live Court Map
     ctrl.injectTestVisionFrame(const VisionFrame(
       seq: 1,
       timestampMs: 1000,
-      imu: ImuAttitude(pitchDownDeg: 21.0),
+      imu: ImuAttitude(pitchDownDeg: 27.0),
       detections: [
         Detection(
           cls: DetectionClass.tennisBall,
@@ -177,5 +177,25 @@ void main() {
     await tester.pump();
     expect(find.textContaining('TURN RIGHT'), findsOneWidget);
     expect(spoken, contains('Right'));
+    expect(find.textContaining('COURT MAP · Seen'), findsOneWidget);
+    expect(ctrl.courtMapSnapshot.balls.length, 1);
+    expect(ctrl.courtMapSnapshot.coveragePct, greaterThan(0.0));
+
+    // Cycle start preset (Bench -> Baseline) clears mapped balls & resets seen court
+    expect(find.text('Start: Bench'), findsOneWidget);
+    await tester.tap(find.text('Start: Bench'));
+    await tester.pump();
+    expect(find.text('Start: Baseline'), findsOneWidget);
+    expect(ctrl.courtMapSnapshot.balls, isEmpty);
+    expect(find.text('COURT MAP · Seen 0% · 0 balls'), findsOneWidget);
+
+    // Toggle Map layout mode: Split -> Full -> Off
+    await tester.ensureVisible(find.text('Map: Split'));
+    await tester.tap(find.text('Map: Split'));
+    await tester.pump();
+    expect(find.text('Map: Full'), findsOneWidget);
+    await tester.tap(find.text('Map: Full'));
+    await tester.pump();
+    expect(find.text('Map: Off'), findsOneWidget);
   });
 }

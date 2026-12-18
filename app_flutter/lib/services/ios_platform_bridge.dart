@@ -111,8 +111,10 @@ class NativeVisionEvent {
     final tsMs = (raw['tsMs'] as num?)?.toInt();
     if (seq == null || tsMs == null) return null;
 
-    final pitch = (raw['pitchDownDeg'] as num?)?.toDouble() ?? 15.0;
+    final pitch = (raw['pitchDownDeg'] as num?)?.toDouble() ?? 27.0;
     final roll = (raw['rollDeg'] as num?)?.toDouble() ?? 0.0;
+    final yawRad = (raw['yawRad'] as num?)?.toDouble();
+    final stepDeltaM = (raw['stepDeltaM'] as num?)?.toDouble() ?? 0.0;
     final lens = (raw['lens'] as String?) ?? '0.5x';
     final hfov = (raw['hfovDeg'] as num?)?.toDouble() ?? 106.0;
     final vfov = (raw['vfovDeg'] as num?)?.toDouble() ?? 86.0;
@@ -171,6 +173,8 @@ class NativeVisionEvent {
         detections: dets,
         courtLines: lines,
         farBallBearingRad: farBearing,
+        yawRad: yawRad,
+        stepDeltaM: stepDeltaM,
       ),
       lens: lens,
       hfovDeg: hfov,
