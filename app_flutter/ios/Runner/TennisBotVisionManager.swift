@@ -4,6 +4,8 @@ import CoreML
 import CoreMotion
 import Flutter
 import Foundation
+import Photos
+import ReplayKit
 import UIKit
 import Vision
 
@@ -205,6 +207,14 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         }
         self.pendingSnapshotTag = tag
         self.pendingSnapshotResult = result
+      }
+    case "startArRecording":
+      DispatchQueue.main.async { [weak self] in
+        self?.startArClipRecording(result: result)
+      }
+    case "stopArRecording":
+      DispatchQueue.main.async { [weak self] in
+        self?.stopArClipRecording(result: result)
       }
     case "getIntrinsics":
       let detLabel: String
@@ -638,9 +648,13 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
       }
 
-      // Fast (<1 ms) painted court-line RANSAC + Day-1 standing-basket fallback below IMU horizon
+      // Fast (<1 ms) painted court-line RANSAC + fence-base boundary RANSAC + Day-1 standing-basket fallback
       let horizonTopDownY = computeHorizonTopDownY(pitchDownDeg: latestPitchDownDeg)
       courtLines = detectCourtLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
+      let fenceLines = detectFenceBaseLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
+      if !fenceLines.isEmpty {
+        courtLines.append(contentsOf: fenceLines)
+      }
       let hasCoreMlBasket = detections.contains { ($0["cls"] as? String) == "ballBasket" }
       if !hasCoreMlBasket, let basketDet = detectStandingBasketFallback(
         pixelBuffer: pixelBuffer,
@@ -1042,6 +1056,252 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     return outLines
   }
 
+  /// Fast (<1 ms) pure-Swift fence/windscreen/wall-base detector on a 128x96 YCbCr grid
+  /// below the IMU horizon. Scans upward column-by-column to find the lowest persistent
+  /// transition from smooth court surface into vertical fence mesh, dark windscreen, or curb,
+  /// skipping narrow painted white lines and smooth two-tone court borders. Emits up to 2
+  /// normalized image-space segments with `cls: 1` (fence base).
+  private func detectFenceBaseLines(pixelBuffer: CVPixelBuffer, horizonY: Double) -> [[String: Any]] {
+    CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+
+    guard let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0),
+          let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else {
+      return []
+    }
+    let yWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+    let yHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+    guard yWidth >= 64, yHeight >= 48 else { return [] }
+    let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+    let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+
+    let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
+    let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
+
+    let gridW = 128
+    let gridH = 96
+    let stepX = max(1, yWidth / gridW)
+    let stepY = max(1, yHeight / gridH)
+
+    let startGy = max(8, min(gridH - 14, Int(floor((horizonY + 0.015) * Double(gridH)))))
+    let endGy = gridH - 6
+    if startGy >= endGy - 6 { return [] }
+
+    var ptsX: [Double] = []
+    var ptsY: [Double] = []
+    ptsX.reserveCapacity(64)
+    let invW = 1.0 / Double(gridW)
+    let invH = 1.0 / Double(gridH)
+
+    // Scan 60 evenly spaced columns upward from near-ground toward horizon
+    for gx in stride(from: 4, to: gridW - 4, by: 2) {
+      let px = min(yWidth - 2, max(1, gx * stepX))
+      let pxL = max(0, px - stepX)
+      let pxR = min(yWidth - 1, px + stepX)
+
+      var foundGy: Int? = nil
+      var gy = endGy
+      while gy >= startGy {
+        let py = min(yHeight - 1, gy * stepY)
+        let pyBelow = min(yHeight - 1, (gy + 3) * stepY)
+        let pyAbove = max(0, (gy - 3) * stepY)
+
+        let yCur = Int(yPtr[py * yStride + px])
+        let yBelow = Int(yPtr[pyBelow * yStride + px])
+        let yAbove = Int(yPtr[pyAbove * yStride + px])
+
+        let uvRowBelow = (pyBelow >> 1) * uvStride
+        let uvRowAbove = (pyAbove >> 1) * uvStride
+        let uvCol = (px >> 1) << 1
+        let cbBelow = Int(uvPtr[uvRowBelow + uvCol])
+        let crBelow = Int(uvPtr[uvRowBelow + uvCol + 1])
+        let cbAbove = Int(uvPtr[uvRowAbove + uvCol])
+        let crAbove = Int(uvPtr[uvRowAbove + uvCol + 1])
+
+        // Skip narrow white painted court lines (both below and above return to similar court color)
+        let chromaDiff = abs(cbAbove - cbBelow) + abs(crAbove - crBelow)
+        let lumaDiff = abs(yAbove - yBelow)
+        let edgeStep = abs(yCur - yAbove)
+
+        if lumaDiff >= 26 || chromaDiff >= 22 || edgeStep >= 24 {
+          // Measure vertical/horizontal texture above vs below to reject smooth flat two-tone paint
+          var texAbove = 0
+          var texBelow = 0
+          var persistDiff = 0
+          for k in 1...6 {
+            let gyA = max(0, gy - k)
+            let pyA = min(yHeight - 1, gyA * stepY)
+            let rowA = pyA * yStride
+            let yA = Int(yPtr[rowA + px])
+            texAbove += abs(Int(yPtr[rowA + pxR]) - Int(yPtr[rowA + pxL]))
+            let uvRowA = (pyA >> 1) * uvStride
+            let cbA = Int(uvPtr[uvRowA + uvCol])
+            let crA = Int(uvPtr[uvRowA + uvCol + 1])
+            if abs(yA - yBelow) >= 22 || (abs(cbA - cbBelow) + abs(crA - crBelow)) >= 18 {
+              persistDiff += 1
+            }
+
+            let gyB = min(gridH - 1, gy + k)
+            let pyB = min(yHeight - 1, gyB * stepY)
+            let rowB = pyB * yStride
+            texBelow += abs(Int(yPtr[rowB + pxR]) - Int(yPtr[rowB + pxL]))
+          }
+          let avgTexAbove = texAbove / 6
+          let avgTexBelow = texBelow / 6
+
+          // Fence/windscreen/wall base: persistent divergence for >=4 of 6 rows above AND
+          // either chain-link/pole texture above, dark windscreen drop, or crisp wall curb.
+          let isTexturedFence = (avgTexAbove >= 10 && avgTexAbove >= avgTexBelow + 4)
+          let isDarkWindscreen = (yBelow - yAbove >= 34 && yAbove <= 95)
+          let isSolidWallCurb = (lumaDiff >= 34 && avgTexAbove >= 5 && edgeStep >= 20)
+
+          if persistDiff >= 4 && (isTexturedFence || isDarkWindscreen || isSolidWallCurb) {
+            foundGy = gy
+            break
+          }
+        }
+        gy -= 1
+      }
+
+      if let hitGy = foundGy {
+        ptsX.append((Double(gx) + 0.5) * invW)
+        ptsY.append((Double(hitGy) + 0.5) * invH)
+      }
+    }
+
+    if ptsX.count < 10 { return [] }
+
+    var active = Array(0..<ptsX.count)
+    var outLines: [[String: Any]] = []
+    var rng: UInt32 = 1357924681
+
+    for _ in 0..<2 {
+      if active.count < 10 { break }
+      let nAct = active.count
+      var bestCount = 0
+      var bestNx = 0.0
+      var bestNy = 0.0
+      var bestC = 0.0
+
+      for _ in 0..<36 {
+        rng = rng &* 1664525 &+ 1013904223
+        let i1 = Int(rng % UInt32(nAct))
+        rng = rng &* 1664525 &+ 1013904223
+        let i2 = Int(rng % UInt32(nAct))
+        if i1 == i2 { continue }
+
+        let p1 = active[i1]
+        let p2 = active[i2]
+        let dx = ptsX[p2] - ptsX[p1]
+        let dy = ptsY[p2] - ptsY[p1]
+        let segLen = hypot(dx, dy)
+        if segLen < 0.10 { continue }
+        // Ground fence base is predominantly horizontal/diagonal in perspective, never near-vertical
+        if abs(dy) > 0.72 * segLen { continue }
+
+        let nx = -dy / segLen
+        let ny = dx / segLen
+        let c = nx * ptsX[p1] + ny * ptsY[p1]
+
+        var count = 0
+        for idx in active {
+          if abs(nx * ptsX[idx] + ny * ptsY[idx] - c) <= 0.024 {
+            count += 1
+          }
+        }
+        if count > bestCount {
+          bestCount = count
+          bestNx = nx
+          bestNy = ny
+          bestC = c
+        }
+      }
+
+      if bestCount < 10 { break }
+
+      var inliers: [Int] = []
+      inliers.reserveCapacity(bestCount)
+      var sumX = 0.0
+      var sumY = 0.0
+      for idx in active {
+        if abs(bestNx * ptsX[idx] + bestNy * ptsY[idx] - bestC) <= 0.028 {
+          inliers.append(idx)
+          sumX += ptsX[idx]
+          sumY += ptsY[idx]
+        }
+      }
+      if inliers.count < 10 { break }
+
+      let invN = 1.0 / Double(inliers.count)
+      let meanX = sumX * invN
+      let meanY = sumY * invN
+      var cxx = 0.0
+      var cxy = 0.0
+      var cyy = 0.0
+      for idx in inliers {
+        let vx = ptsX[idx] - meanX
+        let vy = ptsY[idx] - meanY
+        cxx += vx * vx
+        cxy += vx * vy
+        cyy += vy * vy
+      }
+      let angle = 0.5 * atan2(2.0 * cxy, cxx - cyy)
+      let ux = cos(angle)
+      let uy = sin(angle)
+
+      var proj: [Double] = []
+      proj.reserveCapacity(inliers.count)
+      for idx in inliers {
+        proj.append((ptsX[idx] - meanX) * ux + (ptsY[idx] - meanY) * uy)
+      }
+      proj.sort()
+
+      var runStart = 0
+      var bestRunStart = 0
+      var bestRunEnd = 0
+      for k in 1..<proj.count {
+        if (proj[k] - proj[k - 1]) > 0.09 {
+          if (k - 1 - runStart) > (bestRunEnd - bestRunStart) {
+            bestRunStart = runStart
+            bestRunEnd = k - 1
+          }
+          runStart = k
+        }
+      }
+      if (proj.count - 1 - runStart) > (bestRunEnd - bestRunStart) {
+        bestRunStart = runStart
+        bestRunEnd = proj.count - 1
+      }
+
+      let runCount = bestRunEnd - bestRunStart + 1
+      let tStart = proj[bestRunStart]
+      let tEnd = proj[bestRunEnd]
+      let span = tEnd - tStart
+
+      let fNx = -uy
+      let fNy = ux
+      active.removeAll { idx in
+        abs(fNx * (ptsX[idx] - meanX) + fNy * (ptsY[idx] - meanY)) <= 0.036
+      }
+
+      if runCount >= 9 && span >= 0.20 && abs(uy) <= 0.72 {
+        let x0 = max(0.0, min(1.0, meanX + tStart * ux))
+        let y0 = max(0.0, min(1.0, meanY + tStart * uy))
+        let x1 = max(0.0, min(1.0, meanX + tEnd * ux))
+        let y1 = max(0.0, min(1.0, meanY + tEnd * uy))
+        outLines.append([
+          "x0": x0,
+          "y0": y0,
+          "x1": x1,
+          "y1": y1,
+          "cls": 1,
+        ])
+      }
+    }
+
+    return outLines
+  }
+
   /// Day-1 standing-basket / ball-hopper fallback detector when Core ML does not yet emit
   /// a `ballBasket` class. Looks for a tight elevated cluster of >=3 yellow balls sitting
   /// above a distinct wire/leg support column extending down to the court plane.
@@ -1215,6 +1475,75 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       return filename
     } catch {
       return nil
+    }
+  }
+
+  /// Starts ReplayKit screen recording so the saved MP4 captures both the live 0.5x/1x camera
+  /// preview and all real-time Flutter AR floor overlays + live top-down court map.
+  private func startArClipRecording(result: @escaping FlutterResult) {
+    let recorder = RPScreenRecorder.shared()
+    if recorder.isRecording {
+      result(true)
+      return
+    }
+    guard recorder.isAvailable else {
+      result(FlutterError(code: "REC_UNAVAILABLE", message: "Screen recorder is not available on this device", details: nil))
+      return
+    }
+    recorder.isMicrophoneEnabled = false
+    recorder.startRecording { error in
+      DispatchQueue.main.async {
+        if let err = error {
+          result(FlutterError(code: "REC_START_FAIL", message: err.localizedDescription, details: nil))
+        } else {
+          result(true)
+        }
+      }
+    }
+  }
+
+  /// Stops ReplayKit recording, writes an H.264 MP4 into `Documents/recordings/` (accessible in
+  /// the iPhone Files app), and copies the clip to the iPhone Photos library if authorized.
+  private func stopArClipRecording(result: @escaping FlutterResult) {
+    let recorder = RPScreenRecorder.shared()
+    guard recorder.isRecording else {
+      result(["file": "", "savedToPhotos": false])
+      return
+    }
+    guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+      result(FlutterError(code: "REC_NO_DOCS", message: "Documents directory unavailable", details: nil))
+      return
+    }
+    let dir = docs.appendingPathComponent("recordings", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let tsMs = Int(Date().timeIntervalSince1970 * 1000.0)
+    let filename = "\(tsMs)_tennisbot_ar.mp4"
+    let fileUrl = dir.appendingPathComponent(filename)
+    try? FileManager.default.removeItem(at: fileUrl)
+
+    recorder.stopRecording(withOutput: fileUrl) { error in
+      if let err = error {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "REC_STOP_FAIL", message: err.localizedDescription, details: nil))
+        }
+        return
+      }
+
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        if status == .authorized || status == .limited {
+          PHPhotoLibrary.shared().performChanges({
+            PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileUrl)
+          }) { saved, _ in
+            DispatchQueue.main.async {
+              result(["file": filename, "savedToPhotos": saved])
+            }
+          }
+        } else {
+          DispatchQueue.main.async {
+            result(["file": filename, "savedToPhotos": false])
+          }
+        }
+      }
     }
   }
 

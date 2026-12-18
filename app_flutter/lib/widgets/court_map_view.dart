@@ -26,6 +26,7 @@ class CourtMapView extends StatelessWidget {
   Widget build(BuildContext context) {
     final seenPct = snapshot.coveragePct.clamp(0.0, 100.0).toStringAsFixed(0);
     final nBalls = snapshot.balls.length;
+    final nFences = snapshot.mappedFences.length;
     final hasBasket = snapshot.basket != null;
 
     return Container(
@@ -50,6 +51,7 @@ class CourtMapView extends StatelessWidget {
               children: [
                 Text(
                   'COURT MAP · Seen $seenPct% · $nBalls ball${nBalls == 1 ? "" : "s"}'
+                  '${nFences > 0 ? " · $nFences fence" : ""}'
                   '${hasBasket ? " · Basket" : ""}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -250,14 +252,40 @@ class CourtMapPainter extends CustomPainter {
     _drawTag(canvas, 'NET', toPx(0.0, 0.0) + const Offset(0, 2),
         const Color(0xFFFDBA74));
 
-    // 4. Live detected painted court lines in glowing sky-blue
+    // 4. Persistent mapped fence segments (translucent amber-orange glow + crisp wall bar)
+    if (snapshot.mappedFences.isNotEmpty) {
+      final fenceGlow = Paint()
+        ..color = const Color(0x44F97316)
+        ..strokeWidth = 6.5
+        ..strokeCap = StrokeCap.round;
+      final fenceCore = Paint()
+        ..color = const Color(0xFFFB923C)
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      for (final seg in snapshot.mappedFences) {
+        final a = toPx(seg.x0, seg.y0);
+        final b = toPx(seg.x1, seg.y1);
+        canvas.drawLine(a, b, fenceGlow);
+        canvas.drawLine(a, b, fenceCore);
+      }
+    }
+
+    // 4b. Live detected painted court lines (sky-blue) & live fence bases (bright orange)
     if (snapshot.liveCourtLines.isNotEmpty) {
       final liveLinePaint = Paint()
         ..color = const Color(0xFF38BDF8)
         ..strokeWidth = 2.6
         ..strokeCap = StrokeCap.round;
+      final liveFencePaint = Paint()
+        ..color = const Color(0xFFFF7A1A)
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round;
       for (final seg in snapshot.liveCourtLines) {
-        canvas.drawLine(toPx(seg.x0, seg.y0), toPx(seg.x1, seg.y1), liveLinePaint);
+        canvas.drawLine(
+          toPx(seg.x0, seg.y0),
+          toPx(seg.x1, seg.y1),
+          seg.cls == 1 ? liveFencePaint : liveLinePaint,
+        );
       }
     }
 

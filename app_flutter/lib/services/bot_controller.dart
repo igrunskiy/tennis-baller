@@ -137,6 +137,7 @@ class BotController extends ChangeNotifier {
   double _liveFps = 0.0;
   bool _voiceCoaching = false;
   int _lastCoachSpokenMs = 0;
+  bool _arRecording = false;
   final List<String> _sunSoakSamples = <String>[];
   int _lastSunSoakSampleMs = 0;
   bool _sunSoakActive = false;
@@ -234,6 +235,10 @@ class BotController extends ChangeNotifier {
   int get liveCourtLineCount =>
       _lastBrainOutput?.projectedLinesCount ??
       (_latestVision?.courtLines.length ?? 0);
+  int get livePaintedLineCount =>
+      _latestVision?.courtLines.where((l) => l.cls == 0).length ?? 0;
+  int get liveFenceCount =>
+      _latestVision?.courtLines.where((l) => l.cls == 1).length ?? 0;
   bool get basketSeenByBrain =>
       brainAdapter.basketKnown || courtMap.snapshot.basket != null;
   double get odometryDistanceM => odometry.totalDistanceM;
@@ -247,6 +252,7 @@ class BotController extends ChangeNotifier {
   int get thermalState => _thermalState;
   int? get batteryPct => _batteryPct;
   bool get visionRunning => _visionRunning;
+  bool get arRecording => _arRecording;
   bool get useUltraWide => _useUltraWide;
   String get activeDetector => _activeDetector;
   String get activeVisionHint => _activeVisionHint;
@@ -307,6 +313,35 @@ class BotController extends ChangeNotifier {
       _pushVisionHint('court_test');
     }
     notifyListeners();
+  }
+
+  /// Starts or stops ReplayKit AR clip recording (video + live AR overlays + court map).
+  /// Returns a human-readable status message on stop or error, or null when recording starts.
+  Future<String?> toggleArRecording() async {
+    final bridge = visionBridge;
+    if (bridge == null) {
+      return 'AR video recording requires live iPhone';
+    }
+    try {
+      if (!_arRecording) {
+        final ok = await bridge.startArRecording();
+        _arRecording = ok;
+        notifyListeners();
+        return ok ? null : 'Could not start AR recording';
+      } else {
+        final res = await bridge.stopArRecording();
+        _arRecording = false;
+        notifyListeners();
+        if (res.file == null) return 'AR recording stopped';
+        return res.savedToPhotos
+            ? 'Saved AR clip to Photos & Files (${res.file})'
+            : 'Saved AR clip to Files/recordings/${res.file}';
+      }
+    } catch (_) {
+      _arRecording = false;
+      notifyListeners();
+      return 'AR recording unavailable or canceled';
+    }
   }
 
   Future<void> toggleLens() async {

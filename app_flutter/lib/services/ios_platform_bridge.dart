@@ -245,6 +245,19 @@ class IosVisionBridge {
   Future<String?> captureSnapshot(String tag) async =>
       _method.invokeMethod<String>('captureSnapshot', tag);
 
+  Future<bool> startArRecording() async =>
+      (await _method.invokeMethod<bool>('startArRecording')) ?? false;
+
+  Future<({String? file, bool savedToPhotos})> stopArRecording() async {
+    final res =
+        await _method.invokeMethod<Map<dynamic, dynamic>>('stopArRecording');
+    if (res == null) return (file: null, savedToPhotos: false);
+    final rawFile = res['file'];
+    final file = (rawFile is String && rawFile.isNotEmpty) ? rawFile : null;
+    final saved = res['savedToPhotos'] == true;
+    return (file: file, savedToPhotos: saved);
+  }
+
   Future<Map<String, dynamic>> getIntrinsics() async {
     final res = await _method.invokeMethod<Map<dynamic, dynamic>>('getIntrinsics');
     return res == null

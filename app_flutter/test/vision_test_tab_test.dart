@@ -137,14 +137,17 @@ void main() {
     expect(find.text('Light: normal'), findsOneWidget);
     expect(find.text('Det: Yellow'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Lens: 0.5x'));
     await tester.tap(find.text('Lens: 0.5x'));
     await tester.pump();
     expect(find.text('Lens: 1x'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Light: normal'));
     await tester.tap(find.text('Light: normal'));
     await tester.pump();
     expect(find.text('Light: sun'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Det: Yellow'));
     await tester.tap(find.text('Det: Yellow'));
     await tester.pump();
     expect(find.text('Det: Auto'), findsOneWidget);
@@ -292,5 +295,90 @@ void main() {
         ),
       );
     }
+  });
+
+  testWidgets('Vision Test renders full AR overlay (fences, drive ribbon, safety halos) & toggles AR/Rec buttons',
+      (WidgetTester tester) async {
+    final ctrl = BotController(transport: MockBotTransport());
+    addTearDown(ctrl.dispose);
+
+    await tester.pumpWidget(TennisBotApp(controller: ctrl));
+    expect(find.text('AR: Full'), findsOneWidget);
+    expect(find.text('Rec AR'), findsOneWidget);
+
+    // Inject rich scene with target ball, 2nd ball, person, standing basket, net, painted line, AND fence base!
+    ctrl.injectTestVisionFrame(const VisionFrame(
+      seq: 5,
+      timestampMs: 5000,
+      imu: ImuAttitude(pitchDownDeg: 27.0, rollDeg: 2.0),
+      detections: [
+        Detection(
+          cls: DetectionClass.tennisBall,
+          left: 0.52,
+          top: 0.58,
+          right: 0.56,
+          bottom: 0.62,
+          confidence: 0.94,
+        ),
+        Detection(
+          cls: DetectionClass.tennisBall,
+          left: 0.28,
+          top: 0.48,
+          right: 0.31,
+          bottom: 0.51,
+          confidence: 0.88,
+        ),
+        Detection(
+          cls: DetectionClass.person,
+          left: 0.72,
+          top: 0.14,
+          right: 0.84,
+          bottom: 0.38,
+          confidence: 0.91,
+        ),
+        Detection(
+          cls: DetectionClass.ballBasket,
+          left: 0.10,
+          top: 0.25,
+          right: 0.20,
+          bottom: 0.44,
+          confidence: 0.85,
+        ),
+        Detection(
+          cls: DetectionClass.tennisNet,
+          left: 0.0,
+          top: 0.28,
+          right: 1.0,
+          bottom: 0.35,
+          confidence: 0.86,
+        ),
+      ],
+      courtLines: [
+        CourtLineImageSeg(x0: 0.15, y0: 0.68, x1: 0.85, y1: 0.68, cls: 0),
+        CourtLineImageSeg(x0: 0.12, y0: 0.36, x1: 0.88, y1: 0.37, cls: 1),
+      ],
+    ));
+    await tester.pump();
+
+    expect(ctrl.livePaintedLineCount, 1);
+    expect(ctrl.liveFenceCount, 1);
+    expect(ctrl.courtMapSnapshot.mappedFences.length, 1);
+    expect(find.textContaining('1 line(s) · 1 fence'), findsOneWidget);
+    expect(find.textContaining('1 fence'), findsWidgets);
+
+    // Toggle AR: Full -> AR: HUD -> AR: Full cleanly
+    await tester.ensureVisible(find.text('AR: Full'));
+    await tester.tap(find.text('AR: Full'));
+    await tester.pump();
+    expect(find.text('AR: HUD'), findsOneWidget);
+    await tester.tap(find.text('AR: HUD'));
+    await tester.pump();
+    expect(find.text('AR: Full'), findsOneWidget);
+
+    // Tapping Rec AR offline shows graceful snackbar instead of crashing
+    await tester.ensureVisible(find.text('Rec AR'));
+    await tester.tap(find.text('Rec AR'));
+    await tester.pump();
+    expect(find.text('AR video recording requires live iPhone'), findsOneWidget);
   });
 }

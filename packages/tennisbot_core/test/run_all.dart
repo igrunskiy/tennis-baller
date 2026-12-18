@@ -1840,6 +1840,59 @@ void main() {
     expect(slowCmd.intakePct == 40, 'intake capped to 40% (got ${slowCmd.intakePct})');
   });
 
+  test('CourtMapTracker persists, merges, and clears visual fence-base segments (cls == 1)', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    final tracker = CourtMapTracker(preset: CourtStartPreset.serviceCenter);
+
+    // Below-horizon fence-base line (~3.5 m ahead) + above-horizon sky line (must be ignored)
+    final s1 = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(
+        seq: 1,
+        timestampMs: 1000,
+        imu: imu,
+        detections: [],
+        courtLines: [
+          CourtLineImageSeg(x0: 0.20, y0: 0.36, x1: 0.80, y1: 0.36, cls: 1),
+          CourtLineImageSeg(x0: 0.10, y0: 0.05, x1: 0.90, y1: 0.05, cls: 1), // above horizon!
+          CourtLineImageSeg(x0: 0.25, y0: 0.52, x1: 0.75, y1: 0.52, cls: 0), // painted court line
+        ],
+      ),
+    );
+    expect(s1.mappedFences.length == 1,
+        'exactly 1 below-horizon fence segment mapped (got ${s1.mappedFences.length})');
+    expect(s1.liveCourtLines.where((l) => l.cls == 0).length == 1,
+        'painted court line stays cls=0');
+    expect(s1.liveCourtLines.where((l) => l.cls == 1).length == 1,
+        'fence base stays cls=1');
+
+    // Second nearly identical fence observation merges smoothly instead of duplicating
+    final s2 = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(
+        seq: 2,
+        timestampMs: 1067,
+        imu: imu,
+        detections: [],
+        courtLines: [
+          CourtLineImageSeg(x0: 0.21, y0: 0.365, x1: 0.79, y1: 0.365, cls: 1),
+        ],
+      ),
+    );
+    expect(s2.mappedFences.length == 1,
+        'collinear fence observation merges into existing mapped fence (got ${s2.mappedFences.length})');
+
+    // Looking away keeps fence pinned on map; reset() clears it cleanly
+    final s3 = tracker.updateFromVision(
+      pose: pose,
+      frame: const VisionFrame(seq: 3, timestampMs: 1134, imu: imu, detections: []),
+    );
+    expect(s3.mappedFences.length == 1, 'mapped fence persists when camera looks away');
+    tracker.reset();
+    expect(tracker.snapshot.mappedFences.isEmpty, 'reset clears mappedFences');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

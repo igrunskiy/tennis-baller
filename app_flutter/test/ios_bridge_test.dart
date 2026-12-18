@@ -284,6 +284,52 @@ void main() {
     expect(received.first.wingLeftDeg, 7.0);
     expect(received.first.wingRightDeg, 3.0);
   });
+
+  test('NativeVisionEvent parses cls=1 fence segments & IosVisionBridge handles AR clip recording', () async {
+    final ev = NativeVisionEvent.tryParse({
+      'seq': 99,
+      'tsMs': 1700000099000,
+      'pitchDownDeg': 27.0,
+      'rollDeg': 0.0,
+      'detections': const [],
+      'courtLines': [
+        {'x0': 0.15, 'y0': 0.55, 'x1': 0.85, 'y1': 0.55, 'cls': 0},
+        {'x0': 0.10, 'y0': 0.34, 'x1': 0.90, 'y1': 0.35, 'cls': 1},
+      ],
+    });
+    expect(ev, isNotNull);
+    expect(ev!.frame.courtLines.where((l) => l.cls == 0).length, 1);
+    expect(ev.frame.courtLines.where((l) => l.cls == 1).length, 1);
+
+    final calls = <String>[];
+    const visionChannel = MethodChannel('com.tennisbot/vision');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(visionChannel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'startArRecording') return true;
+      if (call.method == 'stopArRecording') {
+        return {'file': '123_tennisbot_ar.mp4', 'savedToPhotos': true};
+      }
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(visionChannel, null);
+    });
+
+    final bridge = IosVisionBridge();
+    final ctrl = BotController(transport: MockBotTransport(), visionBridge: bridge);
+    addTearDown(ctrl.dispose);
+
+    final startMsg = await ctrl.toggleArRecording();
+    expect(startMsg, isNull);
+    expect(ctrl.arRecording, isTrue);
+
+    final stopMsg = await ctrl.toggleArRecording();
+    expect(ctrl.arRecording, isFalse);
+    expect(stopMsg, contains('Photos'));
+    expect(calls, ['startArRecording', 'stopArRecording']);
+  });
 }
 
 class _EncMockTransport extends MockBotTransport {

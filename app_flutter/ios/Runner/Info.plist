@@ -33,7 +33,9 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>TennisBot connects over Bluetooth Low Energy to control motors and read battery/ball telemetry.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>TennisBot uses the 0.5x ultra-wide camera on-device to detect tennis balls, people, and the net.</string>
+	<string>TennisBot uses the 0.5x ultra-wide camera on-device to detect tennis balls, court lines, fences, people, and the net.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>TennisBot saves recorded AR court-test video clips to your Photos library when you tap Record AR.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>TennisBot reads phone tilt (IMU) to keep the court horizon and distance thresholds accurate.</string>
 	<key>UIApplicationSceneManifest</key>

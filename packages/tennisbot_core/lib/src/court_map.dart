@@ -86,6 +86,7 @@ class CourtMapSnapshot {
   final ({double xM, double yM})? basket;
   final List<({double xM, double yM})> livePeople;
   final List<MappedLine> liveCourtLines;
+  final List<MappedLine> mappedFences;
   final int gridCols;
   final int gridRows;
   final double cellSizeM;
@@ -106,6 +107,7 @@ class CourtMapSnapshot {
     required this.basket,
     required this.livePeople,
     required this.liveCourtLines,
+    this.mappedFences = const [],
     required this.gridCols,
     required this.gridRows,
     required this.cellSizeM,
@@ -142,6 +144,7 @@ class CourtMapTracker {
   static const double kMinY = -9.50;
   static const double kMaxSightRangeM = 8.50;
   static const int kMaxTrailPts = 220;
+  static const int kMaxMappedFences = 24;
 
   CourtStartPreset _preset;
   double _xM = 1.85;
@@ -162,6 +165,7 @@ class CourtMapTracker {
   ({double xM, double yM})? _basket;
   List<({double xM, double yM})> _livePeople = const [];
   List<MappedLine> _liveCourtLines = const [];
+  final List<MappedLine> _mappedFences = <MappedLine>[];
 
   CourtMapTracker({CourtStartPreset preset = CourtStartPreset.netBenchLeft})
       : _preset = preset {
@@ -190,6 +194,7 @@ class CourtMapTracker {
     _basket = null;
     _livePeople = const [];
     _liveCourtLines = const [];
+    _mappedFences.clear();
   }
 
   static double _wrapAngle(double a) {
@@ -579,17 +584,66 @@ class CourtMapTracker {
       if (r0 > 12.0 || r1 > 12.0) continue;
       final w0 = _toCourt(p0.lxM, p0.lyM);
       final w1 = _toCourt(p1.lxM, p1.lyM);
-      courtLines.add(MappedLine(
+      final mapped = MappedLine(
         x0: w0.xM,
         y0: w0.yM,
         x1: w1.xM,
         y1: w1.yM,
         cls: seg.cls,
-      ));
+      );
+      courtLines.add(mapped);
+      if (seg.cls == 1) {
+        _fuseFenceSegment(mapped);
+      }
     }
     _liveCourtLines = courtLines;
 
     return snapshot;
+  }
+
+  void _fuseFenceSegment(MappedLine seg) {
+    final segLen = math.sqrt(
+      (seg.x1 - seg.x0) * (seg.x1 - seg.x0) +
+          (seg.y1 - seg.y0) * (seg.y1 - seg.y0),
+    );
+    if (!segLen.isFinite || segLen < 0.35 || segLen > 14.0) return;
+    final mx = 0.5 * (seg.x0 + seg.x1);
+    final my = 0.5 * (seg.y0 + seg.y1);
+    final ux = (seg.x1 - seg.x0) / segLen;
+    final uy = (seg.y1 - seg.y0) / segLen;
+
+    for (int i = 0; i < _mappedFences.length; i++) {
+      final ex = _mappedFences[i];
+      final exLen = math.sqrt(
+        (ex.x1 - ex.x0) * (ex.x1 - ex.x0) +
+            (ex.y1 - ex.y0) * (ex.y1 - ex.y0),
+      );
+      if (exLen < 1e-4) continue;
+      final emx = 0.5 * (ex.x0 + ex.x1);
+      final emy = 0.5 * (ex.y0 + ex.y1);
+      final dist = math.sqrt((mx - emx) * (mx - emx) + (my - emy) * (my - emy));
+      final dot = ((ex.x1 - ex.x0) / exLen) * ux + ((ex.y1 - ex.y0) / exLen) * uy;
+      if (dist <= 0.85 && dot.abs() >= 0.92) {
+        // Align endpoints in the same direction before blending
+        final flip = dot < 0;
+        final sx0 = flip ? seg.x1 : seg.x0;
+        final sy0 = flip ? seg.y1 : seg.y0;
+        final sx1 = flip ? seg.x0 : seg.x1;
+        final sy1 = flip ? seg.y0 : seg.y1;
+        _mappedFences[i] = MappedLine(
+          x0: 0.70 * ex.x0 + 0.30 * sx0,
+          y0: 0.70 * ex.y0 + 0.30 * sy0,
+          x1: 0.70 * ex.x1 + 0.30 * sx1,
+          y1: 0.70 * ex.y1 + 0.30 * sy1,
+          cls: 1,
+        );
+        return;
+      }
+    }
+    if (_mappedFences.length >= kMaxMappedFences) {
+      _mappedFences.removeAt(0);
+    }
+    _mappedFences.add(seg);
   }
 
   void _markSeenFovWedge() {
@@ -668,6 +722,7 @@ class CourtMapTracker {
       basket: _basket,
       livePeople: List<({double xM, double yM})>.unmodifiable(_livePeople),
       liveCourtLines: List<MappedLine>.unmodifiable(_liveCourtLines),
+      mappedFences: List<MappedLine>.unmodifiable(_mappedFences),
       gridCols: kGridCols,
       gridRows: kGridRows,
       cellSizeM: kCellSizeM,
