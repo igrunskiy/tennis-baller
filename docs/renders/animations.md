@@ -4,11 +4,11 @@ Permanent GitHub-hosted animated GIFs (work natively on every phone and browser,
 
 ---
 
-## 1. Practice Basket Folding Legs — Folded Flat to 30" Standing Hopper (5 Seconds)
+## 1. Ballport-Style Practice Basket — 1-Second Handle-to-Leg Flip
 
-Front and rear upper aluminum legs swing horizontally along the basket's upper sides (zero overlap, 2 inches clear above the rear motors), and the rigid lower aluminum U-skids flip down on bright orange internal bungee cords and auto-snap straight home with zero clay-grit jamming.
+Two simple steel wire U-handles lock upright behind the camera (grab and lift without bending!) and flip `180°` down in 1 second into a rock-solid `30"` waist-height practice feeding stand.
 
-![Basket Legs Fold and Unfold Animation](images/basket_legs_fold_demo.gif)
+![Ballport Style Basket Handle and Leg Flip Animation](images/basket_legs_fold_demo.gif)
 
 ---
 

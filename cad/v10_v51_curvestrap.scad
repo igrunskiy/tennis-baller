@@ -247,90 +247,50 @@ function add3(a, b) = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 function scale3(v, s) = [v[0]*s, v[1]*s, v[2]*s];
 
 module basket_folding_legs(anim = 0.0) {
-  // Rev U: Exact 3-Stage Kinematic Paired Shock-Corded U-Legs (5 sec unfold, 0 wobble, 0 clay-grit jam, 0 motor clash!)
-  // - anim 0.00->0.35: Front (Z=206, -X) & Rear (Z=186, +X) 265 mm upper aluminum legs swing 90 deg down into 11 deg outward splay stops!
-  // - anim 0.35->0.75: Rigid lower aluminum U-skid (2x lower legs + bottom foot-skid bar) swings down 180 deg on bright orange 4 mm internal shock-cords!
-  // - anim 0.75->1.00: Internal bungee auto-snaps stepped metal ferrules 28 mm straight up into upper tubes (click-click! 764 mm / 30.1" rim height!)
-  t1 = clamp01(anim / 0.35);
-  t2 = clamp01((anim - 0.35) / 0.40);
-  t3 = clamp01((anim - 0.75) / 0.25);
+  // Rev V: Ultra-Simple Tourna Ballport-Style Dual U-Wire Handles/Legs (1-second flip! Zero bungees, zero knee joints, zero tools!)
+  // - anim = 0.0: Both Ø6 mm wire U-handles locked UP (Z=155..680) meeting at top as a waist-high carry handle (227 mm BEHIND forward camera!)
+  // - anim = 1.0: Both U-handles swing 180 deg DOWN & click into 14 deg splayed notches -> rock-solid 30" (760 mm) standing feeding basket!
+  // - Trunk stow: Squeeze spring-wire arms 10 mm to pop off side pivot pins in 2 sec (lays flat!).
+  t = clamp01(anim);
+  ang_f = -3.6 + 168.6 * t; // Front U-handle: leans -3.6 deg back at top (meets rear handle cleanly at X=-47!) -> swings to +165 deg (+15 deg forward splay!)
+  ang_r =  3.6 - 168.6 * t; // Rear U-handle: leans +3.6 deg forward at top (meets front handle cleanly at X=-47!) -> swings to -165 deg (-15 deg backward splay!)
+  L_leg = 560.0; // Pivot Z=155 -> down 541 mm + 220 rim = 761 mm (30.0" waist-height feeding rim!)
 
+  // 1. Left & Right Side Pivot + Up/Down Lock Plates (|Y|=148..156, Z=105..210 -> 29 mm above Z=76 motor shrouds, 14 mm inside deck!)
   for (sgn = [-1, 1]) {
-    // 1. Permanently riveted orange corner hinge blocks on 12x12 mm aluminum top rim (staggered 20 mm in Z -> 0 overlap when folded!)
-    pf0 = [  84, sgn * 154, 206];
-    pr0 = [-178, sgn * 154, 186];
+    color([0.18, 0.21, 0.25])
+      translate([-47, sgn * 151.5, 105]) rounded_box(116, 7.0, 105, 3);
+    // Orange UP/DOWN lock-notch collars on side plates
     color([0.92, 0.38, 0.12]) {
-      translate([pf0[0], pf0[1], pf0[2]]) cube([18, 13, 16], center = true);
-      translate([pr0[0], pr0[1], pr0[2]]) cube([18, 13, 16], center = true);
-      // Mid-side orange snap-clip retaining folded legs cleanly at 1.10 m/s
-      translate([-47, sgn * 154, 152]) cube([20, 12, 16], center = true);
-    }
-
-    // 2. Stage 1: Front & Rear 265 mm upper legs swing smoothly along exact spherical arc (L=265 mm) from horizontal -> 11 deg splayed down
-    df_fold = [-1.0, 0.0, 0.0];
-    df_open = unit3([ 55.0, sgn * 55.0, -254.0]);
-    df_cur  = unit3(lerp3(df_fold, df_open, t1));
-    pf_m    = add3(pf0, scale3(df_cur, 265.0));
-
-    dr_fold = [ 1.0, 0.0, 0.0];
-    dr_open = unit3([-55.0, sgn * 55.0, -254.0]);
-    dr_cur  = unit3(lerp3(dr_fold, dr_open, t1));
-    pr_m    = add3(pr0, scale3(dr_cur, 265.0));
-
-    color([0.76, 0.80, 0.84]) {
-      rod(pf0, pf_m, 6.2);
-      rod(pr0, pr_m, 6.2);
-    }
-    // Orange ferrule collar rings at lower ends of upper tubes
-    color([0.92, 0.38, 0.12]) {
-      translate(pf_m) sphere(r = 7.6, $fn = 16);
-      translate(pr_m) sphere(r = 7.6, $fn = 16);
-    }
-
-    // 3. Stage 2 & 3: Rigid Lower Aluminum U-Skid (2x 295 mm lower legs + bottom horizontal foot-skid bar + black rubber court feet)
-    // Folded rest pose tucked cleanly flat at Z=128..162, |Y|=156 (52 mm ABOVE Z=76 motor shrouds!)
-    gap = 34.0 * (1.0 - t3); // 34 mm visible shock-cord gap before Stage 3 bungee auto-snap!
-    pf_lo_open_top = add3(pf_m, scale3(df_open, gap));
-    pr_lo_open_top = add3(pr_m, scale3(dr_open, gap));
-    pf_lo_open_bot = add3(pf_lo_open_top, scale3(df_open, 295.0));
-    pr_lo_open_bot = add3(pr_lo_open_top, scale3(dr_open, 295.0));
-
-    // When t1 ramps 0->1, folded U-skid rides outward smoothly; as t2 ramps 0->1, it flips 180 deg down into alignment!
-    pf_lo_fold_top = [-155, sgn * (157 + 18 * t1), 156 - 20 * t1];
-    pr_lo_fold_top = [  65, sgn * (157 + 18 * t1), 156 - 20 * t1];
-    pf_lo_fold_bot = [-155, sgn * (157 + 18 * t1), 124 - 20 * t1];
-    pr_lo_fold_bot = [  65, sgn * (157 + 18 * t1), 124 - 20 * t1];
-
-    pf_lt = lerp3(pf_lo_fold_top, pf_lo_open_top, t2);
-    pr_lt = lerp3(pr_lo_fold_top, pr_lo_open_top, t2);
-    pf_lb = lerp3(pf_lo_fold_bot, pf_lo_open_bot, t2);
-    pr_lb = lerp3(pr_lo_fold_bot, pr_lo_open_bot, t2);
-
-    // Bright safety-orange 4 mm internal shock-cords visibly tethering upper leg tips to lower U-skid ferrules!
-    if (t3 < 0.98) {
-      color([1.0, 0.32, 0.05]) {
-        rod(pf_m, pf_lt, 2.4);
-        rod(pr_m, pr_lt, 2.4);
-      }
-      // Stepped silver plug-in metal ferrules protruding 16 mm from top of lower U-skid
-      color([0.60, 0.64, 0.68]) {
-        rod(pf_lt, lerp3(pf_lt, pf_m, 0.45), 4.2);
-        rod(pr_lt, lerp3(pr_lt, pr_m, 0.45), 4.2);
-      }
-    }
-
-    // Rigid Lower Aluminum U-Skid (left/right closed trapezoid — ZERO front-to-back wobble!)
-    color([0.76, 0.80, 0.84]) {
-      rod(pf_lt, pf_lb, 5.8);
-      rod(pr_lt, pr_lb, 5.8);
-      rod(pf_lb, pr_lb, 5.8); // Permanent rigid bottom aluminum foot-skid bar!
-    }
-    // Non-slip black rubber court feet on the foot-skid corners
-    color([0.14, 0.16, 0.19]) {
-      translate(pf_lb) sphere(r = 10.0, $fn = 16);
-      translate(pr_lb) sphere(r = 10.0, $fn = 16);
+      translate([-12, sgn * 155, 155]) rotate([90, 0, 0]) cylinder(h = 10, r = 7.5, center = true, $fn = 16);
+      translate([-82, sgn * 155, 155]) rotate([90, 0, 0]) cylinder(h = 10, r = 7.5, center = true, $fn = 16);
     }
   }
+
+  // 2. Front U-Wire Handle/Leg (pivots at X=-12, Z=155)
+  translate([-12, 0, 155])
+    rotate([0, ang_f, 0]) {
+      color([0.16, 0.18, 0.22]) {
+        for (sgn = [-1, 1])
+          rod([0, sgn * 157, 0], [0, sgn * 157, L_leg], 3.5);
+        rod([0, -157, L_leg], [0, 157, L_leg], 3.8);
+      }
+      // Bright safety-orange grip sleeve on center of crossbar (doubles as non-slip court pad when flipped down!)
+      color([0.92, 0.38, 0.12])
+        cyl_y(0, -65, 65, L_leg, 6.2);
+    }
+
+  // 3. Rear U-Wire Handle/Leg (pivots at X=-82, Z=155)
+  translate([-82, 0, 155])
+    rotate([0, ang_r, 0]) {
+      color([0.16, 0.18, 0.22]) {
+        for (sgn = [-1, 1])
+          rod([0, sgn * 161, 0], [0, sgn * 161, L_leg], 3.5);
+        rod([0, -161, L_leg], [0, 161, L_leg], 3.8);
+      }
+      color([0.92, 0.38, 0.12])
+        cyl_y(0, -65, 65, L_leg, 6.2);
+    }
 }
 
 // 6. Hard-Court Cheeks + Outboard Stub Pivot Pins (100% OPEN CHUTE!) + Direct-Drive Swingarms + Hood + Brow
@@ -1297,7 +1257,7 @@ if (PART == "folded_assembly") {
   // Rev U: Standalone 30-Ball Practice Feeding Hopper Mode (LEG_ANIM=0.0 folded -> 1.0 standing 30.1" waist height!)
   color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([950, 950, 2], center = true);
   // Smoothly lift basket vertically as legs unfold below it (so feet stay right on the court floor at Z=0!)
-  lift_z = 20 + 515 * clamp01((LEG_ANIM - 0.15) / 0.85);
+  lift_z = 20 + 370 * clamp01((LEG_ANIM - 0.15) / 0.85);
   translate([47, 0, lift_z]) {
     basket_and_baffle(solid_walls = true, fold_bail = true);
     color([0.74, 0.78, 0.82]) {
