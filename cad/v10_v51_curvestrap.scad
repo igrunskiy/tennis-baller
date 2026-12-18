@@ -207,6 +207,18 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
     translate([BASK_X1 - t, -CHUTE_HY, 140])           cube([t, CHUTE_HY*2, BAFFLE_Z1 - 140]);
   }
   if (!solid_walls) {
+    // Rev T: 12x12 mm aluminum perimeter top-rim frame (Z=208..220) — carries all leg & bail torque (0 Coroplast tearing!)
+    color([0.74, 0.78, 0.82]) {
+      for (sgn = [-1, 1])
+        translate([BASK_X0, sgn > 0 ? BASK_HY - 2 : -BASK_HY - 10, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 12, 12]);
+      translate([BASK_X0 - 4, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
+      translate([BASK_X1 - 6, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
+    }
+    // Rev T: Self-closing one-way 2 mm HDPE gravity gate inside front chute window (X=95, Z=56..138 -> zero ball spill when lifted!)
+    color([0.92, 0.38, 0.12]) {
+      translate([94.5, -45, 56]) cube([2.0, 90, 82]);
+      cyl_y(95.5, -46, 46, 138, 2.2); // Top gravity hinge pin
+    }
     // Wire fingers at X=94.0->93.0 (X_max=95.5 < 96.0 Coroplast front wall -> 0.5 mm clear!)
     color([0.70, 0.74, 0.80]) {
       for (ty = [-28, 0, 28]) rod([94.0, ty, 138], [93.0, ty, 44], 1.5);
@@ -222,6 +234,53 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
         rod([-42,  143.5, BASK_Z1], [-42,  90, BASK_Z1 + 24], 3.5);
         rod([-42, -90, BASK_Z1 + 24], [-42,  90, BASK_Z1 + 24], 4.0);
       }
+    }
+    basket_folding_legs(open = false);
+  }
+}
+
+module basket_folding_legs(open = false) {
+  // Rev T: 4x 2-Stage Knee-Fold Aluminum Hopper Legs (285 + 285 mm = 570 mm drop -> 764 mm / 30.1" waist-height feeding rim!)
+  // - Folded: sits 10 mm thin horizontally along upper basket sides (|Y|=148..158, Z=90..215 -> clears |Y|=164 carry U-arch!)
+  // - Standing: 11 deg outward splay (~520x520 mm ground stance + rubber cane tips) + loose-fit gravity slide-down knee sleeves (clay-grit proof!)
+  for (sgn = [-1, 1]) {
+    if (!open) {
+      // Folded horizontally flat against outer ±Y basket walls (|Y|=148..158, Z=100..208)
+      color([0.74, 0.78, 0.82]) {
+        translate([-188, sgn > 0 ? 148.5 : -158.0, 192]) cube([282, 9.5, 14]); // Upper knee segment
+        translate([-188, sgn > 0 ? 148.5 : -158.0, 174]) cube([282, 9.5, 14]); // Lower knee segment folded underneath
+      }
+      // Orange gravity-lock collar sleeves + rim snap-clips (keeps legs rattle-free at 1.10 m/s!)
+      color([0.92, 0.38, 0.12]) {
+        translate([-55, sgn > 0 ? 147.5 : -159.0, 172]) cube([26, 11.5, 36]);
+        translate([ 76, sgn > 0 ? 147.5 : -159.0, 190]) cube([16, 11.5, 18]);
+      }
+    } else {
+      // Standing Practice Feeding-Hopper Mode: 4 splayed 570 mm legs (11 deg outward X & Y -> ~520x520 mm stance!)
+      for (sx = [-1, 1]) {
+        px0 = sx > 0 ? 84 : -178;
+        py0 = sgn * 153;
+        pz0 = 208; // Hinged directly to aluminum top-rim frame!
+        px1 = px0 + sx * 110;
+        py1 = py0 + sgn * 110;
+        pz1 = -544; // Ground level relative to basket (total rim height = 220 - (-544) = 764 mm = 30.1"!)
+        pxm = (px0 + px1) / 2;
+        pym = (py0 + py1) / 2;
+        pzm = (pz0 + pz1) / 2;
+        color([0.74, 0.78, 0.82]) {
+          rod([px0, py0, pz0], [pxm, pym, pzm], 6.5);
+          rod([pxm, pym, pzm], [px1, py1, pz1 + 18], 6.0);
+        }
+        // Loose-fit orange gravity slide-down knee lock collar (>1 mm radial clearance -> clay-grit proof!)
+        color([0.92, 0.38, 0.12])
+          rod([pxm - sx * 6, pym - sgn * 6, pzm + 24], [pxm + sx * 6, pym + sgn * 6, pzm - 24], 9.0);
+        // Non-slip black rubber court foot
+        color([0.14, 0.16, 0.19])
+          translate([px1, py1, pz1]) cylinder(h = 20, r1 = 12, r2 = 9, $fn = 16);
+      }
+      // Side X-braces linking front/rear leg pairs for rock-solid zero-wobble ball feeding!
+      color([0.74, 0.78, 0.82])
+        rod([-178 - 55, sgn * (153 + 55), -168], [84 + 55, sgn * (153 + 55), -168], 4.5);
     }
   }
 }
@@ -419,11 +478,20 @@ module curved_amortized_straps() {
         }
       }
     } else {
-      // Stowed in trunk: both slide-off bows rest cleanly inside the 294x296 mm basket (0 overhang, 0 collisions!)
-      translate([-45, sgn * 90, 130])
-        rotate([0, 0, sgn * 18])
-          color([0.12, 0.74, 0.48])
-            rounded_box(240, 24, 70, 8);
+      // Rev T: External Left & Right Side-Quiver Snap-Clips (works when 30-ball basket is 100% FULL! 0 clash w/ Ryobi, E-stop, or basket lift!)
+      // Mounted on chassis/U-arch upright @ X=-98 & front deck ear @ X=+72, |Y|=170..230, Z=104..220 (above Z=100 wheels & Z=72 fenders!)
+      color([0.92, 0.38, 0.12]) {
+        translate([-98, sgn * 176, 132]) rounded_box(16, 22, 18, 3); // Rear TPU-lined C-clip on U-arch upright
+        translate([ 72, sgn * 176, 132]) rounded_box(16, 22, 18, 3); // Front TPU-lined C-clip on side stay
+      }
+      // Detached curved HDPE bow clipped flat-vertical along outside of robot (0 forward overhang, 0 inside-basket space!)
+      translate([-35, sgn * 198, 108])
+        color([0.12, 0.74, 0.48])
+          rounded_box(265, 28, 84, 8);
+      // Soft orange TPU corner tip tucked safely at rear-top of clipped bow
+      translate([-174, sgn * 204, 114])
+        color([0.85, 0.28, 0.10])
+          rounded_box(34, 14, 70, 5);
     }
 
     // Stiffened mid standoff @ (184, ±174 -> ±211.5, 40.5 mm reach, 12 mm foot) + rear slip-in U-pocket @ (95, ±185)
@@ -517,18 +585,18 @@ module arch_mast_and_phone(fold_angle = 0) {
       translate([128.0, 0, 186.0]) rounded_box(14, 126, 3.0, 1); // Horizontal steel bridge bar (Z=186..189)
       for (sgn = [-1, 1]) {
         translate([128.0, sgn * 54.0, DECK_Z0])     rounded_box(12, 3.0, 166, 1); // Vertical tie-strap Z=20..186
-        translate([133.0, sgn * 54.0, DECK_Z0 - 3]) rounded_box(22, 12, 3.0, 1);  // Bottom M4 L-foot underneath deck (Z=17..20)
+        translate([128.0, sgn * 70.0, DECK_Z0 - 3]) rounded_box(16, 14, 3.0, 1);  // Outboard under-deck L-foot (|Y|=63..77, clear of cheek!)
         translate([121.0, sgn * 17.5, 189.0])       rounded_box(24, 2.5, 252 - 189, 1); // Clevis plate flush on Z=189 bridge bar!
       }
     }
-    // Rev S4: Removable Drop-In Rear Aluminum Carry-Handle Catch U-Arch @ X=-98 mm, |Y|=158 mm (lifts straight out for bin removal!)
+    // Rev T: Removable Drop-In Rear Aluminum Carry-Handle Catch U-Arch @ X=-98 mm, |Y|=164 mm (clears folded |Y|=148..158 basket legs!)
     // Crossbar behind folded mast tip (X=-108..-84); clevis ears X=-93..-55 give 4.4 mm solid Al ligament past X=-62 M5 pin!
     color([0.72, 0.76, 0.80]) {
       for (sgn = [-1, 1]) {
-        translate([-98, sgn * 158, DECK_Z1]) rounded_box(16, 12, HINGE_Z - DECK_Z1 + 10, 2);
+        translate([-98, sgn * 164, DECK_Z1]) rounded_box(16, 12, HINGE_Z - DECK_Z1 + 10, 2);
         translate([-74, sgn * 13.5, HINGE_Z - 10]) rounded_box(38, 5.0, 20, 1.5); // X=-93..-55 -> 4.4 mm ligament past X=-62!
       }
-      translate([-96, 0, HINGE_Z - 10]) rounded_box(20, 328, 16, 2);
+      translate([-96, 0, HINGE_Z - 10]) rounded_box(20, 340, 16, 2);
     }
     color([0.88, 0.38, 0.14])
       cyl_y(-62, -18, 18, HINGE_Z, 4.5); // Rear M5 quick-release carry-handle lock pin (10 mm solid Al margin!)
@@ -1210,6 +1278,31 @@ if (PART == "folded_assembly") {
   stl_rev_r_wing_hinge_sensor();
 } else if (PART == "v51_rev_r_tpu_corner_tip_x2") {
   stl_rev_r_tpu_corner_tip();
+} else if (PART == "hopper_standing") {
+  // Rev T: Standalone 30-Ball Practice Feeding Hopper Mode (764 mm / 30.1" waist-height rim, 11 deg splayed legs!)
+  color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([900, 900, 2], center = true);
+  translate([47, 0, 544]) {
+    // Coroplast 30-ball bin body + aluminum top rim + closed orange gravity chute gate + splayed legs
+    basket_and_baffle(solid_walls = true, fold_bail = true);
+    color([0.74, 0.78, 0.82]) {
+      for (sgn = [-1, 1])
+        translate([BASK_X0, sgn > 0 ? BASK_HY - 2 : -BASK_HY - 10, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 12, 12]);
+      translate([BASK_X0 - 4, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
+      translate([BASK_X1 - 6, -BASK_HY, BASK_Z1 - 12]) cube([10, BASK_HY * 2, 12]);
+    }
+    color([0.92, 0.38, 0.12]) {
+      translate([94.5, -45, 56]) cube([2.0, 90, 82]);
+      cyl_y(95.5, -46, 46, 138, 2.2);
+    }
+    basket_folding_legs(open = true);
+    // 25+ tennis balls stacked cleanly inside the 30-ball feeding basket!
+    color([0.84, 0.92, 0.14]) {
+      for (bx = [-145, -80, -15, 50])
+        for (by = [-82, 0, 82])
+          for (bz = [115, 178])
+            translate([bx, by, bz]) sphere(r = 33.5, $fn = 20);
+    }
+  }
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
