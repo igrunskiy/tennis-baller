@@ -626,17 +626,34 @@ int main() {
     assert(buf[12] == 20 && buf[13] == kWingAngleFaultSentinel);
   }
 
-  // Suite 18: Rev Q 200 ms drive PWM slew ramp + instant E-stop cut
+  // Suite 18: Rev Q 200 ms accel / 50 ms fast-brake drive slew + 20 Hz BLE + LiFePO4 mid-session restart
   {
+    assert(kTelemPeriodMs == 50);
+
+    // Mid-session 4S LiFePO4 restart at 20% SoC (12.5 V < 12.75 V) MUST keep 10.8 V / 11.4 V LVC!
+    SafetyController sc_lfp_low(false, kV9BasketCapacity);
+    sc_lfp_low.configure_battery_pack(12500, true);
+    assert(!sc_lfp_low.is_18v_pack());
+    assert(sc_lfp_low.is_lifepo4_pack());
+    assert(sc_lfp_low.batt_cutoff_mv() == 10800 && sc_lfp_low.batt_recover_mv() == 11400);
+    // 18V pack still overrides prefer_lifepo4_12v
+    sc_lfp_low.configure_battery_pack(19600, true);
+    assert(sc_lfp_low.is_18v_pack());
+    assert(sc_lfp_low.batt_cutoff_mv() == 15500);
+
     DriveSlewLimiter slew;
     int8_t l = 0, r = 0;
-    // 100 ms step from 0 -> 100% caps at +50% (0.5 %/ms)
+    // 100 ms accel step from 0 -> 100% caps at +50% (0.5 %/ms)
     slew.step(100, -100, 100, false, l, r);
     assert(l == 50 && r == -50);
     // Another 100 ms reaches full +/-100%
     slew.step(100, -100, 100, false, l, r);
     assert(l == 100 && r == -100);
+    // Fast brake toward 0% completes in 50 ms (no stacked 200 ms lag!)
+    slew.step(0, 0, 50, false, l, r);
+    assert(l == 0 && r == 0);
     // Emergency stop cuts to 0% immediately (0 ms delay)
+    slew.step(100, -100, 100, false, l, r);
     slew.step(100, -100, 10, true, l, r);
     assert(l == 0 && r == 0);
   }

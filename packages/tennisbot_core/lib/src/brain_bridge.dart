@@ -184,7 +184,7 @@ class VisionToBrainAdapter {
         balls.add(BrainBallObs(
           pt.lxM,
           pt.lyM,
-          isFar: d.fromFarStrip ? 1 : 0,
+          isFar: d.fromFarStrip ? 2 : 0,
         ));
       }
 

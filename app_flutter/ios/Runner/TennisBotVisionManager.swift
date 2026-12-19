@@ -890,7 +890,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let invW = 1.0 / Double(gridW)
     let invH = 1.0 / Double(gridH)
 
-    outerLoop: for gy in startGy..<endGy {
+    // Scan bottom-to-top (nearest painted court lines first) so distant bleachers/fences
+    // near the horizon can never exhaust the 800-point budget before crisp nearby lines.
+    outerLoop: for gy in stride(from: endGy - 1, through: startGy, by: -1) {
       let py = min(yHeight - 1, gy * stepY)
       let pyUp = max(0, (gy - 4) * stepY)
       let pyDn = min(yHeight - 1, (gy + 4) * stepY)
@@ -1150,9 +1152,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           let avgTexBelow = texBelow / 6
 
           // Fence/windscreen/wall base: persistent divergence for >=4 of 6 rows above AND
-          // either chain-link/pole texture above, dark windscreen drop, or crisp wall curb.
+          // either chain-link/pole texture above, dark windscreen drop (with chroma/texture
+          // shift so smooth tree/building shadows on court paint do not hallucinate fences),
+          // or crisp wall curb.
           let isTexturedFence = (avgTexAbove >= 10 && avgTexAbove >= avgTexBelow + 4)
-          let isDarkWindscreen = (yBelow - yAbove >= 34 && yAbove <= 95)
+          let isDarkWindscreen = (yBelow - yAbove >= 34 && yAbove <= 95 && (chromaDiff >= 10 || avgTexAbove >= 5))
           let isSolidWallCurb = (lumaDiff >= 34 && avgTexAbove >= 5 && edgeStep >= 20)
 
           if persistDiff >= 4 && (isTexturedFence || isDarkWindscreen || isSolidWallCurb) {

@@ -140,9 +140,21 @@ class BotController extends ChangeNotifier {
   bool _arRecording = false;
   bool _spokeNeedOperatorPose = false;
   ({double xM, double yM, double thetaRad})? _operatorDraftPose;
+  double? _lastVisionGyroYawRad;
+  double _pendingGyroDthRad = 0.0;
+  bool _hasPendingGyroDth = false;
   final List<String> _sunSoakSamples = <String>[];
   int _lastSunSoakSampleMs = 0;
   bool _sunSoakActive = false;
+
+  static double _wrapAngleRad(double rad) {
+    if (!rad.isFinite) return 0.0;
+    const twoPi = 2.0 * 3.1415926535897932;
+    var a = rad.remainder(twoPi);
+    if (a > 3.1415926535897932) a -= twoPi;
+    if (a < -3.1415926535897932) a += twoPi;
+    return a;
+  }
 
   BotController({
     BotTransport? transport,
@@ -188,7 +200,11 @@ class BotController extends ChangeNotifier {
       final dtS = _latestTelemMs != null ? (now - _latestTelemMs!) / 1000.0 : null;
       _latestTelem = t;
       _latestTelemMs = now;
-      final delta = this.odometry.integrateTelem(t, dtS: dtS);
+      final double? gyroDth = _hasPendingGyroDth ? _pendingGyroDthRad : null;
+      _pendingGyroDthRad = 0.0;
+      _hasPendingGyroDth = false;
+      final delta =
+          this.odometry.integrateTelem(t, dtS: dtS, gyroDthRad: gyroDth);
       this.brainAdapter.accumulateOdometry(delta);
       notifyListeners();
     });
@@ -203,6 +219,14 @@ class BotController extends ChangeNotifier {
         _liveVfovDeg = ev.vfovDeg;
         _liveInferMs = ev.inferMs;
         _liveFps = ev.fps;
+        final yaw = ev.frame.yawRad;
+        if (yaw != null && yaw.isFinite) {
+          if (_lastVisionGyroYawRad != null) {
+            _pendingGyroDthRad += _wrapAngleRad(yaw - _lastVisionGyroYawRad!);
+            _hasPendingGyroDth = true;
+          }
+          _lastVisionGyroYawRad = yaw;
+        }
         if (_sunSoakActive &&
             (ev.frame.timestampMs - _lastSunSoakSampleMs) >= 60000) {
           _lastSunSoakSampleMs = ev.frame.timestampMs;
@@ -484,6 +508,7 @@ class BotController extends ChangeNotifier {
       latestVision: _latestVision,
       thermalCritical: _thermalCritical,
       currentPose: odometry.hasEncoderLock ? odometry.pose : null,
+      nativeBrainActive: nativeBrain != null,
       manualLeftPct: _manualLeft,
       manualRightPct: _manualRight,
       manualIntakePct: _manualIntake,

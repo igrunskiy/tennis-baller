@@ -14,7 +14,7 @@ constexpr const char* kTelemUuid = "4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01";
 constexpr const char* kProtoVerUuid = "4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01";
 
 constexpr uint32_t kWatchdogMs = 250;
-constexpr uint16_t kTelemPeriodMs = 250;
+constexpr uint16_t kTelemPeriodMs = 50;
 constexpr uint16_t kConnIntervalMinUnits = 6; // 7.5 ms
 constexpr uint16_t kConnIntervalMaxUnits = 12; // 15.0 ms
 

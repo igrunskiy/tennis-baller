@@ -410,7 +410,8 @@ class RevRWingFlexTracker {
 /// Passes instant 0% immediately when emergency_stop is true.
 class DriveSlewLimiter {
  public:
-  static constexpr float kFullScaleRampMs = 200.0f;  // 0 -> 100% in 200 ms (0.5 %/ms)
+  static constexpr float kFullScaleRampMs = 200.0f;       // 0 -> 100% accel in 200 ms (0.5 %/ms)
+  static constexpr float kFullScaleBrakeRampMs = 50.0f;   // Fast decel toward 0% (avoids triple-slew lag)
 
   void step(int8_t target_l, int8_t target_r, uint32_t dt_ms, bool emergency_stop,
             int8_t& out_l, int8_t& out_r) {
@@ -421,9 +422,9 @@ class DriveSlewLimiter {
       out_r = 0;
       return;
     }
-    const float max_delta = (dt_ms > 0 ? static_cast<float>(dt_ms) : 10.0f) * (100.0f / kFullScaleRampMs);
-    cur_l_ = ramp(cur_l_, static_cast<float>(target_l), max_delta);
-    cur_r_ = ramp(cur_r_, static_cast<float>(target_r), max_delta);
+    const float dt = (dt_ms > 0 ? static_cast<float>(dt_ms) : 10.0f);
+    cur_l_ = ramp_channel(cur_l_, static_cast<float>(target_l), dt);
+    cur_r_ = ramp_channel(cur_r_, static_cast<float>(target_r), dt);
     out_l = static_cast<int8_t>(std::lround(cur_l_));
     out_r = static_cast<int8_t>(std::lround(cur_r_));
   }
@@ -434,7 +435,12 @@ class DriveSlewLimiter {
   }
 
  private:
-  static float ramp(float cur, float tgt, float step) {
+  static float ramp_channel(float cur, float tgt, float dt_ms) {
+    // Same-sign deceleration toward 0 uses fast brake ramp; accel or sign reversal uses 200 ms inrush ramp.
+    const bool braking_to_zero =
+        (cur * tgt >= 0.0f) && (std::fabs(tgt) < std::fabs(cur));
+    const float ramp_ms = braking_to_zero ? kFullScaleBrakeRampMs : kFullScaleRampMs;
+    const float step = dt_ms * (100.0f / ramp_ms);
     const float d = tgt - cur;
     if (d > step) return cur + step;
     if (d < -step) return cur - step;

@@ -202,6 +202,10 @@ class FsmTickInput {
   final bool thermalCritical;
   final OdometryPose? currentPose;
 
+  /// True when the native C++17 V60Brain owns scan/chase drive (single-side wing
+  /// skims are handled smoothly by V60Brain instead of bouncing into avoidObstacle).
+  final bool nativeBrainActive;
+
   /// Manual drive targets (only used when state == BotState.manual).
   final int manualLeftPct;
   final int manualRightPct;
@@ -215,6 +219,7 @@ class FsmTickInput {
     this.latestVision,
     this.thermalCritical = false,
     this.currentPose,
+    this.nativeBrainActive = false,
     this.manualLeftPct = 0,
     this.manualRightPct = 0,
     this.manualIntakePct = 0,
@@ -651,7 +656,12 @@ class BallChaseFsm {
         closestNetM != null && closestNetM <= config.netAvoidDistM;
     final netEmergencyClose =
         closestNetM != null && closestNetM <= config.netStealthMinDistM;
-    final armHit = telem?.anyArmHit ?? false;
+    final leftHitRaw = telem?.leftArmHit ?? false;
+    final rightHitRaw = telem?.rightArmHit ?? false;
+    final bothHitRaw = leftHitRaw && rightHitRaw;
+    // When native V60Brain drives scan/chase, a single-side wing bumper skim is normal
+    // wall-hugging handled smoothly inside V60Brain; only dual-arm head-on triggers avoidObstacle.
+    final armHit = input.nativeBrainActive ? bothHitRaw : (leftHitRaw || rightHitRaw);
 
     // Can we safely run Net-Stealth for a valid ball on OUR side of the net?
     // (Behind/inside-net balls are already rejected by isBallBeyondOrInsideNet.)
@@ -669,9 +679,9 @@ class BallChaseFsm {
       _netDrawStartedMs = null;
       _enterState(BotState.netStealth, nowMs);
     } else if (armHit && _state != BotState.avoidObstacle) {
-      final leftHit = telem?.leftArmHit ?? false;
-      final rightHit = telem?.rightArmHit ?? false;
-      final bothHit = leftHit && rightHit;
+      final leftHit = leftHitRaw;
+      final rightHit = rightHitRaw;
+      final bothHit = bothHitRaw;
       final singleArmHit = leftHit != rightHit;
       _avoidDirSign = leftHit ? 1 : -1;
       _avoidTurnRetries = 0;

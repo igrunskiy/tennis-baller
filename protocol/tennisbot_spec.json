@@ -13,7 +13,7 @@
     "telem_uuid": "4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01",
     "proto_ver_uuid": "4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01",
     "cmd_hz": 15,
-    "telem_hz": 4,
+    "telem_hz": 20,
     "preferred_conn_interval_ms": [7.5, 15.0],
     "esp32_watchdog_ms": 250,
     "telem_stale_ms": 1000,

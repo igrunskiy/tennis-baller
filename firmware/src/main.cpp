@@ -453,7 +453,11 @@ void setup() {
   }
 
   // Boot-time 18V / 4S 12.8V LiFePO4 / 3S LiPo pack auto-detection (82k/10k divider: >15.2V=18V, >12.75V=LiFePO4 10.8/11.4V, else 3S 9.9/10.5V)
-  g_safety.configure_battery_pack(read_vbat_mv());
+#ifdef TENNISBOT_BATT_3S_LIPO
+  g_safety.configure_battery_pack(read_vbat_mv(), false);
+#else
+  g_safety.configure_battery_pack(read_vbat_mv(), true);
+#endif
 
   init_ld2410c_radar();
   init_wheel_encoders_pcnt();

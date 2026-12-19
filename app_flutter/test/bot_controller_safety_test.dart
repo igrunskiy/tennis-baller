@@ -214,10 +214,17 @@ void main() {
     ctrl.startAuto();
     ctrl.tickNow(visionOverride: ballFrame(1, now));
 
-    // 1. Hard left bumper hit -> enters avoidObstacle -> 1-tick zero (NOT clobbered by nativeBrain!)
+    // 1a. Single-side bumper skim stays in chase so V60Brain can smoothly hug the fence!
     transport.emitTelem(okTelem(2, switchMask: BleSpec.swLeftArm));
     await Future<void>.delayed(Duration.zero);
     ctrl.tickNow(visionOverride: ballFrame(2, now + 67));
+    expect(ctrl.fsm.state, BotState.chase);
+
+    // 1b. Hard dual-arm head-on bumper hit -> enters avoidObstacle -> 1-tick zero (NOT clobbered by nativeBrain!)
+    transport.emitTelem(
+        okTelem(3, switchMask: BleSpec.swLeftArm | BleSpec.swRightArm));
+    await Future<void>.delayed(Duration.zero);
+    ctrl.tickNow(visionOverride: ballFrame(3, now + 134));
     expect(ctrl.fsm.state, BotState.avoidObstacle);
     expect(transport.sent.last.leftPct, 0);
     expect(transport.sent.last.rightPct, 0);

@@ -1947,6 +1947,59 @@ void main() {
     }
   });
 
+  test('nativeBrainActive allows single-arm wall-hug skims while still enforcing dual-arm head-on escape', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    final fsm = BallChaseFsm(pose: pose);
+    fsm.startAutonomous(900);
+
+    // Single left-arm graze with nativeBrainActive=true -> stays in scan (no hijack!)
+    final outSingle = fsm.tick(FsmTickInput(
+      nowMs: 1000,
+      bleConnected: true,
+      nativeBrainActive: true,
+      latestTelemMs: 1000,
+      latestTelem: const TelemPacket(
+        vbatMv: 13200,
+        switchMask: BleSpec.swLeftArm,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: 1,
+      ),
+      latestVision: const VisionFrame(
+        seq: 1,
+        timestampMs: 1000,
+        imu: imu,
+        detections: [],
+      ),
+    ));
+    expect(outSingle.state == BotState.scan,
+        'single-arm wall skim with nativeBrainActive=true stays in scan (got ${outSingle.state})');
+
+    // Dual-arm head-on contact -> MUST still enter avoidObstacle!
+    final outDual = fsm.tick(FsmTickInput(
+      nowMs: 1067,
+      bleConnected: true,
+      nativeBrainActive: true,
+      latestTelemMs: 1067,
+      latestTelem: const TelemPacket(
+        vbatMv: 13200,
+        switchMask: BleSpec.swLeftArm | BleSpec.swRightArm,
+        ballCount: 0,
+        statusFlags: 0,
+        seq: 2,
+      ),
+      latestVision: const VisionFrame(
+        seq: 2,
+        timestampMs: 1067,
+        imu: imu,
+        detections: [],
+      ),
+    ));
+    expect(outDual.state == BotState.avoidObstacle,
+        'dual-arm head-on contact MUST still trigger avoidObstacle (got ${outDual.state})');
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }
