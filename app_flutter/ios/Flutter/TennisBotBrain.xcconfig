@@ -1,6 +1,8 @@
 // Links the frozen V7.3b C++17 TennisBot brain (`core/build_ios`) directly into Runner
 // with -force_load so Dart FFI (`DynamicLibrary.process()`) always resolves `tb_*` symbols.
 // Run `bash core/build_ios_xcframework.sh` before building on macOS.
-STRIP_STYLE = debugging
+DEAD_CODE_STRIPPING = NO
+STRIP_INSTALLED_PRODUCT = NO
+STRIP_STYLE = non-global
 OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) -force_load "$(SRCROOT)/../../core/build_ios/iphoneos/libtennisbot.a" -lc++
 OTHER_LDFLAGS[sdk=iphonesimulator*] = $(inherited) -force_load "$(SRCROOT)/../../core/build_ios/iphonesimulator/libtennisbot.a" -lc++
