@@ -119,9 +119,9 @@ module honeycomb_2d(bbox, af, web, s = 1.5) {
 
 module deck_outline_2d() {
   polygon(points = [
-    [-335,  172], [-327,  180], [ 178,  180], [ 196,  154],
+    [-260,  172], [-252,  180], [ 178,  180], [ 196,  154],
     [ 196,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 196, -64],
-    [ 196, -154], [ 178, -180], [-327, -180], [-335, -172]
+    [ 196, -154], [ 178, -180], [-252, -180], [-260, -172]
   ]);
 }
 module deck_wheel_well_2d(sgn) {
@@ -133,17 +133,18 @@ module deck_honeycomb_region_2d() {
     offset(delta = -10) deck_outline_2d();                       // 10 mm solid outer rim
     translate([80, -250]) square([200, 500]);                     // front: chute, casters, tower, intake mounts
     for (sgn = [-1, 1]) {
-      translate([-400, sgn > 0 ? 106 : -130]) square([600, 24]);  // 24 mm solid beams under the Ballport rim/stops/latches
+      translate([-300, sgn > 0 ? 106 : -130]) square([500, 24]);  // 24 mm solid beams under the Ballport rim/stops
       offset(delta = 7) deck_wheel_well_2d(sgn);                  // solid ring round each wheel well
       translate([-150, sgn * 134]) square([66, 40], center = true); // hub-axle clamp pads
     }
-    translate([-296, 92]) square([68, 133], center = true);       // electronics box footprint + bolts
+    translate([-15,  149.5]) square([133, 66], center = true);    // +Y side electronics box pad
+    translate([ -5, -149.5]) square([158, 70], center = true);    // -Y side battery pad
   }
 }
 module deck_honeycomb_cells_2d() {
-  honeycomb_2d([-335, -180, 80, 180], DECK_HEX_AF, DECK_HEX_WEB, 3) deck_honeycomb_region_2d();
+  honeycomb_2d([-260, -180, 80, 180], DECK_HEX_AF, DECK_HEX_WEB, 3) deck_honeycomb_region_2d();
 }
-DECK_HEX_AF  = 22;   // Rev Z9 deck cells (Dibond, CNC-routed)
+DECK_HEX_AF  = 22;   // Rev Z10 deck cells (Dibond, CNC-routed)
 DECK_HEX_WEB = 6;
 
 // Rev Z9: Elevator plate honeycomb (plate-local 2D coords: x=0..96, y=0..284 -> world X=x+90, Z=y+136)
@@ -269,19 +270,21 @@ module front_casters() {
   }
 }
 
-// 4. Rev Z8 Slim Transverse Power Strip (X=-331..-266, 7 mm behind the Ballport rear handle wire @ X=-259 -> straight-up lift, zero overlap!)
+// 4. Rev Z10 Side Power Bays (between rear wheel wells X=-84 & front caster domes X=104 -> chopped 75 mm off the rear tail!)
 module rear_power_bay() {
-  // Real 150x65x94 mm 12.8V 6Ah 4S LiFePO4 battery (~800 g) stood crosswise on -Y (65 mm deep in X)
-  color([0.16, 0.19, 0.23]) translate([-298.5, -82, DECK_Z1]) rounded_box(65, 150, 94, 5);
-  color([0.92, 0.38, 0.12]) translate([-298.5, -82, DECK_Z1 + 94]) rounded_box(22, 70, 4, 1);
+  // -Y right side: 150x65x94 mm 12.8V 6Ah 4S LiFePO4 battery (~800 g) lengthwise at X=-80..+70, Y=-179.5..-114.5 (flush INSIDE |Y|=180 deck edge!)
+  color([0.16, 0.19, 0.23]) translate([-5, -147.0, DECK_Z1]) rounded_box(150, 65, 94, 5);
+  color([0.92, 0.38, 0.12]) translate([-5, -147.0, DECK_Z1 + 94]) rounded_box(70, 22, 4, 1);
+  // Thin 2 mm TPU protective rub bumper on outer battery face (Y=-180.5 -> takes wall/fence rubs instead of bare pack!)
+  color([0.14, 0.15, 0.18]) translate([-5, -180.5, DECK_Z1 + 47]) cube([140, 2, 24], center = true);
 
-  // +Y: Electronics & Dual Mini VESC box, re-proportioned 60x125x65 mm (-8 mm depth; 52x117 mm floor still fits ESP32 + 2x Mini VESC + DRV8871 + fuse)
-  color([0.18, 0.22, 0.27]) translate([-296, 92, DECK_Z1]) rounded_box(60, 125, 65, 5);
-  color([0.92, 0.78, 0.10]) translate([-302, 128, DECK_Z1 + 65]) cylinder(h = 10, r = 18, $fn = 24);
-  color([0.85, 0.12, 0.14]) translate([-302, 128, DECK_Z1 + 75]) cylinder(h = 14, r = 16, $fn = 24);
+  // +Y left side: Electronics & Dual Mini VESC box (125x60x65 mm) lengthwise at X=-77.5..+47.5, Y=119.5..179.5 (5 mm clear of basket!)
+  color([0.18, 0.22, 0.27]) translate([-15, 149.5, DECK_Z1]) rounded_box(125, 60, 65, 5);
+  color([0.92, 0.78, 0.10]) translate([-15, 149.5, DECK_Z1 + 65]) cylinder(h = 10, r = 18, $fn = 24);
+  color([0.85, 0.12, 0.14]) translate([-15, 149.5, DECK_Z1 + 75]) cylinder(h = 14, r = 16, $fn = 24);
 
-  // Rev Z8: thin 3 mm TPU rear rub strip (was 5x320x28 rigid bumper) -> -20 g
-  color([0.18, 0.20, 0.24]) translate([-334, 0, DECK_Z1 + 10]) cube([3, 300, 20], center = true);
+  // Thin 3 mm TPU rear rub strip right behind Ballport (X=-258.5)
+  color([0.18, 0.20, 0.24]) translate([-258.5, 0, DECK_Z1 + 10]) cube([3, 280, 20], center = true);
 }
 
 // Rev Z8 hood geometry (shared by assembly + STLs)
@@ -441,11 +444,11 @@ module basket_and_baffle(solid_walls = false, fold_bail = false, handles_up = tr
   if (!solid_walls && latches) bp_latches();
 }
 
-// 2 safety-orange quick-release side latches (deck-mounted, flip outward to release the Ballport)
+// 2 safety-orange quick-release side latches at X=-100 (behind both side power bays, clear of wheel wells & rear rub strip!)
 module bp_latches(open = false) {
   color([0.92, 0.38, 0.12])
   for (sgn = [-1, 1])
-    translate([-82, sgn * (BASK_HY + 4 + (open ? 6 : 0)), DECK_Z1]) rounded_box(28, 8, 22, 2);
+    translate([-100, sgn * (BASK_HY + 4 + (open ? 6 : 0)), DECK_Z1]) rounded_box(24, 8, 22, 2);
 }
 
 // Rev Z8: Tourna Ballport 80 stock U-handles locked UP (its own carry mode). Wire runs from the center pivot bracket
@@ -717,7 +720,7 @@ module curved_amortized_straps() {
       }
     } else {
       // Rev Z6 Nested Carry Stow inside empty Ballport 80 bay (|Y| <= 114 mm -> zero collision w/ |Y|=121 wheel wells!)
-      translate([135, sgn * 62, 22]) rotate([0, 0, 180])
+      translate([135, sgn * 72, 22]) rotate([0, 0, 180])
         color([0.93, 0.94, 0.96]) {
           for (i = [0 : len(bow_pts) - 2]) {
             hull() {
@@ -726,7 +729,7 @@ module curved_amortized_straps() {
             }
           }
         }
-      translate([135, sgn * 62, 22]) rotate([0, 0, 180])
+      translate([135, sgn * 72, 22]) rotate([0, 0, 180])
         color([0.85, 0.28, 0.10])
         difference() {
           hull() {
@@ -898,6 +901,10 @@ module stl_direct_drive_swingarm_plus() {
     translate([75, 0, -1]) cylinder(h = 14, r = 14.35);
     // Coupler Allen-key access slot strictly Z=15..24 (0 notch into Z=0..12 arm!)
     translate([75, 16, 19.5]) cube([10, 14, 9], center = true);
+    // Rev Z10: hex mesh pocket in center web (keeps pivot ring & motor flange solid!)
+    translate([0, 0, -1]) linear_extrude(height = 14)
+      honeycomb_2d([12, -11, 46, 11], 8.5, 3.2, 1.0)
+        translate([29, 0]) offset(r = 2) offset(delta = -2) square([28, 18], center = true);
     for (a = [120, 180, 240]) {
       translate([68 + 15.5 * cos(a), 15.5 * sin(a), -1]) cylinder(h = 29, r = 1.7, $fn = 16);
     }
@@ -913,6 +920,10 @@ module stl_guide_swingarm_minus() {
       }
     translate([0, 0, -1])  cylinder(h = 14, r = 4.2);
     translate([75, 0, -1]) cylinder(h = 14, r = 14.35);
+    // Rev Z10: hex mesh pocket in center web (keeps pivot & roller bearing rings solid!)
+    translate([0, 0, -1]) linear_extrude(height = 14)
+      honeycomb_2d([12, -10, 52, 10], 8.5, 3.2, 1.0)
+        translate([32, 0]) offset(r = 2) offset(delta = -2) square([36, 16], center = true);
   }
 }
 
@@ -1229,7 +1240,7 @@ module stl_estop_electronics_box() {
   translate([70, 0, 0])
   difference() {
     rounded_box(60, 125, 4, 4);
-    translate([-6, 36, -1]) cylinder(h = 8, r = 11.2, $fn = 24); // 22 mm E-stop switch hole (matches assembly X=-302, Y=128)
+    translate([0, 0, -1]) cylinder(h = 8, r = 11.2, $fn = 24); // 22 mm E-stop switch hole (matches assembly X=-302, Y=128)
     for (dx = [-25, 25]) for (dy = [-57, 57])
       translate([dx, dy, -1]) cylinder(h = 8, r = 1.7, $fn = 14);
   }
@@ -1549,11 +1560,11 @@ if (PART == "folded_assembly") {
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   curved_amortized_straps();
   arch_mast_and_phone(fold_angle = 90);
-  // $2 25 mm safety-orange nylon webbing carry strap arched across CG (lies flat under basket while driving!)
+  // $2 25 mm safety-orange nylon webbing carry strap anchored to the solid inner rim beams (|Y|=112 -> clears side battery & electronics!)
   color([0.92, 0.38, 0.12]) {
-    rod([-65, -158, DECK_Z1 + 4], [-65, -75, 165], 4.5);
-    rod([-65, -75, 165], [-65, 75, 165], 5.5);
-    rod([-65,  75, 165], [-65, 158, DECK_Z1 + 4], 4.5);
+    rod([-45, -112, DECK_Z1 + 4], [-45, -75, 165], 4.5);
+    rod([-45, -75, 165], [-45, 75, 165], 5.5);
+    rod([-45,  75, 165], [-45, 112, DECK_Z1 + 4], 4.5);
   }
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);

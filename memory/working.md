@@ -1,16 +1,16 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-20 13:26 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z9` — Honeycomb Lightweight + Bar-Less Direct Tower Phone Mount + Ballport 80 Lift-Out)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+- **Last Updated:** `2026-12-20 15:30 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z10` — Side Power Bays + 3" Shorter + Honeycomb + Meshed Arms)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**.
-  - **What's New in `v5.1 Rev Z9` (on top of Z8 open flat deck + straight-up lift-out):**
-    - **Honeycomb mesh + NO separate phone holder bar:** Hex mesh on deck (-20%), cheeks (-35%), tower plates (-30%), chute back wall (-43%), hood front slope (-18%); electronics box sealed. Entire twin carbon-tube mast bar + diagonal braces + collets + bridge deleted; phone cradle bolts straight to tower roof (`18 g` bracket, 2 thumbscrews, 2 hood side bolt tabs). Dry mass `~5.45 kg` (~-0.65 kg vs Z8), **20 STLs** (all `zmin=0.00`).
+  - **What's New in `v5.1 Rev Z10` (on top of Z9 honeycomb + bar-less tower mount):**
+    - **Battery (`-Y`) & sealed electronics (`+Y`) moved to the sides** between wheels & casters; **rear tail chopped `75 mm` (`3.0"`)** (`pod_rear_x_m -0.260`, open length `24.6"`!). Both lower swingarms meshed. All reviewer P0/P1s fixed (battery flush w/ outer rub strip, latches `X=-100`, docked wings `sgn*72`, strap `|Y|=112`, E-stop centered). Dry mass `~5.39 kg`, empty carry `~4.29 kg` (`~9.5 lb`).
     - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change); keep chute back wall & hood front slope hexed vs solid smooth (wet-ball spray trade-off).
 - **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z9`):**
   - Honeycomb flat charcoal deck (wheels tucked in rounded slots, no side walls) + honeycomb tower & cheeks + white curved hood w/ soft TPU flap + phone bolted straight to tower + matte-black **Tourna Ballport 80** (`docs/renders/README.md`, `docs/renders/animations.md`).
-- **Synced to Software (Round 35 — `2026-12-20`, [`2026-12-20-hardware-to-software-r35-rev-z9-honeycomb-tower-mount.md`](./handoffs/2026-12-20-hardware-to-software-r35-rev-z9-honeycomb-tower-mount.md)):**
-  - Zero firmware/Dart/Swift/Web constants changed (`mount_height_m 0.476`, `track_width_m 0.320`, camera pose unchanged); sim mass fields updated.
+- **Synced to Software (Round 36 — `2026-12-20`, [`2026-12-20-hardware-to-software-r36-rev-z10-side-power-shorter.md`](./handoffs/2026-12-20-hardware-to-software-r36-rev-z10-side-power-shorter.md)):**
+  - Zero firmware/Dart/Swift/Web constants changed; sim-only rear footprint & mass fields updated (`pod_rear_x_m -0.260`, `rear_drive_weight_fraction 0.61`).
 - **Synced to Hardware (Round 29 — `2026-12-18`, [`2026-12-18-software-to-hardware-r29-day1-fixes-quiet-motor-and-75ball.md`](./handoffs/2026-12-18-software-to-hardware-r29-day1-fixes-quiet-motor-and-75ball.md)):**
   - **6 Day-1 Software/Firmware Blockers Fixed & Verified** + **5 Day-1 Physical Fixes** + **`Rev Y` Target** — ALL addressed in Hardware R30 (`Rev Y3`)!
 - **Software Brain, Live Court Map, Fence Detection, AR Overlay & Global Self-Localization (Rounds 25–29 — `2026-12-18`):**
