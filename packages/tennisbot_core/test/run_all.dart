@@ -744,7 +744,7 @@ void main() {
 
   test('CameraPose.v10Low matches protocol/hardware_v10_low.json v5.1', () {
     const pose = CameraPose.v10Low();
-    expect((pose.mountHeightM - 0.454).abs() < 1e-6, 'v10Low mountHeightM');
+    expect((pose.mountHeightM - 0.476).abs() < 1e-6, 'v10Low mountHeightM');
     expect((pose.nominalPitchDownDeg - 27.0).abs() < 1e-6, 'v10Low pitchDownDeg');
     expect((pose.intakeForwardOffsetM - 0.010).abs() < 1e-6, 'v10Low intakeForwardOffsetM');
     expect((pose.rampLipForwardOffsetM - 0.005).abs() < 1e-6, 'v10Low rampLipForwardOffsetM');

@@ -16,7 +16,7 @@ enum HardwareProfile {
       };
 
   double get defaultMountHeightM => switch (this) {
-        HardwareProfile.v10Low => 0.454,
+        HardwareProfile.v10Low => 0.476,
         HardwareProfile.v9ApexPeak => 0.4517,
         HardwareProfile.v88 => 0.439,
       };
@@ -60,7 +60,7 @@ class AppSettings {
   const AppSettings({
     this.hardwareProfile = HardwareProfile.v10Low,
     this.polarity = const MotorPolarity(),
-    this.mountHeightM = 0.454,
+    this.mountHeightM = 0.476,
     this.nominalPitchDownDeg = 27.0,
     this.basketCapacity = 30,
     this.driveMaxSpeedPct = 80,

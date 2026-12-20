@@ -74,7 +74,7 @@ class CameraPose {
   /// intake_forward_offset_m = 0.010 m, ramp_lip_forward_offset_m = 0.005 m,
   /// intake_lateral_offset_m = +0.054 m (CAD left-positive +54 mm -> +0.054 m right-positive in camera frame).
   const CameraPose.v10Low({
-    this.mountHeightM = 0.454,
+    this.mountHeightM = 0.476,
     this.nominalPitchDownDeg = 27.0,
     this.pitchToleranceDeg = 3.0,
     this.hfovDeg = 106.0,

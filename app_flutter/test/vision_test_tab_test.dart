@@ -129,7 +129,7 @@ void main() {
     addTearDown(ctrl.dispose);
 
     await tester.pumpWidget(TennisBotApp(controller: ctrl));
-    expect(ctrl.activeCameraPose.mountHeightM, 0.454);
+    expect(ctrl.activeCameraPose.mountHeightM, 0.476);
     expect(ctrl.activeCameraPose.nominalPitchDownDeg, 27.0);
     expect(ctrl.activeCameraPose.funnelHalfWidthM, 0.203);
     expect(find.text('TAP START CAMERA'), findsOneWidget);

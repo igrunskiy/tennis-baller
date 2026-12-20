@@ -52,15 +52,15 @@ RAMP_CZ    = 56.0;
 CAST_X     = 146.0;
 CAST_HY    = 132.0;
 
-BASK_X0    = -245.0; // Rev Z3: True 30.4 L (29.3 L net) 75-Ball Flush Top-Drop Solid-Sided Hopper (330 L x 352 W x 292 H -> 0 front hole, 0 flapper!)
-BASK_X1    =  85.0;
-BASK_HY    = 148.0;  // Lower Z=26..120 clears Ø115 mm gearless hub wheels
-BASK_HY_UP = 176.0;  // Upper Z=120..318 flares to 352 mm wide (34.5 mm/side inside |Y|=210.5 fenders!)
-BASK_Z1    = 318.0;  // Flush 75-ball rim height (+77 mm clear below Z=395 hood exit lip!)
+BASK_X0    = -247.0; // Rev Z5: Off-the-shelf Amazon Tourna Ballport 80 (13" x 9" x 12" = 330 x 229 x 305 mm, $39, sits FLAT between wheels!)
+BASK_X1    =  83.0;
+BASK_HY    = 114.5;  // Exact 9.0" (229 mm) wide -> +35.5 mm FREE space on EACH side inside |Y|=150 mm hub clamps!
+BASK_HY_UP = 114.5;  // Straight-sided matte-black Ballport 80 (35% slimmer than custom basket!)
+BASK_Z1    = 331.0;  // 26 + 305 mm (12.0" tall) -> +78 mm clear below Z=409 hood exit underside!
 BAFFLE_X   =  94.0;
-BAFFLE_Z1  = 326.0;
+BAFFLE_Z1  = 339.0;
 
-HINGE_Z    = 204.0;  // Rev Z3: Split Twin-Pillar Carbon Mast (Y=±58, bridge Z=414..430 clears Z=406 hood by +8 mm upright & +7.5 mm folded!)
+HINGE_Z    = 204.0;  // Rev Z5: Split Twin-Pillar Carbon Mast raised +22 mm (bridge Z=436..452, Z_lens=476.4 -> +16 mm clear of Z=420 hood!)
 
 module cyl_y(cx, y0, y1, cz, r) {
   translate([cx, y0, cz]) rotate([-90, 0, 0]) cylinder(h = y1 - y0, r = r);
@@ -170,53 +170,50 @@ module rear_power_bay() {
   color([0.18, 0.20, 0.24]) translate([-318, 0, DECK_Z1 + 14]) cube([5, 320, 28], center = true);
 }
 
-// 5a. Rev Z3: Permanent Chassis-Mounted Continuous Soft-Foam Pinch Belt Elevator (EXACT 58.0 mm Pinch Gap! 2-Stage Constant-Length GT2 Jackshaft!)
+// 5a. Rev Z5: Permanent Chassis-Mounted Continuous Soft-Foam Pinch Belt Elevator (EXACT 58.0 mm Pinch Gap! +78 mm clear over Z=331 Ballport 80!)
 module top_drop_elevator() {
-  // Slick curved HDPE back-wall chute (X=90..94, Z=26..326 -> +5 mm behind BASK_X1=85!) + SOLID ASA side bearing plates (X=90..186, Z=136..336 -> +3 mm clear of X=189 brow!)
+  // Slick curved HDPE back-wall chute (X=90..94, Z=26..339) + SOLID ASA side bearing plates (X=90..186, Z=136..350 -> +3 mm clear of X=189 brow!)
   color([0.22, 0.25, 0.30]) {
-    translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 300]);
+    translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      // Solid ASA side bearing plates (X=90..186, Z=136..336 -> stops cleanly at Z=336 where white hood starts -> ZERO z-fight!)
-      translate([90, y0, 136]) cube([96, 5, 200]);
+      translate([90, y0, 136]) cube([96, 5, 214]);
     }
   }
-  // Chalk-white ASA curved top-drop hood (apex Z=406, exit lip Z=398/395 -> 77 mm CLEAR above Z=318 basket rim & 75 mm above Z=326 chute wall!)
+  // Chalk-white ASA curved top-drop hood (apex Z=420, exit lip Z=412/409 -> +78 mm CLEAR above Z=331 Ballport 80 rim!)
   color([0.93, 0.94, 0.96]) {
     hull() {
-      translate([181, 0, 342]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
-      translate([132, 0, 406]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([181, 0, 356]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
+      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
     }
     hull() {
-      translate([132, 0, 406]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 80, 0, 404]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([ 80, 0, 418]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
     }
     hull() {
-      translate([ 80, 0, 404]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 36, 0, 398]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
+      translate([ 80, 0, 418]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([ 36, 0, 412]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
     }
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      translate([40, y0, 336]) cube([144, 5, 64]); // Z=336..400 -> zero overlap w/ dark bearing plates!
+      translate([40, y0, 350]) cube([144, 5, 64]); // Z=350..414 -> zero overlap w/ dark bearing plates!
     }
   }
-  // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,322,R=16) -> pinch face X=152 -> EXACT 58.0 mm gap vs X=94 wall!)
+  // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,336,R=16) -> pinch face X=152 -> EXACT 58.0 mm gap vs X=94 wall!)
   color([0.92, 0.38, 0.12])
     hull() {
       cyl_y(168, -24, 24, 152, 16.0);
-      cyl_y(168, -24, 24, 322, 16.0);
+      cyl_y(168, -24, 24, 336, 16.0);
     }
   color([0.74, 0.78, 0.84]) {
-    cyl_y(168, -51.5, 94.0, 152, 4.5); // Extends to Y=+94 for Stage-2 GT2 pulley
-    cyl_y(168, -51.5, 51.5, 322, 4.5); // Flush inside |Y|=51 bearing plates -> +1.5 mm clear of Y=±58 twin mast pillars on +90 deg fold!
+    cyl_y(168, -51.5, 94.0, 152, 4.5);
+    cyl_y(168, -51.5, 51.5, 336, 4.5);
   }
-  // 2-Stage Constant-Length GT2 Jackshaft Drive (ZERO Dead Bolt! ZERO Float Slack!):
-  //   Stage 1 (Y=+82..+87): Driven P1(190,92) -> Free-spinning 608ZZ double-pulley jackshaft on fixed pivot (115,92) [constant 75.0 mm C-C!]
-  //   Stage 2 (Y=+88..+93): Jackshaft (115,92) -> Pinch-belt lower pulley P2(168,152) [constant 80.0 mm C-C!]
+  // 2-Stage Constant-Length GT2 Jackshaft Drive (Stage 1: P1->pivot(115,92); Stage 2: pivot->P2(168,152))
   color([0.74, 0.78, 0.84]) {
-    cyl_y(P1_X,      82, 87, P1_Z, 10.0); // Stage-1 drive pulley on P1 roller shaft
-    cyl_y(ARM_PIV_X, 82, 93, P1_Z, 10.0); // Free-spinning double-pulley jackshaft on fixed pivot pin
-    cyl_y(168,       88, 93,  152, 10.0); // Stage-2 driven pulley on P2 shaft
+    cyl_y(P1_X,      82, 87, P1_Z, 10.0);
+    cyl_y(ARM_PIV_X, 82, 93, P1_Z, 10.0);
+    cyl_y(168,       88, 93,  152, 10.0);
   }
   color([0.14, 0.15, 0.18]) {
     hull() {
@@ -230,65 +227,44 @@ module top_drop_elevator() {
   }
 }
 
-// 5b. Rev Z3: Level Z=318 Solid 4-Sided 75-Ball Open-Slat Hopper (30.4 L gross / 29.3 L net, ZERO front hole, ZERO flapper, internal 6-deg slick HDPE floor!)
+// 5b. Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 (13" x 9" x 12" = 330 x 229 x 305 mm, Matte-Black Molded PP, $39!) + $3 8-deg Slick HDPE Floor Insert!
 module basket_and_baffle(solid_walls = false, fold_bail = false) {
-  // LEVEL outer solid 4-sided 75-ball basket (tilt_a = 0.0 -> Z_rim = 318 flat, +77 mm clear under Z=395 hood exit, straight vertical lift-out!)
-  color([0.92, 0.94, 0.97]) {
-    for (cx = [BASK_X0 + 5, BASK_X1 - 5])
+  // Matte-black Tourna Ballport 80 body (straight-sided 330x229x305 mm, horizontal slotted louvers, sits 100% flat on Z=26 deck between wheels!)
+  color([0.13, 0.14, 0.17]) {
+    // 4 corner posts
+    for (cx = [BASK_X0 + 6, BASK_X1 - 6])
+      for (sgn = [-1, 1])
+        translate([cx, sgn * (BASK_HY - 6), DECK_Z1]) rounded_box(12, 12, BASK_Z1 - DECK_Z1, 2);
+    // Molded horizontal Ballport louvers on all 4 sides (6 wide black ribs)
+    for (zs = [32, 82, 132, 182, 232, 282]) {
+      translate([BASK_X0, -BASK_HY, zs]) cube([5, BASK_HY * 2, 30]);
+      translate([BASK_X1 - 5, -BASK_HY, zs]) cube([5, BASK_HY * 2, 30]);
       for (sgn = [-1, 1]) {
-        translate([cx, sgn * (BASK_HY_UP - 5), 120]) rounded_box(10, 10, BASK_Z1 - 120, 2);
-        if (cx > -100)
-          translate([cx, sgn * (BASK_HY - 5), DECK_Z1 + 0.5]) rounded_box(10, 10, 96, 2);
-        else
-          translate([cx, sgn * (73 - 5), DECK_Z1 + 0.5]) rounded_box(10, 10, 96, 2);
-      }
-    for (sgn = [-1, 1]) {
-      translate([-100, sgn * 73, DECK_Z1 + 0.5]) rounded_box(8, 8, 96, 2);
-      translate([-100, sgn * (BASK_HY - 4), DECK_Z1 + 0.5]) rounded_box(8, 8, 96, 2);
-    }
-    // Complete 4-sided upper horizontal slats (Z=126..298 — SOLID ALL 4 SIDES, ZERO FRONT HOLE!)
-    for (zs = [126, 169, 212, 255, 298]) {
-      translate([BASK_X0, -BASK_HY_UP, zs]) cube([4, BASK_HY_UP * 2, 10]);
-      translate([BASK_X1 - 4, -BASK_HY_UP, zs]) cube([4, BASK_HY_UP * 2, 10]);
-      for (sgn = [-1, 1]) {
-        wy = sgn > 0 ? BASK_HY_UP - 4 : -BASK_HY_UP;
-        translate([BASK_X0, wy, zs]) cube([BASK_X1 - BASK_X0, 4, 10]);
+        wy = sgn > 0 ? BASK_HY - 5 : -BASK_HY;
+        translate([BASK_X0, wy, zs]) cube([BASK_X1 - BASK_X0, 5, 30]);
       }
     }
-    // Complete 4-sided lower slats (Z=34, 62, 92 — SOLID FRONT WALL, ZERO HOLE, ZERO SPILLS!)
-    for (zs = [34, 62, 92]) {
-      for (sgn = [-1, 1]) {
-        wy = sgn > 0 ? BASK_HY - 4 : -BASK_HY;
-        translate([-100, wy, zs]) cube([BASK_X1 + 100, 4, 8]);
-        wy_in = sgn > 0 ? 73 - 4 : -73;
-        translate([BASK_X0, wy_in, zs]) cube([-100 - BASK_X0, 4, 8]);
-        translate([-100, sgn > 0 ? 73 : -BASK_HY, zs]) cube([4, BASK_HY - 73, 8]);
-      }
-      translate([BASK_X0, -73, zs]) cube([4, 146, 8]);
-      translate([BASK_X1 - 4, -BASK_HY, zs]) cube([4, BASK_HY * 2, 8]);
-    }
-    // Internal 8-deg slick white HDPE slide floor (keeps outer basket level at Z=265 while rolling dropped balls cleanly to the rear!)
-    translate([BASK_X0, 0, DECK_Z1 + 1.0])
-      rotate([0, -8.0, 0])
-        translate([-BASK_X0, 0, -(DECK_Z1 + 1.0)]) {
-          translate([-100, -BASK_HY + 4, DECK_Z1 + 1.0]) cube([BASK_X1 + 96, BASK_HY * 2 - 8, 2.5]);
-          translate([BASK_X0 + 4, -69, DECK_Z1 + 1.0]) cube([-100 - BASK_X0 - 4, 138, 2.5]);
-        }
-    for (sgn = [-1, 1]) {
-      y_in = sgn > 0 ? 73 : -BASK_HY_UP;
-      translate([BASK_X0, y_in, 118]) cube([-100 - BASK_X0, BASK_HY_UP - 73, 4]);
-      translate([-100, sgn > 0 ? BASK_HY : -BASK_HY_UP, 118]) cube([BASK_X1 + 100, BASK_HY_UP - BASK_HY, 4]);
-    }
-  }
-  // Aluminum perimeter top-rim frame (level at Z=253..265)
-  color([0.74, 0.78, 0.82]) {
+    // Top perimeter rim lip
     for (sgn = [-1, 1])
-      translate([BASK_X0, sgn > 0 ? BASK_HY_UP - 2 : -BASK_HY_UP - 10, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 12, 12]);
-    translate([BASK_X0 - 4, -BASK_HY_UP, BASK_Z1 - 12]) cube([10, BASK_HY_UP * 2, 12]);
-    translate([BASK_X1 - 6, -BASK_HY_UP, BASK_Z1 - 12]) cube([10, BASK_HY_UP * 2, 12]);
+      translate([BASK_X0, sgn > 0 ? BASK_HY - 8 : -BASK_HY, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 8, 12]);
+    translate([BASK_X0, -BASK_HY, BASK_Z1 - 12]) cube([8, BASK_HY * 2, 12]);
+    translate([BASK_X1 - 8, -BASK_HY, BASK_Z1 - 12]) cube([8, BASK_HY * 2, 12]);
+    // Side leg-pivot brackets on narrow 9" front & rear ends (matching Tourna Ballport 80)
+    for (cx = [BASK_X0 - 4, BASK_X1])
+      translate([cx, -24, 65]) cube([4, 48, 86]);
   }
+  // $3 drop-in bent 1.5 mm slick white HDPE 8-deg slide floor inside bottom (covers Ballport pickup bars + rolls balls to rear!)
+  color([0.92, 0.94, 0.97])
+  translate([BASK_X0 + 6, 0, DECK_Z1 + 4])
+    rotate([0, -8.0, 0])
+      translate([-(BASK_X0 + 6), 0, -(DECK_Z1 + 4)])
+        translate([BASK_X0 + 6, -BASK_HY + 6, DECK_Z1 + 4]) cube([BASK_X1 - BASK_X0 - 12, BASK_HY * 2 - 12, 2.0]);
+
   if (!solid_walls) {
-    basket_folding_legs(anim = LEG_ANIM);
+    // 4 simple printed deck corner L-stops + 2 safety-orange quick-release side latches holding Ballport 80 cleanly on deck!
+    color([0.92, 0.38, 0.12])
+    for (sgn = [-1, 1])
+      translate([-82, sgn * (BASK_HY + 4), DECK_Z1]) rounded_box(28, 8, 22, 2);
   }
 }
 
@@ -651,26 +627,26 @@ module arch_mast_and_phone(fold_angle = 0) {
     rotate([0, fold_angle, 0])
       translate([-118, 0, -HINGE_Z]) {
         for (sgn = [-1, 1]) {
-          // Bead-blasted silver aluminum step-collets at base (Z=204) and top bridge (Z=396)
+          // Bead-blasted silver aluminum step-collets at base (Z=204) and top bridge (Z=418)
           color([0.78, 0.81, 0.85]) {
             translate([118, sgn * 58, HINGE_Z + 8]) cylinder(h = 22, r = 6.2, $fn = 20);
-            translate([118, sgn * 58, 396]) cylinder(h = 26, r = 6.2, $fn = 20);
+            translate([118, sgn * 58, 418]) cylinder(h = 26, r = 6.2, $fn = 20);
           }
           // Twin slim Ø10 mm matte-black pultruded carbon-fiber side pillars (Y=±58 -> completely clear of top-drop chute!)
           color([0.14, 0.16, 0.19])
-            translate([118, sgn * 58, HINGE_Z + 12]) cylinder(h = 420 - (HINGE_Z + 12), r = 5.0, $fn = 24);
+            translate([118, sgn * 58, HINGE_Z + 12]) cylinder(h = 442 - (HINGE_Z + 12), r = 5.0, $fn = 24);
         }
-        // Sleek horizontal top bridge @ Z=414..430 (122 mm wide = Y=±61 -> +8 mm clear of Z=406 hood upright & +7.5 mm clear on +90 deg fold!)
+        // Sleek horizontal top bridge @ Z=436..452 (122 mm wide = Y=±61 -> +16 mm clear of Z=420 hood upright & +15 mm clear on +90 deg fold!)
         color([0.24, 0.27, 0.32])
-          translate([118, 0, 414]) rounded_box(18, 122, 16, 3);
+          translate([118, 0, 436]) rounded_box(18, 122, 16, 3);
         if (abs(fold_angle) < 45) {
           color([0.26, 0.29, 0.34])
-            translate([118, 0, 414]) stl_mast_neck_arm();
+            translate([118, 0, 436]) stl_mast_neck_arm();
         }
 
-        // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (exact [179.8, +54.0, 454.4] @ 27.0 deg — 0.00 mm shift!)
+        // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (+22 mm raise -> [179.8, +54.0, 476.4] @ 27.0 deg, bottom Z=425.6 > Z=420 hood!)
         if (abs(fold_angle) < 45)
-        translate([162, 0, 441])
+        translate([162, 0, 463])
           rotate([0, 27, 0]) {
             color([0.94, 0.95, 0.96]) {
               difference() {
@@ -708,16 +684,13 @@ module arch_mast_and_phone(fold_angle = 0) {
 
 module ref_balls() {
   color([0.84, 0.92, 0.14]) {
-    // 70-75 balls stacked cleanly inside solid-sided stepped hopper (Z=26..265) + 1 ball climbing chute + 1 dropping over top rim!
-    for (bx = [-205, -138, -71, -4, 60])
-      for (by = [-78, 0, 78])
-        translate([bx, by, 72]) sphere(r = 33.5, $fn = 18);
-    for (bx = [-205, -138, -71, -4, 60])
-      for (by = [-102, -34, 34, 102])
-        for (bz = [146, 214])
-          translate([bx, by, bz]) sphere(r = 33.5, $fn = 18);
-    // Active balls: 1 on court, 1 climbing pinch chute, 1 dropping over top rim!
-    for (p = [[295, 40, 33.5], [134, 0, 175], [52, 0, 266]])
+    // 65-72 balls stacked cleanly inside sleek 9" (229 mm) matte-black Amazon Tourna Ballport 80 (Z=26..331)!
+    for (bx = [-206, -140, -74, -8, 46])
+      for (by = [-68, 0, 68])
+        for (bz = [80, 148, 216, 284])
+          translate([bx, by, bz]) sphere(r = 33.0, $fn = 18);
+    // Active balls: 1 on court, 1 climbing pinch chute!
+    for (p = [[295, 40, 33.5], [124, 0, 185]])
       translate(p) sphere(r = 33.5, $fn = 22);
   }
 }
@@ -864,15 +837,15 @@ module stl_chassis_front_baffle() {
     translate([-90, 0, -DECK_Z1])
       difference() {
         union() {
-          translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 300]);
+          translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
           for (sgn = [-1, 1]) {
             y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-            for (mz = [148, 236, 324])
+            for (mz = [148, 243, 338])
               translate([90, y0, mz - 6]) cube([4, 5, 12]);
           }
         }
         for (sgn = [-1, 1])
-          for (mz = [148, 236, 324])
+          for (mz = [148, 243, 338])
             cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, mz, 1.65);
       }
 }
@@ -967,43 +940,43 @@ module stl_mast_neck_arm() {
 }
 
 module stl_rev_z_elevator_plate() {
-  // Rev Z3: Solid ASA Elevator Side Bearing Plate (96x200x5 mm, flat on bed Z_stl=0.00!) w/ 608ZZ bearing seats for P2(168,152) & P3(168,322)
+  // Rev Z5: Solid ASA Elevator Side Bearing Plate (96x214x5 mm, flat on bed Z_stl=0.00!) w/ 608ZZ bearing seats for P2(168,152) & P3(168,336)
   difference() {
     union() {
-      cube([96, 200, 5]);
+      cube([96, 214, 5]);
       translate([78, 16, 0])  cylinder(h = 8, r = 15, $fn = 32); // P2 608ZZ boss (X=90+78=168, Z=136+16=152)
-      translate([78, 186, 0]) cylinder(h = 8, r = 15, $fn = 32); // P3 608ZZ boss (X=90+78=168, Z=136+186=322)
+      translate([78, 200, 0]) cylinder(h = 8, r = 15, $fn = 32); // P3 608ZZ boss (X=90+78=168, Z=136+200=336)
     }
-    translate([78, 16, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32); // 608ZZ OD=22.1 mm press-fit
-    translate([78, 16, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);  // Ø8 mm shaft clearance
-    translate([78, 186, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
-    translate([78, 186, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
-    for (mz = [12, 100, 188])
+    translate([78, 16, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
+    translate([78, 16, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
+    translate([78, 200, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
+    translate([78, 200, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
+    for (mz = [12, 107, 202])
       translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle()!
   }
 }
 
 module stl_rev_z_top_drop_hood() {
-  // Rev Z4: Chalk-white ASA Top-Drop Hood (flipped ROOF-DOWN at Z_stl=0.00 so BOTH side walls print straight UP with ZERO supports!)
-  translate([0, 0, 409])
+  // Rev Z5: Chalk-white ASA Top-Drop Hood (flipped ROOF-DOWN at Z_stl=0.00 so BOTH side walls print straight UP with ZERO supports!)
+  translate([0, 0, 423])
   rotate([180, 0, 0])
   translate([-108, 0, 0])
   union() {
     hull() {
-      translate([181, 0, 342]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
-      translate([132, 0, 406]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([181, 0, 356]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
+      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
     }
     hull() {
-      translate([132, 0, 406]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 80, 0, 406]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([ 80, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
     }
     hull() {
-      translate([ 80, 0, 406]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 36, 0, 398]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
+      translate([ 80, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+      translate([ 36, 0, 412]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
     }
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      translate([40, y0, 336]) cube([144, 5, 64]);
+      translate([40, y0, 350]) cube([144, 5, 64]);
     }
   }
 }
@@ -1359,20 +1332,23 @@ if (PART == "folded_assembly") {
 } else if (PART == "v51_rev_z_mast_top_bridge") {
   stl_rev_z_mast_top_bridge();
 } else if (PART == "hopper_standing") {
-  // Rev Z: Standalone Solid-Sided 75-Ball Practice Feeding Hopper (ZERO front hole, ZERO flapper -> 0 spills!)
+  // Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 standing 29.5" (749 mm) tall on its snap-in black steel wire U-legs!
   color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([950, 950, 2], center = true);
-  lift_z = 342 * clamp01((LEG_ANIM - 0.15) / 0.85);
-  translate([75, 0, lift_z]) {
+  translate([82, 0, 418]) {
     basket_and_baffle(solid_walls = true, fold_bail = true);
-    basket_folding_legs(anim = LEG_ANIM);
     color([0.84, 0.92, 0.14]) {
-      for (bx = [-205, -138, -71, -4, 60])
-        for (by = [-78, 0, 78])
-          translate([bx, by, 72]) sphere(r = 33.5, $fn = 18);
-      for (bx = [-205, -138, -71, -4, 60])
-        for (by = [-102, -34, 34, 102])
-          for (bz = [146, 214])
-            translate([bx, by, bz]) sphere(r = 33.5, $fn = 18);
+      for (bx = [-206, -140, -74, -8, 46])
+        for (by = [-68, 0, 68])
+          for (bz = [80, 148, 216, 284])
+            translate([bx, by, bz]) sphere(r = 33.0, $fn = 18);
+    }
+    // Stock Tourna Ballport 80 matte-black spring-steel U-legs (29.5" standing height!)
+    color([0.14, 0.15, 0.18]) {
+      for (sgn = [-1, 1]) {
+        rod([BASK_X0 - 4, sgn * 18, 95], [BASK_X0 - 4, sgn * 185, -416], 3.5);
+        rod([BASK_X1 + 4, sgn * 18, 95], [BASK_X1 + 4, sgn * 185, -416], 3.5);
+        rod([BASK_X0 - 4, sgn * 185, -416], [BASK_X1 + 4, sgn * 185, -416], 3.5);
+      }
     }
   }
 } else if (PART == "carry_chassis") {
