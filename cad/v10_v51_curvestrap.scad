@@ -536,26 +536,10 @@ module curved_amortized_straps() {
     color([0.85, 0.28, 0.10])
       translate([226, sgn * 59.5, 112.0]) cylinder(h = 2.5, r = 3.0, $fn = 20);
   }
-  rear_wheel_side_guards();
 }
 
 module rear_wheel_side_guards() {
-  // Rev Z6: SMOOTH INTEGRATED ENCLOSED SIDE BODY SHELLS (|Y|=176..180 mm, Z=18..122 mm) — COMPLETELY HIDES REAR WHEELS INSIDE BODY (ZERO EXTERNAL WHEEL GUARDS!)
-  for (sgn = [-1, 1]) {
-    y_out = sgn > 0 ? 176.0 : -180.0;
-    y_in  = sgn > 0 ? 120.0 : -124.0;
-    y_mid = sgn > 0 ? 150.0 : -150.0;
-    // Sleek matte chalk-white outer body side panel (flush w/ front wings at |Y|=180 mm!)
-    color([0.93, 0.94, 0.96]) {
-      translate([-316, y_out, 18]) cube([422, 4, 104]);
-    }
-    // Matte-charcoal enclosed wheel-well roof & inner bulkhead completely sealing the Ø115 mm hub wheel inside!
-    color([0.18, 0.20, 0.24]) {
-      translate([-316, sgn > 0 ? 120 : -180, 120]) cube([248, 60, 4]); // Top wheel-well deck Z=120..124 (+5 mm clear over Ø115 tire!)
-      translate([-236, y_in, DECK_Z1])             cube([168, 4, 96]); // Inner wheel-well wall at |Y|=120 (+5.5 mm clear of Ballport 80!)
-      translate([-68,  sgn > 0 ? 120 : -180, DECK_Z1]) cube([4, 60, 96]); // Front wheel-well bulkhead
-    }
-  }
+  // Rev Z7: DELETED — zero bulky side walls, zero external wheel guards! Flat 3 mm deck rim at |Y|=180 wraps around tucked wheels cleanly.
 }
 
 // 8. Rev Z: Split Twin-Pillar Carbon Camera Mast (Y=±58 mm -> 100% CLEAR of Y=±46 Top-Drop Chute! Exact 0.00 mm Camera Shift!)
