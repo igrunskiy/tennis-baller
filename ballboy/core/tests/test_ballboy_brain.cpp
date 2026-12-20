@@ -147,6 +147,7 @@ static void test_doubles_back_turned_partner_and_warm_hold() {
   in.t = 1.2f;
   in.clicker_event = 0;
   in.ball_count = 2;
+  in.last_feed_seq_ack = 1;
   in.exit_confirmed = 1;
   out = brain.step(in);
   assert(out.phase == ballboy::kBbWarmHold);
@@ -209,12 +210,86 @@ static void test_close_roll_fallback_and_limp_home() {
   std::printf("PASS: test_close_roll_fallback_and_limp_home\n");
 }
 
+static void test_review_safety_fixes() {
+  // 1. Adjacent-court sideline filter & 3 Hz fast-ball association (#7)
+  ballboy::NetBallTracker trk;
+  for (int i = 0; i < 20; ++i) {
+    ballboy::BallObs adj{1.0f, 8.2f, 3.0f};  // outside |wy| <= 5.6 m doubles sideline
+    trk.update(i * 0.1f, &adj, 1);
+  }
+  assert(trk.best_settled_net_ball(2.0f) == nullptr);
+
+  // Fast ball at 3 Hz (dt = 0.33 s, moves 2.6 m per frame = 7.8 m/s) -> MUST trigger saw_fast_rally_ball!
+  ballboy::BallObs f1{2.0f, 0.0f, 6.0f};
+  ballboy::BallObs f2{4.6f, 0.0f, 7.0f};
+  trk.update(3.00f, &f1, 1);
+  trk.update(3.33f, &f2, 1);
+  assert(trk.saw_fast_rally_ball(3.40f, 2.5f));
+
+  // 2. Stale exit_confirmed from Shot #1 MUST NOT prematurely complete Shot #2 (#2),
+  //    AND held hand_raised MUST NOT auto-fire Shot #2 without releasing hand first (#5)!
+  ballboy::BallBoyBrain brain;
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+
+  ballboy::PlayerObs waver{12.5f, 0.0f, 0.0f, 12.5f, 1, /*hand_raised=*/1, 1};
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.ball_count = 3;
+  in.players = &waver;
+  in.n_players = 1;
+
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 1);
+
+  // Shot #1 exits cleanly (last_feed_seq_ack == 1, exit_confirmed == 1) -> enters WarmHold
+  in.t = 1.8f;
+  in.ball_count = 2;
+  in.last_feed_seq_ack = 1;
+  in.exit_confirmed = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+
+  // Next tick: player STILL has hand_raised == 1 -> MUST stay in WarmHold (NOT auto-fire Shot #2!)
+  in.t = 1.9f;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+  assert(out.feed_seq == 1);
+
+  // Player clicks for Shot #2 while stale exit_confirmed==1 & last_feed_seq_ack==1 from Shot #1:
+  // Shot #2 MUST stay in SpinupToss until last_feed_seq_ack == 2!
+  in.t = 2.1f;
+  in.clicker_event = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 2);
+
+  in.t = 2.2f;
+  in.clicker_event = 0;
+  // Still stale ack=1, exit_confirmed=1 -> MUST stay in SpinupToss!
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+
+  // Jam latched during SpinupToss (#6) -> MUST abort safely to ParkedWatch with 0 RPM!
+  in.t = 2.4f;
+  in.jam_latched = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0);
+  std::printf("PASS: test_review_safety_fixes\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_first_serve_net_fault_and_modes();
   test_mid_dart_abort_on_close_person();
   test_doubles_back_turned_partner_and_warm_hold();
   test_close_roll_fallback_and_limp_home();
-  std::printf("ALL 5 BALLBOY BRAIN TESTS PASSED!\n");
+  test_review_safety_fixes();
+  std::printf("ALL 6 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }

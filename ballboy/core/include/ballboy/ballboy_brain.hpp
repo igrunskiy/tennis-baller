@@ -61,6 +61,8 @@ struct BallBoyInput {
   float secs_since_racket_hit; // Phone microphone acoustic silence (s)
   uint16_t actual_rpm;
   uint8_t exit_confirmed;      // 1 when LAUNCH_TELEM confirms ball exited
+  uint8_t last_feed_seq_ack;   // Matches feed_seq for confirmed shot (#2)
+  uint8_t jam_latched;         // 1 when LAUNCH_TELEM reports jam (#6)
   uint8_t limp_11v1;           // 1 when battery < 11.1 V limp-home latched
   const BallObs* balls;
   int32_t n_balls;
@@ -125,6 +127,9 @@ class BallBoyBrain {
   uint8_t last_ball_count = 0;
   float warm_hold_until_t = -1.0f;
   float scoop_start_t = -1.0f;
+  float dart_start_t = -1.0f;
+  float spinup_start_t = -1.0f;
+  bool wave_rearm_required = false;
   uint8_t last_vision_hz = proto::kWatchVisionHz;
 
   void reset(const BallBoyConfig& c) {
@@ -150,6 +155,9 @@ class BallBoyBrain {
     last_ball_count = 0;
     warm_hold_until_t = -1.0f;
     scoop_start_t = -1.0f;
+    dart_start_t = -1.0f;
+    spinup_start_t = -1.0f;
+    wave_rearm_required = false;
     last_vision_hz = proto::kWatchVisionHz;
   }
 
@@ -216,6 +224,7 @@ class BallBoyBrain {
     // Helper checks on players
     bool person_near_net = false;
     bool person_too_close_dart = false;
+    bool any_hand_raised = false;
     const PlayerObs* best_toss_target = nullptr;
     float best_toss_score = -1e9f;
 
@@ -224,10 +233,10 @@ class BallBoyBrain {
       if (p.in_own_court == 0) continue;
       if (p.wx < proto::kPersonNetClearM) person_near_net = true;
       if (p.dist_m < proto::kPersonDartAbortM) person_too_close_dart = true;
+      if (p.hand_raised != 0) any_hand_raised = true;
 
       // Baseline-Facing Gate: NEVER target a back-turned player (protects doubles net partner!)
       if (p.facing_robot != 0) {
-        // Prioritize waving players first, then baseline/further standing players over close net players
         float score = (p.hand_raised ? 100.0f : 0.0f) + p.dist_m;
         if (score > best_toss_score) {
           best_toss_score = score;
@@ -236,23 +245,31 @@ class BallBoyBrain {
       }
     }
 
-    const bool wave_call = (best_toss_target != nullptr && best_toss_target->hand_raised != 0);
+    // Re-arm visual wave only once hand is lowered (prevents held wave firing whole magazine!)
+    if (!any_hand_raised) {
+      wave_rearm_required = false;
+    }
+    const bool wave_call =
+        (!wave_rearm_required) && (best_toss_target != nullptr && best_toss_target->hand_raised != 0);
     const bool click_toss = (in.clicker_event == 1);
     const bool click_dart = (in.clicker_event == 2);
+    const float tol_rad = proto::kAimToleranceDeg * 3.14159265f / 180.0f;
 
     // 4. Main state machine
     switch (phase) {
       case kBbParkedWatch: {
         out.requested_vision_hz = proto::kWatchVisionHz;
 
-        // Priority A: Player summon (clicker or visual wave) when balls > 0 & valid facing target
-        if ((click_toss || wave_call) && in.ball_count > 0 && best_toss_target != nullptr) {
+        // Priority A: Player summon (clicker or fresh visual wave) when balls > 0 & valid facing target
+        if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
+            best_toss_target != nullptr) {
+          if (wave_call) wave_rearm_required = true;
           aim_bearing_rad = best_toss_target->bearing_rad;
           aim_dist_m = best_toss_target->dist_m;
           active_toss_rpm = rpm_for_distance(aim_dist_m, &active_roll_mode);
-          const float tol_rad = proto::kAimToleranceDeg * 3.14159265f / 180.0f;
           if (std::fabs(aim_bearing_rad) <= tol_rad) {
             phase = kBbSpinupToss;
+            spinup_start_t = in.t;
             feed_seq = static_cast<uint8_t>(feed_seq + 1);
             out.feed_seq = feed_seq;
             out.target_rpm = active_toss_rpm;
@@ -278,6 +295,7 @@ class BallBoyBrain {
           target_wx = settled->wx;
           target_wy = settled->wy;
           last_ball_count = in.ball_count;
+          dart_start_t = in.t;
           phase = kBbDartOut;
           out.requested_vision_hz = proto::kActiveVisionHz;
           drive_toward(target_wx, target_wy, cfg.cruise_v_mps, &out.v_cmd, &out.w_cmd);
@@ -286,7 +304,8 @@ class BallBoyBrain {
       }
 
       case kBbDartOut: {
-        if (person_too_close_dart || tracker.saw_fast_rally_ball(in.t, 1.0f)) {
+        if (person_too_close_dart || tracker.saw_fast_rally_ball(in.t, 1.0f) ||
+            (in.t - dart_start_t) >= 8.0f) {
           phase = kBbReturnPark;
           break;
         }
@@ -305,7 +324,7 @@ class BallBoyBrain {
       }
 
       case kBbScoopNet: {
-        if (person_too_close_dart) {
+        if (person_too_close_dart || tracker.saw_fast_rally_ball(in.t, 1.0f)) {
           phase = kBbReturnPark;
           break;
         }
@@ -336,16 +355,16 @@ class BallBoyBrain {
       }
 
       case kBbAimPlayer: {
-        if (best_toss_target == nullptr || in.ball_count == 0) {
+        if (best_toss_target == nullptr || in.ball_count == 0 || in.jam_latched != 0) {
           phase = kBbParkedWatch;
           break;
         }
         aim_bearing_rad = best_toss_target->bearing_rad;
         aim_dist_m = best_toss_target->dist_m;
         active_toss_rpm = rpm_for_distance(aim_dist_m, &active_roll_mode);
-        const float tol_rad = proto::kAimToleranceDeg * 3.14159265f / 180.0f;
         if (std::fabs(aim_bearing_rad) <= tol_rad) {
           phase = kBbSpinupToss;
+          spinup_start_t = in.t;
           feed_seq = static_cast<uint8_t>(feed_seq + 1);
           out.feed_seq = feed_seq;
           out.target_rpm = active_toss_rpm;
@@ -358,11 +377,19 @@ class BallBoyBrain {
       }
 
       case kBbSpinupToss: {
+        // Abort safely on jam, timeout (> 3.5 s), or target turning away / disappearing (#6)
+        if (in.jam_latched != 0 || (in.t - spinup_start_t) > 3.5f || best_toss_target == nullptr) {
+          phase = kBbParkedWatch;
+          out.target_rpm = 0;
+          out.tilt_up = 0;
+          break;
+        }
         out.target_rpm = active_toss_rpm;
         out.roll_mode = active_roll_mode;
         out.tilt_up = active_roll_mode ? 0 : 1;
         out.feed_seq = feed_seq;
-        if (in.exit_confirmed != 0) {
+        // Only accept exit confirmation matching THIS shot's feed_seq (#2)
+        if (in.exit_confirmed != 0 && in.last_feed_seq_ack == feed_seq) {
           phase = kBbWarmHold;
           warm_hold_until_t = in.t + static_cast<float>(proto::kWarmHoldMs) / 1000.0f;
         }
@@ -370,16 +397,24 @@ class BallBoyBrain {
       }
 
       case kBbWarmHold: {
-        if ((click_toss || wave_call) && in.ball_count > 0 && best_toss_target != nullptr) {
+        if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
+            best_toss_target != nullptr) {
+          if (wave_call) wave_rearm_required = true;
+          aim_bearing_rad = best_toss_target->bearing_rad;
           aim_dist_m = best_toss_target->dist_m;
           active_toss_rpm = rpm_for_distance(aim_dist_m, &active_roll_mode);
-          phase = kBbSpinupToss;
-          feed_seq = static_cast<uint8_t>(feed_seq + 1);
-          out.feed_seq = feed_seq;
-          out.target_rpm = active_toss_rpm;
-          out.roll_mode = active_roll_mode;
-          out.tilt_up = active_roll_mode ? 0 : 1;
-        } else if (in.t >= warm_hold_until_t || in.ball_count == 0) {
+          if (std::fabs(aim_bearing_rad) <= tol_rad) {
+            phase = kBbSpinupToss;
+            spinup_start_t = in.t;
+            feed_seq = static_cast<uint8_t>(feed_seq + 1);
+            out.feed_seq = feed_seq;
+            out.target_rpm = active_toss_rpm;
+            out.roll_mode = active_roll_mode;
+            out.tilt_up = active_roll_mode ? 0 : 1;
+          } else {
+            phase = kBbAimPlayer;
+          }
+        } else if (in.t >= warm_hold_until_t || in.ball_count == 0 || in.jam_latched != 0) {
           phase = kBbReturnPark;
           out.target_rpm = 0;
           out.tilt_up = 0;

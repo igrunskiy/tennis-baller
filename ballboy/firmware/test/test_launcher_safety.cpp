@@ -202,12 +202,48 @@ static void test_lifepo4_mid_session_boot_sag_and_limp_home() {
   std::printf("PASS: test_lifepo4_mid_session_boot_sag_and_limp_home\n");
 }
 
+static void test_stale_drive_watchdog_unlock_and_stationary_wheel_block() {
+  ballboy::LauncherSafetyController ctrl;
+  ctrl.set_ball_count(3);
+
+  uint8_t drive_pkt[4], launch_pkt[4];
+  tennisbot::MotorOut drive{};
+  ballboy::LaunchOut launch{};
+
+  // 1. Send a non-zero drive packet at t=100, then stop sending drive packets (>250ms later at t=500)
+  make_drive_pkt(drive_pkt, 40, 40, 0, 0);
+  ctrl.on_drive_cmd(drive_pkt, 100);
+  ctrl.step(120, 12800, 0, 0, false, &drive, &launch);
+
+  // At t=500, drive watchdog has expired (d_out == 0) -> launcher MUST NOT remain locked out!
+  make_launch_pkt(launch_pkt, 6500, 0,
+                  ballboy::proto::kLaunchFlagArm | ballboy::proto::kLaunchFlagTiltUp);
+  assert(ctrl.on_launch_cmd(launch_pkt, 500));
+  ctrl.step(500, 12800, 0, 0, false, &drive, &launch);
+  assert(launch.flywheel_rpm_cmd == 6500);
+  assert((ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusDriveMutex) == 0);
+
+  // 2. After >= 700ms arm dwell (t=1300), request feed_seq=1 while measured_rpm == 0 (stalled wheel) -> MUST NOT FIRE!
+  make_launch_pkt(launch_pkt, 6500, 1,
+                  ballboy::proto::kLaunchFlagArm | ballboy::proto::kLaunchFlagTiltUp);
+  assert(ctrl.on_launch_cmd(launch_pkt, 1300));
+  ctrl.step(1300, 12800, 0, 0, false, &drive, &launch);
+  assert(!launch.gate_fire_pulse);
+
+  // Once wheel actually reaches >= 70% target RPM (5500 RPM) -> fires cleanly!
+  assert(ctrl.on_launch_cmd(launch_pkt, 1400));
+  ctrl.step(1400, 12800, 0, 5500, false, &drive, &launch);
+  assert(launch.gate_fire_pulse);
+  std::printf("PASS: test_stale_drive_watchdog_unlock_and_stationary_wheel_block\n");
+}
+
 int main() {
   test_checksum_rejection();
   test_watchdog_and_rpm_cap();
   test_drive_or_shoot_mutex();
   test_idempotent_feed_dwell_cooldown_and_exit_ir();
   test_lifepo4_mid_session_boot_sag_and_limp_home();
-  std::printf("ALL 5 BALLBOY LAUNCHER SAFETY TESTS PASSED!\n");
+  test_stale_drive_watchdog_unlock_and_stationary_wheel_block();
+  std::printf("ALL 6 BALLBOY LAUNCHER SAFETY TESTS PASSED!\n");
   return 0;
 }

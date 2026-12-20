@@ -50,11 +50,13 @@ class NetBallTracker {
       if (b.range_m < 0.0f || b.range_m > kMaxTrackRangeM) continue;
 
       int best = -1;
-      float best_d = kAssocDistM;
+      float best_d = 1e9f;
       for (int i = 0; i < kMaxTracks; ++i) {
         if (!tracks_[i].active) continue;
+        const float dt = t - tracks_[i].last_seen_t;
+        const float max_assoc = (dt > 0.02f) ? std::max(kAssocDistM, 12.0f * dt) : kAssocDistM;
         const float d = std::hypot(b.wx - tracks_[i].wx, b.wy - tracks_[i].wy);
-        if (d < best_d) {
+        if (d < max_assoc && d < best_d) {
           best_d = d;
           best = i;
         }
@@ -110,6 +112,7 @@ class NetBallTracker {
       if (!tr.active) continue;
       if ((t - tr.last_seen_t) > 0.6f) continue;
       if (tr.wx < 0.0f || tr.wx > proto::kNetZoneMaxXM) continue;
+      if (std::fabs(tr.wy) > 5.60f) continue;  // Strictly inside own doubles sidelines
       if (tr.first_settled_t < 0.0f) continue;
       if ((t - tr.first_settled_t) < proto::kBallSettledDwellSec) continue;
       const float score = std::fabs(tr.wx) + 0.25f * std::fabs(tr.wy);

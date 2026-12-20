@@ -51,6 +51,8 @@ class BallBoyInput(ctypes.Structure):
         ("secs_since_racket_hit", ctypes.c_float),
         ("actual_rpm", ctypes.c_uint16),
         ("exit_confirmed", ctypes.c_uint8),
+        ("last_feed_seq_ack", ctypes.c_uint8),
+        ("jam_latched", ctypes.c_uint8),
         ("limp_11v1", ctypes.c_uint8),
         ("balls", ctypes.POINTER(BallObs)),
         ("n_balls", ctypes.c_int32),
@@ -205,7 +207,8 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                 inp = BallBoyInput(
                     t=t, dt=dt, dv=prev_v * dt, dth=prev_w * dt,
                     ball_count=ball_count, mode=mode_id, clicker_event=0,
-                    secs_since_racket_hit=1.5, actual_rpm=0, exit_confirmed=0, limp_11v1=0,
+                    secs_since_racket_hit=1.5, actual_rpm=0, exit_confirmed=0,
+                    last_feed_seq_ack=last_feed_seq, jam_latched=0, limp_11v1=0,
                     balls=b_arr, n_balls=len(balls), players=p_arr, n_players=2,
                 )
                 out = lib.bb_step(h, ctypes.byref(inp))
@@ -257,7 +260,8 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                 inp = BallBoyInput(
                     t=t, dt=dt, dv=prev_v * dt, dth=prev_w * dt,
                     ball_count=ball_count, mode=mode_id, clicker_event=click,
-                    secs_since_racket_hit=5.0 + t_bp, actual_rpm=0, exit_confirmed=exit_ok, limp_11v1=0,
+                    secs_since_racket_hit=5.0 + t_bp, actual_rpm=0, exit_confirmed=exit_ok,
+                    last_feed_seq_ack=last_feed_seq, jam_latched=0, limp_11v1=0,
                     balls=b_arr, n_balls=len(balls), players=p_arr, n_players=2,
                 )
                 out = lib.bb_step(h, ctypes.byref(inp))

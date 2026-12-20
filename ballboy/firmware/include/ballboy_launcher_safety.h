@@ -55,6 +55,8 @@ class LauncherSafetyController {
   void on_drive_cmd(const uint8_t bytes[4], uint32_t now_ms) {
     last_drive_left_ = tennisbot::clamp_pct(static_cast<int8_t>(bytes[0]));
     last_drive_right_ = tennisbot::clamp_pct(static_cast<int8_t>(bytes[1]));
+    last_drive_ms_ = now_ms;
+    has_drive_cmd_ = true;
     safety_.on_ble_cmd(bytes, now_ms);
     if ((bytes[3] & tennisbot::kCmdFlagEstopClear) != 0 &&
         (bytes[3] & tennisbot::kCmdFlagEstopLatch) == 0) {
@@ -72,6 +74,9 @@ class LauncherSafetyController {
     if (req_rpm > proto::kFlywheelMaxRpm) {
       req_rpm = proto::kFlywheelMaxRpm;
     }
+    if (bytes[1] != last_feed_seq_ack_) {
+      exit_ok_ = false;
+    }
     last_launch_.target_rpm = static_cast<uint16_t>(req_rpm);
     last_launch_.feed_seq = bytes[1];
     last_launch_.mode_flags = bytes[2];
@@ -84,6 +89,7 @@ class LauncherSafetyController {
   void on_ble_disconnect() {
     safety_.on_ble_disconnect();
     has_launch_cmd_ = false;
+    has_drive_cmd_ = false;
     last_launch_ = LaunchCmd{};
     last_drive_left_ = 0;
     last_drive_right_ = 0;
@@ -140,10 +146,12 @@ class LauncherSafetyController {
         (base_telem.status_flags & (tennisbot::kStatusEstopLatched | tennisbot::kStatusLowBattLatched)) != 0;
     const bool launch_fresh =
         has_launch_cmd_ && last_launch_.valid && ((now_ms - last_launch_ms_) <= proto::kWatchdogMs);
+    const bool drive_fresh =
+        has_drive_cmd_ && ((now_ms - last_drive_ms_) <= proto::kWatchdogMs);
 
     const int abs_l = (last_drive_left_ < 0) ? -last_drive_left_ : last_drive_left_;
     const int abs_r = (last_drive_right_ < 0) ? -last_drive_right_ : last_drive_right_;
-    const bool moving = (abs_l > proto::kDriveMutexPct) || (abs_r > proto::kDriveMutexPct) ||
+    const bool moving = (drive_fresh && ((abs_l > proto::kDriveMutexPct) || (abs_r > proto::kDriveMutexPct))) ||
                         (d_out.left_pct > proto::kDriveMutexPct) ||
                         (d_out.left_pct < -proto::kDriveMutexPct) ||
                         (d_out.right_pct > proto::kDriveMutexPct) ||
@@ -195,11 +203,15 @@ class LauncherSafetyController {
                                       : last_launch_.target_rpm)
                                : last_launch_.target_rpm;
 
-    // Idempotent 1-ball feed: requires >= 700 ms arm dwell AND >= 1200 ms shot cooldown AND new feed_seq.
+    // Idempotent 1-ball feed: requires >= 700 ms arm dwell, >= 1200 ms cooldown,
+    // spinning wheel (>= 70% target RPM), and new feed_seq.
     const bool arm_ready = (now_ms - arm_start_ms_) >= proto::kMinArmMs;
     const bool cooldown_ok = !has_fired_ || ((now_ms - last_shot_ms_) >= proto::kShotCooldownMs);
     const bool new_seq = (last_launch_.feed_seq != last_feed_seq_ack_);
-    if (arm_ready && cooldown_ok && new_seq && base_telem.ball_count > 0) {
+    const bool wheel_spun_up =
+        (out.flywheel_rpm_cmd > 0) &&
+        (measured_rpm >= static_cast<uint16_t>((static_cast<uint32_t>(out.flywheel_rpm_cmd) * 7u) / 10u));
+    if (arm_ready && cooldown_ok && new_seq && wheel_spun_up && base_telem.ball_count > 0) {
       out.gate_fire_pulse = true;
       last_feed_seq_ack_ = last_launch_.feed_seq;
       last_shot_ms_ = now_ms;
@@ -245,6 +257,8 @@ class LauncherSafetyController {
   LaunchCmd last_launch_{};
   bool has_launch_cmd_ = false;
   uint32_t last_launch_ms_ = 0;
+  bool has_drive_cmd_ = false;
+  uint32_t last_drive_ms_ = 0;
   int8_t last_drive_left_ = 0;
   int8_t last_drive_right_ = 0;
 
