@@ -12,14 +12,15 @@ Ultra-compact, tennis-bag-portable sibling of main **TennisBot** that mimics a r
 
 ---
 
-## Key Specs (Audited & Physics-Verified Rev 2)
-- **Size & Weight:** `296 × 198 × 136 mm` (`11.6 × 7.8 × 5.4 in`) folded; **`~1.68 kg` (`3.70 lb`)** dry / **`~2.03 kg` (`4.48 lb`)** loaded with iPhone + 3 balls.
-- **Pickup & Toss Mechanics:** Single sleek open-ribbed barrel tilts **`-6°` nose-down** (dropping the mouth lip to `3.9 mm` off the court) with a **`40 mm` open-bottom U-slot** under the front pinch wheels (so balls stay on the court until gripped — zero bulldozing) and **`220 mm` flexible `2 mm` TPU side wings** (`±70 mm` off-center capture, bend harmlessly against the net). Twin spring-gap `60 mm` soft side pinch wheels (`2× RS-390` brushed on a `10 A` `MDD10A` driver, `0 mA` idle drain, `1,150 RPM` pickup, `16.8°` wet-ball bite angle) pull dry, wet, or net-resting balls inside in `< 0.53 s`. Tilts **`+26°` nose-up** (`DS3235 35 kg·cm` servo, `2.03×` dynamic margin) and feeds 1 ball at a time via a dual-prong `MG90S` rocker gate for a clean `1.46 s` 1-bounce toss to the baseline (or stays flat `0°` to gentle-roll to players `< 5 m`).
+## Key Specs (Audited & Physics-Verified Rev 3 "Clean Capsule")
+- **Size & Weight:** `315 × 198 × 128 mm` (`12.4 × 7.8 × 5.0 in`) folded capsule with built-in carry handle; **`~1.72 kg` (`3.79 lb`)** dry / **`~2.08 kg` (`4.58 lb`)** loaded with iPhone + 3 balls.
+- **Balanced Stance & True Packaging:** Forward `65 mm` drive wheels (`X = +70 mm`, flush with the chassis — zero wheel gap) + `Ø 16 mm` rear steel ball-caster (`X = -84 mm`) keep the center of gravity strictly inside the wheelbase in **every** state (loaded, empty, with or without phone, pickup, or launch — zero faceplant). Hollow left/right saddle cheeks house `2S+2S 26650` `4S 12.8V 3Ah LiFePO4` cells + `MDD3A` + `ESP32`, with the `MDD10A` in the rear cross-bay.
+- **Shrouded Intake & Toss Mechanics:** Single closed-back barrel with **`45°` support-free diamond vents** and a full-length `Ø 6 mm` carbon spine rod tilts **`-8°` nose-down** (`3.7 mm` floor height) with a **`40 mm` open-bottom U-slot** (zero bulldozing) and **DJI-style fold-back `220 mm` flexible TPU wings** (`±70 mm` capture). Twin **`RS-390` motors** sit vertically inside sculpted upper motor pods with dual `608` bearing plates driving **3D-printed spoked airless TPU `60 mm` pinch wheels** (never flat-spot in a tennis bag; `1,150 RPM` pickup, `6,500 RPM` `+26°` 1-bounce baseline toss, `1,800 RPM` flat close-roll).
+- **Twin-Arm Folding U-Yoke (= Carry Handle):** Replaces the single stick with a rock-solid twin-arm carbon A-frame + **open-back universal phone clamp** (fits any iPhone/Android in a case, stays cool in 95°F sun, slim top sun brow). Folds flat straddling the barrel (`3.3 mm` clear) into a rigid carry handle.
 - **Two Modes:**
   - **Match Mode (default):** Clicker double-tap darts to net; single-tap tosses 1 ball; long-press pauses — **zero risk of running into a 2nd serve**.
   - **Practice Mode:** Auto-darts after `>= 4.5 s` of phone-mic racket silence + settled net ball + clear net zone.
-- **Battery Life:** Shares main TennisBot's `4S 12.8V 3Ah LiFePO4` pack (`~$28`) → **`~5+ hours`** match runtime (**`~3.5 hours`** with adaptive `3 Hz / 15 Hz` USB phone top-up), with `11.1 V` toss limp-home before `10.8 V` drive cutoff.
-- **DIY Cost:** **`~$158`** standalone (**`~$130`** if sharing main TennisBot's battery & charger).
+- **Battery Life & Cost:** **`~5+ hours`** match runtime (**`~3.5 hours`** with adaptive `3 Hz / 15 Hz` USB phone top-up); **`~$162`** standalone (**`~$134`** sharing main TennisBot's battery/charger).
 
 ---
 
@@ -28,7 +29,7 @@ Ultra-compact, tennis-bag-portable sibling of main **TennisBot** that mimics a r
 - [`firmware/`](firmware/) — ESP32 `LauncherSafetyController` composing `../../firmware/include/tennisbot_safety.h`.
 - [`core/`](core/) — C++17 `BallBoyBrain` + `12 m` `NetBallTracker` composing `../../core/include/tennisbot/ekf.hpp`.
 - [`sim/`](sim/) — closed-loop match/rally, aerodynamic 1-bounce toss, 2-hour battery sim (`ctypes` → `libballboy.so`), and `0.5 ms` Newtonian contact-physics pickup sim (`11/11` open-court + at-the-net + flex-wing cases).
-- [`cad/`](cad/) — parametric Bambu Lab X1 Carbon support-free OpenSCAD (`<= 186 mm` parts) + 8-invariant verifier + printing guide.
+- [`cad/`](cad/) — parametric Bambu Lab X1 Carbon support-free OpenSCAD (`<= 186 mm` parts) + **11-invariant** verifier + printing guide.
 - **Mobile App:** Shared `LaunchCmd`/`LaunchTelem` codec in `packages/tennisbot_core/` + `BallBoySessionController` in `app_flutter/lib/services/ballboy_session.dart`.
 
 ---

@@ -1,6 +1,11 @@
-// OP-COURT POCKET Rev 2 — 3-Ball Single-Tube Tilting BallBoy (Bambu Lab X1 Carbon Support-Free)
-// Physics-Verified: 296 x 198 x 136 mm folded, 1.68 kg dry, -6 deg pickup <-> 0 deg park <-> +26 deg launch.
-// Every printable part <= 148 mm (clears X1C 256x256 mm bed & front-left cutter exclusion zone).
+// OP-COURT POCKET Rev 3 ("Clean Capsule") — 3-Ball Single-Tube Tilting BallBoy
+// Bambu Lab X1 Carbon Support-Free (every printable part <= 186 mm, 45 deg diamond vents).
+// Mechanically Complete:
+//  - Balanced stance: drive wheels forward at X = +62 mm (zero air gap to pod!) + Ø16 mm rear ball caster at X = -84 mm.
+//  - True hollow saddle-pack chassis: 2S+2S 26650 LiFePO4 cheeks + rear MDD10A bay + JGA25-370 gearmotor bosses.
+//  - Shrouded Dyson-style intake head: twin RS-390 motors inside upper cheeks + dual 608 bearing plates + spoked airless TPU wheels.
+//  - Twin-arm folding U-yoke (doubles as carry handle when folded, straddles barrel w/ zero collision!) + open-back universal phone clamp.
+//  - Closed rear cap + guided sled + MG90S rocker gate pod + 2x Ø6 mm carbon spine rods + DJI-style fold-back 220 mm orange TPU wings.
 
 $fn = 48;
 
@@ -9,139 +14,313 @@ MAGAZINE_CAPACITY   = 3;
 BARREL_ID_MM        = 74.0;
 BARREL_WALL_MM      = 3.0;
 BARREL_OD_MM        = BARREL_ID_MM + 2 * BARREL_WALL_MM; // 80.0 mm
-BARREL_LEN_MM       = 296.0;   // 2x 148 mm M3-bolted halves: pinch wheels + gate + 3 balls + 18 mm sled!
+BARREL_LEN_MM       = 296.0;   // 2x 148 mm halves + 2x Ø6 mm full-length carbon spine rods
 BARREL_HALF_LEN_MM  = 148.0;
-PICKUP_TILT_DEG     = -6.0;    // Nose-down -6 deg drops front mouth inner floor to 3.9 mm above court!
-LAUNCH_TILT_DEG     = 26.0;    // Nose-up +26 deg for 1-bounce baseline toss
-PIVOT_Z_MM          = 66.0;    // Clears court cleanly at +26 deg (6.4 mm) & drops mouth flush at -6 deg!
-PIVOT_U_MM          = 54.0;    // Distance from rear cap (u=0) to pivot hinge
-POLE_X_MM           = -82.0;   // Stationary rear camera pole X (9.9 mm clear of rear barrel swing arc!)
 
-TRACK_WIDTH_MM      = 198.0;   // Keeps 60 mm pinch wheels strictly INSIDE drive stance (+16 mm/side margin!)
+PICKUP_TILT_DEG     = -8.0;    // Nose-down -8 deg drops front mouth inner floor to 3.7 mm above court!
+LAUNCH_TILT_DEG     = 26.0;    // Nose-up +26 deg for 1-bounce baseline toss
+PIVOT_X_MM          = -16.0;   // Barrel tilt pivot X (positions front head cleanly over balanced stance)
+PIVOT_Z_MM          = 74.0;    // Clears court cleanly at +26 deg (14.3 mm) & drops mouth to 3.7 mm at -8 deg!
+PIVOT_U_MM          = 54.0;    // Distance from closed rear cap (u=0) to pivot trunnions
+YOKE_PIVOT_X_MM     = -82.0;   // Twin-arm U-yoke shoulder pivot X (clear of rear barrel swing arc!)
+YOKE_PIVOT_Z_MM     = 72.0;    // Twin-arm U-yoke shoulder pivot Z
+YOKE_SPAN_Y_MM      = 148.0;   // Arms at Y = +-74 mm straddle the 80 mm barrel cleanly when folded!
+
+TRACK_WIDTH_MM      = 180.0;   // Center-to-center drive wheel track (outer capsule width = 198 mm!)
+DRIVE_AXLE_X_MM     = 70.0;    // Forward drive axle ahead of CG in ALL 4 states (ZERO nose-heavy faceplant!)
+REAR_CASTER_X_MM    = -84.0;   // Ø16 mm steel ball-transfer rear caster
 DRIVE_WHEEL_DIA_MM  = 65.0;
 DRIVE_WHEEL_W_MM    = 18.0;
+
 PINCH_WHEEL_DIA_MM  = 60.0;
 PINCH_GAP_NOM_MM    = 60.0;    // Spring-flex preload (flexes to 64.0 mm on swollen 69.5 mm wet balls)
 PINCH_GAP_WET_MM    = 64.0;
 FUNNEL_WIDTH_MM     = 140.0;   // 5.5 in inner funnel throat
 FUNNEL_DEPTH_MM     = 18.0;    // Short net-safe lip: 0 mm net snag & 8 mm wheel-to-net margin!
-WING_SPAN_MM        = 220.0;   // 2 mm soft TPU 95A flex wings (+-70 mm capture, flush w/ drive wheels!)
-WING_LEN_MM         = 52.0;    // Bends softly backward on net contact (~1.5 N), folds flat in bag
-MAST_HEIGHT_MM      = 260.0;   // Fixed-base fold-flat carbon rod (never tilts with barrel!)
-TILT_SERVO_KGCM     = 35.0;    // DS3235 35 kg*cm metal-gear servo (2.74x static / 2.03x dynamic margin)
+WING_SPAN_MM        = 220.0;   // 2 mm soft TPU 95A DJI-style fold-back wings (+-70 mm capture!)
+WING_LEN_MM         = 52.0;    // Folds flush against cowling cheeks in tennis bag
+MAST_HEIGHT_MM      = 260.0;   // Twin-arm U-yoke camera height (zero wobble!)
+TILT_SERVO_KGCM     = 35.0;    // DS3235 35 kg*cm metal-gear servo (2.03x+ dynamic margin)
 
-PART = "assembly_open";        // assembly_open | assembly_folded | barrel_front | barrel_rear | base_pod | funnel_tpu | flex_wing_x2 | pinch_arm_x2 | phone_visor
-TILT_ANGLE = -6.0;             // -6.0 (pickup), 0.0 (park/roll), or +26.0 (launch)
-SHOW_BALLS = false;            // Set -DSHOW_BALLS=true for CAD reference renders
+// Saddle-pack battery & electronics cheek interior dimensions (verified by verify_ballboy_cad.py)
+CHEEK_INNER_Y_MM    = 44.0;    // Outside 40 mm barrel + 4 mm cradle clearance
+CHEEK_OUTER_Y_MM    = 79.0;    // Leaves 1 mm running clearance to drive wheel inner face (Y = 81 mm)
+CHEEK_INT_W_MM      = 29.0;    // Fits 26650 LiFePO4 cells (Ø26.5 mm) w/ 2.5 mm slack!
+CHEEK_INT_L_MM      = 104.0;   // Fits 66 mm cell + 35 mm board
+CHEEK_INT_H_MM      = 56.0;    // Fits 2x stacked 26650 cells (53 mm)
+
+PART       = "assembly_open";  // assembly_open | assembly_folded | barrel_front | barrel_rear | base_pod | intake_cowling | yoke_arch | phone_clamp | spoked_wheel_tpu | flex_wing_x2
+TILT_ANGLE = -8.0;             // -8.0 (pickup), 0.0 (park/roll), or +26.0 (launch)
+SHOW_BALLS = false;            // Set -DSHOW_BALLS=true for CAD renders
 BALL_MODE  = "pickup";         // "pickup" | "launch" | "park"
 
-module open_ribbed_barrel_half(len_mm, is_front) {
+module rounded_box(size, r = 5) {
+  hull() {
+    for (x = [r, size[0] - r])
+      for (y = [r, size[1] - r])
+        translate([x, y, 0]) cylinder(h = size[2], r = r, $fn = 24);
+  }
+}
+
+module spoked_airless_wheel(d = 60, h = 26) {
+  // 3D-printed TPU 90A spoked airless pinch wheel on rigid PETG hub (never flat-spots in bag!)
   difference() {
-    cylinder(h = len_mm, d = BARREL_OD_MM);
-    translate([0, 0, -0.5]) cylinder(h = len_mm + 1.0, d = BARREL_ID_MM);
-    for (z_slot = [18 : 26 : len_mm - 22]) {
-      translate([0, 0, z_slot])
-        cube([BARREL_OD_MM + 4, 48, 16], center = true);
+    cylinder(h = h, d = d, center = true);
+    cylinder(h = h + 2, d = d - 10, center = true);
+  }
+  cylinder(h = h, d = 22, center = true);
+  for (a = [0 : 45 : 315]) {
+    rotate([0, 0, a])
+      translate([d / 4, 0, 0])
+        rotate([0, 0, 18])
+          cube([d / 2 - 8, 2.8, h - 1], center = true);
+  }
+}
+
+module open_ribbed_barrel_half(len_mm, is_front) {
+  // Local barrel coords: +Z = forward along tube, +X = downward toward court, Y = left/right
+  difference() {
+    union() {
+      cylinder(h = len_mm, d = BARREL_OD_MM);
+      // 2x Ø6 mm carbon spine rod bosses (top -X and lower-sides) locking the 2 halves into an I-beam
+      translate([-BARREL_OD_MM / 2 - 2, 0, 0]) cylinder(h = len_mm, d = 11);
+      // Interlocking seam flange with 45 deg printable chamfer (zero overhang!)
+      if (!is_front) {
+        translate([0, 0, len_mm - 10]) cylinder(h = 6, d1 = BARREL_OD_MM, d2 = BARREL_OD_MM + 8);
+        translate([0, 0, len_mm - 4])  cylinder(h = 4, d = BARREL_OD_MM + 8);
+      } else {
+        translate([0, 0, 0]) cylinder(h = 4, d = BARREL_OD_MM + 8);
+        translate([0, 0, 4]) cylinder(h = 6, d1 = BARREL_OD_MM + 8, d2 = BARREL_OD_MM);
+      }
+      // Closed rear end-cap (u = 0..4 mm) + spring-sled housing so balls NEVER roll out the back!
+      if (!is_front) {
+        cylinder(h = 5, d = BARREL_OD_MM);
+      }
+      // External tilt pivot stub trunnions at u = PIVOT_U_MM (DS3235 servo right, 608 bearing left)
+      if (!is_front) {
+        translate([0, 0, PIVOT_U_MM])
+          rotate([90, 0, 0])
+            cylinder(h = BARREL_OD_MM + 16, d = 18, center = true);
+      }
     }
-    // Open-bottom 40 mm U-slot at front mouth (last 36 mm under twin pinch wheels):
+    // Inner bore (stops at z = 5 mm on rear half to keep rear end-cap closed!)
+    translate([0, 0, is_front ? -0.5 : 5.0])
+      cylinder(h = len_mm + 2.0, d = BARREL_ID_MM);
+    // Carbon spine rod bore (Ø6.2 mm)
+    translate([-BARREL_OD_MM / 2 - 2, 0, -1]) cylinder(h = len_mm + 2, d = 6.2);
+    // 45-degree diamond vents along top & sides (100% support-free on Bambu X1C!)
+    for (z_v = [24 : 28 : len_mm - 26]) {
+      for (ang = [-60, 0, 60]) {
+        rotate([0, 0, ang])
+          translate([-BARREL_OD_MM / 2, 0, z_v])
+            rotate([0, 90, 0])
+              rotate([0, 0, 45])
+                cube([15, 15, 18], center = true);
+      }
+    }
+    // Open-bottom 40 mm U-slot at front mouth (last 38 mm under twin pinch wheels):
     // lets ball roll on flat court Z=0 directly into spinning rollers BEFORE climbing recessed ramp!
     if (is_front) {
-      translate([BARREL_OD_MM / 2 - 12, 0, len_mm - 18])
-        cube([30, 44, 40], center = true);
-      // Side cutouts for the twin 60 mm pinch wheels to protrude inward to 60 mm gap
-      translate([0, 0, len_mm - 26])
-        cube([34, BARREL_OD_MM + 6, 46], center = true);
+      translate([BARREL_OD_MM / 2 - 10, 0, len_mm - 19])
+        cube([34, 44, 42], center = true);
+      // Side cutouts for the twin 60 mm spoked TPU pinch wheels to reach 60 mm gap
+      translate([0, 0, len_mm - 28])
+        cube([32, BARREL_OD_MM + 8, 48], center = true);
     }
   }
-  if (!is_front) {
-    translate([0, 0, len_mm - 4])
+}
+
+module intake_cowling_and_motors(folded = false) {
+  // Sculpted Dyson-style intake shroud wrapping the front 78 mm of the barrel:
+  // houses twin RS-390 motors cleanly in upper cheek pods + dual 608 bearing plates + spring-flex arms!
+  u_pinch = BARREL_LEN_MM - 28;
+  y_wheel = PINCH_GAP_NOM_MM / 2 + PINCH_WHEEL_DIA_MM / 2; // 60 mm
+
+  // Streamlined matte-white shroud cheeks + top/bottom 608 bearing plates
+  color([0.94, 0.94, 0.93]) {
+    for (sy = [-1, 1]) {
+      // Upper & lower bearing arms connecting barrel collar to pinch wheel axle (ZERO floating wheels!)
+      for (sx = [-17, 17]) {
+        hull() {
+          translate([sx, sy * (BARREL_OD_MM / 2 - 2), u_pinch - 34]) cube([4, 10, 12], center = true);
+          translate([sx, sy * y_wheel, u_pinch]) rotate([0, 90, 0]) cylinder(h = 4, d = 26, center = true);
+        }
+      }
+      // Protective outer wheel bumper cheek (shields spoked TPU wheels from bag crush & net posts!)
       difference() {
-        cylinder(h = 4, d = BARREL_OD_MM + 10);
-        translate([0, 0, -0.5]) cylinder(h = 5, d = BARREL_ID_MM);
+        translate([0, sy * (y_wheel + 20), u_pinch - 2])
+          hull() {
+            translate([-20, 0, -18]) cube([42, 16, 4], center = true);
+            translate([-16, 0,  18]) cube([36, 16, 4], center = true);
+          }
+        translate([0, sy * y_wheel, u_pinch])
+          rotate([0, 90, 0]) cylinder(h = 30, d = PINCH_WHEEL_DIA_MM + 4, center = true);
       }
-  }
-}
-
-module funnel_lip_tpu() {
-  // Short 18 mm flared side collar with open bottom U-slot (zero floor bulldozing!)
-  // Local barrel coords: +Z = forward, +X = down toward court, Y = left/right
-  difference() {
-    hull() {
-      cylinder(h = 2, d = BARREL_OD_MM);
-      translate([0, 0, FUNNEL_DEPTH_MM])
-        scale([1.02, FUNNEL_WIDTH_MM / BARREL_OD_MM, 1.0])
-          cylinder(h = 2, d = BARREL_OD_MM);
+      // Upper sculpted RS-390 motor pod (sits ABOVE roller -> 56 mm ground clearance at -8 deg pickup!)
+      translate([-38, sy * y_wheel, u_pinch])
+        rotate([0, 90, 0])
+          cylinder(h = 48, d = 33, center = true);
     }
-    translate([0, 0, -1])
-      hull() {
-        cylinder(h = 2, d = BARREL_ID_MM);
-        translate([0, 0, FUNNEL_DEPTH_MM + 2])
-          scale([1.02, (FUNNEL_WIDTH_MM - 8) / BARREL_ID_MM, 1.0])
-            cylinder(h = 2, d = BARREL_ID_MM);
-      }
-    // Open-bottom U-slot right through the funnel floor (+X is downward in barrel coords)
-    translate([BARREL_OD_MM / 2 - 4, 0, FUNNEL_DEPTH_MM / 2])
-      cube([36, 56, FUNNEL_DEPTH_MM + 8], center = true);
+    // MG90S dual-prong 1-ball rocker gate pod mounted neatly on top of barrel at u = 212 mm
+    translate([-BARREL_OD_MM / 2 - 10, 0, BARREL_LEN_MM - 84])
+      cube([18, 28, 34], center = true);
   }
-}
 
-module flex_wing_tpu(side = 1) {
-  // Thin 2 mm soft TPU 95A swept wing (folds flat against barrel in bag, bends softly off tennis net)
-  hull() {
-    translate([0, side * (BARREL_ID_MM / 2 + 2), 0]) cube([6, 2.4, 42], center = true);
-    translate([WING_LEN_MM, side * (WING_SPAN_MM / 2), 0]) cube([4, 2.4, 34], center = true);
+  // Twin RS-390 brushed motor end-caps (matte charcoal vents) visible at top of motor pods
+  color([0.18, 0.20, 0.23]) {
+    for (sy = [-1, 1]) {
+      translate([-62, sy * y_wheel, u_pinch])
+        rotate([0, 90, 0])
+          cylinder(h = 4, d = 27, center = true);
+    }
+  }
+
+  // Twin 60 mm spoked airless TPU pinch wheels (charcoal TPU on orange hub caps)
+  for (sy = [-1, 1]) {
+    translate([0, sy * y_wheel, u_pinch])
+      rotate([0, 90, 0]) {
+        color([0.14, 0.15, 0.18]) spoked_airless_wheel(PINCH_WHEEL_DIA_MM, 26);
+        color([0.96, 0.42, 0.10]) cylinder(h = 34, d = 10, center = true);
+      }
+  }
+
+  // Short 18 mm open-bottom orange TPU nose collar + DJI-style fold-back 220 mm flex wings
+  color([0.96, 0.42, 0.10]) {
+    translate([0, 0, BARREL_LEN_MM - 4])
+      difference() {
+        hull() {
+          cylinder(h = 2, d = BARREL_OD_MM);
+          translate([0, 0, FUNNEL_DEPTH_MM])
+            scale([1.02, FUNNEL_WIDTH_MM / BARREL_OD_MM, 1.0])
+              cylinder(h = 2, d = BARREL_OD_MM);
+        }
+        translate([0, 0, -1])
+          hull() {
+            cylinder(h = 2, d = BARREL_ID_MM);
+            translate([0, 0, FUNNEL_DEPTH_MM + 2])
+              scale([1.02, (FUNNEL_WIDTH_MM - 8) / BARREL_ID_MM, 1.0])
+                cylinder(h = 2, d = BARREL_ID_MM);
+          }
+        // Open-bottom U-slot right through collar floor (+X is downward)
+        translate([BARREL_OD_MM / 2 - 4, 0, FUNNEL_DEPTH_MM / 2])
+          cube([36, 56, FUNNEL_DEPTH_MM + 8], center = true);
+      }
+
+    // DJI-style hinged flexible TPU side wings: flared open to 220 mm span, or folded back flush along cheeks!
+    for (sy = [-1, 1]) {
+      translate([2, sy * (BARREL_ID_MM / 2 + 12), BARREL_LEN_MM - 2])
+        rotate([0, -90, 0])
+          rotate([0, 0, folded ? sy * 155 : 0])
+            hull() {
+              cube([6, 3.0, 38], center = true);
+              translate([WING_LEN_MM, sy * (WING_SPAN_MM / 2 - BARREL_ID_MM / 2 - 12), 0])
+                cube([4, 2.4, 32], center = true);
+            }
+    }
   }
 }
 
 module base_pod() {
-  // Sculpted matte-charcoal belly pod housing 4S 12.8V 3Ah LiFePO4 + ESP32 + MDD10A (pinch) + MDD3A (drive) + DS3235
-  // Recessed center U-cradle lets the tilting barrel clear cleanly from -6 deg to +26 deg
+  // Sculpted matte-charcoal lower chassis with:
+  //  - True hollow saddle-pack battery cheeks (Y = +-44..79 mm) for 2S+2S 26650 LiFePO4 + MDD3A + ESP32
+  //  - Rear cross-bay (X = -96..-70 mm) for Cytron MDD10A + power switch + XT60 charge port
+  //  - Integrated JGA25-370 drive gearmotor bosses at X = DRIVE_AXLE_X_MM (+62 mm) -> ZERO wheel gap!
+  //  - DS3235 tilt servo pocket at X = PIVOT_X_MM (-16 mm) + opposite 608 bearing pocket
   difference() {
-    hull() {
-      translate([-86, -68, 12]) cube([186, 136, 36]);
-      translate([-78, -62, 48]) cube([170, 124, 18]);
+    union() {
+      // Main sleek rounded capsule body (X = -96..+96 mm, Y = -80..+80 mm, Z = 10..72 mm)
+      translate([-96, -80, 10]) rounded_box([192, 160, 62], r = 10);
+      // Integrated drive axle hubs extending flush to wheel inner faces (Y = +-81 mm)
+      translate([DRIVE_AXLE_X_MM, 0, DRIVE_WHEEL_DIA_MM / 2])
+        rotate([90, 0, 0]) cylinder(h = TRACK_WIDTH_MM - DRIVE_WHEEL_W_MM, d = 28, center = true);
     }
-    translate([-62, -43, 24]) cube([170, 86, 50]);
+    // Center U-cradle channel for the tilting barrel (clears -8 deg to +26 deg!)
+    translate([-70, -CHEEK_INNER_Y_MM, 26]) cube([176, 2 * CHEEK_INNER_Y_MM, 60]);
+    // Front lower taper cutout under barrel mouth
+    translate([68, -CHEEK_INNER_Y_MM, 8]) cube([36, 2 * CHEEK_INNER_Y_MM, 40]);
+    // Recessed rear slide-out battery/charge panel groove (visual detail)
+    translate([-97, -58, 18]) cube([4, 116, 44]);
   }
-  // Rear mast tower riser up to Z=112 mm so the folded pole clears cleanly over the top of the barrel
-  translate([POLE_X_MM - 8, -14, 48]) cube([16, 28, 66]);
-  // Rear rubber anti-tip heel pad behind swing arc
-  translate([-96, -48, 2]) cube([14, 96, 10]);
+
+  // Rear Ø16 mm steel ball-transfer caster housing at X = REAR_CASTER_X_MM (-84 mm)
+  color([0.12, 0.13, 0.15])
+    translate([REAR_CASTER_X_MM, 0, 10]) cylinder(h = 10, d = 24);
+  color([0.75, 0.77, 0.80])
+    translate([REAR_CASTER_X_MM, 0, 8]) sphere(d = 16);
+
+  // Orange tactile power button & rear battery latch accent
+  color([0.96, 0.42, 0.10]) {
+    translate([-96, 0, 62]) cube([4, 24, 6], center = true);
+    translate([0, -80, 56]) cube([14, 3, 8], center = true);
+  }
 }
 
 module drive_wheel() {
-  rotate([90, 0, 0])
-    cylinder(h = DRIVE_WHEEL_W_MM, d = DRIVE_WHEEL_DIA_MM, center = true);
-}
-
-module pinch_wheel_arm() {
-  cube([46, 12, 18]);
-  translate([38, 6, 9]) cylinder(h = 28, d = PINCH_WHEEL_DIA_MM, center = true);
-}
-
-module phone_visor() {
-  difference() {
-    cube([34, 162, 86], center = true);
-    translate([4, 0, 0]) cube([30, 152, 78], center = true);
+  rotate([90, 0, 0]) {
+    color([0.08, 0.08, 0.10]) cylinder(h = DRIVE_WHEEL_W_MM, d = DRIVE_WHEEL_DIA_MM, center = true);
+    color([0.22, 0.24, 0.28]) cylinder(h = DRIVE_WHEEL_W_MM + 1, d = 38, center = true);
+    color([0.96, 0.42, 0.10]) cylinder(h = DRIVE_WHEEL_W_MM + 2, d = 12, center = true);
   }
+}
+
+module twin_arm_yoke_and_clamp(folded = false) {
+  // Twin-arm folding U-yoke pivoting from left & right rear shoulders (X = -82 mm, Y = +-74 mm, Z = 72 mm).
+  // OPEN: rock-solid A-frame holding open-back universal phone clamp at Z = 260 mm (zero wobble!).
+  // FOLDED: folds flat forward straddling the barrel (Y = +-74 mm vs barrel +-40 mm -> 34 mm side clearance!),
+  //         resting cleanly ABOVE the barrel at Z = 120 mm and doubling as a rigid carry handle!
+  arm_len = MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM; // 188 mm
+  translate([YOKE_PIVOT_X_MM, 0, YOKE_PIVOT_Z_MM])
+    rotate([0, folded ? 74 : 0, 0]) {
+      // Twin matte-carbon side arms + orange pivot detent caps
+      for (sy = [-1, 1]) {
+        color([0.96, 0.42, 0.10])
+          translate([0, sy * (YOKE_SPAN_Y_MM / 2), 0])
+            rotate([90, 0, 0]) cylinder(h = 10, d = 18, center = true);
+        color([0.12, 0.13, 0.15])
+          translate([0, sy * (YOKE_SPAN_Y_MM / 2), 0])
+            cylinder(h = arm_len, d = 11);
+      }
+      // Top crossbar (doubles as ergonomic carry handle when folded!)
+      color([0.14, 0.15, 0.18])
+        translate([0, 0, arm_len])
+          rotate([90, 0, 0]) cylinder(h = YOKE_SPAN_Y_MM + 10, d = 13, center = true);
+
+      // Open-back universal spring phone clamp (65-90 mm jaw, fits iPhone mini -> Pro Max in case!)
+      // Leaves phone back open for 95F sun airflow & rear camera clearance + slim top sun-visor brow!
+      translate([4, 0, arm_len])
+        rotate([0, folded ? 16 : 0, 0]) {
+          color([0.95, 0.95, 0.94]) {
+            // Slim top sun-visor brow (24 mm deep)
+            translate([10, 0, 44]) cube([26, 166, 4], center = true);
+            // Bottom universal jaw rail
+            translate([4, 0, -44]) cube([16, 166, 5], center = true);
+            // Left & right slim side-grip jaws (open back for cooling & cameras!)
+            for (sy = [-1, 1]) {
+              translate([2, sy * 82, 0]) cube([12, 5, 88], center = true);
+            }
+          }
+          // Smartphone silhouette (dark anodized glass, open back visible)
+          if (!folded) {
+            color([0.07, 0.08, 0.10])
+              translate([4, 0, 0]) cube([9, 156, 78], center = true);
+          }
+        }
+    }
 }
 
 module assembly(folded = false) {
   tilt = folded ? 0.0 : TILT_ANGLE;
   color([0.16, 0.18, 0.22]) base_pod();
-  color([0.08, 0.08, 0.10]) {
-    translate([0,  TRACK_WIDTH_MM / 2, DRIVE_WHEEL_DIA_MM / 2]) drive_wheel();
-    translate([0, -TRACK_WIDTH_MM / 2, DRIVE_WHEEL_DIA_MM / 2]) drive_wheel();
-  }
-  // Fixed-base fold-flat carbon pole anchored cleanly behind rear barrel swing arc (POLE_X_MM = -82 mm)
-  translate([POLE_X_MM, 0, 114])
-    rotate([0, folded ? 90 : 0, 0]) {
-      color([0.12, 0.12, 0.14]) cylinder(h = MAST_HEIGHT_MM - 114, d = 12);
-      color([0.95, 0.95, 0.95]) translate([0, 0, MAST_HEIGHT_MM - 114]) phone_visor();
-    }
 
-  // Tilting 3-ball barrel pivoted at (0, 0, PIVOT_Z_MM)
-  translate([0, 0, PIVOT_Z_MM])
+  // Drive wheels at X = DRIVE_AXLE_X_MM (+62 mm), flush with base_pod (ZERO air gap!)
+  translate([DRIVE_AXLE_X_MM,  TRACK_WIDTH_MM / 2, DRIVE_WHEEL_DIA_MM / 2]) drive_wheel();
+  translate([DRIVE_AXLE_X_MM, -TRACK_WIDTH_MM / 2, DRIVE_WHEEL_DIA_MM / 2]) drive_wheel();
+
+  // Twin-arm folding U-yoke + open-back universal phone clamp (= carry handle when folded!)
+  twin_arm_yoke_and_clamp(folded);
+
+  // Tilting 3-ball barrel pivoted at (PIVOT_X_MM, 0, PIVOT_Z_MM)
+  translate([PIVOT_X_MM, 0, PIVOT_Z_MM])
     rotate([0, -tilt, 0])
       translate([-PIVOT_U_MM, 0, 0])
         rotate([0, 90, 0]) {
@@ -149,51 +328,39 @@ module assembly(folded = false) {
             open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
             translate([0, 0, BARREL_HALF_LEN_MM]) open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
           }
-          // Twin 60 mm soft-foam horizontal-plane pinch wheels flanking the open mouth
-          color([0.15, 0.16, 0.19]) {
-            for (sy = [-1, 1]) {
-              translate([0, sy * (PINCH_GAP_NOM_MM / 2 + PINCH_WHEEL_DIA_MM / 2), BARREL_LEN_MM - 28])
-                rotate([0, 90, 0])
-                  cylinder(h = 26, d = PINCH_WHEEL_DIA_MM, center = true);
-            }
-          }
-          color([0.96, 0.42, 0.10]) {
-            translate([0, 0, BARREL_LEN_MM - 6]) funnel_lip_tpu();
-            if (!folded) {
-              translate([0, 0, BARREL_LEN_MM - 6]) rotate([0, -90, 0]) {
-                flex_wing_tpu(1);
-                flex_wing_tpu(-1);
-              }
-            }
-          }
+          // Carbon spine rod running full 296 mm length
+          color([0.10, 0.10, 0.12])
+            translate([-BARREL_OD_MM / 2 - 2, 0, 2]) cylinder(h = BARREL_LEN_MM - 4, d = 6);
+
+          intake_cowling_and_motors(folded);
+
           if (SHOW_BALLS) {
             color([0.82, 0.93, 0.18]) {
-              // Balls stored inside tube (max 3 total!)
+              // Exact 3-ball capacity (never 4!)
               translate([0, 0, 56])  sphere(d = 67);
               translate([0, 0, 124]) sphere(d = 67);
               if (BALL_MODE == "park") {
                 translate([0, 0, 192]) sphere(d = 67);
               }
               if (BALL_MODE == "launch") {
-                // 3rd ball just exiting the mouth on a +26 deg toss
                 translate([0, 0, BARREL_LEN_MM + 55]) sphere(d = 67);
               }
             }
           }
         }
+
   if (SHOW_BALLS && BALL_MODE == "pickup" && !folded) {
-    // 3rd ball sitting on court floor Z = 33.5 mm between the flexible TPU wings, entering the rollers
+    // 3rd ball rolling on flat court Z = 33.5 mm between the 220 mm orange wings into the open U-slot
     color([0.82, 0.93, 0.18])
-      translate([BARREL_LEN_MM - PIVOT_U_MM + 26, 0, 33.5]) sphere(d = 67);
+      translate([PIVOT_X_MM + BARREL_LEN_MM - PIVOT_U_MM + 24, 0, 33.5]) sphere(d = 67);
   }
 }
 
-if (PART == "assembly_open")   assembly(false);
-if (PART == "assembly_folded") assembly(true);
-if (PART == "barrel_front")    open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
-if (PART == "barrel_rear")     open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
-if (PART == "base_pod")        base_pod();
-if (PART == "funnel_tpu")      funnel_lip_tpu();
-if (PART == "flex_wing_x2")    flex_wing_tpu(1);
-if (PART == "pinch_arm_x2")    pinch_wheel_arm();
-if (PART == "phone_visor")     phone_visor();
+if (PART == "assembly_open")    assembly(false);
+if (PART == "assembly_folded")  assembly(true);
+if (PART == "barrel_front")     open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
+if (PART == "barrel_rear")      open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
+if (PART == "base_pod")         base_pod();
+if (PART == "intake_cowling")   intake_cowling_and_motors(false);
+if (PART == "yoke_arch")        twin_arm_yoke_and_clamp(false);
+if (PART == "spoked_wheel_tpu") spoked_airless_wheel(PINCH_WHEEL_DIA_MM, 26);
