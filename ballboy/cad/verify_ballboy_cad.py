@@ -87,13 +87,19 @@ def main() -> int:
     dyn_margin = scad["TILT_SERVO_KGCM"] / t_dyn_kgcm
     assert dyn_margin >= 2.0, f"Tilt servo dynamic margin {dyn_margin:.2f}x < 2.0x!"
 
-    # 8. Wet-ball spring-gap bite angle (<= 18.5 deg) & lateral tip margin (>= 40 deg)
+    # 8. Wet-ball spring-gap bite angle (<= 18.5 deg), flex-wing taper (< 60 deg), & lateral tip margin (>= 40 deg)
     rw = scad["PINCH_WHEEL_DIA_MM"] / 2.0
     rb = 69.5 / 2.0
     yw = scad["PINCH_GAP_WET_MM"] / 2.0 + rw
     dx = math.sqrt(max(0.0, (rw + rb) ** 2 - yw ** 2))
     wet_bite_deg = math.degrees(math.atan2(dx, yw))
     assert wet_bite_deg <= 18.5, f"Wet bite angle {wet_bite_deg:.1f} deg too steep!"
+
+    wing_taper_deg = math.degrees(
+        math.atan2((scad["WING_SPAN_MM"] - scad["BARREL_ID_MM"]) / 2.0, scad["WING_LEN_MM"])
+    )
+    assert scad["WING_SPAN_MM"] <= scad["TRACK_WIDTH_MM"] + scad["DRIVE_WHEEL_W_MM"] + 6.0
+    assert wing_taper_deg < 60.0, f"Flex wing taper {wing_taper_deg:.1f} deg too blunt!"
 
     m_body, z_body = hw["dry_mass_kg"], 0.072
     m_phone, z_phone = 0.21, scad["MAST_HEIGHT_MM"] / 1000.0
@@ -105,7 +111,8 @@ def main() -> int:
         f"ALL 8 OP-COURT POCKET CAD INVARIANTS PASSED! "
         f"(pickup_z={z_pick_inner:.1f}mm, rear_clr={z_rear_bot:.1f}mm, "
         f"width_margin={drive_outer_y-pinch_outer_y:.0f}mm/side, sled_space={u_ball3_rear:.1f}mm, "
-        f"pole_clr={pole_clr:.1f}mm, tilt_dyn={dyn_margin:.2f}x, wet_bite={wet_bite_deg:.1f}deg, tip={tip_deg:.1f}deg)"
+        f"pole_clr={pole_clr:.1f}mm, tilt_dyn={dyn_margin:.2f}x, wet_bite={wet_bite_deg:.1f}deg, "
+        f"wing_taper={wing_taper_deg:.1f}deg, tip={tip_deg:.1f}deg)"
     )
     return 0
 

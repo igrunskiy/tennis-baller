@@ -23,12 +23,14 @@ DRIVE_WHEEL_W_MM    = 18.0;
 PINCH_WHEEL_DIA_MM  = 60.0;
 PINCH_GAP_NOM_MM    = 60.0;    // Spring-flex preload (flexes to 64.0 mm on swollen 69.5 mm wet balls)
 PINCH_GAP_WET_MM    = 64.0;
-FUNNEL_WIDTH_MM     = 140.0;   // 5.5 in soft orange TPU funnel (+-35 mm off-center catch)
+FUNNEL_WIDTH_MM     = 140.0;   // 5.5 in inner funnel throat
 FUNNEL_DEPTH_MM     = 18.0;    // Short net-safe lip: 0 mm net snag & 8 mm wheel-to-net margin!
+WING_SPAN_MM        = 220.0;   // 2 mm soft TPU 95A flex wings (+-70 mm capture, flush w/ drive wheels!)
+WING_LEN_MM         = 52.0;    // Bends softly backward on net contact (~1.5 N), folds flat in bag
 MAST_HEIGHT_MM      = 260.0;   // Fixed-base fold-flat carbon rod (never tilts with barrel!)
 TILT_SERVO_KGCM     = 35.0;    // DS3235 35 kg*cm metal-gear servo (2.74x static / 2.03x dynamic margin)
 
-PART = "assembly_open";        // assembly_open | assembly_folded | barrel_front | barrel_rear | base_pod | funnel_tpu | pinch_arm_x2 | phone_visor
+PART = "assembly_open";        // assembly_open | assembly_folded | barrel_front | barrel_rear | base_pod | funnel_tpu | flex_wing_x2 | pinch_arm_x2 | phone_visor
 TILT_ANGLE = -6.0;             // -6.0 (pickup), 0.0 (park/roll), or +26.0 (launch)
 
 module open_ribbed_barrel_half(len_mm, is_front) {
@@ -61,6 +63,14 @@ module funnel_lip_tpu() {
     translate([0, 0, FUNNEL_DEPTH_MM])
       scale([FUNNEL_WIDTH_MM / BARREL_OD_MM, 1.15, 1.0])
         cylinder(h = 2, d = BARREL_OD_MM);
+  }
+}
+
+module flex_wing_tpu(side = 1) {
+  // Thin 2 mm soft TPU 95A swept wing (folds flat against barrel in bag, bends softly off tennis net)
+  hull() {
+    translate([0, side * (BARREL_ID_MM / 2), 0]) cube([6, 2.2, 42], center = true);
+    translate([WING_LEN_MM, side * (WING_SPAN_MM / 2), 0]) cube([4, 2.2, 36], center = true);
   }
 }
 
@@ -114,8 +124,15 @@ module assembly(folded = false) {
             open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
             translate([0, 0, BARREL_HALF_LEN_MM]) open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
           }
-          color([0.96, 0.42, 0.10])
+          color([0.96, 0.42, 0.10]) {
             translate([0, 0, BARREL_LEN_MM - 6]) funnel_lip_tpu();
+            if (!folded) {
+              translate([0, 0, BARREL_LEN_MM - 10]) rotate([0, -90, 0]) {
+                flex_wing_tpu(1);
+                flex_wing_tpu(-1);
+              }
+            }
+          }
         }
 }
 
@@ -125,5 +142,6 @@ if (PART == "barrel_front")    open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true)
 if (PART == "barrel_rear")     open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
 if (PART == "base_pod")        base_pod();
 if (PART == "funnel_tpu")      funnel_lip_tpu();
+if (PART == "flex_wing_x2")    flex_wing_tpu(1);
 if (PART == "pinch_arm_x2")    pinch_wheel_arm();
 if (PART == "phone_visor")     phone_visor();

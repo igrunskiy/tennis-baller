@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | **Plate 1** | Matte Chalk-White PETG / ASA | `barrel_front` (`148 mm`), `barrel_rear` (`148 mm`), `phone_visor` | `~200 g` | `~2.7 h` |
 | **Plate 2** | Matte Charcoal PETG / ASA | `base_pod` (`186 mm`), `pinch_arm_x2` (×2), `60 mm` wheel hubs (×2) | `~170 g` | `~2.3 h` |
-| **Plate 3** | Safety-Orange **TPU 95A** (rear external spool — never AMS!) | `funnel_tpu`, rear anti-tip heel, wheel tires (×2) | `~60 g` | `~1.0 h` |
+| **Plate 3** | Safety-Orange **TPU 95A** (rear external spool — never AMS!) | `funnel_tpu`, `flex_wing_x2` (×2, `2 mm` thick, `220 mm` span), rear anti-tip heel, wheel tires (×2) | `~75 g` | `~1.2 h` |
 
 ## Key Mechanical Notes
 - Join `barrel_front` + `barrel_rear` with `4× M3×10` bolts + heat-set inserts.

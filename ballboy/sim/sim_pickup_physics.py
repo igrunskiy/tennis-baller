@@ -88,19 +88,21 @@ def simulate_pickup(
         if at_net and net_drag_n > 0.0 and bx < 0.09 and bvx > 0.01:
             fx -= net_drag_n
 
-        f_len = funnel_protrusion_mm / 1000.0
-        if -f_len <= s <= -0.005:
-            frac = (s - (-f_len)) / max(1e-4, (-0.005 - (-f_len)))
-            half_w = 0.070 * (1.0 - frac) + 0.037 * frac
-            slope_rad = math.atan2(0.070 - 0.037, max(1e-4, f_len - 0.005))
+        # 3. 220 mm flexible TPU side wings (s in [-0.052 .. -0.005], half-width 0.110 m -> 0.037 m)
+        w_len = 0.052
+        if -w_len <= s <= -0.005:
+            frac = (s - (-w_len)) / max(1e-4, (-0.005 - (-w_len)))
+            half_w = 0.110 * (1.0 - frac) + 0.037 * frac
+            slope_rad = math.atan2(0.110 - 0.037, max(1e-4, w_len - 0.005))
             if abs(y) + r_b > half_w:
                 sgn = 1.0 if y >= 0 else -1.0
                 pen = (abs(y) + r_b) - half_w
-                fn = max(0.0, K_WALL * pen + C_WALL * (sgn * vy))
+                # Soft 2 mm TPU wing stiffness (~1800 N/m): guides balls smoothly & bends gently off net!
+                fn = max(0.0, 1800.0 * pen + 10.0 * (sgn * vy))
                 fy -= sgn * fn * math.cos(slope_rad)
                 fx -= fn * math.sin(slope_rad)
                 if abs(vs) > 1e-3:
-                    fx -= 0.30 * fn * (1.0 if vs > 0 else -1.0)
+                    fx -= 0.25 * fn * (1.0 if vs > 0 else -1.0)
 
         k_eff = (K_FOAM * k_arm) / (K_FOAM + k_arm)
         yw_nom = gap_nom / 2.0 + r_w
@@ -184,6 +186,7 @@ def run_all_cases(record_trace: bool = False) -> list:
     cases = [
         ("Open court dry (centered)", dict(ball_dia_mm=67.0, mu_wheel=0.85, y_off_mm=0.0, n_existing=0, at_net=False)),
         ("Off-center dry (+30 mm miss)", dict(ball_dia_mm=67.0, mu_wheel=0.85, y_off_mm=30.0, n_existing=0, at_net=False)),
+        ("Flex-wing wide miss (+65 mm!)", dict(ball_dia_mm=67.0, mu_wheel=0.85, y_off_mm=65.0, n_existing=0, at_net=False)),
         ("Wet morning dew (69.5 mm)", dict(ball_dia_mm=69.5, mu_wheel=0.35, y_off_mm=0.0, n_existing=0, at_net=False)),
         ("Worn small ball (65.4 mm)", dict(ball_dia_mm=65.4, mu_wheel=0.75, y_off_mm=0.0, n_existing=0, at_net=False)),
         ("3rd ball stack push (open)", dict(ball_dia_mm=67.0, mu_wheel=0.85, y_off_mm=0.0, n_existing=2, at_net=False)),
