@@ -1,3 +1,5 @@
+export 'src/ballboy_protocol.dart';
+export 'src/ballboy_protocol_consts.dart';
 export 'src/brain_bridge.dart';
 export 'src/court_map.dart';
 export 'src/flight_log.dart';
