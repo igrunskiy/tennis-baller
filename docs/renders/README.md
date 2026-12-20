@@ -2,7 +2,7 @@
 
 Clean, Dual-Pro-reviewed gallery of the **TennisBot `v5.1 Rev Y3` (Gen 1.5)** design — **whisper-quiet (`<45 dB`) gearless hub-motor wheels**, **true 75-ball stepped open-slat feeding hopper**, **matte chalk-white flexible plastic wings** (zero metal!), **2-segment flat-folding standing legs**, and **all 5 Day-1 physical fixes** verified with zero blockers before rendering.
 
-👉 **[View All Live Animations (Basket Fold + Net-Glide Arch + Wings)](animations.md)**
+👉 **[View All Live Animations (How 75 Balls Fill In + Basket Fold + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
