@@ -21,10 +21,10 @@ TRACK_WIDTH_MM      = 198.0;   // Keeps 60 mm pinch wheels strictly INSIDE drive
 DRIVE_WHEEL_DIA_MM  = 65.0;
 DRIVE_WHEEL_W_MM    = 18.0;
 PINCH_WHEEL_DIA_MM  = 60.0;
-PINCH_GAP_NOM_MM    = 62.0;    // Flexes to 64.0 mm on swollen 69.5 mm wet balls
+PINCH_GAP_NOM_MM    = 60.0;    // Spring-flex preload (flexes to 64.0 mm on swollen 69.5 mm wet balls)
 PINCH_GAP_WET_MM    = 64.0;
 FUNNEL_WIDTH_MM     = 140.0;   // 5.5 in soft orange TPU funnel (+-35 mm off-center catch)
-FUNNEL_DEPTH_MM     = 45.0;
+FUNNEL_DEPTH_MM     = 18.0;    // Short net-safe lip: 0 mm net snag & 8 mm wheel-to-net margin!
 MAST_HEIGHT_MM      = 260.0;   // Fixed-base fold-flat carbon rod (never tilts with barrel!)
 TILT_SERVO_KGCM     = 35.0;    // DS3235 35 kg*cm metal-gear servo (2.74x static / 2.03x dynamic margin)
 

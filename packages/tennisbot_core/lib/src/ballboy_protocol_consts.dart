@@ -25,7 +25,7 @@ class BallBoyProto {
   static const int magazineCapacity = 3;
   static const double launchTiltDeg = 26.0;
   static const int flywheelMaxRpm = 7800;
-  static const int flywheelIntakeRpm = 600;
+  static const int flywheelIntakeRpm = 1150;
   static const int flywheelRollRpm = 1800;
   static const int flywheelServiceRpm = 3150;
   static const int flywheelBaselineRpm = 6500;

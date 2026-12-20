@@ -39,7 +39,7 @@ constexpr uint16_t kTrackWidthMm = 198;
 constexpr uint16_t kMastHeightMm = 260;
 
 constexpr uint16_t kFlywheelMaxRpm = 7800;
-constexpr uint16_t kFlywheelIntakeRpm = 600;
+constexpr uint16_t kFlywheelIntakeRpm = 1150;
 constexpr uint16_t kFlywheelRollRpm = 1800;
 constexpr uint16_t kFlywheelServiceRpm = 3150;
 constexpr uint16_t kFlywheelBaselineRpm = 6500;

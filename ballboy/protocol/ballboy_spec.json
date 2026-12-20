@@ -35,7 +35,7 @@
     "track_width_mm": 198,
     "wheel_diameter_mm": 65,
     "pinch_wheel_diameter_mm": 60,
-    "pinch_gap_nominal_mm": 62.0,
+    "pinch_gap_nominal_mm": 60.0,
     "pinch_gap_wet_flex_mm": 64.0,
     "funnel_width_mm": 140.0,
     "barrel_id_mm": 74.0,
@@ -47,7 +47,7 @@
   },
   "launcher": {
     "flywheel_max_rpm": 7800,
-    "flywheel_intake_rpm": 600,
+    "flywheel_intake_rpm": 1150,
     "flywheel_roll_rpm": 1800,
     "flywheel_service_rpm": 3150,
     "flywheel_baseline_rpm": 6500,
