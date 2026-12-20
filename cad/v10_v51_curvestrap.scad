@@ -451,25 +451,35 @@ module bp_latches(open = false) {
     translate([-100, sgn * (BASK_HY + 4 + (open ? 6 : 0)), DECK_Z1]) rounded_box(24, 8, 22, 2);
 }
 
-// Rev Z8: Tourna Ballport 80 stock U-handles locked UP (its own carry mode). Wire runs from the center pivot bracket
-// (|Y|=35, 115 mm up) out to the top snap clips (|Y|=100) then straight up to a crossbar at Z~689 with a rubber grip.
-// Front handle X=81.5 (6 mm clear of X=90 elevator wall), rear handle X=-253.5 (10 mm clear of X=-266 power strip).
-module ballport_handles_up() {
-  zp = DECK_Z1 + BP_PIVOT_DZ;          // 141
-  zs = BASK_Z1 - 27;                   // 304 snap
-  zt = zs + (BP_HANDLE_L - 175);       // ~689 crossbar
-  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5]) {
-    color([0.12, 0.12, 0.14]) {
-      for (sgn = [-1, 1]) {
-        rod([ex, sgn * 35, zp], [ex, sgn * 100, zs], BP_WIRE_R);
-        rod([ex, sgn * 100, zs], [ex, sgn * 100, zt - 12], BP_WIRE_R);
-        rod([ex, sgn * 100, zt - 12], [ex, sgn * 88, zt], BP_WIRE_R);
-      }
-      rod([ex, -88, zt], [ex, 88, zt], BP_WIRE_R);
+// Rev Z10: ONE shared Tourna Ballport 80 U-wire piece used BOTH as handles-up (on robot) AND legs-down (standing hopper).
+// Local frame: pivot axis along Y at (0, 0, 0); +Z runs from pivot bracket (|Y|=35) through snap clip (|Y|=100) to crossbar (|Y|=100, Z=548).
+module ballport_u_handle_wire() {
+  zs_loc = (BASK_Z1 - 27) - (DECK_Z1 + BP_PIVOT_DZ);   // 163 mm from pivot to top snap clip
+  zt_loc = zs_loc + (BP_HANDLE_L - 175);               // 548 mm total pivot-to-crossbar
+  color([0.12, 0.12, 0.14]) {
+    for (sgn = [-1, 1]) {
+      rod([0, sgn * 35, 0],            [0, sgn * 100, zs_loc],      BP_WIRE_R);
+      rod([0, sgn * 100, zs_loc],      [0, sgn * 100, zt_loc - 12], BP_WIRE_R);
+      rod([0, sgn * 100, zt_loc - 12], [0, sgn * 88, zt_loc],       BP_WIRE_R);
     }
-    // Soft black foam grip sleeve (hand zone |Y|<=60 -> 120 mm wide grip, zero obstruction above Z=476 camera height)
-    color([0.20, 0.20, 0.22]) cyl_y(ex, -60, 60, zt, 6.5);
+    rod([0, -88, zt_loc], [0, 88, zt_loc], BP_WIRE_R);
   }
+  // Soft black foam grip sleeve / ground rubber foot sleeve (|Y|<=60)
+  color([0.20, 0.20, 0.22]) cyl_y(0, -60, 60, zt_loc, 6.5);
+}
+
+// Handles locked UP (on robot — straight vertical, zero interference with chute or rear edge)
+module ballport_handles_up() {
+  zp = DECK_Z1 + BP_PIVOT_DZ;
+  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5])
+    translate([ex, 0, zp]) ballport_u_handle_wire();
+}
+
+// Exact same U-wire pieces rotated 180 deg DOWN and splayed 8 deg outward into standing feeding hopper legs!
+module ballport_legs_down() {
+  zp = DECK_Z1 + BP_PIVOT_DZ;
+  translate([BASK_X1 + 2.5, 0, zp]) rotate([0,  172, 0]) ballport_u_handle_wire();
+  translate([BASK_X0 - 2.5, 0, zp]) rotate([0, -172, 0]) ballport_u_handle_wire();
 }
 
 function clamp01(v) = v < 0 ? 0 : (v > 1 ? 1 : v);
@@ -1516,26 +1526,13 @@ if (PART == "folded_assembly") {
 } else if (PART == "v51_rev_z_mast_top_bridge") {
   stl_rev_z_mast_top_bridge();
 } else if (PART == "hopper_standing") {
-  // Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 standing 29.5" (749 mm) tall on its snap-in black steel wire U-legs!
+  // Rev Z10: Off-the-Shelf Amazon Tourna Ballport 80 standing 29.0" (736 mm) tall on its EXACT same U-wire handles rotated down 172 deg!
+  // Feet bottom (foam sleeve r=6.5 @ zt_loc=548 * cos(8°)=542.7) sits EXACTLY on Z=0.0 mm ground plane!
   color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([950, 950, 2], center = true);
-  translate([82, 0, 418]) {
+  translate([86, 0, 542.7 - (DECK_Z1 + BP_PIVOT_DZ) + 6.5]) {
     basket_and_baffle(solid_walls = true, fold_bail = true, handles_up = false);
-    color([0.84, 0.92, 0.14]) {
-      for (bx = [-206, -140, -74, -8, 46])
-        for (by = [-68, 0, 68])
-          for (bz = [80, 148, 216, 284])
-            translate([bx, by, bz]) sphere(r = 33.0, $fn = 18);
-    }
-    // Stock Tourna Ballport 80 matte-black spring-steel U-legs (29.5" standing height!)
-    color([0.14, 0.15, 0.18]) {
-      for (sgn = [-1, 1]) {
-        // Rev Z8: legs hinge on the same center pivot brackets (|Y|=35, 115 mm up) used by the handles-up carry mode
-        rod([BASK_X0 - 2.5, sgn * 35, DECK_Z1 + BP_PIVOT_DZ], [BASK_X0 - 60, sgn * 150, -416], BP_WIRE_R);
-        rod([BASK_X1 + 2.5, sgn * 35, DECK_Z1 + BP_PIVOT_DZ], [BASK_X1 + 60, sgn * 150, -416], BP_WIRE_R);
-      }
-      rod([BASK_X0 - 60, -150, -416], [BASK_X0 - 60, 150, -416], BP_WIRE_R);
-      rod([BASK_X1 + 60, -150, -416], [BASK_X1 + 60, 150, -416], BP_WIRE_R);
-    }
+    ref_balls(active = false);
+    ballport_legs_down();
   }
 } else if (PART == "liftout") {
   // Rev Z8: Ballport lift-out check — latches flipped open, basket raised STRAIGHT UP by LIFT mm on its own stock handles,
