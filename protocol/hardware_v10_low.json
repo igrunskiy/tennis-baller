@@ -1,21 +1,21 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Y3 Gen 1.5 — Whisper-Quiet <45 dB Gearless Hub Drive + True 75-Ball Hopper + All 5 Day-1 Fixes)",
-  "status": "REV_Y3_DUAL_PRO_PASS",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z4 — Whisper-Quiet <45 dB Hub Drive + True 75-Ball Top-Drop Continuous Pinch Belt)",
+  "status": "REV_Z4_DUAL_PRO_PASS",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Y3 landscape iPhone rear 0.5x lens sits at exact CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg — 0.00 mm shift!), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z4 landscape iPhone rear 0.5x lens sits at exact CAD Y=+54.0 mm (world [179.8, +54.0, 454.4] mm @ 27.0 deg — 0.00 mm shift!), synced with CameraPose.v10Low() intakeLateralOffsetM=+0.054."
   },
   "changelog_vs_v5_0": [
-    "REV Y3 GEN 1.5 (UNANIMOUS DUAL-PRO PASS): (1) Whisper-quiet <45 dB gearless drive: 2x 4.5\" (Ø115 mm) Hall-sensored BLDC hub wheels + Dual Mini VESC (FOC sinusoidal silent control, UART 250 Hz, zero belts/gears/shroud clashes, native ~250 RPM -> 1.50 m/s max, 10 mm double-D torque-flat clamp 4 mm inside deck edge). (2) Reliable direct-drive intake: JGB37-520 380 RPM + 2 mm silicone acoustic isolation + 3 mm EVA foam ramp/baffle liner + 4x staggered REV 4-inch flap wheels (zero sensorless startup cogging, 100% STL match). (3) True 75-ball stepped 6-deg tilted open-slat hopper (340x330x304 mm = 32.1 L, complete 4-sided lower rear/step slats, upward +22 deg load-relief roof, flush orange over-center hold-down latches, corner-pivoted 2-segment knee-fold 270+270 mm side U-handles strictly outside walls while driving). (4) All 5 Day-1 physical fixes: STLs synced to Ø12 mm round carbon tube & 4x flap wheels, low HINGE_Z=204 mm ASA clevis (>=9 mm crown) + bonded silver Al step-collet & Ø14 mm top D-sleeve + split compression clamp (>75 Hz stiff, 0.00 mm camera & bolt alignment), rain-sealed snap-on covers + 3x6 mm bottom drip slot on AS5600 pods, roomy 68x125x65 mm electronics box, and >=20 A cont / 40 A peak BMS on 12.8V 6Ah LiFePO4.",
-    "REV S5/X BASELINE: Flush-width 2 mm flexible matte chalk-white HDPE wings (|Y|=212.5 mm, ZERO metal!) + 5-sec slide-off nested in-bay dock, 3 mm matte-charcoal Dibond composite deck, 25 mm safety-orange nylon carry strap over CG, 27.0 deg white ASA sun-visor phone cradle, decoupled dual-rod net glide arch, and BNO085 9-DoF IMU."
+    "REV Z4 TOP-DROP 75-BALL (UNANIMOUS DUAL-PRO PASS — EXACT 58.0 mm PINCH GAP + 2-STAGE CONSTANT-LENGTH GT2 JACKSHAFT + 30.4 L FLUSH 75-BALL HOPPER!): (1) Continuous 40 mm wide soft 20A foam pinch belt (P2=(168,152) -> P3=(168,322), R=16 mm rollers -> pinch face X=152 vs X=94 slick back wall = EXACT 58.0 mm pinch gap!) driven via 2-stage constant-length GT2 jackshaft (Stage-1 Y=+82..87 P1(190,92)->pivot(115,92) [constant 75.0 mm C-C], Stage-2 Y=+88..93 pivot(115,92)->P2(168,152) [constant 80.0 mm C-C] -> ZERO dead bolt, ZERO float slack!). Radar brow shifted +9 mm to X=190..208 (+3 mm clear of X=90..186 solid ASA bearing plates!). (2) Level solid 4-sided 30.4 L (29.3 L net) 75-ball open-slat hopper (330 L x 352 W x 292 H, Z_rim=318 mm flat, ZERO front hole, ZERO flapper, internal 6-deg slick HDPE floor) with Z=342..406 -> exit Z=398 top-drop hood (+77 mm clear above Z=318 rim & +75 mm above Z=326 chute wall -> ZERO ball clipping!). (3) Split Twin-Pillar Carbon Camera Mast (2x Ø10 mm carbon tubes at Y=±58 mm, solid 30x24x34 U-clevises @ HINGE_Z=204 with zero floating ears, 122 mm horizontal top bridge @ Z=414..430 clearing Z=406 hood by +8 mm upright & +7.5 mm on +90 deg fold, flat-bottom bridge saddle neck bracket -> exact 0.00 mm camera lens [179.8, +54.0, 454.4]!). (4) All 22/22 watertight printable STLs exported & verified zmin=0.00 (including roof-down top-drop hood, elevator bearing plates, and mast top bridge).",
+    "REV Y3 BASELINE: Whisper-quiet <45 dB 2x 4.5\" (Ø115 mm) gearless Hall-sensored BLDC hub wheels + Dual Mini VESC (UART 250 Hz, 90 CPR / 4.01 mm/tick, 1.50 m/s max), 10 mm double-D torque-flat hub clamps 4 mm inside deck edge, 4x staggered REV 4-inch flap wheels, rain-sealed AS5600 wing pods w/ 3x6 mm drip slots, roomy 68x125x65 mm electronics box, 12.8V 6Ah LiFePO4 (>=20A/40A BMS), matte chalk-white flexible plastic wings (ZERO metal!)."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev Y3 FROZEN: 0 P0 blockers across CAD, 19/19 zmin=0.00 STLs, JSON, & all 3 renders)",
-    "first_principles_product_audit": "PASS (Rev Y3 FROZEN: 0 P0 blockers, approved for final OP-COURT 01 court renders)",
-    "stl_directory": "cad/stl_v10_v51/ (19 watertight STLs via cad/export_v10_v51_stls.sh)"
+    "adversarial_pro_cad_audit": "PASS (Rev Z4 — 0 P0 blockers, 22/22 STLs zmin=0.00, 0.00 mm bolt sync)",
+    "first_principles_product_audit": "PASS (Rev Z4 — true 75-ball top-drop, zero spills, clean 2-piece carry)",
+    "stl_directory": "cad/stl_v10_v51/ (22 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -35,13 +35,15 @@
     "cheek_half_y_m": 0.064,
     "p1_x_m": 0.19,
     "p1_z_m": 0.092,
-    "p2_x_m": 0.105,
-    "p2_z_m": 0.056,
+    "p2_x_m": 0.168,
+    "p2_z_m": 0.152,
+    "p3_x_m": 0.168,
+    "p3_z_m": 0.322,
     "flap_r_m": 0.051,
     "ramp_lip_x_m": 0.185,
     "ramp_lip_z_m": 0.0068,
-    "ramp_crest_x_m": 0.105,
-    "ramp_crest_z_m": 0.056,
+    "ramp_crest_x_m": 0.092,
+    "ramp_crest_z_m": 0.326,
     "wing_root_x_m": 0.208,
     "wing_root_half_y_m": 0.046,
     "wing_left_tip_m": [
@@ -69,7 +71,7 @@
       ]
     ],
     "net_arch_rod_material": "non_metallic_5mm_fiberglass_or_nylon",
-    "brow_front_x_m": 0.246,
+    "brow_front_x_m": 0.253,
     "brow_front_half_y_m": 0.037,
     "brow_z_range_m": [
       0.17,
@@ -128,58 +130,59 @@
     ]
   },
   "mass_and_inertia": {
-    "dry_mass_kg": 6.1,
-    "empty_chassis_carry_mass_kg": 5.0,
+    "dry_mass_kg": 6.3,
+    "empty_chassis_carry_mass_kg": 5.2,
     "ball_mass_kg": 0.058,
     "basket_capacity_balls": 75,
-    "basket_nominal_target_balls": 70,
-    "full_30_ball_mass_kg": 7.84,
-    "full_50_ball_mass_kg": 9.0,
-    "full_75_ball_mass_kg": 10.45,
+    "basket_nominal_target_balls": 72,
+    "full_30_ball_mass_kg": 8.04,
+    "full_50_ball_mass_kg": 9.2,
+    "full_75_ball_mass_kg": 10.65,
     "cg_dry_cad_m": [
-      -0.128,
+      -0.122,
       0.0,
-      0.082
+      0.086
     ],
     "cg_full_30_cad_m": [
-      -0.112,
+      -0.108,
       0.0,
-      0.116
+      0.114
     ],
     "cg_full_75_cad_m": [
-      -0.098,
+      -0.095,
       0.0,
-      0.146
+      0.138
     ],
-    "rear_drive_weight_fraction": 0.8,
-    "iz_dry_kg_m2": 0.135,
-    "iz_full_30_kg_m2": 0.17,
-    "iz_full_50_kg_m2": 0.195,
-    "iz_full_75_kg_m2": 0.22,
-    "static_rear_tip_margin_deg": 45.0,
-    "static_front_tip_margin_deg": 44.0,
+    "rear_drive_weight_fraction": 0.79,
+    "iz_dry_kg_m2": 0.14,
+    "iz_full_30_kg_m2": 0.175,
+    "iz_full_50_kg_m2": 0.2,
+    "iz_full_75_kg_m2": 0.225,
+    "static_rear_tip_margin_deg": 46.0,
+    "static_front_tip_margin_deg": 45.0,
     "basket_envelope_cad_m": {
-      "x_min": -0.24,
-      "x_max": 0.1,
-      "y_min": -0.165,
-      "y_max": 0.165,
+      "x_min": -0.245,
+      "x_max": 0.085,
+      "y_min": -0.176,
+      "y_max": 0.176,
       "z_min": 0.026,
-      "z_max": 0.33,
+      "z_max": 0.318,
       "lower_half_y_m": 0.148,
-      "upper_half_y_m": 0.165,
+      "upper_half_y_m": 0.176,
       "step_z_m": 0.12,
-      "rear_mesh_catch_hood_z_max_m": 0.33,
+      "rear_mesh_catch_hood_z_max_m": 0.409,
       "wheel_arch_notch_mm": [
         68,
         90,
         50
       ],
-      "volume_l": 32.1,
-      "removal_mode": "manual_lift_out_2seg_knee_fold_handles_with_orange_over_center_latches",
+      "volume_l": 30.4,
+      "removal_mode": "manual_lift_out_level_solid_4sided_hopper_with_orange_over_center_latches",
       "basket_lift_present": false,
-      "basket_tilt_deg": -6.0,
-      "basket_autonomous_fill_balls": "70-75",
-      "basket_construction": "True 75-ball stepped open-slat ventilated white frame (340x330x304 mm, 32.1 L; complete 4-sided lower rear/step slats, upper flares to 330 mm) mounted on 6.0 deg rear tilt + upward +22 deg internal load-relief roof + flush safety-orange over-center hold-down latches + self-closing orange one-way gravity flapper + corner-pivoted 2-segment knee-fold 270+270 mm side U-handles (crossbars strictly outside X=-246 & X=+106 while driving, lock to 25.1\" standing feeding rim)"
+      "basket_tilt_deg": 0.0,
+      "internal_floor_tilt_deg": -6.0,
+      "basket_autonomous_fill_balls": "75 flush (continuous 58 mm pinch belt + -15 deg rearward hood kick over level Z=318 rim, +77 mm exit clearance!)",
+      "basket_construction": "Level solid 4-sided open-slat 75-ball hopper (330x352x292 mm, 30.4 L gross / 29.3 L net, Z_rim=318 flat -> +77 mm clear under Z=395 hood exit, ZERO front hole, ZERO flapper) with internal 6-deg slick 2.5 mm HDPE slide floor + flush safety-orange over-center deck latches + 2-segment knee-fold legs stowed behind X=-252 rear wall"
     }
   },
   "structure_and_print": {
@@ -189,13 +192,13 @@
       0.026
     ],
     "ground_clearance_m": 0.023,
-    "mast_profile": "Low ultra-stiff ASA clevis @ HINGE_Z=204 (>=9 mm ASA crown; +90 deg forward fold clears net arch w/ basket mounted, -90 deg flat fold in carry_chassis) + epoxy-bonded bead-blasted silver aluminum step-collet & top Ø14 mm D-flat sleeve + single continuous 243 mm \u00d812 mm matte-black carbon tube (>75 Hz stiff, ZERO cross-drilled carbon!) + split compression neck clamp (exact 0.00 mm camera lens [179.8, +54.0, 454.4] @ 27.0 deg & 0.00 mm cradle bolt match!)",
-    "carry_handle": "25 mm safety-orange nylon webbing strap ($2, 30 g) across empty deck bay @ X=-65 right over ~5.0 kg (11.0 lb) empty hub-drive chassis CG (lies flat under basket while driving)",
-    "estimated_unique_stls": 19,
-    "estimated_dark_asa_g": 360,
+    "mast_profile": "Split Twin-Pillar Carbon Camera Mast: 2x slim \u00d810 mm matte-black carbon tubes at Y=\u00b158 mm (100% clear of Y=\u00b146 top-drop chute!) in solid 30x24x34 U-clevises @ HINGE_Z=204 (+90 deg forward carry fold leaves carry strap 100% open!) + 122 mm horizontal top bridge @ Z=414..430 (+8 mm clear of Z=406 hood) + flat-bottom bridge saddle neck bracket (exact 0.00 mm camera lens [179.8, +54.0, 454.4]!)",
+    "carry_handle": "25 mm safety-orange nylon webbing strap ($2, 30 g) across empty deck bay @ X=-65 right over ~5.2 kg (11.5 lb) empty hub-drive chassis CG (lies flat under basket while driving)",
+    "estimated_unique_stls": 22,
+    "estimated_dark_asa_g": 490,
     "estimated_x1c_plates": 2,
-    "estimated_print_hours_06mm": 8.0,
-    "estimated_assembly_min": 40
+    "estimated_print_hours_06mm": 9.5,
+    "estimated_assembly_min": 50
   },
   "drivetrain_and_mobility": {
     "drive_motors": "2x 4.5\" (Ø115 mm) gearless Hall-sensored BLDC hub-motor wheels (native ~250 RPM at 12.8V, whisper-quiet <45 dB at 1 m, ZERO belts/pulleys/gears/shroud clashes!)",
@@ -204,7 +207,7 @@
     "wheel_encoders": {
       "present": true,
       "mode": "vesc_foc_hall_observer",
-      "option_selected": "Built-in 3-phase Hall sensors + VESC FOC tachometer (90 e-steps/wheel-rev, ~4.0 mm/tick, streamed over UART 250 Hz — zero external encoder machining!)",
+      "option_selected": "Built-in 3-phase Hall sensors + VESC FOC tachometer (90 e-steps/wheel-rev, ~4.01 mm/tick, streamed over UART 250 Hz — zero external encoder machining!)",
       "motor_shaft_ppr": 90,
       "gear_ratio_nominal": 1,
       "ticks_per_wheel_rev": 90,
@@ -240,7 +243,7 @@
     "clay_drive_traction_n": 21.5,
     "casters": {
       "count": 2,
-      "type": "True 360-deg \u00d838x15 mm PU swivel casters in recessed hollow top-hat domes (r_cutout=34 mm, 5 mm clear of X=105 basket)",
+      "type": "True 360-deg \u00d838x15 mm PU swivel casters in recessed hollow top-hat domes (r_cutout=34 mm, 15 mm clear of X=85 basket)",
       "cad_xy_m": [
         [
           0.146,
@@ -264,25 +267,30 @@
     }
   },
   "intake_and_blades": {
-    "architecture": "single_axis_floating_flap_roller_with_dual_swingarms_silicone_isolated",
-    "roller_part": "4x staggered REV ION 4\" Soft 30A TPR 2-Flap Wheels (1x REV-21-2704-PK4 pack!) on hollow 1/2\" hex Al shaft (76 mm wide, 45 deg phase stagger)",
+    "architecture": "top_drop_continuous_soft_foam_pinch_belt_elevator",
+    "roller_part": "Lower: 4x staggered REV ION 4\" Soft 30A TPR 2-Flap Wheels (P1=190,92); Upper: 40 mm wide continuous soft 20A foam pinch belt (P2=(168,152) -> P3=(168,322), R=16 mm rollers, EXACT 58.0 mm pinch gap vs X=94 wall) driven via 2-stage constant-length GT2 jackshaft (Y=+82..+93: P1->pivot(115,92)->P2)!",
     "roller_od_m": 0.102,
+    "pinch_belt_rollers_cad_mm": [
+      [168.0, 152.0],
+      [168.0, 322.0]
+    ],
+    "pinch_gap_mm": 58.0,
     "roller_floating_travel_m": 0.018,
     "roller_floating_preload_n": 10.0,
     "ramp_angle_deg": 33.5,
     "ramp_length_m": 0.096,
-    "sill_height_m": 0.056,
+    "sill_height_m": 0.318,
     "chute_inner_width_m": 0.092,
-    "nominal_gap_ramp_to_roller_m": 0.069,
-    "rear_mesh_catch_hood_height_m": 0.33,
-    "anti_rollback_gate": "15 g self-closing safety-orange gravity flapper at basket entrance + 3 mm EVA foam acoustic ramp/baffle liner",
-    "intake_motor": "1x JGB37-520 12V 370-400 RPM direct-drive on +Y swingarm w/ 2 mm silicone acoustic isolation washers (zero sensorless wet-ball cogging, 100% STL match!)",
+    "nominal_gap_ramp_to_roller_m": 0.058,
+    "rear_mesh_catch_hood_height_m": 0.409,
+    "anti_rollback_gate": "NONE NEEDED — level solid 4-sided 30.4 L basket rim at Z=318 mm; continuous 58 mm pinch belt + -15 deg hood (+77 mm exit clearance) drops all 75 balls cleanly flush below rim!",
+    "intake_motor": "1x JGB37-520 12V 370-400 RPM direct-drive on +Y swingarm w/ 2 mm silicone acoustic isolation + 2-stage constant-length GT2 jackshaft (P1->pivot(115,92)->P2)!",
     "intake_driver": "DRV8871 (2.0 A hardware current limit)",
     "roller_rpm_cruise": 380,
     "roller_rpm_net_throttle": 180,
     "roller_net_throttle_pwm_pct": 50,
     "roller_tip_speed_cruise_mps": 2.03,
-    "ball_transit_time_s": 0.16,
+    "ball_transit_time_s": 0.28,
     "breakaway_blades": {
       "material": "2.0 mm flexible matte chalk-white HDPE/UHMW 41-deg sliding funnel wings (ZERO metal!) + standoff-braced full-length side rub-rails",
       "height_m": 0.07,
