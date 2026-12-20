@@ -4,6 +4,14 @@ Permanent GitHub-hosted animated GIFs (work natively on every phone and browser,
 
 ---
 
+## 0. Lifting the Basket Out — Straight Up, Nothing in the Way (`Rev Z8`)
+
+Grab the Ballport's own handles and lift straight up. Nothing sits above the basket except a soft rubbery flap at the back of the hood, which simply bends out of the way and springs back flat. Lowering it back in works the same way.
+
+![Rev Z8 basket lift-out](images/rev_z8_liftout.gif)
+
+---
+
 ## 1. How 75 Balls Fill In — Top-Drop Soft-Foam Belt (`Rev Z4`)
 
 Watch how TennisBot fills all **75 balls** cleanly from the top with zero pile jamming and zero front hole:

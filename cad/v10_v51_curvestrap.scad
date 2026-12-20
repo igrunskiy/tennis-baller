@@ -52,8 +52,23 @@ RAMP_CZ    = 56.0;
 CAST_X     = 146.0;
 CAST_HY    = 132.0;
 
-BASK_X0    = -247.0; // Rev Z5: Off-the-shelf Amazon Tourna Ballport 80 (13" x 9" x 12" = 330 x 229 x 305 mm, $39, sits FLAT between wheels!)
-BASK_X1    =  83.0;
+BASK_X0    = -251.0; // Rev Z8: Ballport 80 (330 x 229 x 305 mm) shifted 4 mm rearward -> front handle bracket/wire (X=79..85.5) clears X=90 elevator wall by 4.5 mm
+BASK_X1    =  79.0;
+// Rev Z8 lift-out: Ballport stock handles locked UP (its own carry mode), pivot 115 mm above basket floor, crossbar at Z~700
+BP_PIVOT_DZ = 115.0;  // pivot bracket height above basket floor (Ballport end panel, ~1/3 up)
+BP_HANDLE_L = 560.0;  // wire length pivot -> crossbar (17.5" legs below + pivot height, from 29.5" standing spec)
+BP_WIRE_R   = 2.5;    // ~5 mm black steel wire
+LIFT        = 0.0;    // lift-out preview: basket raised by LIFT mm (PART="liftout")
+LIP_HX      = 92.0;   // flexible drop-lip bend line X (clamped to the fixed hood edge)
+LIP_HZ      = 420.0;  // flexible drop-lip bend line Z (mid-thickness of 3 mm TPU)
+LIP_ALPHA   = 6.6;    // lip rest slope (deg, falls toward rear exit)
+// Rev Z8 (review fix): lip is a 3 mm 95A TPU flap (living hinge) -> bends UP when the basket is lifted out and DOWN
+// (hangs in the 79..90 mm gap) when the basket is lowered back in, then springs flat by itself. No hinge pin, no magnet.
+// Angle vs lift for the lift-out render: rim pushes it up riding on the rim corner X=79, handle bracket nudges it to 90 deg.
+function lip_angle(L) =
+  L <= 76.3 ? 0 :
+  L <= 84.0 ? LIP_ALPHA - atan((84.0 - L) / 56.0) :
+  min(90.0, LIP_ALPHA + atan((L - 84.0) / 13.0));
 BASK_HY    = 114.5;  // Exact 9.0" (229 mm) wide -> +35.5 mm FREE space on EACH side inside |Y|=150 mm hub clamps!
 BASK_HY_UP = 114.5;  // Straight-sided matte-black Ballport 80 (35% slimmer than custom basket!)
 BASK_Z1    = 331.0;  // 26 + 305 mm (12.0" tall) -> +78 mm clear below Z=409 hood exit underside!
@@ -88,27 +103,30 @@ module sheet_deck() {
     linear_extrude(height = DECK_T)
       difference() {
         polygon(points = [
-          [-320,  172], [-312,  180], [ 178,  180], [ 196,  154],
+          [-335,  172], [-327,  180], [ 178,  180], [ 196,  154],
           [ 196,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 196, -64],
-          [ 196, -154], [ 178, -180], [-312, -180], [-320, -172]
+          [ 196, -154], [ 178, -180], [-327, -180], [-335, -172]
         ]);
         translate([BAFFLE_X, -CHUTE_HY])
           square([CHEEK_FX - BAFFLE_X + 5, CHUTE_HY * 2]);
         for (sgn = [-1, 1]) {
           translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
-          // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..176 -> >=8.5 mm fore/aft & +4 mm lateral clearance!)
-          translate([-150, sgn * 160]) square([132, 32], center = true);
+          // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..174, R8 corners -> 6 mm outer ribbon, 2 mm tire side gap)
+          translate([-150, sgn * 159]) offset(r = 8) offset(delta = -8) square([132, 30], center = true);
         }
-        // Center weight-relief truss cutouts under Ballport 80 bay
-        for (px = [-180, -85, 10])
-          translate([px, 0]) square([66, 108], center = true);
+        // Rev Z8 weight save: 3-bay window under the Ballport (it only rests on its perimeter rim + HDPE floor liner);
+        // X=-237..65, |Y|<=65 (review: keeps 79 mm side beams), two 20 mm cross ribs -> 0.034 m^2 open (was 0.021) = -48 g Dibond
+        difference() {
+          translate([-237, -65]) offset(r = 8) offset(delta = -8) square([302, 130]);
+          for (rx = [-136, -35]) translate([rx - 10, -100]) square([20, 200]);
+        }
       }
 
-  // Slim Ballport 80 Corner Locator Stops (|Y|=118 mm -> +3.5 mm snug drop-in fit for 9" Amazon Tourna Ballport 80!)
+  // Slim Ballport 80 Corner Locator Stops (|Y|=118 mm, 16 mm tall -> basket lifts STRAIGHT UP out of them)
   color([0.22, 0.25, 0.30])
   for (sgn = [-1, 1]) {
     translate([-244, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
-    translate([  80, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
+    translate([  72, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
   }
 }
 
@@ -146,19 +164,67 @@ module front_casters() {
   }
 }
 
-// 4. Rev Y2 Power & Electronics Bay (Behind X=-240 Hopper): True 150x65x94 mm 12.8V 6Ah LiFePO4 (>=20A/40A BMS) + Roomy 68x125x65 Electronics Box!
+// 4. Rev Z8 Slim Transverse Power Strip (X=-331..-266, 7 mm behind the Ballport rear handle wire @ X=-259 -> straight-up lift, zero overlap!)
 module rear_power_bay() {
-  // Real 150x65x94 mm 12.8V 6Ah 4S LiFePO4 battery (~800 g, >=20A cont / 40A peak BMS) on -Y rear bay
-  color([0.16, 0.19, 0.23]) translate([-278, -82, DECK_Z1]) rounded_box(65, 150, 94, 5);
-  color([0.92, 0.38, 0.12]) translate([-278, -82, DECK_Z1 + 94]) rounded_box(70, 22, 4, 1);
+  // Real 150x65x94 mm 12.8V 6Ah 4S LiFePO4 battery (~800 g) stood crosswise on -Y (65 mm deep in X)
+  color([0.16, 0.19, 0.23]) translate([-298.5, -82, DECK_Z1]) rounded_box(65, 150, 94, 5);
+  color([0.92, 0.38, 0.12]) translate([-298.5, -82, DECK_Z1 + 94]) rounded_box(22, 70, 4, 1);
 
-  // +Y Side: Enlarged Roomy Electronics & Dual Mini VESC Box (68x125x65 mm -> fits ESP32 + BNO085 + Dual Mini VESC + DRV8871 + 25A fuse!)
-  color([0.18, 0.22, 0.27]) translate([-278, 92, DECK_Z1]) rounded_box(68, 125, 65, 5);
-  color([0.92, 0.78, 0.10]) translate([-292, 128, DECK_Z1 + 65]) cylinder(h = 10, r = 18, $fn = 24);
-  color([0.85, 0.12, 0.14]) translate([-292, 128, DECK_Z1 + 75]) cylinder(h = 14, r = 16, $fn = 24);
+  // +Y: Electronics & Dual Mini VESC box, re-proportioned 60x125x65 mm (-8 mm depth; 52x117 mm floor still fits ESP32 + 2x Mini VESC + DRV8871 + fuse)
+  color([0.18, 0.22, 0.27]) translate([-296, 92, DECK_Z1]) rounded_box(60, 125, 65, 5);
+  color([0.92, 0.78, 0.10]) translate([-302, 128, DECK_Z1 + 65]) cylinder(h = 10, r = 18, $fn = 24);
+  color([0.85, 0.12, 0.14]) translate([-302, 128, DECK_Z1 + 75]) cylinder(h = 14, r = 16, $fn = 24);
 
-  // Full-Width Protective Rear Bumper (X=-318, Y=-160..+160)
-  color([0.18, 0.20, 0.24]) translate([-318, 0, DECK_Z1 + 14]) cube([5, 320, 28], center = true);
+  // Rev Z8: thin 3 mm TPU rear rub strip (was 5x320x28 rigid bumper) -> -20 g
+  color([0.18, 0.20, 0.24]) translate([-334, 0, DECK_Z1 + 10]) cube([3, 300, 20], center = true);
+}
+
+// Rev Z8 hood geometry (shared by assembly + STLs)
+module hood_roof_profile() {
+  hull() {
+    translate([181, 0, 356]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
+    translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+  }
+  hull() {
+    translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+    translate([ 80, 0, 418]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+  }
+  hull() {
+    translate([ 80, 0, 418]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
+    translate([ 36, 0, 412]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
+  }
+}
+// Everything ABOVE the roof underside, as a 2D shape in the world X-Z plane (used to trim the elevator plates' top edge)
+module roof_above_2d() {
+  pts = [[181, 356, 10], [132, 420, 14], [80, 418, 14], [36, 412, 10]];
+  for (i = [0 : 2]) hull() for (k = [i, i + 1]) {
+    translate([pts[k][0] - pts[k][2] / 2, pts[k][1] - 3]) square([pts[k][2], 300]);
+  }
+}
+module hood_fixed() {
+  // Rev Z8 (review fix): ROOF ONLY (X=92..186). Its side walls are now the elevator plates themselves, extended up to the
+  // roof underside -> no separate walls, no supports: the roof prints standing on edge as a plain curved extrusion.
+  difference() {
+    intersection() {
+      hood_roof_profile();
+      translate([LIP_HX + 0.6, -100, 300]) cube([200, 200, 200]);
+    }
+    // 3x M3 clearance holes matching the TPU lip clamp tab (lip_plate_local x=6 -> world X=LIP_HX+6)
+    for (y = [-35, 0, 35]) translate([LIP_HX + 6, y, 380]) cylinder(h = 80, r = 1.7, $fn = 12);
+  }
+}
+// Flat 68x102x3 mm 95A TPU flap in its own frame (bend line at x=0): 56 mm free lip + 12 mm clamp tab w/ 3x M3
+module lip_plate_local() {
+  difference() {
+    translate([-56, -51, -1.5]) cube([68, 102, 3]);
+    for (y = [-35, 0, 35]) translate([6, y, -3]) cylinder(h = 6, r = 1.7, $fn = 12);
+  }
+}
+module hood_lip() {
+  translate([LIP_HX, 0, LIP_HZ]) rotate([0, -LIP_ALPHA, 0]) lip_plate_local();
+}
+module hood_lip_posed(a = 0) {
+  translate([LIP_HX, 0, LIP_HZ]) rotate([0, a, 0]) translate([-LIP_HX, 0, -LIP_HZ]) hood_lip();
 }
 
 // 5a. Rev Z5: Permanent Chassis-Mounted Continuous Soft-Foam Pinch Belt Elevator (EXACT 58.0 mm Pinch Gap! +78 mm clear over Z=331 Ballport 80!)
@@ -168,27 +234,15 @@ module top_drop_elevator() {
     translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      translate([90, y0, 136]) cube([96, 5, 214]);
+      // Rev Z8: plates now run up to the roof underside (Z=136..~417) and double as the hood side walls
+      translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
+        difference() { translate([90, 136]) square([96, 284]); roof_above_2d(); }
     }
   }
-  // Chalk-white ASA curved top-drop hood (apex Z=420, exit lip Z=412/409 -> +78 mm CLEAR above Z=331 Ballport 80 rim!)
+  // Chalk-white ASA curved top-drop hood roof (apex Z=420) — Rev Z8: rigid roof ends at X=92, rear 56 mm is a flexible TPU drop lip
   color([0.93, 0.94, 0.96]) {
-    hull() {
-      translate([181, 0, 356]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
-      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-    }
-    hull() {
-      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 80, 0, 418]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-    }
-    hull() {
-      translate([ 80, 0, 418]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 36, 0, 412]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
-    }
-    for (sgn = [-1, 1]) {
-      y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      translate([40, y0, 350]) cube([144, 5, 64]); // Z=350..414 -> zero overlap w/ dark bearing plates!
-    }
+    hood_fixed();
+    hood_lip_posed(lip_angle(LIFT));
   }
   // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,336,R=16) -> pinch face X=152 -> EXACT 58.0 mm gap vs X=94 wall!)
   color([0.92, 0.38, 0.12])
@@ -219,7 +273,7 @@ module top_drop_elevator() {
 }
 
 // 5b. Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 (13" x 9" x 12" = 330 x 229 x 305 mm, Matte-Black Molded PP, $39!) + $3 8-deg Slick HDPE Floor Insert!
-module basket_and_baffle(solid_walls = false, fold_bail = false) {
+module basket_and_baffle(solid_walls = false, fold_bail = false, handles_up = true, latches = true) {
   // Matte-black Tourna Ballport 80 body (straight-sided 330x229x305 mm, horizontal slotted louvers, sits 100% flat on Z=26 deck between wheels!)
   color([0.13, 0.14, 0.17]) {
     // 4 corner posts
@@ -240,10 +294,15 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
       translate([BASK_X0, sgn > 0 ? BASK_HY - 8 : -BASK_HY, BASK_Z1 - 12]) cube([BASK_X1 - BASK_X0, 8, 12]);
     translate([BASK_X0, -BASK_HY, BASK_Z1 - 12]) cube([8, BASK_HY * 2, 12]);
     translate([BASK_X1 - 8, -BASK_HY, BASK_Z1 - 12]) cube([8, BASK_HY * 2, 12]);
-    // Side leg-pivot brackets on narrow 9" front & rear ends (matching Tourna Ballport 80)
-    for (cx = [BASK_X0 - 4, BASK_X1])
-      translate([cx, -24, 65]) cube([4, 48, 86]);
+    // Rev Z8: real Ballport end-panel hardware -> center pivot bracket (~70 mm wide, 5 mm proud) + top snap clips
+    for (end = [0, 1]) {
+      ex = end == 0 ? BASK_X1 : BASK_X0 - 5;
+      translate([ex, -35, DECK_Z1 + BP_PIVOT_DZ - 22]) cube([5, 70, 44]);
+      for (sgn = [-1, 1])
+        translate([ex, sgn * 100 - 8, BASK_Z1 - 34]) cube([5, 16, 14]);
+    }
   }
+  if (handles_up) ballport_handles_up();
   // $3 drop-in bent 1.5 mm slick white HDPE 8-deg slide floor inside bottom (covers Ballport pickup bars + rolls balls to rear!)
   color([0.92, 0.94, 0.97])
   translate([BASK_X0 + 6, 0, DECK_Z1 + 4])
@@ -251,11 +310,34 @@ module basket_and_baffle(solid_walls = false, fold_bail = false) {
       translate([-(BASK_X0 + 6), 0, -(DECK_Z1 + 4)])
         translate([BASK_X0 + 6, -BASK_HY + 6, DECK_Z1 + 4]) cube([BASK_X1 - BASK_X0 - 12, BASK_HY * 2 - 12, 2.0]);
 
-  if (!solid_walls) {
-    // 4 simple printed deck corner L-stops + 2 safety-orange quick-release side latches holding Ballport 80 cleanly on deck!
-    color([0.92, 0.38, 0.12])
-    for (sgn = [-1, 1])
-      translate([-82, sgn * (BASK_HY + 4), DECK_Z1]) rounded_box(28, 8, 22, 2);
+  if (!solid_walls && latches) bp_latches();
+}
+
+// 2 safety-orange quick-release side latches (deck-mounted, flip outward to release the Ballport)
+module bp_latches(open = false) {
+  color([0.92, 0.38, 0.12])
+  for (sgn = [-1, 1])
+    translate([-82, sgn * (BASK_HY + 4 + (open ? 6 : 0)), DECK_Z1]) rounded_box(28, 8, 22, 2);
+}
+
+// Rev Z8: Tourna Ballport 80 stock U-handles locked UP (its own carry mode). Wire runs from the center pivot bracket
+// (|Y|=35, 115 mm up) out to the top snap clips (|Y|=100) then straight up to a crossbar at Z~689 with a rubber grip.
+// Front handle X=81.5 (6 mm clear of X=90 elevator wall), rear handle X=-253.5 (10 mm clear of X=-266 power strip).
+module ballport_handles_up() {
+  zp = DECK_Z1 + BP_PIVOT_DZ;          // 141
+  zs = BASK_Z1 - 27;                   // 304 snap
+  zt = zs + (BP_HANDLE_L - 175);       // ~689 crossbar
+  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5]) {
+    color([0.12, 0.12, 0.14]) {
+      for (sgn = [-1, 1]) {
+        rod([ex, sgn * 35, zp], [ex, sgn * 100, zs], BP_WIRE_R);
+        rod([ex, sgn * 100, zs], [ex, sgn * 100, zt - 12], BP_WIRE_R);
+        rod([ex, sgn * 100, zt - 12], [ex, sgn * 88, zt], BP_WIRE_R);
+      }
+      rod([ex, -88, zt], [ex, 88, zt], BP_WIRE_R);
+    }
+    // Soft black foam grip sleeve (hand zone |Y|<=60 -> 120 mm wide grip, zero obstruction above Z=476 camera height)
+    color([0.20, 0.20, 0.22]) cyl_y(ex, -60, 60, zt, 6.5);
   }
 }
 
@@ -504,7 +586,7 @@ module curved_amortized_straps() {
       }
     } else {
       // Rev Z6 Nested Carry Stow inside empty Ballport 80 bay (|Y| <= 114 mm -> zero collision w/ |Y|=121 wheel wells!)
-      translate([135, sgn * 48, 22]) rotate([0, 0, 180])
+      translate([135, sgn * 62, 22]) rotate([0, 0, 180])
         color([0.93, 0.94, 0.96]) {
           for (i = [0 : len(bow_pts) - 2]) {
             hull() {
@@ -513,7 +595,7 @@ module curved_amortized_straps() {
             }
           }
         }
-      translate([135, sgn * 48, 22]) rotate([0, 0, 180])
+      translate([135, sgn * 62, 22]) rotate([0, 0, 180])
         color([0.85, 0.28, 0.10])
         difference() {
           hull() {
@@ -619,15 +701,15 @@ module arch_mast_and_phone(fold_angle = 0) {
       }
 }
 
-module ref_balls() {
+module ref_balls(active = true) {
   color([0.84, 0.92, 0.14]) {
     // 65-72 balls stacked cleanly inside sleek 9" (229 mm) matte-black Amazon Tourna Ballport 80 (Z=26..331)!
-    for (bx = [-206, -140, -74, -8, 46])
+    for (bx = [-210, -144, -78, -12, 42])
       for (by = [-68, 0, 68])
         for (bz = [80, 148, 216, 284])
           translate([bx, by, bz]) sphere(r = 33.0, $fn = 18);
     // Active balls: 1 on court, 1 climbing pinch chute!
-    for (p = [[295, 40, 33.5], [124, 0, 185]])
+    if (active) for (p = [[295, 40, 33.5], [124, 0, 185]])
       translate(p) sphere(r = 33.5, $fn = 22);
   }
 }
@@ -877,10 +959,17 @@ module stl_mast_neck_arm() {
 }
 
 module stl_rev_z_elevator_plate() {
-  // Rev Z5: Solid ASA Elevator Side Bearing Plate (96x214x5 mm, flat on bed Z_stl=0.00!) w/ 608ZZ bearing seats for P2(168,152) & P3(168,336)
+  // Rev Z8 lightened: 3 mm ASA web + 6 mm-wide 5 mm rim + 5 mm diagonal rib on the OUTER face (ball face = bed side stays dead flat)
+  // -33 g per plate vs Rev Z5 solid 5 mm plate; 608ZZ bearing seats for P2(168,152) & P3(168,336) unchanged
+  // Rev Z8: plate extended up to the hood roof underside (local y=0..~281) so it doubles as the hood side wall
   difference() {
     union() {
-      cube([96, 214, 5]);
+      cube([96, 214, 3]);
+      difference() { cube([96, 214, 5]); translate([6, 6, -1]) cube([84, 202, 7]); }
+      // upper hood-wall extension (3 mm web, trimmed to the roof curve below)
+      translate([0, 214, 0]) cube([96, 70, 3]);
+      hull() { translate([8, 20, 0]) cylinder(h = 5, r = 3, $fn = 12); translate([78, 194, 0]) cylinder(h = 5, r = 3, $fn = 12); }
+      for (mz = [12, 107, 202]) translate([2, mz, 0]) cylinder(h = 5, r = 5, $fn = 16);
       translate([78, 16, 0])  cylinder(h = 8, r = 15, $fn = 32); // P2 608ZZ boss (X=90+78=168, Z=136+16=152)
       translate([78, 200, 0]) cylinder(h = 8, r = 15, $fn = 32); // P3 608ZZ boss (X=90+78=168, Z=136+200=336)
     }
@@ -890,32 +979,22 @@ module stl_rev_z_elevator_plate() {
     translate([78, 200, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
     for (mz = [12, 107, 202])
       translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle()!
+    translate([-90, -136, -1]) linear_extrude(height = 12) roof_above_2d();  // trim to roof underside
   }
 }
 
 module stl_rev_z_top_drop_hood() {
-  // Rev Z5: Chalk-white ASA Top-Drop Hood (flipped ROOF-DOWN at Z_stl=0.00 so BOTH side walls print straight UP with ZERO supports!)
-  translate([0, 0, 423])
-  rotate([180, 0, 0])
-  translate([-108, 0, 0])
-  union() {
-    hull() {
-      translate([181, 0, 356]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
-      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-    }
-    hull() {
-      translate([132, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 80, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-    }
-    hull() {
-      translate([ 80, 0, 420]) cube([14, CHUTE_HY*2 + 10, 6], center = true);
-      translate([ 36, 0, 412]) cube([10, CHUTE_HY*2 + 10, 6], center = true);
-    }
-    for (sgn = [-1, 1]) {
-      y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      translate([40, y0, 350]) cube([144, 5, 64]);
-    }
-  }
+  // Rev Z8: FIXED Chalk-white ASA Top-Drop Hood ROOF (X=92..186)
+  // Rev Z8: printed STANDING ON EDGE (Y -> Z): the roof is a plain curved extrusion -> zero supports, flat 102 mm on bed
+  translate([0, 0, 51])
+  rotate([90, 0, 0])
+  translate([-139, 0, -390])
+    hood_fixed();
+}
+
+module stl_rev_z8_drop_lip() {
+  // Rev Z8: 3 mm 95A TPU flexible drop lip (living hinge), flat on bed; clamps on top of the fixed hood edge with 3x M3 + washer strip.
+  translate([22, 0, 1.5]) lip_plate_local();
 }
 
 module stl_rev_z_mast_top_bridge() {
@@ -994,19 +1073,21 @@ module stl_ryobi_dock_base() {
 module stl_estop_electronics_box() {
   // Rev Y (Day-1 Fix #4): Roomy 68x125x65 mm electronics/Dual-VESC/ESP32/BNO085 box + bolt-on E-stop lid (flat on Z=0!)
   difference() {
-    rounded_box(68, 125, 65, 4);
-    translate([0, 0, 5]) rounded_box(60, 117, 62, 3);
-    translate([32, 0, 16]) cube([12, 34, 18], center = true); // Wide +X wire grommet
-    for (dx = [-22, 22]) for (dy = [-46, 46])
+    rounded_box(60, 125, 65, 4);
+    translate([0, 0, 2.5]) rounded_box(54, 119, 64, 3);   // Rev Z8: 3 mm walls / 2.5 mm floor (was 4/5) + 60 mm deep -> -45 g
+    translate([28, 0, 16]) cube([12, 34, 18], center = true); // Wide +X wire grommet
+    for (dx = [-18, 18]) for (dy = [-46, 46])
       translate([dx, dy, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-    for (dx = [-29, 29]) for (dy = [-57, 57])
+    for (dx = [-25, 25]) for (dy = [-57, 57])
       translate([dx, dy, 54]) cylinder(h = 12, r = 1.6, $fn = 14);
   }
-  translate([78, 0, 0])
+  for (dx = [-25, 25]) for (dy = [-57, 57])   // corner screw bosses (walls are thinner now)
+    translate([dx, dy, 0]) difference() { cylinder(h = 65, r = 3.6, $fn = 16); translate([0, 0, 54]) cylinder(h = 12, r = 1.6, $fn = 14); }
+  translate([70, 0, 0])
   difference() {
-    rounded_box(68, 125, 5, 4);
-    translate([-10, 28, -1]) cylinder(h = 8, r = 11.2, $fn = 24); // 22 mm E-stop switch hole
-    for (dx = [-29, 29]) for (dy = [-57, 57])
+    rounded_box(60, 125, 4, 4);
+    translate([-6, 36, -1]) cylinder(h = 8, r = 11.2, $fn = 24); // 22 mm E-stop switch hole (matches assembly X=-302, Y=128)
+    for (dx = [-25, 25]) for (dy = [-57, 57])
       translate([dx, dy, -1]) cylinder(h = 8, r = 1.7, $fn = 14);
   }
 }
@@ -1266,13 +1347,15 @@ if (PART == "folded_assembly") {
   stl_rev_z_elevator_plate();
 } else if (PART == "v51_rev_z_top_drop_hood") {
   stl_rev_z_top_drop_hood();
+} else if (PART == "v51_rev_z8_drop_lip") {
+  stl_rev_z8_drop_lip();
 } else if (PART == "v51_rev_z_mast_top_bridge") {
   stl_rev_z_mast_top_bridge();
 } else if (PART == "hopper_standing") {
   // Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 standing 29.5" (749 mm) tall on its snap-in black steel wire U-legs!
   color([0.86, 0.89, 0.93]) translate([0, 0, -1]) cube([950, 950, 2], center = true);
   translate([82, 0, 418]) {
-    basket_and_baffle(solid_walls = true, fold_bail = true);
+    basket_and_baffle(solid_walls = true, fold_bail = true, handles_up = false);
     color([0.84, 0.92, 0.14]) {
       for (bx = [-206, -140, -74, -8, 46])
         for (by = [-68, 0, 68])
@@ -1282,11 +1365,31 @@ if (PART == "folded_assembly") {
     // Stock Tourna Ballport 80 matte-black spring-steel U-legs (29.5" standing height!)
     color([0.14, 0.15, 0.18]) {
       for (sgn = [-1, 1]) {
-        rod([BASK_X0 - 4, sgn * 18, 95], [BASK_X0 - 4, sgn * 185, -416], 3.5);
-        rod([BASK_X1 + 4, sgn * 18, 95], [BASK_X1 + 4, sgn * 185, -416], 3.5);
-        rod([BASK_X0 - 4, sgn * 185, -416], [BASK_X1 + 4, sgn * 185, -416], 3.5);
+        // Rev Z8: legs hinge on the same center pivot brackets (|Y|=35, 115 mm up) used by the handles-up carry mode
+        rod([BASK_X0 - 2.5, sgn * 35, DECK_Z1 + BP_PIVOT_DZ], [BASK_X0 - 60, sgn * 150, -416], BP_WIRE_R);
+        rod([BASK_X1 + 2.5, sgn * 35, DECK_Z1 + BP_PIVOT_DZ], [BASK_X1 + 60, sgn * 150, -416], BP_WIRE_R);
       }
+      rod([BASK_X0 - 60, -150, -416], [BASK_X0 - 60, 150, -416], BP_WIRE_R);
+      rod([BASK_X1 + 60, -150, -416], [BASK_X1 + 60, 150, -416], BP_WIRE_R);
     }
+  }
+} else if (PART == "liftout") {
+  // Rev Z8: Ballport lift-out check — latches flipped open, basket raised STRAIGHT UP by LIFT mm on its own stock handles,
+  // passive drop-lip pushed up by the rim (lip_angle(LIFT)); everything else stays put.
+  color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
+  sheet_deck();
+  drivetrain();
+  front_casters();
+  rear_power_bay();
+  top_drop_elevator();
+  intake_static();
+  translate([P1_X, 0, P1_Z]) roller_at_origin();
+  curved_amortized_straps();
+  arch_mast_and_phone(fold_angle = 0);
+  bp_latches(open = true);
+  translate([0, 0, LIFT]) {
+    basket_and_baffle(solid_walls = false, fold_bail = false, handles_up = true, latches = false);
+    ref_balls(active = false);
   }
 } else if (PART == "carry_chassis") {
   // Rev X Featherweight (~7.1 lb!): Empty chassis w/ 3 mm Dibond cutout deck, compact 12.8V LiFePO4 pack, folded Ø12 mm carbon camera tube,

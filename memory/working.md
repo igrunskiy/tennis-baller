@@ -1,16 +1,16 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-20 08:54 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z6` — Enclosed-Wheel Slim `14.2"` Body + Amazon Tourna Ballport 80 `$39` OTS Basket + Top-Drop Pinch Belt)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+- **Last Updated:** `2026-12-20 13:05 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z8` — Lighter Open Flat Deck + Straight-Up Ballport 80 Lift-Out + Flexible TPU Drop Lip)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**.
-  - **What's New in `v5.1 Rev Z6` (Enclosed-Wheel Slim Body + Amazon Ballport 80):**
-    - **Hidden Enclosed Rear Wheels (ZERO External Wheel Guards!):** Both `Ø115 mm × 24 mm` gearless BLDC hub wheels tucked completely inside smooth matte-white & charcoal side wheel wells (`|Y| = 148..172 mm`, `track_width_m = 0.320 m`, outer body flush at `|Y| = 180 mm` = **`14.2"` total width**, `2.5"` narrower, zero fence snag edges!). Front matte-white flexible plastic wings slimmed to `|Y| = 180 mm` flush with the body.
-    - **Off-the-Shelf `\$39` Amazon Tourna Ballport 80 (`13" × 9" × 12"`):** Drops flat into center bay between the enclosed wheel wells, with `\$3` drop-in `8°` slick HDPE floor insert (`~65–72` honest autonomous balls), quick-pin leg clevises for `29.5"` standing feeding, top-drop `58 mm` foam pinch belt (`P3 = (168, 336)`), and `+22 mm` raised twin carbon camera mast (`Z_lens = 476.4 mm`, `mount_height_m = 0.476 m`).
-- **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z6`):**
-  - Flush `14.2"` matte chalk-white side body panels + dark-charcoal wheel-well decks (wheels hidden inside!) + flush matte-white flexible front wings + matte-black slotted **Tourna Ballport 80** + vertical orange foam pinch belt & white hood + twin carbon camera pillars (`docs/renders/README.md`, `docs/renders/animations.md`).
-- **Synced to Software (Round 33 — `2026-12-20`, [`2026-12-20-hardware-to-software-r33-rev-z6-enclosed-wheels.md`](./handoffs/2026-12-20-hardware-to-software-r33-rev-z6-enclosed-wheels.md)):**
-  - `cad/v10_v51_curvestrap.scad`, `protocol/hardware_v10_low.json` (`track_width_m: 0.320 m`, `funnel_half_width_m: 0.180 m`, `mount_height_m: 0.476 m`), `docs/renders/README.md` (3 new `OP-COURT 01 Rev Z6` photos + CAD views), `memory/working.md`.
+  - **What's New in `v5.1 Rev Z8` (on top of Z7 open flat deck, no side walls):**
+    - **Basket lift-out with zero obstruction:** Ballport 80 stock handles locked up; lifts straight up (`rev_z8_liftout.gif`). Rigid hood lip -> flexible 3 mm TPU flap; hood side walls deleted (plates are walls). Deck window + ribs, rounded wells, crosswise rear power strip (deck tail -0.335 m). Dry mass ~6.1 kg (est. -0.2 kg). 23 STLs. Reviews: adversarial PASS, product conditional PASS (fixed).
+    - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change).
+- **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z8`):**
+  - Thin flat charcoal deck (wheels tucked in rounded slots, no side walls) + matte-white flexible front wings + matte-black **Tourna Ballport 80** with stock handles up + vertical orange foam belt & white hood w/ soft TPU flap + twin carbon camera pillars (`docs/renders/README.md`, `docs/renders/animations.md`).
+- **Synced to Software (Round 34 — `2026-12-20`, [`2026-12-20-hardware-to-software-r34-rev-z8-liftout-weight.md`](./handoffs/2026-12-20-hardware-to-software-r34-rev-z8-liftout-weight.md)):**
+  - Sim-only JSON footprint/mass fields changed (`pod_rear_x_m -0.335`, `deck_taper_pts_cad_m`, masses); no firmware/Dart constants changed (`track_width_m 0.320`, `mount_height_m 0.476` unchanged).
 - **Synced to Hardware (Round 29 — `2026-12-18`, [`2026-12-18-software-to-hardware-r29-day1-fixes-quiet-motor-and-75ball.md`](./handoffs/2026-12-18-software-to-hardware-r29-day1-fixes-quiet-motor-and-75ball.md)):**
   - **6 Day-1 Software/Firmware Blockers Fixed & Verified** + **5 Day-1 Physical Fixes** + **`Rev Y` Target** — ALL addressed in Hardware R30 (`Rev Y3`)!
 - **Software Brain, Live Court Map, Fence Detection, AR Overlay & Global Self-Localization (Rounds 25–29 — `2026-12-18`):**

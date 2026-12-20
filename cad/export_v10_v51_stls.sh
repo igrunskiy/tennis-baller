@@ -30,10 +30,11 @@ PARTS=(
   v51_rev_r_tpu_corner_tip_x2
   v51_rev_z_elevator_plate_x2
   v51_rev_z_top_drop_hood
+  v51_rev_z8_drop_lip
   v51_rev_z_mast_top_bridge
 )
 
-echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev Z3 STLs from $SCAD -> $OUT_DIR ..."
+echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev Z8 STLs from $SCAD -> $OUT_DIR ..."
 
 export_one() {
   local p="$1"

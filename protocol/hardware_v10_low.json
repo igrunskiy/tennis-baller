@@ -1,21 +1,23 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z6 — Enclosed-Wheel Slim 14.2\" Body + Amazon Tourna Ballport 80 Top-Drop)",
-  "status": "REV_Z6_ENCLOSED_WHEEL_BALLPORT_80",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z8 — Lighter Open Flat Deck + Straight-Up Ballport 80 Lift-Out w/ Stock Handles + Flexible TPU Drop Lip)",
+  "status": "REV_Z8_LIGHT_DECK_BALLPORT_LIFTOUT",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z6 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z8 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg."
   },
   "changelog_vs_v5_0": [
+    "REV Z8 WEIGHT + LIFT-OUT: (1) Ballport 80 modelled with real stock end pivot brackets and U-wire handles locked UP (crossbars ~690 mm above court); basket lifts straight up with zero obstruction over LIFT 0..700 mm (verified per-frame, docs/renders/images/rev_z8_liftout.gif). (2) Rigid hood exit lip replaced by a 68x102x3 mm 95A TPU living-hinge flap (bends out of the way on lift-out/drop-in, springs flat; no pins/magnets). (3) Hood side walls deleted: elevator plates extend to roof underside and act as hood walls; plates lightened (3 mm web, 5 mm rim, diagonal rib). (4) Deck: three small cutouts -> one X=-237..65 |Y|<=65 R8 window with two 20 mm ribs; R8 rounded wheel wells |Y|=144..174 with 6 mm outer ribbon. (5) Rear power strip made transverse (battery X=-331..-266 crosswise, electronics box 60x125x65, E-stop box lightened to 3 mm walls) so the basket rear wire clears by ~10 mm; deck rear extended -320 -> -335 mm; bolt-on rear bumper -> 3 mm TPU strip. (6) Basket shifted 4 mm rearward X=-251..79. Net estimate ~-0.2 kg chassis. 23 STLs (new v51_rev_z8_drop_lip).",
+    "REV Z7: removed full-height side body walls (open flat 3 mm deck, wheels tucked in deck slots).",
     "REV Z6 ENCLOSED-WHEEL SLIM BODY (ZERO EXTERNAL WHEEL GUARDS — 2.5\" NARROWER AT 14.2\" / 360 mm!): (1) Tucked both Ø115 mm gearless BLDC hub wheels completely INSIDE smooth integrated matte chalk-white & charcoal side body wheel wells (|Y|=148..172 mm, track_width_m=0.320 m = 12.6\", outer body flush at |Y|=180 mm = 14.2\" wide -> ZERO bolt-on external wheel guards, zero fence snag edges!). (2) Slimmed matte chalk-white flexible plastic front wings to |Y|=180 mm flush with the enclosed side body shells. (3) Retained off-the-shelf $39 Amazon Tourna Ballport 80 (13\" x 9\" x 12\") nestled cleanly in the center bay between the enclosed wheel wells, top-drop 58 mm soft-foam pinch belt + 2-stage GT2 jackshaft, and +22 mm raised twin carbon camera mast (Z_lens=476.4 mm).",
     "REV Z5 BASELINE: Off-the-shelf Amazon Tourna Ballport 80 ($39) + $3 drop-in 8-deg slick white HDPE floor insert + quick-pin leg clevises + whisper-quiet <45 dB gearless hub wheels + Dual Mini VESC (UART 250 Hz, 90 CPR)."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev Z6 — enclosed internal wheel wells |Y|=148..172 inside |Y|=180 flush body, 320 mm track)",
-    "first_principles_product_audit": "PASS (Rev Z6 — zero external wheel guards, 2.5\" slimmer 14.2\" body, $39 Amazon Ballport 80)",
-    "stl_directory": "cad/stl_v10_v51/ (22 watertight STLs via cad/export_v10_v51_stls.sh)"
+    "adversarial_pro_cad_audit": "PASS (Rev Z8 — lift-out clearance LIFT 0..700, TPU flap +6.5 mm clear of rising bracket, all 23 STLs zmin 0.00, deck |Y|<=65 window >2x SF)",
+    "first_principles_product_audit": "CONDITIONAL PASS -> fixes applied (Rev Z8 — TPU flap drop-in safe; stowed-wing offset 48->62 mm clears axle clamps; HDPE floor insert kept; handle height = user decision)",
+    "stl_directory": "cad/stl_v10_v51/ (23 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -27,10 +29,10 @@
     "wheel_radius_m": 0.0575,
     "wheel_width_m": 0.024,
     "track_width_m": 0.32,
-    "pod_rear_x_m": -0.32,
+    "pod_rear_x_m": -0.335,
     "pod_half_y_m": 0.18,
     "rear_chamfer_m": 0.035,
-    "rear_bulkhead_x_m": -0.318,
+    "rear_bulkhead_x_m": -0.334,
     "cheek_front_x_m": 0.208,
     "cheek_half_y_m": 0.064,
     "p1_x_m": 0.19,
@@ -80,23 +82,23 @@
     "edge_wiper_extension_m": 0.038,
     "deck_taper_pts_cad_m": [
       [
-        -0.32,
-        0.162
+        -0.335,
+        0.172
       ],
       [
-        -0.312,
-        0.17
+        -0.327,
+        0.18
       ],
       [
         0.178,
-        0.17
+        0.18
       ],
       [
-        0.192,
-        0.148
+        0.196,
+        0.154
       ],
       [
-        0.192,
+        0.196,
         0.064
       ],
       [
@@ -108,36 +110,36 @@
         -0.064
       ],
       [
-        0.192,
+        0.196,
         -0.064
       ],
       [
-        0.192,
-        -0.148
+        0.196,
+        -0.154
       ],
       [
         0.178,
-        -0.17
+        -0.18
       ],
       [
-        -0.312,
-        -0.17
+        -0.327,
+        -0.18
       ],
       [
-        -0.32,
-        -0.162
+        -0.335,
+        -0.172
       ]
     ]
   },
   "mass_and_inertia": {
-    "dry_mass_kg": 6.3,
-    "empty_chassis_carry_mass_kg": 5.2,
+    "dry_mass_kg": 6.1,
+    "empty_chassis_carry_mass_kg": 5.0,
     "ball_mass_kg": 0.058,
     "basket_capacity_balls": 75,
     "basket_nominal_target_balls": 72,
-    "full_30_ball_mass_kg": 8.04,
-    "full_50_ball_mass_kg": 9.2,
-    "full_75_ball_mass_kg": 10.65,
+    "full_30_ball_mass_kg": 7.84,
+    "full_50_ball_mass_kg": 9.0,
+    "full_75_ball_mass_kg": 10.45,
     "cg_dry_cad_m": [
       -0.122,
       0.0,
@@ -161,8 +163,8 @@
     "static_rear_tip_margin_deg": 46.0,
     "static_front_tip_margin_deg": 45.0,
     "basket_envelope_cad_m": {
-      "x_min": -0.245,
-      "x_max": 0.085,
+      "x_min": -0.251,
+      "x_max": 0.079,
       "y_min": -0.176,
       "y_max": 0.176,
       "z_min": 0.026,
@@ -177,24 +179,26 @@
         50
       ],
       "volume_l": 30.4,
-      "removal_mode": "manual_lift_out_level_solid_4sided_hopper_with_orange_over_center_latches",
+      "removal_mode": "manual_straight_up_lift_out_by_stock_ballport_handles_locked_up_zero_obstruction",
       "basket_lift_present": false,
       "basket_tilt_deg": 0.0,
       "internal_floor_tilt_deg": -6.0,
       "basket_autonomous_fill_balls": "75 flush (continuous 58 mm pinch belt + -15 deg rearward hood kick over level Z=318 rim, +77 mm exit clearance!)",
-      "basket_construction": "Level solid 4-sided open-slat 75-ball hopper (330x352x292 mm, 30.4 L gross / 29.3 L net, Z_rim=318 flat -> +77 mm clear under Z=395 hood exit, ZERO front hole, ZERO flapper) with internal 6-deg slick 2.5 mm HDPE slide floor + flush safety-orange over-center deck latches + 2-segment knee-fold legs stowed behind X=-252 rear wall"
-    }
+      "basket_construction": "Level solid 4-sided open-slat 75-ball hopper (330x352x292 mm, 30.4 L gross / 29.3 L net, Z_rim=318 flat -> +77 mm clear under Z=395 hood exit, ZERO front hole, ZERO flapper) with internal 6-deg slick 2.5 mm HDPE slide floor + flush safety-orange over-center deck latches + 2-segment knee-fold legs stowed behind X=-252 rear wall",
+      "ballport_handles": "Stock Tourna Ballport 80 U-wire handles locked UP via end pivot brackets (Z_pivot=DECK_Z1+115) and top snap clips; crossbars ~690 mm above court. Front wire 6 mm from X=90 chute wall, rear wire ~10 mm from X=-266 power strip; flexible TPU drop lip bends clear."
+    },
+    "mass_note_rev_z8": "Rev Z8 estimate ~-0.2 kg vs Z7 (deck window, lighter plates, no hood side walls, lighter E-stop box, TPU strip bumper; +15 mm deck tail). Bigger levers pending user choice: short printed Ballport carry loops instead of steel stock legs/handles (~-0.5 kg), 4S Li-ion 21700 pack instead of 800 g LiFePO4 (~-0.4 kg, needs firmware voltage thresholds)."
   },
   "structure_and_print": {
-    "frame_profile": "3 mm Aluminum-PE Composite (Dibond) deck extended to X=-320 w/ 3x center truss cutouts (Z=23..26, +3 mm ground clearance, open center chute cutout X=105..208 Y=\u00b146, \u00d868 mm swivel-caster wells @ X=146 Y=\u00b1132, flush orange over-center basket latches @ X=-60 Y=\u00b1156)",
+    "frame_profile": "3 mm Aluminum-PE Composite (Dibond) deck X=-335..208 w/ one R8 window X=-237..65 |Y|<=65 + two 20 mm ribs (X=-136/-35), R8 rounded wheel wells |Y|=144..174 (6 mm outer ribbon), open center chute cutout X=105..208 Y=±46, Ø68 caster wells @ X=146 Y=±132; Ballport corner stops X=72/-244",
     "deck_z_range_m": [
       0.023,
       0.026
     ],
     "ground_clearance_m": 0.023,
-    "mast_profile": "Split Twin-Pillar Carbon Camera Mast: 2x slim \u00d810 mm matte-black carbon tubes at Y=\u00b158 mm (100% clear of Y=\u00b146 top-drop chute!) in solid 30x24x34 U-clevises @ HINGE_Z=204 (+90 deg forward carry fold leaves carry strap 100% open!) + 122 mm horizontal top bridge @ Z=414..430 (+8 mm clear of Z=406 hood) + flat-bottom bridge saddle neck bracket (exact 0.00 mm camera lens [179.8, +54.0, 454.4]!)",
+    "mast_profile": "Split Twin-Pillar Carbon Camera Mast: 2x slim Ø10 mm matte-black carbon tubes at Y=±58 mm (100% clear of Y=±46 top-drop chute!) in solid 30x24x34 U-clevises @ HINGE_Z=204 (+90 deg forward carry fold leaves carry strap 100% open!) + 122 mm horizontal top bridge @ Z=414..430 (+8 mm clear of Z=406 hood) + flat-bottom bridge saddle neck bracket (exact 0.00 mm camera lens [179.8, +54.0, 454.4]!)",
     "carry_handle": "25 mm safety-orange nylon webbing strap ($2, 30 g) across empty deck bay @ X=-65 right over ~5.2 kg (11.5 lb) empty hub-drive chassis CG (lies flat under basket while driving)",
-    "estimated_unique_stls": 22,
+    "estimated_unique_stls": 23,
     "estimated_dark_asa_g": 490,
     "estimated_x1c_plates": 2,
     "estimated_print_hours_06mm": 9.5,
@@ -243,7 +247,7 @@
     "clay_drive_traction_n": 21.5,
     "casters": {
       "count": 2,
-      "type": "True 360-deg \u00d838x15 mm PU swivel casters in recessed hollow top-hat domes (r_cutout=34 mm, 15 mm clear of X=85 basket)",
+      "type": "True 360-deg Ø38x15 mm PU swivel casters in recessed hollow top-hat domes (r_cutout=34 mm, 15 mm clear of X=85 basket)",
       "cad_xy_m": [
         [
           0.146,
@@ -271,8 +275,14 @@
     "roller_part": "Lower: 4x staggered REV ION 4\" Soft 30A TPR 2-Flap Wheels (P1=190,92); Upper: 40 mm wide continuous soft 20A foam pinch belt (P2=(168,152) -> P3=(168,322), R=16 mm rollers, EXACT 58.0 mm pinch gap vs X=94 wall) driven via 2-stage constant-length GT2 jackshaft (Y=+82..+93: P1->pivot(115,92)->P2)!",
     "roller_od_m": 0.102,
     "pinch_belt_rollers_cad_mm": [
-      [168.0, 152.0],
-      [168.0, 322.0]
+      [
+        168.0,
+        152.0
+      ],
+      [
+        168.0,
+        322.0
+      ]
     ],
     "pinch_gap_mm": 58.0,
     "roller_floating_travel_m": 0.018,
@@ -307,7 +317,7 @@
       "kw11_trigger_tuck_deg": 24.0,
       "hinge_angle_sensor": {
         "present": true,
-        "part": "2x GY-AS5600 (23x23mm) 12-bit non-contact magnetic encoders in rain-sealed snap-on pods w/ 3x6 mm bottom clay-drip drain slots (Day-1 Fix #3) + 2x \u00d86x2.5mm DIAMETRIC N52 magnets (Wire1 GPIO 15/5 via PCA9546A 0x70 CH0/CH1)",
+        "part": "2x GY-AS5600 (23x23mm) 12-bit non-contact magnetic encoders in rain-sealed snap-on pods w/ 3x6 mm bottom clay-drip drain slots (Day-1 Fix #3) + 2x Ø6x2.5mm DIAMETRIC N52 magnets (Wire1 GPIO 15/5 via PCA9546A 0x70 CH0/CH1)",
         "i2c_bus": "Wire1",
         "vl53l1x_direct_on_wire1": true,
         "mux_addr": "0x70",
@@ -486,7 +496,7 @@
     }
   },
   "power_and_thermal": {
-    "battery_primary": "Compact 12.8V 6Ah 4S LiFePO4 with >=20 A continuous / 40 A peak BMS (Day-1 Fix #5; 150x65x94 mm, ~800 g, 90-120 min whisper-quiet hub-drive runtime, strapped in rear bay X=-312..-245 mm) + 25 A automotive blade fuse",
+    "battery_primary": "Compact 12.8V 6Ah 4S LiFePO4 with >=20 A continuous / 40 A peak BMS (Day-1 Fix #5; 150x65x94 mm, ~800 g, 90-120 min whisper-quiet hub-drive runtime, strapped crosswise in transverse rear power strip X=-331..-266 mm, Y=-157..-7) + 25 A automotive blade fuse",
     "battery_mvp_option": "Ryobi 18V ONE+ 4Ah/6Ah heavy-duty pack (82x138x102-122 mm, 0.85-1.05 kg) + 25 A blade fuse + waterproof 18V->12V/20A buck (VBAT divider tapped BEFORE buck on GPIO 34)",
     "battery_voltage_range_v": [
       10.8,
@@ -497,7 +507,7 @@
     "pack_18v_autodetect_threshold_mv": 15200,
     "regulators": {
       "motor_bus": "Direct native 12.8V 4S LiFePO4 bus into Dual Mini VESC (gearless hub wheels) + DRV8871 (silicone-isolated intake)",
-      "logic_bus": "5V / 3A buck (ESP32 + sensors + BNO085 inside roomy 68x125x65 mm electronics box)"
+      "logic_bus": "5V / 3A buck (ESP32 + sensors + BNO085 inside 60x125x65 mm electronics box at rear-left of power strip)"
     },
     "current_budget_a_at_12_8v": {
       "idle_electronics": 0.35,
