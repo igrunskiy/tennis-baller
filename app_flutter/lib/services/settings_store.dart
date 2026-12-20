@@ -28,7 +28,7 @@ enum HardwareProfile {
       };
 
   int get defaultBasketCapacity => switch (this) {
-        HardwareProfile.v10Low => 30,
+        HardwareProfile.v10Low => 75,
         HardwareProfile.v9ApexPeak => 50,
         HardwareProfile.v88 => 20,
       };

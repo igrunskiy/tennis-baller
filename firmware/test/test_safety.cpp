@@ -466,17 +466,17 @@ int main() {
     assert(pi.step_channel(55, 0, 10, false, false, true) == 55);
     assert(pi.step_channel(-40, 0, 10, false, false, false) == -40);
 
-    // Heavy 50-ball load sag: cmd=50% (~440.5 ticks/s target), wheel only yields 3 ticks / 10 ms (300 ticks/s)
+    // Heavy 75-ball load sag: cmd=50% (~187 ticks/s target on 90 CPR Hall hub), wheel only yields 1 tick / 10 ms (100 ticks/s)
     int8_t last_out = 50;
     for (int i = 0; i < 40; i++) {
-      last_out = pi.step_channel(50, 3, 10, true, false, true);
+      last_out = pi.step_channel(50, 1, 10, true, false, true);
     }
     assert(last_out > 55 && last_out <= 75);  // boosted smoothly, bounded by +25% max trim
 
     // 0% safety stop immediately returns 0% and resets integrator
     assert(pi.step_channel(0, 0, 10, true, false, true) == 0);
     // Fresh restart after reset starts near baseline without stale windup
-    const int8_t fresh = pi.step_channel(50, 4, 10, true, false, true);
+    const int8_t fresh = pi.step_channel(50, 2, 10, true, false, true);
     assert(fresh >= 45 && fresh <= 60);
 
     // Never flips sign even on steep downhill overshoot

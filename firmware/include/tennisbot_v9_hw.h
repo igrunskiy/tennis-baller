@@ -24,7 +24,7 @@ constexpr uint16_t kI2cTimeoutMs = 10;
 
 // V9-Compact-Peak legacy basket capacity (50 balls) vs V10-Low-Fixed v4.2 honest capacity (30 balls, 28 nominal)
 constexpr uint8_t kV9BasketCapacity = 50;
-constexpr uint8_t kV10BasketCapacity = 30;
+constexpr uint8_t kV10BasketCapacity = 75;
 
 // HLK-LD2410C 24 GHz mmWave Radar (UART2 256000 baud, binary command protocol)
 // Frame format: FD FC FB FA | uint16_le len | uint16_le cmd | payload... | 04 03 02 01
@@ -92,10 +92,10 @@ inline uint8_t tof_mm_to_telem_cm(uint16_t dist_mm, bool valid) {
 // Companion BNO085 9-DoF hardware-fusion IMU on Wire0 I2C 0x4A @ 100 Hz.
 constexpr int kPinEncLeftA = 36;   // ESP32 VP (input-only, external 10 kOhm pull-up)
 constexpr int kPinEncRightA = 39;  // ESP32 VN (input-only, external 10 kOhm pull-up)
-constexpr uint16_t kV10EncTicksPerWheelRev = 248;
-constexpr float kV10EncMmPerTick = 1.27f;      // pi * 100 mm / 248 ticks
+constexpr uint16_t kV10EncTicksPerWheelRev = 90;
+constexpr float kV10EncMmPerTick = 4.01f;      // pi * 115 mm / 90 Hall e-steps
 constexpr float kV10TrackWidthM = 0.380f;
-constexpr float kV10MaxLinearSpeedMps = 1.10f; // ~210 RPM on 100 mm wheels (throttle <=0.74 m/s near balls/net)
+constexpr float kV10MaxLinearSpeedMps = 1.50f; // Rev Y3: ~250 RPM on Ø115 mm gearless BLDC hub wheels (throttle <=0.74 m/s near balls/net)
 constexpr float kV10MaxTicksPerSec = (kV10MaxLinearSpeedMps * 1000.0f) / kV10EncMmPerTick;
 constexpr uint8_t kV10ImuBno085Addr = 0x4A;    // BNO085 9-DoF IMU (Wire0 I2C, 100 Hz local yaw lock)
 constexpr uint8_t kTelemLenV32 = 12;
