@@ -1,0 +1,220 @@
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+
+#include "ballboy/ballboy_brain.hpp"
+
+static void test_net_ball_tracker_11_5m_and_velocity() {
+  ballboy::NetBallTracker trk;
+  // Track a ball 11.5 m away along the net (beyond WorldMap's 5.6 m cap!)
+  for (int i = 0; i < 20; ++i) {
+    const float t = i * 0.1f;
+    ballboy::BallObs obs{1.2f, -5.2f, 11.5f};
+    trk.update(t, &obs, 1);
+  }
+  const auto* settled = trk.best_settled_net_ball(2.0f);
+  assert(settled != nullptr);
+  assert(std::fabs(settled->wx - 1.2f) < 0.05f);
+  assert(std::fabs(settled->wy - (-5.2f)) < 0.05f);
+  assert(!trk.saw_fast_rally_ball(2.0f, 2.5f));
+
+  // Now feed a fast rally ball moving at 8 m/s
+  for (int i = 0; i < 5; ++i) {
+    const float t = 2.1f + i * 0.1f;
+    ballboy::BallObs obs{2.0f + i * 0.8f, 0.0f, 6.0f};
+    trk.update(t, &obs, 1);
+  }
+  assert(trk.saw_fast_rally_ball(2.6f, 2.5f));
+  std::printf("PASS: test_net_ball_tracker_11_5m_and_velocity\n");
+}
+
+static void test_first_serve_net_fault_and_modes() {
+  ballboy::BallBoyBrain brain;
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+
+  ballboy::BallObs net_ball{0.8f, 2.0f, 3.9f};
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.ball_count = 0;
+  in.balls = &net_ball;
+  in.n_balls = 1;
+
+  // 1. Match Mode: ball sits motionless for 2.0 s -> MUST stay parked (3 Hz) & never interrupt 2nd serve!
+  in.mode = ballboy::kModeMatchSafe;
+  in.secs_since_racket_hit = 6.0f;
+  ballboy::BallBoyOutput out{};
+  for (int i = 0; i <= 20; ++i) {
+    in.t = i * 0.1f;
+    out = brain.step(in);
+    assert(out.phase == ballboy::kBbParkedWatch);
+    assert(out.v_cmd == 0.0f);
+    assert(out.requested_vision_hz == ballboy::proto::kWatchVisionHz);
+  }
+
+  // Clicker double-tap (2) in Match Mode -> darts out immediately at 15 Hz!
+  in.t = 2.1f;
+  in.clicker_event = 2;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+  assert(out.requested_vision_hz == ballboy::proto::kActiveVisionHz);
+  assert(out.v_cmd > 0.0f);
+
+  // 2. Practice Mode: racket hit 2.0 s ago (< 4.5 s silence) -> MUST stay parked!
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+  in.clicker_event = 0;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 2.0f;
+  for (int i = 0; i <= 20; ++i) {
+    in.t = i * 0.1f;
+    out = brain.step(in);
+    assert(out.phase == ballboy::kBbParkedWatch);
+  }
+
+  // Once silence reaches >= 4.5 s -> auto-darts out!
+  in.t = 2.1f;
+  in.secs_since_racket_hit = 4.6f;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+  assert(out.requested_vision_hz == ballboy::proto::kActiveVisionHz);
+  std::printf("PASS: test_first_serve_net_fault_and_modes\n");
+}
+
+static void test_mid_dart_abort_on_close_person() {
+  ballboy::BallBoyBrain brain;
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+
+  ballboy::BallObs net_ball{0.8f, 2.0f, 3.9f};
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 5.0f;
+  in.balls = &net_ball;
+  in.n_balls = 1;
+  for (int i = 0; i <= 16; ++i) {
+    in.t = i * 0.1f;
+    brain.step(in);
+  }
+  assert(brain.phase == ballboy::kBbDartOut);
+
+  // Person rushes within 1.5 m -> MUST abort dart, cut intake, and return to park!
+  ballboy::PlayerObs rusher{1.0f, 3.0f, 0.0f, 1.5f, 1, 0, 1};
+  in.t = 1.7f;
+  in.players = &rusher;
+  in.n_players = 1;
+  const auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  assert(out.intake_pull == 0);
+  std::printf("PASS: test_mid_dart_abort_on_close_person\n");
+}
+
+static void test_doubles_back_turned_partner_and_warm_hold() {
+  ballboy::BallBoyBrain brain;
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+
+  // Partner A at 3.0 m facing AWAY; Server B at 12.5 m facing ROBOT in own court!
+  ballboy::PlayerObs players[2] = {
+      {2.5f, 3.0f, 0.1f, 3.0f, /*facing=*/0, /*hand_raised=*/0, /*in_own_court=*/1},
+      {12.5f, 0.0f, 0.0f, 12.5f, /*facing=*/1, /*hand_raised=*/0, /*in_own_court=*/1},
+  };
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 3;
+  in.clicker_event = 1;  // single toss
+  in.players = players;
+  in.n_players = 2;
+
+  auto out = brain.step(in);
+  // Already aimed within 1.5 deg (bearing 0.0 rad) -> goes straight to spinup/toss at baseline RPM!
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.target_rpm == ballboy::proto::kFlywheelBaselineRpm);
+  assert(out.tilt_up == 1);
+  assert(out.roll_mode == 0);
+  assert(out.feed_seq == 1);
+
+  // Confirm exit -> enters 5.0 s warm-hold keeping wheels spun up
+  in.t = 1.2f;
+  in.clicker_event = 0;
+  in.ball_count = 2;
+  in.exit_confirmed = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+  assert(out.target_rpm == ballboy::proto::kFlywheelBaselineRpm);
+
+  // 2nd click during warm hold -> increments feed_seq to 2 immediately!
+  in.t = 2.5f;
+  in.exit_confirmed = 0;
+  in.clicker_event = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 2);
+
+  // If ONLY back-turned partner exists -> refuses toss and stays parked!
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+  in.t = 1.0f;
+  in.ball_count = 2;
+  in.clicker_event = 1;
+  in.players = &players[0];
+  in.n_players = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0);
+  assert(out.feed_seq == 0);
+  std::printf("PASS: test_doubles_back_turned_partner_and_warm_hold\n");
+}
+
+static void test_close_roll_fallback_and_limp_home() {
+  ballboy::BallBoyBrain brain;
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+
+  // Calling player at 4.2 m (< 5.0 m) facing robot -> flat 0 deg gentle roll @ 1,800 RPM!
+  ballboy::PlayerObs close_player{4.5f, 3.0f, 0.0f, 4.2f, 1, 0, 1};
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 2;
+  in.clicker_event = 1;
+  in.players = &close_player;
+  in.n_players = 1;
+
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.roll_mode == 1);
+  assert(out.tilt_up == 0);
+  assert(out.target_rpm == ballboy::proto::kFlywheelRollRpm);
+
+  // Limp-home 11.1 V active -> refuses tosses & returns to parked 0 RPM
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+  in.limp_11v1 = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0);
+  std::printf("PASS: test_close_roll_fallback_and_limp_home\n");
+}
+
+int main() {
+  test_net_ball_tracker_11_5m_and_velocity();
+  test_first_serve_net_fault_and_modes();
+  test_mid_dart_abort_on_close_person();
+  test_doubles_back_turned_partner_and_warm_hold();
+  test_close_roll_fallback_and_limp_home();
+  std::printf("ALL 5 BALLBOY BRAIN TESTS PASSED!\n");
+  return 0;
+}
