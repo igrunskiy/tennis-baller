@@ -1,6 +1,6 @@
 # TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z10` · Side Power Bays + 3" Shorter + Honeycomb)
 
-Ultra-compact **TennisBot `v5.1 Rev Z10`** — battery and sealed electronics moved from the back tail to the **two empty side bays** between the rear wheels and front casters, **chopping `3.0"` off the back** (now **`24.6"` long** — **5.4" shorter than a tennis bag!**), **hexagonal honeycomb mesh** across the frame, lower blocks, tower plates, chute wall, hood slope, and **both lower swingarms**, and **no separate phone holder bar** (phone bolts straight onto the top of the tower!).
+Ultra-compact **TennisBot `v5.1 Rev Z10`** — battery and sealed electronics moved from the back tail to the **two empty side bays** between the rear wheels and front casters, **chopping `3.0"` off the back** (now **`24.6"` long** — **5.4" shorter than a tennis bag!**), **hexagonal honeycomb mesh** across the frame, lower blocks, tower plates, chute wall, hood slope, **both lower swingarms**, and **both curved white front arms/wings**, and **no separate phone holder bar** (phone bolts straight onto the top of the tower!).
 
 👉 **[View All Live Animations (Basket Lift-Out + How Balls Fill + Net-Glide Arch + Wings)](animations.md)**
 

@@ -682,7 +682,29 @@ module roller_at_origin() {
 WING_FOLD = 0; // 0.0 = matte chalk-white flexible HDPE wings (|Y|=212.5), 1.0 = nested cleanly inside empty gearless bay!
 MAST_FOLD = 0; // 0.0 = upright 27-deg carbon mast (Z_lens=454.4), 1.0 = folded -90 deg flat at Z=207 mm!
 
-// 7. Rev Z6: Slim 14.2" (|Y|=179 mm) Matte Chalk-White Flexible 2 mm HDPE Wings Flush With Enclosed Side Body Shells!
+// 7. Rev Z10: Slim 14.2" (|Y|=179 mm) Matte Chalk-White Honeycomb-Meshed Flexible HDPE Wings!
+module meshed_wing_strip(bow_pts) {
+  for (i = [0 : len(bow_pts) - 2]) {
+    p0 = bow_pts[i]; p1 = bow_pts[i+1];
+    dx = p1[0] - p0[0]; dy = p1[1] - p0[1];
+    seg_l = sqrt(dx*dx + dy*dy);
+    ang = atan2(dy, dx);
+    difference() {
+      hull() {
+        translate([p0[0], p0[1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
+        translate([p1[0], p1[1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
+      }
+      // Crisp hex cutouts through segments >= 22 mm (solid 14 mm bottom glide skirt Z=8..22 + 8 mm top rim Z=84..92!)
+      if (seg_l >= 22)
+        translate([p0[0], p0[1], 0]) rotate([0, 0, ang])
+          translate([seg_l / 2, 0, 53]) rotate([90, 0, 0])
+            linear_extrude(height = 8, center = true)
+              honeycomb_2d([-(seg_l/2 - 4), -29, (seg_l/2 - 4), 29], 13, 4.5, 1.2)
+                square([seg_l - 8, 56], center = true);
+    }
+  }
+}
+
 module curved_amortized_straps() {
   for (sgn = [-1, 1]) {
     bow_pts = [
@@ -699,14 +721,7 @@ module curved_amortized_straps() {
     ];
 
     if (WING_FOLD < 0.5) {
-      color([0.93, 0.94, 0.96]) {
-        for (i = [0 : len(bow_pts) - 2]) {
-          hull() {
-            translate([bow_pts[i][0],   bow_pts[i][1],   8]) cylinder(h = 84, r = 1.2, $fn = 12);
-            translate([bow_pts[i+1][0], bow_pts[i+1][1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
-          }
-        }
-      }
+      color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
       color([0.85, 0.28, 0.10])
       difference() {
         hull() {
@@ -719,16 +734,9 @@ module curved_amortized_straps() {
         }
       }
     } else {
-      // Rev Z6 Nested Carry Stow inside empty Ballport 80 bay (|Y| <= 114 mm -> zero collision w/ |Y|=121 wheel wells!)
+      // Nested Carry Stow inside empty Ballport 80 bay (sgn*72 -> |Y|=107, clear of both side power bays & carry strap!)
       translate([135, sgn * 72, 22]) rotate([0, 0, 180])
-        color([0.93, 0.94, 0.96]) {
-          for (i = [0 : len(bow_pts) - 2]) {
-            hull() {
-              translate([bow_pts[i][0],   bow_pts[i][1],   8]) cylinder(h = 84, r = 1.2, $fn = 12);
-              translate([bow_pts[i+1][0], bow_pts[i+1][1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
-            }
-          }
-        }
+        color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
       translate([135, sgn * 72, 22]) rotate([0, 0, 180])
         color([0.85, 0.28, 0.10])
         difference() {
