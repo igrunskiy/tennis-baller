@@ -13,7 +13,7 @@ class WheelOdometryConfig {
   const WheelOdometryConfig({
     this.ticksPerWheelRev = 90,
     this.mmPerTick = 4.01,
-    this.trackWidthM = 0.380,
+    this.trackWidthM = 0.320,
     this.gyroHeadingWeight = 0.85,
     this.arTranslationWeight = 0.45,
   });

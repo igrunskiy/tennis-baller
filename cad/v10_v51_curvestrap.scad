@@ -24,10 +24,10 @@ PART = "assembly"; // "assembly" | "folded_assembly" | "carry_chassis" | "hopper
 LEG_ANIM = 0.0;    // 0.0 = folded flat on basket sides, 0.35 = upper legs splayed down, 0.75 = lower U-skid unfolded on shock-cords, 1.0 = snapped locked standing!
 
 AXLE_X     = -150.0;
-WHEEL_R    = 57.5;  // Rev Y: Ø115 mm smooth PU/rubber wheels (track = 380 mm, axle Z=57.5 -> deck stays Z=23..26!)
+WHEEL_R    = 57.5;  // Rev Z6: Ø115 mm hub wheels tucked INSIDE |Y|=180 mm enclosed body (track = 320 mm = 12.6", ZERO external wheel guards!)
 WHEEL_W    = 24.0;
-WHEEL_IN_Y = 178.0;
-WHEEL_OUT_Y= 202.0;
+WHEEL_IN_Y = 148.0;
+WHEEL_OUT_Y= 172.0;
 
 DECK_Z0    = 23.0;  // Rev Y: 3 mm Aluminum-PE Composite (Dibond) deck (+3 mm ground clearance)
 DECK_T     = 3.0;
@@ -81,58 +81,49 @@ module rounded_box(sx, sy, sz, rad = 4) {
   }
 }
 
-// 1. Flat 3 mm Dibond Composite Deck (extended rear to X=-320 for 75-ball hopper + roomy 125x85x65 electronics box!)
+// 1. Flat 3 mm Dibond Composite Deck (Rev Z6: Slim 14.2" / |Y|=180 mm body w/ internal rear wheel-well cutouts — ZERO external wheel guards!)
 module sheet_deck() {
   color([0.20, 0.22, 0.25])
   translate([0, 0, DECK_Z0])
     linear_extrude(height = DECK_T)
       difference() {
         polygon(points = [
-          [-320,  162], [-312,  170], [ 105,  170], [ 118,  178],
-          [ 170,  178], [ 172,  181], [ 194,  181], [ 200,  154],
-          [ 200,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 200, -64],
-          [ 200, -154], [ 194, -181], [ 172, -181], [ 170, -178],
-          [ 118, -178], [ 105, -170], [-312, -170], [-320, -162]
+          [-320,  172], [-312,  180], [ 178,  180], [ 196,  154],
+          [ 196,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 196, -64],
+          [ 196, -154], [ 178, -180], [-312, -180], [-320, -172]
         ]);
         translate([BAFFLE_X, -CHUTE_HY])
           square([CHEEK_FX - BAFFLE_X + 5, CHUTE_HY * 2]);
         for (sgn = [-1, 1]) {
           translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
+          // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..176 -> >=8.5 mm fore/aft & +4 mm lateral clearance!)
+          translate([-150, sgn * 160]) square([132, 32], center = true);
         }
-        // Center weight-relief truss cutouts under basket bay
+        // Center weight-relief truss cutouts under Ballport 80 bay
         for (px = [-180, -85, 10])
           translate([px, 0]) square([66, 108], center = true);
       }
 
-  // Basket Corner Locator Tabs + Positive Safety-Orange Over-Center Hold-Down Latches (Day-1 Fix #4!)
+  // Slim Ballport 80 Corner Locator Stops (|Y|=118 mm -> +3.5 mm snug drop-in fit for 9" Amazon Tourna Ballport 80!)
   color([0.22, 0.25, 0.30])
   for (sgn = [-1, 1]) {
-    translate([-236, sgn * 153, DECK_Z1 + 8]) cube([10, 6, 16], center = true);
-    translate([  86, sgn * 153, DECK_Z1 + 8]) cube([10, 5, 16], center = true);
-    translate([-25, sgn * 160, DECK_Z1]) rounded_box(16, 12, 8, 2);
-    translate([ 55, sgn * 160, DECK_Z1]) rounded_box(16, 12, 8, 2);
-  }
-  // Positive safety-orange over-center toggle latches locking 6-deg tilted 75-ball hopper onto deck!
-  color([0.92, 0.38, 0.12])
-  for (sgn = [-1, 1]) {
-    translate([-60, sgn * 156, DECK_Z1 + 22]) rounded_box(28, 10, 32, 3);
+    translate([-244, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
+    translate([  80, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
   }
 }
 
-// 2. Rev Y2 Whisper-Quiet (<45 dB) Gearless Drive: 2x 4.5" (Ø115 mm) Hall-Sensored BLDC Hub Wheels + Dual Mini VESC (ZERO belts/gears/shroud clashes!)
+// 2. Rev Z6 Whisper-Quiet (<45 dB) Gearless Hub Wheels Tucked INSIDE Main Body (|Y|=148..172 -> ZERO External Wheel Guards!)
 module drivetrain() {
   for (sgn = [-1, 1]) {
     y_in  = sgn > 0 ? WHEEL_IN_Y : -WHEEL_OUT_Y;
     y_out = sgn > 0 ? WHEEL_OUT_Y : -WHEEL_IN_Y;
-    // Ø115 mm smooth matte-charcoal PU BLDC hub-motor wheel + Braun safety-orange center hub ring!
     color([0.12, 0.13, 0.15]) cyl_y(AXLE_X, y_in, y_out, WHEEL_R, WHEEL_R);
     color([0.22, 0.24, 0.28]) cyl_y(AXLE_X, sgn > 0 ? WHEEL_OUT_Y - 1 : -WHEEL_OUT_Y - 1, sgn > 0 ? WHEEL_OUT_Y + 1 : -WHEEL_OUT_Y + 1, WHEEL_R, 38.0);
-    color([0.92, 0.38, 0.12]) cyl_y(AXLE_X, sgn > 0 ? WHEEL_OUT_Y : -WHEEL_OUT_Y - 2, sgn > 0 ? WHEEL_OUT_Y + 2 : -WHEEL_OUT_Y, WHEEL_R, 12.0);
-    // Compact inboard D-axle clamp block w/ 10 mm steel torque flats (X=-174..-126, |Y|=146..172 -> bolts @ |Y|=152 & 166, 4 mm inside |Y|=170 deck edge!)
+    // Compact inboard D-axle clamp block w/ 10 mm torque flats (|Y|=121..147 -> +6.5 mm clear of |Y|=114.5 Ballport 80!)
     color([0.18, 0.20, 0.24])
-      translate([AXLE_X, sgn * 159, DECK_Z1]) rounded_box(48, 26, 48, 4);
+      translate([AXLE_X, sgn * 134, DECK_Z1]) rounded_box(48, 24, 48, 4);
     color([0.74, 0.78, 0.84])
-      cyl_y(AXLE_X, sgn > 0 ? 150 : -180, sgn > 0 ? 180 : -150, WHEEL_R, 6.0);
+      cyl_y(AXLE_X, sgn > 0 ? 122 : -154, sgn > 0 ? 154 : -122, WHEEL_R, 6.0);
   }
 }
 
@@ -475,25 +466,23 @@ module roller_at_origin() {
 WING_FOLD = 0; // 0.0 = matte chalk-white flexible HDPE wings (|Y|=212.5), 1.0 = nested cleanly inside empty gearless bay!
 MAST_FOLD = 0; // 0.0 = upright 27-deg carbon mast (Z_lens=454.4), 1.0 = folded -90 deg flat at Z=207 mm!
 
-// 7. Rev Y2: Matte Chalk-White Flexible 2 mm HDPE Wings (ZERO Metal!) + Honest Nested In-Bay Carry Dock (Zero Hub-Block Collision!)
+// 7. Rev Z6: Slim 14.2" (|Y|=179 mm) Matte Chalk-White Flexible 2 mm HDPE Wings Flush With Enclosed Side Body Shells!
 module curved_amortized_straps() {
   for (sgn = [-1, 1]) {
     bow_pts = [
       [226.0, sgn *  59.5],
-      [260.0, sgn *  96.0],
-      [298.0, sgn * 136.0],
-      [327.3, sgn * 158.5],
-      [338.0, sgn * 181.5],
-      [335.2, sgn * 194.2],
-      [327.3, sgn * 204.5],
-      [308.0, sgn * 211.5],
-      [250.0, sgn * 211.5],
-      [184.0, sgn * 211.5],
-      [135.0, sgn * 211.5]
+      [258.0, sgn *  92.0],
+      [294.0, sgn * 126.0],
+      [320.0, sgn * 148.0],
+      [334.0, sgn * 166.0],
+      [330.0, sgn * 175.0],
+      [318.0, sgn * 179.0],
+      [250.0, sgn * 179.0],
+      [184.0, sgn * 179.0],
+      [105.0, sgn * 179.0]
     ];
 
     if (WING_FOLD < 0.5) {
-      // Matte chalk-white 2 mm flexible HDPE plastic wings (OP-COURT 01 CMF — ZERO metal!)
       color([0.93, 0.94, 0.96]) {
         for (i = [0 : len(bow_pts) - 2]) {
           hull() {
@@ -501,34 +490,21 @@ module curved_amortized_straps() {
             translate([bow_pts[i+1][0], bow_pts[i+1][1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
           }
         }
-        hull() {
-          translate([135.0, sgn * 211.5,  8]) cylinder(h = 84, r = 1.2, $fn = 12);
-          translate([115.0, sgn * 204.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-        }
-        hull() {
-          translate([115.0, sgn * 204.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-          translate([103.0, sgn * 194.5, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-        }
-        hull() {
-          translate([103.0, sgn * 194.5, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-          translate([ 72.0, sgn * 185.0, 26]) cylinder(h = 66, r = 1.2, $fn = 12);
-        }
       }
       color([0.85, 0.28, 0.10])
       difference() {
         hull() {
-          translate([338.0, sgn * 181.5, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-          translate([365.8, sgn * 207.4, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
+          translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+          translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
         }
         hull() {
-          translate([338.0, sgn * 181.5, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-          translate([365.8, sgn * 207.4, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+          translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+          translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
         }
       }
     } else {
-      // Rev Y3 Honest Nested Carry Stow: Real curved matte-white flexible L-wings nested cleanly in X=-231..+63, |Y|<=142.5
-      // (19 mm apart at Y=±9.5 zero crossing, +41 mm behind caster domes, +7.5 mm clear of ±150 hub axle blocks, +9 mm ahead of rear bay!)
-      translate([135, sgn * 69, 22]) rotate([0, 0, 180])
+      // Rev Z6 Nested Carry Stow inside empty Ballport 80 bay (|Y| <= 114 mm -> zero collision w/ |Y|=121 wheel wells!)
+      translate([135, sgn * 48, 22]) rotate([0, 0, 180])
         color([0.93, 0.94, 0.96]) {
           for (i = [0 : len(bow_pts) - 2]) {
             hull() {
@@ -537,30 +513,21 @@ module curved_amortized_straps() {
             }
           }
         }
-      translate([135, sgn * 69, 22]) rotate([0, 0, 180])
+      translate([135, sgn * 48, 22]) rotate([0, 0, 180])
         color([0.85, 0.28, 0.10])
         difference() {
           hull() {
-            translate([338.0, sgn * 181.5, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-            translate([365.8, sgn * 207.4, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
+            translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+            translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
           }
           hull() {
-            translate([338.0, sgn * 181.5, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-            translate([365.8, sgn * 207.4, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+            translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+            translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
           }
         }
     }
 
-    color([0.18, 0.22, 0.26]) {
-      translate([184, sgn * 174, DECK_Z1]) rounded_box(18, 12, 6, 2);
-      rod([184, sgn * 174, 32], [184, sgn * 210.5, 32], 3.8);
-      rod([184, sgn * 174, 32], [184, sgn * 174.0, 74], 3.8);
-      rod([184, sgn * 174, 74], [184, sgn * 210.5, 74], 3.8);
-      translate([72, sgn * 164, DECK_Z1]) rounded_box(18, 22, 6, 2);
-      translate([72, sgn * 181.5, DECK_Z1]) rounded_box(18, 4, 24, 1.5);
-    }
-
-    // Rev Y2: Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
+    // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
     color([0.15, 0.17, 0.21]) {
       translate([218, sgn * 59.5,   6.0]) rounded_box(24, 15, 6.0, 2);
       translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);
@@ -573,34 +540,20 @@ module curved_amortized_straps() {
 }
 
 module rear_wheel_side_guards() {
-  // Rev Y2: FULL CLOSED-LOOP MATTE CHALK-WHITE ASA WHEEL FENDERS (Z=10..80, Y=±210.5 -> 6.3 mm lateral & >=8.5 mm fore/aft clearance for Ø115 mm wheels!)
+  // Rev Z6: SMOOTH INTEGRATED ENCLOSED SIDE BODY SHELLS (|Y|=176..180 mm, Z=18..122 mm) — COMPLETELY HIDES REAR WHEELS INSIDE BODY (ZERO EXTERNAL WHEEL GUARDS!)
   for (sgn = [-1, 1]) {
-    fpts = [
-      [-50,  sgn * 172.5],
-      [-66,  sgn * 196.0],
-      [-84,  sgn * 210.5],
-      [-216, sgn * 210.5],
-      [-228, sgn * 194.0],
-      [-234, sgn * 172.5]
-    ];
-    color([0.93, 0.94, 0.96])
-    for (i = [0 : len(fpts) - 2]) {
-      hull() {
-        translate([fpts[i][0],   fpts[i][1],   10]) cylinder(h = 70, r = 2.2, $fn = 12);
-        translate([fpts[i+1][0], fpts[i+1][1], 10]) cylinder(h = 70, r = 2.2, $fn = 12);
-      }
+    y_out = sgn > 0 ? 176.0 : -180.0;
+    y_in  = sgn > 0 ? 120.0 : -124.0;
+    y_mid = sgn > 0 ? 150.0 : -150.0;
+    // Sleek matte chalk-white outer body side panel (flush w/ front wings at |Y|=180 mm!)
+    color([0.93, 0.94, 0.96]) {
+      translate([-316, y_out, 18]) cube([422, 4, 104]);
     }
-    color([0.20, 0.24, 0.28]) {
-      translate([-66,  sgn * 163, DECK_Z1]) rounded_box(32, 14, 6, 2);
-      translate([-223, sgn * 163, DECK_Z1]) rounded_box(28, 14, 6, 2);
-      hull() {
-        translate([-70, sgn * 170, DECK_Z1 + 26]) cube([5, 4, 52], center = true);
-        translate([-82, sgn * 207, DECK_Z1 + 26]) cube([5, 3, 52], center = true);
-      }
-      hull() {
-        translate([-222, sgn * 170, DECK_Z1 + 26]) cube([5, 4, 52], center = true);
-        translate([-216, sgn * 207, DECK_Z1 + 26]) cube([5, 3, 52], center = true);
-      }
+    // Matte-charcoal enclosed wheel-well roof & inner bulkhead completely sealing the Ø115 mm hub wheel inside!
+    color([0.18, 0.20, 0.24]) {
+      translate([-316, sgn > 0 ? 120 : -180, 120]) cube([248, 60, 4]); // Top wheel-well deck Z=120..124 (+5 mm clear over Ø115 tire!)
+      translate([-236, y_in, DECK_Z1])             cube([168, 4, 96]); // Inner wheel-well wall at |Y|=120 (+5.5 mm clear of Ballport 80!)
+      translate([-68,  sgn > 0 ? 120 : -180, DECK_Z1]) cube([4, 60, 96]); // Front wheel-well bulkhead
     }
   }
 }

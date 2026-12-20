@@ -94,7 +94,7 @@ constexpr int kPinEncLeftA = 36;   // ESP32 VP (input-only, external 10 kOhm pul
 constexpr int kPinEncRightA = 39;  // ESP32 VN (input-only, external 10 kOhm pull-up)
 constexpr uint16_t kV10EncTicksPerWheelRev = 90;
 constexpr float kV10EncMmPerTick = 4.01f;      // pi * 115 mm / 90 Hall e-steps
-constexpr float kV10TrackWidthM = 0.380f;
+constexpr float kV10TrackWidthM = 0.320f;
 constexpr float kV10MaxLinearSpeedMps = 1.50f; // Rev Y3: ~250 RPM on Ø115 mm gearless BLDC hub wheels (throttle <=0.74 m/s near balls/net)
 constexpr float kV10MaxTicksPerSec = (kV10MaxLinearSpeedMps * 1000.0f) / kV10EncMmPerTick;
 constexpr uint8_t kV10ImuBno085Addr = 0x4A;    // BNO085 9-DoF IMU (Wire0 I2C, 100 Hz local yaw lock)

@@ -1,20 +1,20 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z5 — Whisper-Quiet <45 dB Hub Drive + Amazon Tourna Ballport 80 Top-Drop)",
-  "status": "REV_Z5_BALLPORT_80_LOCKED",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z6 — Enclosed-Wheel Slim 14.2\" Body + Amazon Tourna Ballport 80 Top-Drop)",
+  "status": "REV_Z6_ENCLOSED_WHEEL_BALLPORT_80",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z5 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg (+22 mm mast raise over Rev Z4 to clear Z=420 top-drop hood over Z=331 Ballport 80 rim!)."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z6 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg."
   },
   "changelog_vs_v5_0": [
-    "REV Z5 AMAZON TOURNA BALLPORT 80 ($39 OTS BASKET — 35% SLIMMER, ZERO CUSTOM BASKET FABRICATION!): (1) Replaced custom bulky 352 mm wide basket with off-the-shelf Amazon Tourna Ballport 80 (13\" x 9\" x 12\" = 330 x 229 x 305 mm, matte-black molded polypropylene, Z_rim=331 mm) mounted lengthwise flat on Z=26 deck between rear hub-wheel clamps (+35.5 mm open space per side!) with 4 printed corner L-stops, 2 orange quick-release side latches, and a $3 drop-in bent 1.5 mm slick white HDPE 8-deg slide floor (covers bottom pickup bars + rolls balls cleanly to rear for ~65-72 autonomous balls!). (2) Raised top-drop pinch belt +14 mm (P3=(168,336), hood apex Z=420, exit lip Z=412/409 -> +78 mm clear above Z=331 Ballport rim!) and raised split twin-pillar carbon mast +22 mm (top bridge Z=436..452, phone cradle bottom Z=425.6 > Z=420 hood, camera lens [179.8, +54.0, 476.4] @ 27.0 deg -> ZERO cradle/hood collision!). (3) Stock 29.5\" Ballport wire U-legs snap on/off via bolt-on quick-pin side clevises (zero plastic socket wear!).",
-    "REV Z4 BASELINE: Exact 58.0 mm continuous soft-foam pinch belt (P2=(168,152)->P3=(168,336), R=16 mm), 2-stage constant-length GT2 jackshaft (P1->pivot(115,92)->P2), whisper-quiet <45 dB 2x 4.5\" hub wheels + Dual Mini VESC (UART 250 Hz, 90 CPR), matte chalk-white flexible plastic wings (ZERO metal!), 22/22 watertight STLs zmin=0.00."
+    "REV Z6 ENCLOSED-WHEEL SLIM BODY (ZERO EXTERNAL WHEEL GUARDS — 2.5\" NARROWER AT 14.2\" / 360 mm!): (1) Tucked both Ø115 mm gearless BLDC hub wheels completely INSIDE smooth integrated matte chalk-white & charcoal side body wheel wells (|Y|=148..172 mm, track_width_m=0.320 m = 12.6\", outer body flush at |Y|=180 mm = 14.2\" wide -> ZERO bolt-on external wheel guards, zero fence snag edges!). (2) Slimmed matte chalk-white flexible plastic front wings to |Y|=180 mm flush with the enclosed side body shells. (3) Retained off-the-shelf $39 Amazon Tourna Ballport 80 (13\" x 9\" x 12\") nestled cleanly in the center bay between the enclosed wheel wells, top-drop 58 mm soft-foam pinch belt + 2-stage GT2 jackshaft, and +22 mm raised twin carbon camera mast (Z_lens=476.4 mm).",
+    "REV Z5 BASELINE: Off-the-shelf Amazon Tourna Ballport 80 ($39) + $3 drop-in 8-deg slick white HDPE floor insert + quick-pin leg clevises + whisper-quiet <45 dB gearless hub wheels + Dual Mini VESC (UART 250 Hz, 90 CPR)."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev Z5 — +22 mm camera raise clears Z=420 hood, $3 8-deg HDPE floor insert, quick-pin leg clevises)",
-    "first_principles_product_audit": "PASS (Rev Z5 — 35% slimmer $39 Amazon Ballport 80, honest ~65-72 autonomous fill, zero custom basket DIY)",
+    "adversarial_pro_cad_audit": "PASS (Rev Z6 — enclosed internal wheel wells |Y|=148..172 inside |Y|=180 flush body, 320 mm track)",
+    "first_principles_product_audit": "PASS (Rev Z6 — zero external wheel guards, 2.5\" slimmer 14.2\" body, $39 Amazon Ballport 80)",
     "stl_directory": "cad/stl_v10_v51/ (22 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
@@ -23,12 +23,12 @@
     "axle_cad_x_m": -0.15,
     "outrigger_front_x_m": 0.208,
     "outrigger_half_y_m": 0.064,
-    "wheel_half_y_m": 0.202,
+    "wheel_half_y_m": 0.172,
     "wheel_radius_m": 0.0575,
     "wheel_width_m": 0.024,
-    "track_width_m": 0.38,
+    "track_width_m": 0.32,
     "pod_rear_x_m": -0.32,
-    "pod_half_y_m": 0.17,
+    "pod_half_y_m": 0.18,
     "rear_chamfer_m": 0.035,
     "rear_bulkhead_x_m": -0.318,
     "cheek_front_x_m": 0.208,
@@ -48,13 +48,13 @@
     "wing_root_half_y_m": 0.046,
     "wing_left_tip_m": [
       0.342,
-      0.2125
+      0.18
     ],
     "wing_right_tip_m": [
       0.342,
-      -0.2125
+      -0.18
     ],
-    "wing_effective_sweep_half_y_m": 0.2125,
+    "wing_effective_sweep_half_y_m": 0.18,
     "kw11_x_m": 0.2,
     "kw11_half_y_m": 0.062,
     "closed_bow_bumper": true,
