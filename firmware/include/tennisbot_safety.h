@@ -166,6 +166,21 @@ class SafetyController {
   bool is_18v_pack() const { return is_18v_pack_; }
   bool is_lifepo4_pack() const { return is_lifepo4_pack_; }
 
+  /// Decrements ball count (e.g. after BallBoy confirms a launched ball exit)
+  /// and recomputes basket_full_ cleanly.
+  void decrement_ball_count() {
+    if (ball_count_ > 0) {
+      ball_count_--;
+    }
+    basket_full_ = (ball_count_ >= basket_capacity_);
+  }
+
+  /// Sets ball count explicitly (e.g. manual load/sync in BallBoy mode).
+  void set_ball_count(uint8_t count) {
+    ball_count_ = count;
+    basket_full_ = (ball_count_ >= basket_capacity_);
+  }
+
   void on_ble_cmd(const uint8_t bytes[4], uint32_t now_ms) {
     last_cmd_.left_pct = clamp_pct(static_cast<int8_t>(bytes[0]));
     last_cmd_.right_pct = clamp_pct(static_cast<int8_t>(bytes[1]));
