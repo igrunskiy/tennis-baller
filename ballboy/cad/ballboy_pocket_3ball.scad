@@ -39,6 +39,12 @@ module open_ribbed_barrel_half(len_mm, is_front) {
       translate([0, 0, z_slot])
         cube([BARREL_OD_MM + 4, 48, 16], center = true);
     }
+    // Open-bottom 40 mm U-slot at front mouth (last 36 mm under twin pinch wheels):
+    // lets ball roll on flat court Z=0 directly into spinning rollers BEFORE climbing recessed ramp!
+    if (is_front) {
+      translate([BARREL_OD_MM / 2 - 12, 0, len_mm - 18])
+        cube([30, 44, 40], center = true);
+    }
   }
   if (!is_front) {
     translate([0, 0, len_mm - 4])
