@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "profile_id": "op_court_pocket_3ball",
+  "display_name": "OP-COURT POCKET (3-Ball Single-Tube Tilting BallBoy)",
+  "device_name": "TennisBot-BallBoy",
+  "ble": {
+    "service_uuid": "4f540001-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "cmd_uuid": "4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "telem_uuid": "4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "proto_ver_uuid": "4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "launch_cmd_uuid": "4f540005-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "launch_telem_uuid": "4f540006-9c2d-4a12-8b3e-1f6c7d8e9a01",
+    "watchdog_ms": 250,
+    "launch_cmd_checksum_xor": 165,
+    "launch_mode_flags": {
+      "arm": 1,
+      "tilt_up": 2,
+      "roll_mode": 4,
+      "fan_on": 8,
+      "intake_pull": 16
+    },
+    "launch_status_flags": {
+      "armed": 1,
+      "tilted_up": 2,
+      "exit_ok": 4,
+      "jam": 8,
+      "limp_11v1": 16,
+      "drive_mutex": 32
+    }
+  },
+  "hardware": {
+    "magazine_capacity": 3,
+    "folded_mm": [296, 198, 136],
+    "max_printed_part_mm": 148,
+    "track_width_mm": 198,
+    "wheel_diameter_mm": 65,
+    "pinch_wheel_diameter_mm": 60,
+    "pinch_gap_nominal_mm": 60.0,
+    "pinch_gap_wet_flex_mm": 64.0,
+    "funnel_width_mm": 140.0,
+    "wing_span_mm": 220.0,
+    "open_bottom_slot_mm": 40.0,
+    "barrel_id_mm": 74.0,
+    "pickup_tilt_deg": -6.0,
+    "launch_tilt_deg": 26.0,
+    "mast_height_mm": 260,
+    "dry_mass_kg": 1.68,
+    "loaded_mass_kg": 2.03
+  },
+  "launcher": {
+    "flywheel_max_rpm": 7800,
+    "flywheel_intake_rpm": 1150,
+    "flywheel_roll_rpm": 1800,
+    "flywheel_service_rpm": 3150,
+    "flywheel_baseline_rpm": 6500,
+    "rpm_wire_scale": 50,
+    "min_arm_ms": 700,
+    "shot_cooldown_ms": 1200,
+    "exit_confirm_window_ms": 600,
+    "warm_hold_ms": 5000,
+    "drive_mutex_pct": 10,
+    "toss_limp_mv": 11100,
+    "drive_cutoff_mv": 10800,
+    "drive_recover_mv": 11400,
+    "sag_dwell_ms": 1000
+  },
+  "vision": {
+    "watch_vision_hz": 3,
+    "active_vision_hz": 15,
+    "net_zone_max_x_m": 2.5,
+    "ball_settled_speed_mps": 0.35,
+    "ball_settled_dwell_sec": 1.5,
+    "rally_fast_ball_mps": 2.5,
+    "racket_silence_min_sec": 4.5,
+    "person_net_clear_m": 2.5,
+    "person_dart_abort_m": 2.0,
+    "toss_min_dist_m": 5.0,
+    "aim_tolerance_deg": 1.5
+  }
+}

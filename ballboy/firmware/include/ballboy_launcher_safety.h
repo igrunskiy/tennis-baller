@@ -1,0 +1,287 @@
+#pragma once
+// BallBoy Mini (OP-COURT POCKET) Arduino-free Launcher & Tilt Safety Controller.
+// Composes shared firmware/include/tennisbot_safety.h without duplicating drive/LVC/watchdog logic.
+
+#include <stdint.h>
+#include "ballboy_protocol.h"
+#include "tennisbot_safety.h"
+
+namespace ballboy {
+
+struct LaunchCmd {
+  uint16_t target_rpm = 0;
+  uint8_t feed_seq = 0;
+  uint8_t mode_flags = 0;
+  bool valid = false;
+};
+
+struct LaunchOut {
+  uint16_t flywheel_rpm_cmd = 0;  // 0 = OFF; >0 = outward toss/roll (or intake pull when intake_pull_cmd=true)
+  bool intake_pull_cmd = false;   // true = inward slow pickup @ 600 RPM
+  bool tilt_up_cmd = false;       // true = +26 deg nose-up launch; false = 0 deg flat pickup/roll
+  bool gate_fire_pulse = false;   // 1-tick edge trigger for MG90S dual-prong escapement
+  bool fan_on = false;
+  bool roll_mode = false;
+};
+
+struct LaunchTelem {
+  uint16_t actual_rpm = 0;
+  uint8_t ball_count = 0;
+  uint8_t last_feed_seq_ack = 0;
+  uint8_t status_flags = 0;
+  uint8_t seq = 0;
+};
+
+class LauncherSafetyController {
+ public:
+  explicit LauncherSafetyController(bool usb_bench_mode = false)
+      : safety_(usb_bench_mode, proto::kMagazineCapacity), usb_bench_mode_(usb_bench_mode) {
+    // Explicit 4S 12.8V LiFePO4 profile (10.8V cutoff / 11.4V recover) even on mid-session 12.5V boot.
+    safety_.configure_battery_pack(12800, /*prefer_lifepo4_12v=*/true);
+  }
+
+  void configure_boot_voltage(uint16_t boot_vbat_mv) {
+    safety_.configure_battery_pack(boot_vbat_mv, /*prefer_lifepo4_12v=*/true);
+  }
+
+  void set_ball_count(uint8_t count) {
+    safety_.set_ball_count(count);
+    last_ball_count_ = count;
+  }
+
+  tennisbot::SafetyController& safety() { return safety_; }
+  const tennisbot::SafetyController& safety() const { return safety_; }
+
+  void on_drive_cmd(const uint8_t bytes[4], uint32_t now_ms) {
+    last_drive_left_ = tennisbot::clamp_pct(static_cast<int8_t>(bytes[0]));
+    last_drive_right_ = tennisbot::clamp_pct(static_cast<int8_t>(bytes[1]));
+    last_drive_ms_ = now_ms;
+    has_drive_cmd_ = true;
+    safety_.on_ble_cmd(bytes, now_ms);
+    if ((bytes[3] & tennisbot::kCmdFlagEstopClear) != 0 &&
+        (bytes[3] & tennisbot::kCmdFlagEstopLatch) == 0) {
+      jam_latched_ = false;
+    }
+  }
+
+  bool on_launch_cmd(const uint8_t bytes[4], uint32_t now_ms) {
+    const uint8_t expected = static_cast<uint8_t>(
+        (bytes[0] ^ bytes[1] ^ bytes[2] ^ proto::kLaunchCmdChecksumXor) & 0xFFu);
+    if (bytes[3] != expected) {
+      return false;
+    }
+    uint32_t req_rpm = static_cast<uint32_t>(bytes[0]) * proto::kRpmWireScale;
+    if (req_rpm > proto::kFlywheelMaxRpm) {
+      req_rpm = proto::kFlywheelMaxRpm;
+    }
+    if (bytes[1] != last_feed_seq_ack_) {
+      exit_ok_ = false;
+    }
+    last_launch_.target_rpm = static_cast<uint16_t>(req_rpm);
+    last_launch_.feed_seq = bytes[1];
+    last_launch_.mode_flags = bytes[2];
+    last_launch_.valid = true;
+    last_launch_ms_ = now_ms;
+    has_launch_cmd_ = true;
+    return true;
+  }
+
+  void on_ble_disconnect() {
+    safety_.on_ble_disconnect();
+    has_launch_cmd_ = false;
+    has_drive_cmd_ = false;
+    last_launch_ = LaunchCmd{};
+    last_drive_left_ = 0;
+    last_drive_right_ = 0;
+    armed_active_ = false;
+    awaiting_exit_ = false;
+  }
+
+  void step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask, uint16_t measured_rpm,
+            bool exit_ir_blocked, tennisbot::MotorOut* drive_out, LaunchOut* launch_out) {
+    const tennisbot::MotorOut d_out = safety_.step(now_ms, vbat_mv, switch_mask);
+    if (drive_out) *drive_out = d_out;
+
+    last_measured_rpm_ = measured_rpm;
+
+    // 1. 11.1V Toss Limp-Home (1000 ms sag dwell -> disables launcher/tilt while keeping drive live to park!)
+    if (!usb_bench_mode_) {
+      if (!limp_11v1_latched_) {
+        if (vbat_mv < proto::kTossLimpMv) {
+          if (!limp_sag_active_) {
+            limp_sag_active_ = true;
+            limp_sag_start_ms_ = now_ms;
+          } else if ((now_ms - limp_sag_start_ms_) >= proto::kSagDwellMs) {
+            limp_11v1_latched_ = true;
+          }
+        } else {
+          limp_sag_active_ = false;
+        }
+      } else if (vbat_mv >= proto::kDriveRecoverMv) {
+        limp_11v1_latched_ = false;
+        limp_sag_active_ = false;
+      }
+    }
+
+    // 2. Exit IR confirmation window (rising edge within 600 ms of shot -> ball_count-- + ExitOk; timeout -> Jam)
+    const bool exit_rising = exit_ir_blocked && !prev_exit_ir_;
+    prev_exit_ir_ = exit_ir_blocked;
+    if (awaiting_exit_) {
+      if (exit_rising) {
+        awaiting_exit_ = false;
+        exit_ok_ = true;
+        jam_latched_ = false;
+        safety_.decrement_ball_count();
+      } else if ((now_ms - last_shot_ms_) > proto::kExitConfirmWindowMs) {
+        awaiting_exit_ = false;
+        exit_ok_ = false;
+        jam_latched_ = true;
+      }
+    }
+
+    LaunchOut out{};
+    const tennisbot::TelemState base_telem = safety_.build_telemetry();
+    last_ball_count_ = base_telem.ball_count;
+    const bool base_fault =
+        (base_telem.status_flags & (tennisbot::kStatusEstopLatched | tennisbot::kStatusLowBattLatched)) != 0;
+    const bool launch_fresh =
+        has_launch_cmd_ && last_launch_.valid && ((now_ms - last_launch_ms_) <= proto::kWatchdogMs);
+    const bool drive_fresh =
+        has_drive_cmd_ && ((now_ms - last_drive_ms_) <= proto::kWatchdogMs);
+
+    const int abs_l = (last_drive_left_ < 0) ? -last_drive_left_ : last_drive_left_;
+    const int abs_r = (last_drive_right_ < 0) ? -last_drive_right_ : last_drive_right_;
+    const bool moving = (drive_fresh && ((abs_l > proto::kDriveMutexPct) || (abs_r > proto::kDriveMutexPct))) ||
+                        (d_out.left_pct > proto::kDriveMutexPct) ||
+                        (d_out.left_pct < -proto::kDriveMutexPct) ||
+                        (d_out.right_pct > proto::kDriveMutexPct) ||
+                        (d_out.right_pct < -proto::kDriveMutexPct);
+    drive_mutex_active_ = moving;
+
+    if (!launch_fresh || base_fault) {
+      armed_active_ = false;
+      tilted_up_ = false;
+      if (launch_out) *launch_out = out;
+      return;
+    }
+
+    out.fan_on = (last_launch_.mode_flags & proto::kLaunchFlagFanOn) != 0;
+    const bool req_intake = (last_launch_.mode_flags & proto::kLaunchFlagIntakePull) != 0;
+    const bool req_arm = (last_launch_.mode_flags & proto::kLaunchFlagArm) != 0;
+    const bool req_roll = (last_launch_.mode_flags & proto::kLaunchFlagRollMode) != 0;
+    const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
+
+    // Intake pull mode runs flat (0 deg) at slow 600 RPM while driving onto a net ball.
+    if (req_intake && !req_arm) {
+      armed_active_ = false;
+      tilted_up_ = false;
+      out.intake_pull_cmd = true;
+      out.flywheel_rpm_cmd = proto::kFlywheelIntakeRpm;
+      if (launch_out) *launch_out = out;
+      return;
+    }
+
+    // Toss / Roll mode: strictly blocked if moving, limp-home 11.1V, or jam latched.
+    if (!req_arm || moving || limp_11v1_latched_ || jam_latched_) {
+      armed_active_ = false;
+      tilted_up_ = false;
+      if (launch_out) *launch_out = out;
+      return;
+    }
+
+    if (!armed_active_) {
+      armed_active_ = true;
+      arm_start_ms_ = now_ms;
+    }
+
+    out.roll_mode = req_roll;
+    out.tilt_up_cmd = req_tilt;
+    tilted_up_ = req_tilt;
+    out.flywheel_rpm_cmd = req_roll
+                               ? (last_launch_.target_rpm > proto::kFlywheelRollRpm
+                                      ? proto::kFlywheelRollRpm
+                                      : last_launch_.target_rpm)
+                               : last_launch_.target_rpm;
+
+    // Idempotent 1-ball feed: requires >= 700 ms arm dwell, >= 1200 ms cooldown,
+    // spinning wheel (>= 70% target RPM), and new feed_seq.
+    const bool arm_ready = (now_ms - arm_start_ms_) >= proto::kMinArmMs;
+    const bool cooldown_ok = !has_fired_ || ((now_ms - last_shot_ms_) >= proto::kShotCooldownMs);
+    const bool new_seq = (last_launch_.feed_seq != last_feed_seq_ack_);
+    const bool wheel_spun_up =
+        (out.flywheel_rpm_cmd > 0) &&
+        (measured_rpm >= static_cast<uint16_t>((static_cast<uint32_t>(out.flywheel_rpm_cmd) * 7u) / 10u));
+    if (arm_ready && cooldown_ok && new_seq && wheel_spun_up && base_telem.ball_count > 0) {
+      out.gate_fire_pulse = true;
+      last_feed_seq_ack_ = last_launch_.feed_seq;
+      last_shot_ms_ = now_ms;
+      has_fired_ = true;
+      awaiting_exit_ = true;
+      exit_ok_ = false;
+    }
+
+    if (launch_out) *launch_out = out;
+  }
+
+  LaunchTelem build_launch_telem() const {
+    LaunchTelem t{};
+    t.actual_rpm = last_measured_rpm_;
+    t.ball_count = last_ball_count_;
+    t.last_feed_seq_ack = last_feed_seq_ack_;
+    uint8_t sf = 0;
+    if (armed_active_) sf |= proto::kLaunchStatusArmed;
+    if (tilted_up_) sf |= proto::kLaunchStatusTiltedUp;
+    if (exit_ok_) sf |= proto::kLaunchStatusExitOk;
+    if (jam_latched_) sf |= proto::kLaunchStatusJam;
+    if (limp_11v1_latched_) sf |= proto::kLaunchStatusLimp11v1;
+    if (drive_mutex_active_) sf |= proto::kLaunchStatusDriveMutex;
+    t.status_flags = sf;
+    t.seq = telem_seq_;
+    return t;
+  }
+
+  void pack_launch_telem(uint8_t out[6]) {
+    const LaunchTelem t = build_launch_telem();
+    out[0] = static_cast<uint8_t>(t.actual_rpm & 0xFFu);
+    out[1] = static_cast<uint8_t>((t.actual_rpm >> 8) & 0xFFu);
+    out[2] = t.ball_count;
+    out[3] = t.last_feed_seq_ack;
+    out[4] = t.status_flags;
+    out[5] = telem_seq_++;
+  }
+
+ private:
+  tennisbot::SafetyController safety_;
+  bool usb_bench_mode_ = false;
+
+  LaunchCmd last_launch_{};
+  bool has_launch_cmd_ = false;
+  uint32_t last_launch_ms_ = 0;
+  bool has_drive_cmd_ = false;
+  uint32_t last_drive_ms_ = 0;
+  int8_t last_drive_left_ = 0;
+  int8_t last_drive_right_ = 0;
+
+  bool armed_active_ = false;
+  uint32_t arm_start_ms_ = 0;
+  bool tilted_up_ = false;
+  bool drive_mutex_active_ = false;
+
+  uint8_t last_feed_seq_ack_ = 0;
+  bool has_fired_ = false;
+  uint32_t last_shot_ms_ = 0;
+  bool awaiting_exit_ = false;
+  bool prev_exit_ir_ = false;
+  bool exit_ok_ = false;
+  bool jam_latched_ = false;
+
+  bool limp_sag_active_ = false;
+  uint32_t limp_sag_start_ms_ = 0;
+  bool limp_11v1_latched_ = false;
+
+  uint16_t last_measured_rpm_ = 0;
+  uint8_t last_ball_count_ = 0;
+  uint8_t telem_seq_ = 0;
+};
+
+}  // namespace ballboy
