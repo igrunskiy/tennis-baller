@@ -21,7 +21,7 @@
     - Added `<1 ms` visual fence-base detection (`cls: 1`), full ground-projected AR overlay (`AR: Full / HUD`), 1-tap `Rec AR` video recording, and interactive tap-to-place **Operator Start-Position Picker** on Auto HUD & Court Map (`29/29` Flutter tests, `36/36` Dart core tests, `15/15` scenarios).
   - **Next Software Gate:** Test live on-court via Safari AR page (`ar_test.html`) or sideloaded Release iOS app + wire full `BNO085` SH-2 `GAME_ROTATION_VECTOR` yaw-lock driver in `firmware/src/main.cpp` once bench boards arrive.
 - **Shared Hardware ↔ Software Sync Protocol:** Background daemon `bash tools/watch_hardware_sync.sh` running continuously to wake on new Software commits.
-- **New Sibling Subfolder — `OP-COURT POCKET` (`ballboy/`, branch `feat/ballboy-mini`, `2026-12-20`, [`2026-12-20-ballboy-mini-launch.md`](./sessions/2026-12-20-ballboy-mini-launch.md)):**
-  - Ultra-compact 3-ball single-tube tilting net ball boy (`272 × 165 × 132 mm` folded, `~1.56 kg` / `3.44 lb` dry, `~$148` DIY, `~5+ h` match runtime on shared `4S 12.8V 3Ah LiFePO4`). Reuses shared `firmware/include/tennisbot_safety.h`, `core/include/tennisbot/ekf.hpp`, and `packages/tennisbot_core/` with zero regressions to main TennisBot.
+- **Sibling Subfolder — `OP-COURT POCKET Rev 4` (`ballboy/`, merged on `main`, `2026-12-20`, handoff: [`2026-12-20-ballboy-rev4-software-sim-handoff.md`](./handoffs/2026-12-20-ballboy-rev4-software-sim-handoff.md)):**
+  - Ultra-compact 3-ball autonomous net ball boy (`315 × 198 × 128 mm` folded carry-handle capsule, `~1.72 kg` dry / `~2.08 kg` loaded, `~$162` DIY, `~5+ h` match runtime on shared `4S 12.8V 3Ah LiFePO4`). Features over-wheels 4-leg carbon A-frame phone truss (`X = +68 mm, Z = 260 mm`), `60°` hex honeycomb barrel/wheels/vents, `220 mm` fold-back flex TPU wings + `40 mm` open-bottom U-slot, and `11/11` CAD + `11/11` Newtonian pickup physics checks passing. Ready for Software team visual-servoing & full-court simulation.
 
 

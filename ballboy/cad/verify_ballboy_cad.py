@@ -136,7 +136,7 @@ def verify() -> dict:
         parts.append((m_tube, px + (scad["BARREL_LEN_MM"] / 2.0 - scad["PIVOT_U_MM"]) * c))
         parts.append((m_front, px + (u_pinch - scad["PIVOT_U_MM"]) * c))
         if has_phone:
-            parts.append((m_phone, scad["YOKE_PIVOT_X_MM"] + 4.0))
+            parts.append((m_phone, scad["YOKE_FRONT_X_MM"]))
         if n_balls > 0:
             parts.append((m_balls * (n_balls / 3.0), px + (120.0 - scad["PIVOT_U_MM"]) * c))
         cg_x = sum(m * x for m, x in parts) / sum(m for m, _ in parts)
@@ -145,20 +145,24 @@ def verify() -> dict:
         )
         cg_states[label] = round(cg_x, 1)
 
-    # 10. NEW Rev 3: True hollow saddle-pack battery & electronics bay packaging check (2x 26650 per cheek!)
+    # 10. True hollow saddle-pack battery & electronics bay packaging check (2x 26650 per cheek!)
     assert scad["CHEEK_INT_W_MM"] >= 27.5, "Battery cheek too narrow for 26650 cell (26.5 mm)!"
     assert scad["CHEEK_INT_H_MM"] >= 54.0, "Battery cheek too short for 2 stacked 26650 cells (53 mm)!"
     assert scad["CHEEK_INT_L_MM"] >= 100.0, "Battery cheek too short for 66 mm cell + 35 mm driver!"
-    # Zero air gap between base_pod outer cheek and drive wheel inner face (<= 2.5 mm running clearance)
     wheel_inner_y = scad["TRACK_WIDTH_MM"] / 2.0 - scad["DRIVE_WHEEL_W_MM"] / 2.0
     wheel_gap = wheel_inner_y - scad["CHEEK_OUTER_Y_MM"]
     assert 0.5 <= wheel_gap <= 3.0, f"Drive wheel gap {wheel_gap:.1f} mm (must be flush 0.5-3.0 mm)!"
 
-    # 11. NEW Rev 3: Folded twin-arm U-yoke crossbar clears top of horizontal barrel (ZERO self-collision!)
-    arm_len = scad["MAST_HEIGHT_MM"] - scad["YOKE_PIVOT_Z_MM"]
-    z_folded_bar = scad["YOKE_PIVOT_Z_MM"] + arm_len * math.cos(math.radians(74.0))
+    # 11. Rev 4: Over-wheels 4-leg A-frame +26 deg launch clearance (vertical >= 40 mm, motor-pod >= 40 mm) & folded clearance
+    x_phone = scad["YOKE_FRONT_X_MM"]
+    z_barrel_top_at_phone = scad["PIVOT_Z_MM"] + (x_phone - px) * math.tan(a_up) + (r_od + 11.0) / math.cos(a_up)
+    phone_launch_z_clr = (scad["MAST_HEIGHT_MM"] - 44.0) - z_barrel_top_at_phone
+    assert phone_launch_z_clr >= 40.0, f"Tilted barrel too close to over-wheels phone ({phone_launch_z_clr:.1f} mm)!"
+    x_motor_rear_up = px + (u_pinch - scad["PIVOT_U_MM"] - 16.5) * math.cos(a_up) - 62.0 * math.sin(a_up)
+    phone_motor_x_clr = x_motor_rear_up - (x_phone + 14.0)
+    assert phone_motor_x_clr >= 40.0, f"Motor pods hit phone on +26 deg launch ({phone_motor_x_clr:.1f} mm)!"
     z_barrel_top = scad["PIVOT_Z_MM"] + r_od
-    folded_yoke_clr = (z_folded_bar - 6.5) - z_barrel_top
+    folded_yoke_clr = (124.0 - 6.5) - z_barrel_top
     assert folded_yoke_clr >= 3.0, f"Folded yoke clips barrel! clr={folded_yoke_clr:.1f} mm"
 
     return {
