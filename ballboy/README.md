@@ -2,13 +2,13 @@
 
 Ultra-compact, tennis-bag-portable sibling of main **TennisBot** that mimics a real tournament net ball boy: parks quietly by the net sideline during points, darts out between points to scoop dead net balls, holds **3 balls** (one full match can), and tosses them back one at a time on a gentle 1-bounce arc when you wave or tap your `$5` pocket clicker.
 
-| Pickup Mode (`-6°` Tilt + `220 mm` Flex Wings) | Launch Mode (`+26°` Tilt + 1-Bounce Toss) |
+| Pickup (`-6°` Tilt + `220 mm` Flex Wings + Open U-Slot) | Launch (`+26°` Tilt + 1-Bounce Toss) |
 | :---: | :---: |
 | ![OP-COURT POCKET Pickup](docs/renders/op_court_pocket_pickup.jpg) | ![OP-COURT POCKET Launch](docs/renders/op_court_pocket_launch.jpg) |
 
-| Court-Ready Overview | Folded Tennis-Bag Scale (`11.6 × 7.8 × 5.4 in`) |
+| Folded Bag Scale (`11.6 × 7.8 × 5.4 in`) | Exact OpenSCAD CAD (`ballboy_pocket_3ball.scad`) |
 | :---: | :---: |
-| ![OP-COURT POCKET Open](docs/renders/op_court_pocket_open.jpg) | ![OP-COURT POCKET Folded](docs/renders/op_court_pocket_folded.jpg) |
+| ![OP-COURT POCKET Folded](docs/renders/op_court_pocket_folded.jpg) | ![OP-COURT POCKET CAD Pickup](docs/renders/cad_pocket_pickup.png) |
 
 ---
 

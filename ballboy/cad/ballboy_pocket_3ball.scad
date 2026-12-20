@@ -32,6 +32,8 @@ TILT_SERVO_KGCM     = 35.0;    // DS3235 35 kg*cm metal-gear servo (2.74x static
 
 PART = "assembly_open";        // assembly_open | assembly_folded | barrel_front | barrel_rear | base_pod | funnel_tpu | flex_wing_x2 | pinch_arm_x2 | phone_visor
 TILT_ANGLE = -6.0;             // -6.0 (pickup), 0.0 (park/roll), or +26.0 (launch)
+SHOW_BALLS = false;            // Set -DSHOW_BALLS=true for CAD reference renders
+BALL_MODE  = "pickup";         // "pickup" | "launch" | "park"
 
 module open_ribbed_barrel_half(len_mm, is_front) {
   difference() {
@@ -46,6 +48,9 @@ module open_ribbed_barrel_half(len_mm, is_front) {
     if (is_front) {
       translate([BARREL_OD_MM / 2 - 12, 0, len_mm - 18])
         cube([30, 44, 40], center = true);
+      // Side cutouts for the twin 60 mm pinch wheels to protrude inward to 60 mm gap
+      translate([0, 0, len_mm - 26])
+        cube([34, BARREL_OD_MM + 6, 46], center = true);
     }
   }
   if (!is_front) {
@@ -58,28 +63,48 @@ module open_ribbed_barrel_half(len_mm, is_front) {
 }
 
 module funnel_lip_tpu() {
-  hull() {
-    cylinder(h = 2, d = BARREL_OD_MM);
-    translate([0, 0, FUNNEL_DEPTH_MM])
-      scale([FUNNEL_WIDTH_MM / BARREL_OD_MM, 1.15, 1.0])
-        cylinder(h = 2, d = BARREL_OD_MM);
+  // Short 18 mm flared side collar with open bottom U-slot (zero floor bulldozing!)
+  // Local barrel coords: +Z = forward, +X = down toward court, Y = left/right
+  difference() {
+    hull() {
+      cylinder(h = 2, d = BARREL_OD_MM);
+      translate([0, 0, FUNNEL_DEPTH_MM])
+        scale([1.02, FUNNEL_WIDTH_MM / BARREL_OD_MM, 1.0])
+          cylinder(h = 2, d = BARREL_OD_MM);
+    }
+    translate([0, 0, -1])
+      hull() {
+        cylinder(h = 2, d = BARREL_ID_MM);
+        translate([0, 0, FUNNEL_DEPTH_MM + 2])
+          scale([1.02, (FUNNEL_WIDTH_MM - 8) / BARREL_ID_MM, 1.0])
+            cylinder(h = 2, d = BARREL_ID_MM);
+      }
+    // Open-bottom U-slot right through the funnel floor (+X is downward in barrel coords)
+    translate([BARREL_OD_MM / 2 - 4, 0, FUNNEL_DEPTH_MM / 2])
+      cube([36, 56, FUNNEL_DEPTH_MM + 8], center = true);
   }
 }
 
 module flex_wing_tpu(side = 1) {
   // Thin 2 mm soft TPU 95A swept wing (folds flat against barrel in bag, bends softly off tennis net)
   hull() {
-    translate([0, side * (BARREL_ID_MM / 2), 0]) cube([6, 2.2, 42], center = true);
-    translate([WING_LEN_MM, side * (WING_SPAN_MM / 2), 0]) cube([4, 2.2, 36], center = true);
+    translate([0, side * (BARREL_ID_MM / 2 + 2), 0]) cube([6, 2.4, 42], center = true);
+    translate([WING_LEN_MM, side * (WING_SPAN_MM / 2), 0]) cube([4, 2.4, 34], center = true);
   }
 }
 
 module base_pod() {
   // Sculpted matte-charcoal belly pod housing 4S 12.8V 3Ah LiFePO4 + ESP32 + MDD10A (pinch) + MDD3A (drive) + DS3235
-  hull() {
-    translate([-86, -68, 12]) cube([186, 136, 36]);
-    translate([-78, -62, 48]) cube([170, 124, 18]);
+  // Recessed center U-cradle lets the tilting barrel clear cleanly from -6 deg to +26 deg
+  difference() {
+    hull() {
+      translate([-86, -68, 12]) cube([186, 136, 36]);
+      translate([-78, -62, 48]) cube([170, 124, 18]);
+    }
+    translate([-62, -43, 24]) cube([170, 86, 50]);
   }
+  // Rear mast tower riser up to Z=112 mm so the folded pole clears cleanly over the top of the barrel
+  translate([POLE_X_MM - 8, -14, 48]) cube([16, 28, 66]);
   // Rear rubber anti-tip heel pad behind swing arc
   translate([-96, -48, 2]) cube([14, 96, 10]);
 }
@@ -109,10 +134,10 @@ module assembly(folded = false) {
     translate([0, -TRACK_WIDTH_MM / 2, DRIVE_WHEEL_DIA_MM / 2]) drive_wheel();
   }
   // Fixed-base fold-flat carbon pole anchored cleanly behind rear barrel swing arc (POLE_X_MM = -82 mm)
-  translate([POLE_X_MM, 0, 66])
+  translate([POLE_X_MM, 0, 114])
     rotate([0, folded ? 90 : 0, 0]) {
-      color([0.12, 0.12, 0.14]) cylinder(h = MAST_HEIGHT_MM - 66, d = 12);
-      color([0.95, 0.95, 0.95]) translate([0, 0, MAST_HEIGHT_MM - 66]) phone_visor();
+      color([0.12, 0.12, 0.14]) cylinder(h = MAST_HEIGHT_MM - 114, d = 12);
+      color([0.95, 0.95, 0.95]) translate([0, 0, MAST_HEIGHT_MM - 114]) phone_visor();
     }
 
   // Tilting 3-ball barrel pivoted at (0, 0, PIVOT_Z_MM)
@@ -124,16 +149,43 @@ module assembly(folded = false) {
             open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
             translate([0, 0, BARREL_HALF_LEN_MM]) open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
           }
+          // Twin 60 mm soft-foam horizontal-plane pinch wheels flanking the open mouth
+          color([0.15, 0.16, 0.19]) {
+            for (sy = [-1, 1]) {
+              translate([0, sy * (PINCH_GAP_NOM_MM / 2 + PINCH_WHEEL_DIA_MM / 2), BARREL_LEN_MM - 28])
+                rotate([0, 90, 0])
+                  cylinder(h = 26, d = PINCH_WHEEL_DIA_MM, center = true);
+            }
+          }
           color([0.96, 0.42, 0.10]) {
             translate([0, 0, BARREL_LEN_MM - 6]) funnel_lip_tpu();
             if (!folded) {
-              translate([0, 0, BARREL_LEN_MM - 10]) rotate([0, -90, 0]) {
+              translate([0, 0, BARREL_LEN_MM - 6]) rotate([0, -90, 0]) {
                 flex_wing_tpu(1);
                 flex_wing_tpu(-1);
               }
             }
           }
+          if (SHOW_BALLS) {
+            color([0.82, 0.93, 0.18]) {
+              // Balls stored inside tube (max 3 total!)
+              translate([0, 0, 56])  sphere(d = 67);
+              translate([0, 0, 124]) sphere(d = 67);
+              if (BALL_MODE == "park") {
+                translate([0, 0, 192]) sphere(d = 67);
+              }
+              if (BALL_MODE == "launch") {
+                // 3rd ball just exiting the mouth on a +26 deg toss
+                translate([0, 0, BARREL_LEN_MM + 55]) sphere(d = 67);
+              }
+            }
+          }
         }
+  if (SHOW_BALLS && BALL_MODE == "pickup" && !folded) {
+    // 3rd ball sitting on court floor Z = 33.5 mm between the flexible TPU wings, entering the rollers
+    color([0.82, 0.93, 0.18])
+      translate([BARREL_LEN_MM - PIVOT_U_MM + 26, 0, 33.5]) sphere(d = 67);
+  }
 }
 
 if (PART == "assembly_open")   assembly(false);
