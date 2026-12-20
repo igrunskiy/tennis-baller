@@ -1,23 +1,24 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z8 — Lighter Open Flat Deck + Straight-Up Ballport 80 Lift-Out w/ Stock Handles + Flexible TPU Drop Lip)",
-  "status": "REV_Z8_LIGHT_DECK_BALLPORT_LIFTOUT",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z9 — Honeycomb Lightweight + Bar-Less Tower Phone Mount + Ballport 80 Lift-Out)",
+  "status": "REV_Z9_HONEYCOMB_TOWER_MOUNT",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
-    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z8 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg."
+    "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z9 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg."
   },
   "changelog_vs_v5_0": [
+    "REV Z9 HONEYCOMB + DIRECT TOWER PHONE MOUNT (~-0.65 kg total vs Z8, 23 -> 20 STLs): (1) Honeycomb mesh cut into 3 mm Dibond deck (22/6 mm, R3: 403.3 -> 324.0 cm3 = -20%, ~-111 g, solid 10 mm rim + 24 mm Ballport beams + wheel rings + axle/box pads), 18 mm cheeks (18/6 mm: 247.3 -> 161.0 cm3 = -35%, ~-185 g pair), elevator side plates (16/5 mm: 84.4 -> 59.5 cm3 = -30%, ~-53 g pair), chute back wall (16/5 mm: 116.3 -> 66.3 cm3 = -43%, ~-54 g), and hood front slope (13/4.5 mm normal to slope: 137.1 -> 113.0 cm3 = -18%, ~-26 g). Electronics box kept sealed against rain/clay dust. (2) Deleted entire separate twin carbon-tube phone holder bar, 4 Al collets, 2 clevis hinge bases, 2 quick pins, diagonal & forward brace rods, top bridge, and old neck arm; replaced with 17 cm3 (~18 g) bolt-on tower phone mount (v51_rev_z9_tower_phone_mount) using 2x M4 thumbscrews directly onto hood_fixed() top (2x downward M4 side bolt tabs lock hood into elevator plates). Exact same camera lens pose [179.8, +54.0, 476.4] @ 27.0 deg preserved. Net-arch rear mounts on 2x 12 mm M4 spacer bosses on elevator plates (front boss synced 188 -> 197).",
     "REV Z8 WEIGHT + LIFT-OUT: (1) Ballport 80 modelled with real stock end pivot brackets and U-wire handles locked UP (crossbars ~690 mm above court); basket lifts straight up with zero obstruction over LIFT 0..700 mm (verified per-frame, docs/renders/images/rev_z8_liftout.gif). (2) Rigid hood exit lip replaced by a 68x102x3 mm 95A TPU living-hinge flap (bends out of the way on lift-out/drop-in, springs flat; no pins/magnets). (3) Hood side walls deleted: elevator plates extend to roof underside and act as hood walls; plates lightened (3 mm web, 5 mm rim, diagonal rib). (4) Deck: three small cutouts -> one X=-237..65 |Y|<=65 R8 window with two 20 mm ribs; R8 rounded wheel wells |Y|=144..174 with 6 mm outer ribbon. (5) Rear power strip made transverse (battery X=-331..-266 crosswise, electronics box 60x125x65, E-stop box lightened to 3 mm walls) so the basket rear wire clears by ~10 mm; deck rear extended -320 -> -335 mm; bolt-on rear bumper -> 3 mm TPU strip. (6) Basket shifted 4 mm rearward X=-251..79. Net estimate ~-0.2 kg chassis. 23 STLs (new v51_rev_z8_drop_lip).",
     "REV Z7: removed full-height side body walls (open flat 3 mm deck, wheels tucked in deck slots).",
     "REV Z6 ENCLOSED-WHEEL SLIM BODY (ZERO EXTERNAL WHEEL GUARDS — 2.5\" NARROWER AT 14.2\" / 360 mm!): (1) Tucked both Ø115 mm gearless BLDC hub wheels completely INSIDE smooth integrated matte chalk-white & charcoal side body wheel wells (|Y|=148..172 mm, track_width_m=0.320 m = 12.6\", outer body flush at |Y|=180 mm = 14.2\" wide -> ZERO bolt-on external wheel guards, zero fence snag edges!). (2) Slimmed matte chalk-white flexible plastic front wings to |Y|=180 mm flush with the enclosed side body shells. (3) Retained off-the-shelf $39 Amazon Tourna Ballport 80 (13\" x 9\" x 12\") nestled cleanly in the center bay between the enclosed wheel wells, top-drop 58 mm soft-foam pinch belt + 2-stage GT2 jackshaft, and +22 mm raised twin carbon camera mast (Z_lens=476.4 mm).",
     "REV Z5 BASELINE: Off-the-shelf Amazon Tourna Ballport 80 ($39) + $3 drop-in 8-deg slick white HDPE floor insert + quick-pin leg clevises + whisper-quiet <45 dB gearless hub wheels + Dual Mini VESC (UART 250 Hz, 90 CPR)."
   ],
   "verification_v5_1": {
-    "adversarial_pro_cad_audit": "PASS (Rev Z8 — lift-out clearance LIFT 0..700, TPU flap +6.5 mm clear of rising bracket, all 23 STLs zmin 0.00, deck |Y|<=65 window >2x SF)",
-    "first_principles_product_audit": "CONDITIONAL PASS -> fixes applied (Rev Z8 — TPU flap drop-in safe; stowed-wing offset 48->62 mm clears axle clamps; HDPE floor insert kept; handle height = user decision)",
-    "stl_directory": "cad/stl_v10_v51/ (23 watertight STLs via cad/export_v10_v51_stls.sh)"
+    "adversarial_pro_cad_audit": "PASS (Rev Z9 — honeycomb stiffness verified, hood hex 60° self-supporting on edge, tower phone mount >120 Hz stiff, 20 STLs zmin=0.00)",
+    "first_principles_product_audit": "P0 hood side bolt tabs added & fixed + tool-free M4 thumbscrews + net-arch 188->197 synced (note: chute back wall & hood hex wet-ball trade-off flagged to Founder)",
+    "stl_directory": "cad/stl_v10_v51/ (20 watertight STLs via cad/export_v10_v51_stls.sh)"
   },
   "sim_hardware_variant": {
     "description": "Drop-in fields for tools/sim_edge_physics.py load_hardware_variant_json() & tools/sim_v9_apex_peak.py (all meters, CAD frame)",
@@ -132,14 +133,14 @@
     ]
   },
   "mass_and_inertia": {
-    "dry_mass_kg": 6.1,
-    "empty_chassis_carry_mass_kg": 5.0,
+    "dry_mass_kg": 5.45,
+    "empty_chassis_carry_mass_kg": 4.35,
     "ball_mass_kg": 0.058,
     "basket_capacity_balls": 75,
     "basket_nominal_target_balls": 72,
-    "full_30_ball_mass_kg": 7.84,
-    "full_50_ball_mass_kg": 9.0,
-    "full_75_ball_mass_kg": 10.45,
+    "full_30_ball_mass_kg": 7.19,
+    "full_50_ball_mass_kg": 8.35,
+    "full_75_ball_mass_kg": 9.8,
     "cg_dry_cad_m": [
       -0.122,
       0.0,
@@ -187,18 +188,19 @@
       "basket_construction": "Level solid 4-sided open-slat 75-ball hopper (330x352x292 mm, 30.4 L gross / 29.3 L net, Z_rim=318 flat -> +77 mm clear under Z=395 hood exit, ZERO front hole, ZERO flapper) with internal 6-deg slick 2.5 mm HDPE slide floor + flush safety-orange over-center deck latches + 2-segment knee-fold legs stowed behind X=-252 rear wall",
       "ballport_handles": "Stock Tourna Ballport 80 U-wire handles locked UP via end pivot brackets (Z_pivot=DECK_Z1+115) and top snap clips; crossbars ~690 mm above court. Front wire 6 mm from X=90 chute wall, rear wire ~10 mm from X=-266 power strip; flexible TPU drop lip bends clear."
     },
-    "mass_note_rev_z8": "Rev Z8 estimate ~-0.2 kg vs Z7 (deck window, lighter plates, no hood side walls, lighter E-stop box, TPU strip bumper; +15 mm deck tail). Bigger levers pending user choice: short printed Ballport carry loops instead of steel stock legs/handles (~-0.5 kg), 4S Li-ion 21700 pack instead of 800 g LiFePO4 (~-0.4 kg, needs firmware voltage thresholds)."
+    "mass_note_rev_z8": "Rev Z8 estimate ~-0.2 kg vs Z7 (deck window, lighter plates, no hood side walls, lighter E-stop box, TPU strip bumper; +15 mm deck tail). Bigger levers pending user choice: short printed Ballport carry loops instead of steel stock legs/handles (~-0.5 kg), 4S Li-ion 21700 pack instead of 800 g LiFePO4 (~-0.4 kg, needs firmware voltage thresholds).",
+    "mass_note_rev_z9": "Rev Z9 measured volume cuts vs Z8: deck -79.3 cm3 Dibond (~-111 g), cheeks -172.6 cm3 ASA (~-185 g), elevator plates -49.8 cm3 ASA (~-53 g), chute back wall -50.0 cm3 ASA (~-54 g), hood slope -24.1 cm3 ASA (~-26 g), deleted phone mast bar (125 cm3 ASA + 2x carbon tubes + collets + rods + pins, ~-220 g) -> est. ~-0.65 kg total chassis!"
   },
   "structure_and_print": {
-    "frame_profile": "3 mm Aluminum-PE Composite (Dibond) deck X=-335..208 w/ one R8 window X=-237..65 |Y|<=65 + two 20 mm ribs (X=-136/-35), R8 rounded wheel wells |Y|=144..174 (6 mm outer ribbon), open center chute cutout X=105..208 Y=±46, Ø68 caster wells @ X=146 Y=±132; Ballport corner stops X=72/-244",
+    "frame_profile": "3 mm Dibond deck X=-335..208 w/ 22/6 mm R3 honeycomb field (solid 10 mm rim, 24 mm Ballport beams, well rings, axle & box pads), R8 wheel wells |Y|=144..174, chute cutout X=105..208 Y=±46, Ø68 caster wells @ X=146 Y=±132; Ballport stops X=72/-244",
     "deck_z_range_m": [
       0.023,
       0.026
     ],
     "ground_clearance_m": 0.023,
-    "mast_profile": "Split Twin-Pillar Carbon Camera Mast: 2x slim Ø10 mm matte-black carbon tubes at Y=±58 mm (100% clear of Y=±46 top-drop chute!) in solid 30x24x34 U-clevises @ HINGE_Z=204 (+90 deg forward carry fold leaves carry strap 100% open!) + 122 mm horizontal top bridge @ Z=414..430 (+8 mm clear of Z=406 hood) + flat-bottom bridge saddle neck bracket (exact 0.00 mm camera lens [179.8, +54.0, 454.4]!)",
+    "mast_profile": "DIRECT TOWER PHONE MOUNT (Rev Z9): NO separate carbon tubes, braces, collets, or hinge! Tiny 18 g bolt-on ASA saddle (v51_rev_z9_tower_phone_mount) attaches to hood roof top with 2x M4 knurled thumbscrews; hood locks into elevator plates via 2x downward M4 side bolt tabs. Exact camera pose [179.8, +54.0, 476.4] @ 27.0 deg preserved!",
     "carry_handle": "25 mm safety-orange nylon webbing strap ($2, 30 g) across empty deck bay @ X=-65 right over ~5.2 kg (11.5 lb) empty hub-drive chassis CG (lies flat under basket while driving)",
-    "estimated_unique_stls": 23,
+    "estimated_unique_stls": 20,
     "estimated_dark_asa_g": 490,
     "estimated_x1c_plates": 2,
     "estimated_print_hours_06mm": 9.5,

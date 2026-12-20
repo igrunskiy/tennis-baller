@@ -1,16 +1,16 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-20 13:05 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z8` — Lighter Open Flat Deck + Straight-Up Ballport 80 Lift-Out + Flexible TPU Drop Lip)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+- **Last Updated:** `2026-12-20 13:26 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z9` — Honeycomb Lightweight + Bar-Less Direct Tower Phone Mount + Ballport 80 Lift-Out)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**.
-  - **What's New in `v5.1 Rev Z8` (on top of Z7 open flat deck, no side walls):**
-    - **Basket lift-out with zero obstruction:** Ballport 80 stock handles locked up; lifts straight up (`rev_z8_liftout.gif`). Rigid hood lip -> flexible 3 mm TPU flap; hood side walls deleted (plates are walls). Deck window + ribs, rounded wells, crosswise rear power strip (deck tail -0.335 m). Dry mass ~6.1 kg (est. -0.2 kg). 23 STLs. Reviews: adversarial PASS, product conditional PASS (fixed).
-    - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change).
-- **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z8`):**
-  - Thin flat charcoal deck (wheels tucked in rounded slots, no side walls) + matte-white flexible front wings + matte-black **Tourna Ballport 80** with stock handles up + vertical orange foam belt & white hood w/ soft TPU flap + twin carbon camera pillars (`docs/renders/README.md`, `docs/renders/animations.md`).
-- **Synced to Software (Round 34 — `2026-12-20`, [`2026-12-20-hardware-to-software-r34-rev-z8-liftout-weight.md`](./handoffs/2026-12-20-hardware-to-software-r34-rev-z8-liftout-weight.md)):**
-  - Sim-only JSON footprint/mass fields changed (`pod_rear_x_m -0.335`, `deck_taper_pts_cad_m`, masses); no firmware/Dart constants changed (`track_width_m 0.320`, `mount_height_m 0.476` unchanged).
+  - **What's New in `v5.1 Rev Z9` (on top of Z8 open flat deck + straight-up lift-out):**
+    - **Honeycomb mesh + NO separate phone holder bar:** Hex mesh on deck (-20%), cheeks (-35%), tower plates (-30%), chute back wall (-43%), hood front slope (-18%); electronics box sealed. Entire twin carbon-tube mast bar + diagonal braces + collets + bridge deleted; phone cradle bolts straight to tower roof (`18 g` bracket, 2 thumbscrews, 2 hood side bolt tabs). Dry mass `~5.45 kg` (~-0.65 kg vs Z8), **20 STLs** (all `zmin=0.00`).
+    - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change); keep chute back wall & hood front slope hexed vs solid smooth (wet-ball spray trade-off).
+- **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z9`):**
+  - Honeycomb flat charcoal deck (wheels tucked in rounded slots, no side walls) + honeycomb tower & cheeks + white curved hood w/ soft TPU flap + phone bolted straight to tower + matte-black **Tourna Ballport 80** (`docs/renders/README.md`, `docs/renders/animations.md`).
+- **Synced to Software (Round 35 — `2026-12-20`, [`2026-12-20-hardware-to-software-r35-rev-z9-honeycomb-tower-mount.md`](./handoffs/2026-12-20-hardware-to-software-r35-rev-z9-honeycomb-tower-mount.md)):**
+  - Zero firmware/Dart/Swift/Web constants changed (`mount_height_m 0.476`, `track_width_m 0.320`, camera pose unchanged); sim mass fields updated.
 - **Synced to Hardware (Round 29 — `2026-12-18`, [`2026-12-18-software-to-hardware-r29-day1-fixes-quiet-motor-and-75ball.md`](./handoffs/2026-12-18-software-to-hardware-r29-day1-fixes-quiet-motor-and-75ball.md)):**
   - **6 Day-1 Software/Firmware Blockers Fixed & Verified** + **5 Day-1 Physical Fixes** + **`Rev Y` Target** — ALL addressed in Hardware R30 (`Rev Y3`)!
 - **Software Brain, Live Court Map, Fence Detection, AR Overlay & Global Self-Localization (Rounds 25–29 — `2026-12-18`):**

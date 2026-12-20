@@ -96,30 +96,135 @@ module rounded_box(sx, sy, sz, rad = 4) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Rev Z9 honeycomb helpers. Pointy-top hex cells (af = across flats, web = wall between cells).
+// honeycomb_2d(): cells clipped to children(0) region, then "opened" by s so no sliver < 2*s
+// survives and every corner is rounded r=s (Dibond: s=2 -> fine for a 3 mm router bit).
+// ---------------------------------------------------------------------------------------------
+module hex_cells_2d(x0, y0, x1, y1, af, web) {
+  p  = af + web;
+  dy = p * sqrt(3) / 2;
+  for (j = [0 : ceil((y1 - y0) / dy)])
+    for (i = [-1 : ceil((x1 - x0) / p)])
+      translate([x0 + i * p + (j % 2) * p / 2, y0 + j * dy])
+        rotate(30) circle(d = af / cos(30), $fn = 6);
+}
+module honeycomb_2d(bbox, af, web, s = 1.5) {
+  offset(r = s) offset(delta = -s)
+    intersection() {
+      children(0);
+      hex_cells_2d(bbox[0], bbox[1], bbox[2], bbox[3], af, web);
+    }
+}
+
+module deck_outline_2d() {
+  polygon(points = [
+    [-335,  172], [-327,  180], [ 178,  180], [ 196,  154],
+    [ 196,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 196, -64],
+    [ 196, -154], [ 178, -180], [-327, -180], [-335, -172]
+  ]);
+}
+module deck_wheel_well_2d(sgn) {
+  translate([-150, sgn * 159]) offset(r = 8) offset(delta = -8) square([132, 30], center = true);
+}
+// Where the deck may be honeycombed (everything else stays solid Dibond)
+module deck_honeycomb_region_2d() {
+  difference() {
+    offset(delta = -10) deck_outline_2d();                       // 10 mm solid outer rim
+    translate([80, -250]) square([200, 500]);                     // front: chute, casters, tower, intake mounts
+    for (sgn = [-1, 1]) {
+      translate([-400, sgn > 0 ? 106 : -130]) square([600, 24]);  // 24 mm solid beams under the Ballport rim/stops/latches
+      offset(delta = 7) deck_wheel_well_2d(sgn);                  // solid ring round each wheel well
+      translate([-150, sgn * 134]) square([66, 40], center = true); // hub-axle clamp pads
+    }
+    translate([-296, 92]) square([68, 133], center = true);       // electronics box footprint + bolts
+  }
+}
+module deck_honeycomb_cells_2d() {
+  honeycomb_2d([-335, -180, 80, 180], DECK_HEX_AF, DECK_HEX_WEB, 3) deck_honeycomb_region_2d();
+}
+DECK_HEX_AF  = 22;   // Rev Z9 deck cells (Dibond, CNC-routed)
+DECK_HEX_WEB = 6;
+
+// Rev Z9: Elevator plate honeycomb (plate-local 2D coords: x=0..96, y=0..284 -> world X=x+90, Z=y+136)
+module elev_plate_hex_2d() {
+  honeycomb_2d([6, 6, 90, 278], 16, 5, 1.5)
+    difference() {
+      // Main lower body + upper hood-wall extension minus roof_above_2d
+      translate([-90, -136])
+        difference() {
+          translate([90 + 7, 136 + 7]) square([96 - 14, 274 - 14]);
+          offset(delta = 6) roof_above_2d();
+        }
+      // Keep diagonal rib solid
+      hull() { translate([8, 20]) circle(r = 8, $fn = 12); translate([78, 194]) circle(r = 8, $fn = 12); }
+      // Keep P2 & P3 bearing bosses solid (+6 mm ring)
+      translate([78, 16])  circle(r = 21, $fn = 24);
+      translate([78, 200]) circle(r = 21, $fn = 24);
+      // Keep M4 rear mount bosses solid
+      for (mz = [12, 107, 202]) translate([2, mz]) circle(r = 10, $fn = 16);
+      // Keep horizontal seam beam at y=214 solid
+      translate([0, 209]) square([96, 10]);
+      // Keep side tab pad around net-arch rear mount solid (world X=118, Z=179 -> local x=28, y=43)
+      translate([28, 43]) circle(r = 11, $fn = 16);
+      // Keep pad solid around hood roof side bolt tab (world X=116, Z=409 -> local x=26, y=273)
+      translate([26, 273]) circle(r = 10, $fn = 16);
+    }
+}
+
+// Rev Z9: Cheek honeycomb in world X-Z coordinates (18 mm thick block -> huge weight save!)
+module cheek_hex_2d() {
+  honeycomb_2d([BAFFLE_X, 6, CHEEK_FX, CHEEK_Z1], 18, 6, 1.5)
+    difference() {
+      offset(delta = -8)
+        polygon(points = [
+          [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
+          [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
+        ]);
+      translate([ARM_PIV_X, P1_Z]) circle(r = 12, $fn = 20);       // pivot boss ring
+      translate([176 - 5, 82 - 5]) square([24 + 10, 40 + 10]);     // existing motor cutout + ring
+      // Top & front M4 hole pads
+      translate([142, CHEEK_Z1 - 6]) circle(r = 8, $fn = 14);
+      translate([197, CHEEK_Z1 - 6]) circle(r = 8, $fn = 14);
+      translate([202, 30]) circle(r = 8, $fn = 14);
+      translate([202, 122]) circle(r = 8, $fn = 14);
+    }
+}
+
+// Rev Z9: Chute back wall (baffle) honeycomb in Y-Z coords (16 mm hex < 1/4 of 66 mm ball -> balls glide right over!)
+module baffle_hex_2d() {
+  honeycomb_2d([-CHUTE_HY, DECK_Z1, CHUTE_HY, DECK_Z1 + 313], 16, 5, 1.5)
+    difference() {
+      translate([-CHUTE_HY + 8, DECK_Z1 + 10]) square([CHUTE_HY * 2 - 16, 293]);
+      for (sgn = [-1, 1]) for (mz = [148, 243, 338])
+        translate([sgn * (CHUTE_HY - 4), mz]) circle(r = 10, $fn = 14);
+    }
+}
+
+// Rev Z9: Hood roof honeycomb normal to the sloped front face (keeps perimeter + M3 + M4 bolt pads solid)
+module hood_roof_hex_2d() {
+  honeycomb_2d([-22, -(CHUTE_HY - 7), 22, CHUTE_HY - 7], 13, 4.5, 1.2)
+    square([42, (CHUTE_HY - 7) * 2], center = true);
+}
+
+
 // 1. Flat 3 mm Dibond Composite Deck (Rev Z6: Slim 14.2" / |Y|=180 mm body w/ internal rear wheel-well cutouts — ZERO external wheel guards!)
 module sheet_deck() {
   color([0.20, 0.22, 0.25])
   translate([0, 0, DECK_Z0])
     linear_extrude(height = DECK_T)
       difference() {
-        polygon(points = [
-          [-335,  172], [-327,  180], [ 178,  180], [ 196,  154],
-          [ 196,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 196, -64],
-          [ 196, -154], [ 178, -180], [-327, -180], [-335, -172]
-        ]);
+        deck_outline_2d();
         translate([BAFFLE_X, -CHUTE_HY])
           square([CHEEK_FX - BAFFLE_X + 5, CHUTE_HY * 2]);
         for (sgn = [-1, 1]) {
           translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
           // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..174, R8 corners -> 6 mm outer ribbon, 2 mm tire side gap)
-          translate([-150, sgn * 159]) offset(r = 8) offset(delta = -8) square([132, 30], center = true);
+          deck_wheel_well_2d(sgn);
         }
-        // Rev Z8 weight save: 3-bay window under the Ballport (it only rests on its perimeter rim + HDPE floor liner);
-        // X=-237..65, |Y|<=65 (review: keeps 79 mm side beams), two 20 mm cross ribs -> 0.034 m^2 open (was 0.021) = -48 g Dibond
-        difference() {
-          translate([-237, -65]) offset(r = 8) offset(delta = -8) square([302, 130]);
-          for (rx = [-136, -35]) translate([rx - 10, -100]) square([20, 200]);
-        }
+        // Rev Z9: honeycomb (22 mm cells / 6 mm webs) everywhere behind X=80 except the solid rim, rim beams,
+        // wheel-well rings, axle-clamp pads and electronics-box pad (replaces the Z8 single window + 2 ribs)
+        deck_honeycomb_cells_2d();
       }
 
   // Slim Ballport 80 Corner Locator Stops (|Y|=118 mm, 16 mm tall -> basket lifts STRAIGHT UP out of them)
@@ -202,15 +307,29 @@ module roof_above_2d() {
   }
 }
 module hood_fixed() {
-  // Rev Z8 (review fix): ROOF ONLY (X=92..186). Its side walls are now the elevator plates themselves, extended up to the
-  // roof underside -> no separate walls, no supports: the roof prints standing on edge as a plain curved extrusion.
+  // Rev Z9: ROOF ONLY (X=92..186), honeycombed + 2x M4 holes for direct tower phone mount
+  // + 2x downward side bolt tabs (M4 @ X=116, Z=408) locking the roof mechanically into both elevator plates!
   difference() {
-    intersection() {
-      hood_roof_profile();
-      translate([LIP_HX + 0.6, -100, 300]) cube([200, 200, 200]);
+    union() {
+      intersection() {
+        hood_roof_profile();
+        translate([LIP_HX + 0.6, -100, 300]) cube([200, 200, 200]);
+      }
+      // Side bolt tabs wrapping outside the Y=±51 elevator plates
+      for (sgn = [-1, 1])
+        translate([106, sgn > 0 ? CHUTE_HY + 5 : -CHUTE_HY - 10, 400])
+          cube([20, 5, 22]);
     }
     // 3x M3 clearance holes matching the TPU lip clamp tab (lip_plate_local x=6 -> world X=LIP_HX+6)
     for (y = [-35, 0, 35]) translate([LIP_HX + 6, y, 380]) cylinder(h = 80, r = 1.7, $fn = 12);
+    // 2x M4 vertical bolt holes for the direct tower phone mount saddle (X=124, Y=±16)
+    for (y = [-16, 16]) translate([124, y, 380]) cylinder(h = 80, r = 2.2, $fn = 14);
+    // 2x M4 horizontal cross-bolt holes through the side bolt tabs into the elevator plates
+    for (sgn = [-1, 1])
+      cyl_y(116, sgn > 0 ? 44 : -58, sgn > 0 ? 58 : -44, 409, 2.2);
+    // Rev Z9 honeycomb perpendicular to the sloped front roof skin (leaves perimeter + M3 + M4 pads solid)
+    translate([156.5, 0, 388]) rotate([0, 52.56, 0])
+      translate([0, 0, -25]) linear_extrude(height = 50) hood_roof_hex_2d();
   }
 }
 // Flat 68x102x3 mm 95A TPU flap in its own frame (bend line at x=0): 56 mm free lip + 12 mm clamp tab w/ 3x M3
@@ -229,14 +348,23 @@ module hood_lip_posed(a = 0) {
 
 // 5a. Rev Z5: Permanent Chassis-Mounted Continuous Soft-Foam Pinch Belt Elevator (EXACT 58.0 mm Pinch Gap! +78 mm clear over Z=331 Ballport 80!)
 module top_drop_elevator() {
-  // Slick curved HDPE back-wall chute (X=90..94, Z=26..339) + SOLID ASA side bearing plates (X=90..186, Z=136..350 -> +3 mm clear of X=189 brow!)
+  // Slick curved HDPE back-wall chute (X=90..94, Z=26..339) + honeycombed ASA side bearing plates (X=90..186, Z=136..~417)
   color([0.22, 0.25, 0.30]) {
-    translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
+    difference() {
+      translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
+      // Rev Z9: 16 mm hex mesh in back wall (<1/4 ball Ø -> zero snag)
+      translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
+        baffle_hex_2d();
+    }
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      // Rev Z8: plates now run up to the roof underside (Z=136..~417) and double as the hood side walls
+      // Rev Z9: plates run up to the roof underside (double as hood walls) with hex mesh through the web
       translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
-        difference() { translate([90, 136]) square([96, 284]); roof_above_2d(); }
+        difference() {
+          translate([90, 136]) square([96, 284]);
+          roof_above_2d();
+          translate([90, 136]) elev_plate_hex_2d();
+        }
     }
   }
   // Chalk-white ASA curved top-drop hood roof (apex Z=420) — Rev Z8: rigid roof ends at X=92, rear 56 mm is a flexible TPU drop lip
@@ -427,10 +555,13 @@ module intake_static() {
       translate([0, y1, 0])
         rotate([90, 0, 0])
           linear_extrude(height = CHEEK_OUTY - CHUTE_HY)
-            polygon(points = [
-              [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
-              [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
-            ]);
+            difference() {
+              polygon(points = [
+                [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
+                [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
+              ]);
+              cheek_hex_2d();
+            }
       translate([176, y0 - 1, 82]) cube([24, CHEEK_OUTY - CHUTE_HY + 2, 40]);
       cyl_y(ARM_PIV_X, y0 - 1, y1 + 1, P1_Z, 4.2);
     }
@@ -505,7 +636,7 @@ module net_glide_arch_rail_2d() {
       translate(apts[i+1]) circle(r = 3.5, $fn = 16);
     }
   }
-  translate([188, 158]) circle(r = 6.5, $fn = 20);
+  translate([197, 158]) circle(r = 6.5, $fn = 20);
   translate([118, 179]) circle(r = 6.5, $fn = 20);
   translate([265, 156]) circle(r = 5.0, $fn = 20);
   translate([253, 192]) circle(r = 5.0, $fn = 20);
@@ -624,49 +755,45 @@ module rear_wheel_side_guards() {
   // Rev Z7: DELETED — zero bulky side walls, zero external wheel guards! Flat 3 mm deck rim at |Y|=180 wraps around tucked wheels cleanly.
 }
 
-// 8. Rev Z: Split Twin-Pillar Carbon Camera Mast (Y=±58 mm -> 100% CLEAR of Y=±46 Top-Drop Chute! Exact 0.00 mm Camera Shift!)
-module arch_mast_and_phone(fold_angle = 0) {
-  color([0.24, 0.27, 0.32]) {
-    for (sgn = [-1, 1]) {
-      translate([123, sgn * 55, CHEEK_Z1]) rounded_box(28, 16, 48, 2);
-      translate([142, sgn * 55, CHEEK_Z1]) rounded_box(12, 16, 8, 2);
-      translate([107, sgn * 164, DECK_Z1]) rounded_box(12, 12, 5, 2);
-      rod([118, sgn * 58, 184], [107, sgn * 164, DECK_Z1 + 4], 4.0);
-      rod([118, sgn * 58, 184], [188, sgn * 55, 174], 4.0);
-      // Left & Right low ASA clevis brackets at Y=±58 mm (ZERO center crossbar blocking the rising Y=±46 ball chute!)
-      translate([118, sgn * 58, 184]) rounded_box(24, 22, 34, 2);
+// 8. Rev Z9: Direct Tower-Mounted Phone Bracket (NO separate carbon mast bar, NO diagonal braces, NO collets, NO hinge!)
+// Bolts straight onto the top of the white hood roof (2x M4 @ X=124, Y=±16), keeping the exact same camera lens pose
+// [179.8, +54.0, 476.4] @ 27.0 deg down so ZERO app/firmware constants change.
+module tower_phone_mount_geom() {
+  difference() {
+    union() {
+      // Base foot sitting flush on hood roof top (X=114..134, Y=±24, Z=421..428; bolts down w/ 2x M4 thumbscrews!)
+      translate([124, 0, 421]) rounded_box(22, 48, 7, 3);
+      // Angled gusset wedge rising from base foot directly to the 27° cradle back face (exact 0.00 mm flush!)
+      hull() {
+        translate([127, 0, 425]) cube([16, 48, 4], center = true);
+        translate([136.31, 0, 436.81]) rotate([0, 27, 0]) translate([-2, 0, 0]) cube([4, 48, 16], center = true);
+      }
     }
+    // 2x M4 vertical bolt holes into hood roof (matching hood_fixed)
+    for (sgn = [-1, 1]) {
+      translate([124, sgn * 16, 416]) cylinder(h = 16, r = 2.2, $fn = 14);
+      // 2x M3 cradle mounting holes aligned to cradle back-wall [-8, ±18, -35]
+      translate([138.98, sgn * 18, 435.45]) rotate([0, 117, 0]) cylinder(h = 20, r = 1.65, center = true, $fn = 16);
+    }
+    // Small flat pocket on top so bolt heads sit nicely
+    for (sgn = [-1, 1])
+      translate([124, sgn * 16, 424.5]) cylinder(h = 12, r = 4.2, $fn = 16);
   }
-  // Twin safety-orange quick-pins @ HINGE_Z=204 on Y=±58 pillars
-  color([0.92, 0.38, 0.12])
+}
+
+module arch_mast_and_phone(fold_angle = 0) {
+  // Compact spacer bosses on the elevator plates so the orange net-glide arch bolts straight to the tower (replaces huge clevis bases)
+  color([0.24, 0.27, 0.32])
   for (sgn = [-1, 1])
-    cyl_y(118, sgn * 58 - 14, sgn * 58 + 14, HINGE_Z, 3.8);
+    cyl_y(118, sgn * 51, sgn * 63, 179, 7.0);
 
-  translate([118, 0, HINGE_Z])
-    rotate([0, fold_angle, 0])
-      translate([-118, 0, -HINGE_Z]) {
-        for (sgn = [-1, 1]) {
-          // Bead-blasted silver aluminum step-collets at base (Z=204) and top bridge (Z=418)
-          color([0.78, 0.81, 0.85]) {
-            translate([118, sgn * 58, HINGE_Z + 8]) cylinder(h = 22, r = 6.2, $fn = 20);
-            translate([118, sgn * 58, 418]) cylinder(h = 26, r = 6.2, $fn = 20);
-          }
-          // Twin slim Ø10 mm matte-black pultruded carbon-fiber side pillars (Y=±58 -> completely clear of top-drop chute!)
-          color([0.14, 0.16, 0.19])
-            translate([118, sgn * 58, HINGE_Z + 12]) cylinder(h = 442 - (HINGE_Z + 12), r = 5.0, $fn = 24);
-        }
-        // Sleek horizontal top bridge @ Z=436..452 (122 mm wide = Y=±61 -> +16 mm clear of Z=420 hood upright & +15 mm clear on +90 deg fold!)
-        color([0.24, 0.27, 0.32])
-          translate([118, 0, 436]) rounded_box(18, 122, 16, 3);
-        if (abs(fold_angle) < 45) {
-          color([0.26, 0.29, 0.34])
-            translate([118, 0, 436]) stl_mast_neck_arm();
-        }
+  // Quick-remove phone cradle + tiny direct tower mount (in carry mode, pop it off — robot top stays clean & flat at Z=423!)
+  if (abs(fold_angle) < 45) {
+    color([0.26, 0.29, 0.34]) tower_phone_mount_geom();
 
-        // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (+22 mm raise -> [179.8, +54.0, 476.4] @ 27.0 deg, bottom Z=425.6 > Z=420 hood!)
-        if (abs(fold_angle) < 45)
-        translate([162, 0, 463])
-          rotate([0, 27, 0]) {
+    // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (exact [179.8, +54.0, 476.4] @ 27.0 deg!)
+    translate([162, 0, 463])
+      rotate([0, 27, 0]) {
             color([0.94, 0.95, 0.96]) {
               difference() {
                 union() {
@@ -698,7 +825,7 @@ module arch_mast_and_phone(fold_angle = 0) {
             color([0.10, 0.11, 0.14]) translate([2, 0, 0]) cube([12, 154, 78], center = true);
             color([0.22, 0.24, 0.28]) translate([8.5, 54, 20]) cube([2.5, 28, 28], center = true);
           }
-      }
+  }
 }
 
 module ref_balls(active = true) {
@@ -715,17 +842,20 @@ module ref_balls(active = true) {
 }
 
 // =============================================================================
-// 9. Printable Individual ASA Part Modules (19 Complete, Bed-Oriented, Watertight!)
+// 9. Printable Individual ASA Part Modules (Rev Z9: Honeycombed & Tower-Mounted!)
 // =============================================================================
 module stl_cheek() {
-  // Rev Y3: Solid full-stiffness cheek (removed stale unused Rev S4 steel tie-strap slot -> +40% torsional stiffness!)
+  // Rev Z9: Honeycombed through-web 18 mm cheek (keeps solid rim, pivot ring, cutout ring & M4 mount pads!)
   translate([-BAFFLE_X, -6, 0])
   difference() {
     linear_extrude(height = CHEEK_OUTY - CHUTE_HY)
-      polygon(points = [
-        [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
-        [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
-      ]);
+      difference() {
+        polygon(points = [
+          [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
+          [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
+        ]);
+        cheek_hex_2d();
+      }
     translate([176, 82, -1]) cube([24, 40, CHEEK_OUTY - CHUTE_HY + 2]);
     translate([ARM_PIV_X, P1_Z, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 4.2);
     translate([142, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
@@ -851,7 +981,7 @@ module stl_motor_encoder_shroud() {
 }
 
 module stl_chassis_front_baffle() {
-  // Rev Z4: Full-height X=90..94, Z=26..326 chute back wall (laid flat on bed Z_stl=0.00!) w/ side M4 bosses matching stl_rev_z_elevator_plate()!
+  // Rev Z9: Full-height X=90..94, Z=26..339 chute back wall (laid flat on bed Z_stl=0.00!) w/ 16 mm hex mesh & side M4 bosses!
   rotate([0, -90, 0])
     translate([-90, 0, -DECK_Z1])
       difference() {
@@ -863,6 +993,9 @@ module stl_chassis_front_baffle() {
               translate([90, y0, mz - 6]) cube([4, 5, 12]);
           }
         }
+        // Rev Z9: 16 mm hex mesh in back wall
+        translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
+          baffle_hex_2d();
         for (sgn = [-1, 1])
           for (mz = [148, 243, 338])
             cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, mz, 1.65);
@@ -979,6 +1112,10 @@ module stl_rev_z_elevator_plate() {
     translate([78, 200, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
     for (mz = [12, 107, 202])
       translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle()!
+    translate([28, 43, -1]) cylinder(h = 8, r = 2.2, $fn = 16);   // Rev Z9: M4 net-arch rear mount (world X=118, Z=179)
+    translate([26, 273, -1]) cylinder(h = 8, r = 2.2, $fn = 16);  // Rev Z9: M4 hood roof side bolt tab (world X=116, Z=409)
+    // Rev Z9: hex mesh through the 3 mm web (lower body + upper hood-wall extension)
+    translate([0, 0, -1]) linear_extrude(height = 10) elev_plate_hex_2d();
     translate([-90, -136, -1]) linear_extrude(height = 12) roof_above_2d();  // trim to roof underside
   }
 }
@@ -986,7 +1123,7 @@ module stl_rev_z_elevator_plate() {
 module stl_rev_z_top_drop_hood() {
   // Rev Z8: FIXED Chalk-white ASA Top-Drop Hood ROOF (X=92..186)
   // Rev Z8: printed STANDING ON EDGE (Y -> Z): the roof is a plain curved extrusion -> zero supports, flat 102 mm on bed
-  translate([0, 0, 51])
+  translate([0, 0, 56])
   rotate([90, 0, 0])
   translate([-139, 0, -390])
     hood_fixed();
@@ -995,6 +1132,12 @@ module stl_rev_z_top_drop_hood() {
 module stl_rev_z8_drop_lip() {
   // Rev Z8: 3 mm 95A TPU flexible drop lip (living hinge), flat on bed; clamps on top of the fixed hood edge with 3x M3 + washer strip.
   translate([22, 0, 1.5]) lip_plate_local();
+}
+
+module stl_rev_z9_tower_phone_mount() {
+  // Rev Z9: Replaces the entire twin carbon-tube mast, clevis bases, diagonal braces, collets, pins & top bridge!
+  // Flat base at Z_stl=0.00 -> prints support-free; bolts to hood roof top w/ 2x M4 knurled thumbscrews @ (124, ±16).
+  translate([-124, 0, -421]) tower_phone_mount_geom();
 }
 
 module stl_rev_z_mast_top_bridge() {
@@ -1349,6 +1492,8 @@ if (PART == "folded_assembly") {
   stl_rev_z_top_drop_hood();
 } else if (PART == "v51_rev_z8_drop_lip") {
   stl_rev_z8_drop_lip();
+} else if (PART == "v51_rev_z9_tower_phone_mount") {
+  stl_rev_z9_tower_phone_mount();
 } else if (PART == "v51_rev_z_mast_top_bridge") {
   stl_rev_z_mast_top_bridge();
 } else if (PART == "hopper_standing") {
