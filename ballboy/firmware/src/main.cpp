@@ -210,8 +210,14 @@ void loop() {
   }
   write_mdd3a(4, 5, pinch_pct);
 
-  // 3. Tilt servo (0 deg flat @ 1000 us <-> +26 deg launch @ 1580 us) & 1-ball gate pulse (250 ms)
-  write_servo_us(6, launch_out.tilt_up_cmd ? 1580 : 1000);
+  // 3. DS3235 35kg tilt servo (-6 deg pickup @ 870 us, 0 deg flat park/roll @ 1000 us, +26 deg launch @ 1580 us)
+  uint16_t tilt_us = 1000;
+  if (launch_out.intake_pull_cmd) {
+    tilt_us = 870;   // -6 deg nose-down -> front mouth inner floor 3.9 mm above court!
+  } else if (launch_out.tilt_up_cmd) {
+    tilt_us = 1580;  // +26 deg nose-up -> 1-bounce baseline toss
+  }
+  write_servo_us(6, tilt_us);
   if (launch_out.gate_fire_pulse) {
     gate_pulse_until_ms = now + 250;
   }

@@ -2,20 +2,20 @@
 
 Ultra-compact, tennis-bag-portable sibling of main **TennisBot** that mimics a real tournament net ball boy: parks quietly by the net sideline during points, darts out between points to scoop dead net balls, holds **3 balls** (one full match can), and tosses them back one at a time on a gentle 1-bounce arc when you wave or tap your `$5` pocket clicker.
 
-| Court-Ready (`0°` Pickup / `+26°` Toss) | Folded Tennis-Bag Scale (`10.7 × 6.5 × 5.2 in`) |
+| Court-Ready (`-6°` Pickup / `+26°` Toss) | Folded Tennis-Bag Scale (`11.6 × 7.8 × 5.4 in`) |
 | :---: | :---: |
 | ![OP-COURT POCKET Open](docs/renders/op_court_pocket_open.jpg) | ![OP-COURT POCKET Folded](docs/renders/op_court_pocket_folded.jpg) |
 
 ---
 
-## Key Specs (Audited & Physics-Verified)
-- **Size & Weight:** `272 × 165 × 132 mm` (`10.7 × 6.5 × 5.2 in`) folded; **`~1.56 kg` (`3.44 lb`)** dry / **`~1.91 kg` (`4.20 lb`)** loaded with iPhone + 3 balls.
-- **Pickup & Toss Mechanics:** Single sleek open-ribbed barrel lies flat (`0°`) to pull balls smoothly in via flared `5.5"` orange TPU funnel + twin spring-gap `60 mm` soft side pinch wheels (`2× RS-390` brushed, `0 mA` idle drain, handles wet morning-dew balls cleanly). Tilts nose-up `+26°` (`DS3218 20 kg` servo) and feeds 1 ball at a time via a dual-prong `MG90S` rocker gate for a clean `1.46 s` 1-bounce toss to the baseline (or stays flat `0°` to gentle-roll to players `< 5 m`).
+## Key Specs (Audited & Physics-Verified Rev 2)
+- **Size & Weight:** `296 × 198 × 136 mm` (`11.6 × 7.8 × 5.4 in`) folded; **`~1.68 kg` (`3.70 lb`)** dry / **`~2.03 kg` (`4.48 lb`)** loaded with iPhone + 3 balls.
+- **Pickup & Toss Mechanics:** Single sleek open-ribbed barrel tilts **`-6°` nose-down** (dropping the mouth lip to `3.9 mm` off the court) to pull balls smoothly in via flared `5.5"` orange TPU funnel + twin spring-gap `60 mm` soft side pinch wheels (`2× RS-390` brushed on a `10 A` `MDD10A` driver, `0 mA` idle drain, `16.8°` wet-ball bite angle). Tilts **`+26°` nose-up** (`DS3235 35 kg·cm` servo, `2.03×` dynamic margin) and feeds 1 ball at a time via a dual-prong `MG90S` rocker gate for a clean `1.46 s` 1-bounce toss to the baseline (or stays flat `0°` to gentle-roll to players `< 5 m`).
 - **Two Modes:**
   - **Match Mode (default):** Clicker double-tap darts to net; single-tap tosses 1 ball; long-press pauses — **zero risk of running into a 2nd serve**.
   - **Practice Mode:** Auto-darts after `>= 4.5 s` of phone-mic racket silence + settled net ball + clear net zone.
 - **Battery Life:** Shares main TennisBot's `4S 12.8V 3Ah LiFePO4` pack (`~$28`) → **`~5+ hours`** match runtime (**`~3.5 hours`** with adaptive `3 Hz / 15 Hz` USB phone top-up), with `11.1 V` toss limp-home before `10.8 V` drive cutoff.
-- **DIY Cost:** **`~$148`** standalone (**`~$120`** if sharing main TennisBot's battery & charger).
+- **DIY Cost:** **`~$158`** standalone (**`~$130`** if sharing main TennisBot's battery & charger).
 
 ---
 
