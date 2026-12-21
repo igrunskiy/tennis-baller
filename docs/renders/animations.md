@@ -4,6 +4,14 @@ Permanent GitHub-hosted animated GIFs (work natively on every phone and browser,
 
 ---
 
+## 0a. Fold-Down Tower + Slide-In Wings Trunk Pack (`Rev Z11`)
+
+Pop one pin to fold the entire honeycomb tower flat into the empty basket bay, and slide both front wings straight back along the outer rails. **Zero loose parts — `18.4" × 14.3" × 9.1"`!**
+
+![Rev Z11 fold animation](images/rev_z11_fold_anim.gif)
+
+---
+
 ## 0. Lifting the Basket Out — Straight Up, Nothing in the Way (`Rev Z10`)
 
 Grab the Ballport's own handles and lift straight up. Nothing sits above the basket except a soft rubbery flap at the back of the hood, which simply bends out of the way and springs back flat. Lowering it back in works the same way.

@@ -349,57 +349,74 @@ module hood_lip_posed(a = 0) {
   translate([LIP_HX, 0, LIP_HZ]) rotate([0, a, 0]) translate([-LIP_HX, 0, -LIP_HZ]) hood_lip();
 }
 
-// 5a. Rev Z5: Permanent Chassis-Mounted Continuous Soft-Foam Pinch Belt Elevator (EXACT 58.0 mm Pinch Gap! +78 mm clear over Z=331 Ballport 80!)
+TOWER_FOLD = 0; // Rev Z11: 0 = upright court mode, 90 = folded flat backward into empty basket bay (232 mm / 9.1" tall!)
+
+// 5a. Rev Z11: Hinged Chassis-Mounted Soft-Foam Pinch Belt Elevator (folds -90 deg into empty bay in 2 seconds!)
 module top_drop_elevator() {
-  // Slick curved HDPE back-wall chute (X=90..94, Z=26..339) + honeycombed ASA side bearing plates (X=90..186, Z=136..~417)
-  color([0.22, 0.25, 0.30]) {
+  // Fixed lower chute back wall (X=90..94, Z=26..136) anchored to deck & cheeks
+  color([0.22, 0.25, 0.30])
     difference() {
-      translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
-      // Rev Z9: 16 mm hex mesh in back wall (<1/4 ball Ø -> zero snag)
+      translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 110]);
       translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
         baffle_hex_2d();
     }
-    for (sgn = [-1, 1]) {
-      y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-      // Rev Z9: plates run up to the roof underside (double as hood walls) with hex mesh through the web
-      translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
-        difference() {
-          translate([90, 136]) square([96, 284]);
-          roof_above_2d();
-          translate([90, 136]) elev_plate_hex_2d();
-        }
-    }
-  }
-  // Chalk-white ASA curved top-drop hood roof (apex Z=420) — Rev Z8: rigid roof ends at X=92, rear 56 mm is a flexible TPU drop lip
-  color([0.93, 0.94, 0.96]) {
-    hood_fixed();
-    hood_lip_posed(lip_angle(LIFT));
-  }
-  // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,336,R=16) -> pinch face X=152 -> EXACT 58.0 mm gap vs X=94 wall!)
+  // Twin safety-orange quick-release tower hinge pins at (90, ±51, 136)
   color([0.92, 0.38, 0.12])
-    hull() {
-      cyl_y(168, -24, 24, 152, 16.0);
-      cyl_y(168, -24, 24, 336, 16.0);
-    }
-  color([0.74, 0.78, 0.84]) {
-    cyl_y(168, -51.5, 94.0, 152, 4.5);
-    cyl_y(168, -51.5, 51.5, 336, 4.5);
-  }
-  // 2-Stage Constant-Length GT2 Jackshaft Drive (Stage 1: P1->pivot(115,92); Stage 2: pivot->P2(168,152))
+  for (sgn = [-1, 1])
+    cyl_y(90, sgn * 45, sgn * 56, 136, 4.5);
+
+  // Pivoting upper tower (rotates -TOWER_FOLD around (90, 0, 136) straight back into empty basket bay!)
+  translate([90, 0, 136])
+    rotate([0, -TOWER_FOLD, 0])
+      translate([-90, 0, -136]) {
+        color([0.22, 0.25, 0.30]) {
+          difference() {
+            translate([90, -CHUTE_HY, 136]) cube([4, CHUTE_HY*2, 203]);
+            translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
+              baffle_hex_2d();
+          }
+          for (sgn = [-1, 1]) {
+            y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
+            translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
+              difference() {
+                translate([90, 136]) square([96, 284]);
+                roof_above_2d();
+                translate([90, 136]) elev_plate_hex_2d();
+              }
+          }
+        }
+        // Chalk-white ASA curved top-drop hood roof + flexible TPU drop lip
+        color([0.93, 0.94, 0.96]) {
+          hood_fixed();
+          hood_lip_posed(lip_angle(LIFT));
+        }
+        // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,336,R=16))
+        color([0.92, 0.38, 0.12])
+          hull() {
+            cyl_y(168, -24, 24, 152, 16.0);
+            cyl_y(168, -24, 24, 336, 16.0);
+          }
+        color([0.74, 0.78, 0.84]) {
+          cyl_y(168, -51.5, 94.0, 152, 4.5);
+          cyl_y(168, -51.5, 51.5, 336, 4.5);
+        }
+      }
+  // 2-Stage Constant-Length GT2 Jackshaft Drive (Stage 1 fixed: P1->pivot(115,92); Stage 2 shown when upright)
   color([0.74, 0.78, 0.84]) {
     cyl_y(P1_X,      82, 87, P1_Z, 10.0);
     cyl_y(ARM_PIV_X, 82, 93, P1_Z, 10.0);
-    cyl_y(168,       88, 93,  152, 10.0);
+    if (TOWER_FOLD < 5) cyl_y(168, 88, 93, 152, 10.0);
   }
   color([0.14, 0.15, 0.18]) {
     hull() {
       cyl_y(P1_X,      83, 86, P1_Z, 11.2);
       cyl_y(ARM_PIV_X, 83, 86, P1_Z, 11.2);
     }
-    hull() {
-      cyl_y(ARM_PIV_X, 89, 92, P1_Z, 11.2);
-      cyl_y(168,       89, 92,  152, 11.2);
-    }
+    if (TOWER_FOLD < 5)
+      hull() {
+        cyl_y(ARM_PIV_X, 89, 92, P1_Z, 11.2);
+        cyl_y(168,       89, 92,  152, 11.2);
+      }
   }
 }
 
@@ -744,21 +761,15 @@ module curved_amortized_straps() {
         }
       }
     } else {
-      // Nested Carry Stow inside empty Ballport 80 bay (sgn*72 -> |Y|=107, clear of both side power bays & carry strap!)
-      translate([135, sgn * 72, 22]) rotate([0, 0, 180])
-        color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
-      translate([135, sgn * 72, 22]) rotate([0, 0, 180])
-        color([0.85, 0.28, 0.10])
-        difference() {
-          hull() {
-            translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-            translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
-          }
-          hull() {
-            translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-            translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
-          }
-        }
+      // Rev Z11 SLIDE-IN STOW: flexible 2 mm wing straightens smoothly along its outer side rail at |Y|=182 (X=-35..208,
+      // flush w/ front bumper, +49 mm clear of rear wheel, +16 mm clear of caster domes — ZERO loose parts in trunk!)
+      stowed_pts = [
+        [208.0, sgn * 182.0], [160.0, sgn * 182.0], [112.0, sgn * 182.0],
+        [ 64.0, sgn * 182.0], [ 16.0, sgn * 182.0], [-32.0, sgn * 182.0]
+      ];
+      color([0.93, 0.94, 0.96]) meshed_wing_strip(stowed_pts);
+      color([0.85, 0.28, 0.10])
+        translate([208.0, sgn * 182.0, 8]) cylinder(h = 70, r = 5.5, $fn = 20);
     }
 
     // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
@@ -803,10 +814,11 @@ module tower_phone_mount_geom() {
 }
 
 module arch_mast_and_phone(fold_angle = 0) {
-  // Compact spacer bosses on the elevator plates so the orange net-glide arch bolts straight to the tower (replaces huge clevis bases)
-  color([0.24, 0.27, 0.32])
-  for (sgn = [-1, 1])
-    cyl_y(118, sgn * 51, sgn * 63, 179, 7.0);
+  // Compact spacer bosses on the elevator plates so the orange net-glide arch bolts straight to the tower
+  if (TOWER_FOLD < 45)
+    color([0.24, 0.27, 0.32])
+    for (sgn = [-1, 1])
+      cyl_y(118, sgn * 51, sgn * 63, 179, 7.0);
 
   // Quick-remove phone cradle + tiny direct tower mount (in carry mode, pop it off — robot top stays clean & flat at Z=423!)
   if (abs(fold_angle) < 45) {
@@ -1553,8 +1565,9 @@ if (PART == "folded_assembly") {
     ref_balls(active = false);
   }
 } else if (PART == "carry_chassis") {
-  // Rev X Featherweight (~7.1 lb!): Empty chassis w/ 3 mm Dibond cutout deck, compact 12.8V LiFePO4 pack, folded Ø12 mm carbon camera tube,
-  // detached matte-white plastic wings docked inside empty bay, and $2 safety-orange nylon webbing carry strap right over CG (X=-65)!
+  // Rev Z11 Trunk Pack (18.4" x 14.3" x 9.1" — 11.6" shorter than a 30" tennis bag!):
+  // Upper tower folds -90 deg flat into the empty basket bay, both honeycomb wings slide straight back flush w/ front bumper!
+  // Zero loose parts; basket with balls rides separately right beside it in the trunk!
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
   drivetrain();
@@ -1565,12 +1578,6 @@ if (PART == "folded_assembly") {
   translate([P1_X, 0, P1_Z]) roller_at_origin();
   curved_amortized_straps();
   arch_mast_and_phone(fold_angle = 90);
-  // $2 25 mm safety-orange nylon webbing carry strap anchored to the solid inner rim beams (|Y|=112 -> clears side battery & electronics!)
-  color([0.92, 0.38, 0.12]) {
-    rod([-45, -112, DECK_Z1 + 4], [-45, -75, 165], 4.5);
-    rod([-45, -75, 165], [-45, 75, 165], 5.5);
-    rod([-45,  75, 165], [-45, 112, DECK_Z1 + 4], 4.5);
-  }
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
