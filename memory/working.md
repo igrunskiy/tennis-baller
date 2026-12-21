@@ -1,11 +1,11 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-21 06:13 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z11` — Fold-Down Tower + Slide-In Wings Trunk Pack `18.4"×14.3"×9.1"`, Zero Loose Parts)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+- **Last Updated:** `2026-12-21 11:38 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z12` — Verified Fold-Down Tower `24.6"×14.2"×9.1"`, Side Power Bays, Honeycomb)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**.
-  - **What's New in `v5.1 Rev Z11` (on top of Z10 side power bays + honeycomb + bar-less tower mount):**
-    - **Hinged fold-down tower (`TOWER_FOLD=90`):** pivots `-90°` backward at `(90, 0, 136)` flat into the empty basket bay (`232 mm / 9.1"` tall, `+63 mm` clear on each side!). **Slide-in wings (`WING_FOLD=1`):** both flexible honeycomb wings straighten along the outer side rails `|Y|=182` (`X=-32..208`, flush w/ front bumper, clear of casters & rear wheels — zero loose parts!). Basket with balls rides separately in the trunk.
+  - **What's New in `v5.1 Rev Z12` (Option A stress-test fixes):**
+    - Real M5 hinge clevis ears `(90,136)` + twin upright M5 lock pins `(178,144)`, net-glide arch bolted to fixed cheek `(118,128)`, dedicated plug-in 12V gearmotor on `P2` (no belt crossing hinge), split baffle STLs lower/upper (**21 STLs, all `zmin=0.00`**), orange Velcro trunk cinch + briefcase grab handle, wings stay clipped on (zero warping/loose parts), full-length wrap-around battery guard, inboard `-Y` E-box grommet. Product reviewer: **PASS**.
     - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change); keep chute back wall & hood front slope hexed vs solid smooth (wet-ball spray trade-off).
 - **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z9`):**
   - Honeycomb flat charcoal deck (wheels tucked in rounded slots, no side walls) + honeycomb tower & cheeks + white curved hood w/ soft TPU flap + phone bolted straight to tower + matte-black **Tourna Ballport 80** (`docs/renders/README.md`, `docs/renders/animations.md`).

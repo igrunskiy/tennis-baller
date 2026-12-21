@@ -1,27 +1,27 @@
-# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z11` · Side Power Bays + 3" Shorter + Honeycomb)
+# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z12` · Side Power Bays + 3" Shorter + Honeycomb)
 
-Ultra-compact **TennisBot `v5.1 Rev Z11`** — battery and sealed electronics moved from the back tail to the **two empty side bays** between the rear wheels and front casters, **chopping `3.0"` off the back** (now **`24.6"` long** — **5.4" shorter than a tennis bag!**), **hexagonal honeycomb mesh** across the frame, lower blocks, tower plates, chute wall, hood slope, **both lower swingarms**, and **both curved white front arms/wings**, and **no separate phone holder bar** (phone bolts straight onto the top of the tower!).
+Ultra-compact **TennisBot `v5.1 Rev Z12`** — battery and sealed electronics moved from the back tail to the **two empty side bays** between the rear wheels and front casters, **chopping `3.0"` off the back** (now **`24.6"` long** — **5.4" shorter than a tennis bag!**), **hexagonal honeycomb mesh** across the frame, lower blocks, tower plates, chute wall, hood slope, **both lower swingarms**, and **both curved white front arms/wings**, and **no separate phone holder bar** (phone bolts straight onto the top of the tower!).
 
 👉 **[View All Live Animations (Basket Lift-Out + How Balls Fill + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
-## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z11`)
+## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z12`)
 
 ### Court-Ready Open Mode (Side Battery + Zero Rear Tail!)
 The deck ends right behind the Tourna Ballport 80 — no awkward rear tail, no separate mast poles, no side walls. The battery rides neatly along the right side inside the deck edge with a thin rubber rub strip.
 
-![OP-COURT 01 Rev Z11 Open](images/op_court_01_rev_z_open.jpg)
+![OP-COURT 01 Rev Z12 Open](images/op_court_01_rev_z_open.jpg)
 
 ### Rear View (Stubby Clean Back + Direct Tower Phone Bracket)
 Moving the battery and electronics to the sides leaves the rear completely clean and centers the weight between all 4 wheels.
 
-![OP-COURT 01 Rev Z11 Rear](images/op_court_01_rev_z9_rear.jpg)
+![OP-COURT 01 Rev Z12 Rear](images/op_court_01_rev_z9_rear.jpg)
 
 ### 2-Piece Carry & Car-Trunk Mode (`~9.5 lb` Empty Chassis!)
-Lift out the basket (it rides separately in your trunk with the balls), pop the front tower latch pin to fold the entire honeycomb tower flat into the empty bay, and slide both curved white wings straight back flush with the front bumper. **Zero loose parts — `18.4" × 14.3" × 9.1"`!**
+Lift out the basket (it rides separately in your trunk with the balls), pop the front tower latch pin to fold the entire honeycomb tower flat into the empty bay, wrap one orange Velcro cinch strap with its built-in grab handle around the locked folded tower, and leave the curved white wings clipped right on. **Zero loose parts, zero warping, no belt prying — `24.6" × 14.2" × 9.1"`!**
 
-![OP-COURT 01 Rev Z11 2-Piece Carry](images/op_court_01_rev_z_carry.jpg)
+![OP-COURT 01 Rev Z12 2-Piece Carry](images/op_court_01_rev_z_carry.jpg)
 
 ### Lift It Out — Straight Up, Nothing in the Way
 Grab both handles and lift. The small soft rubbery flap at the back of the white hood bends out of the way and springs back flat.
@@ -49,9 +49,9 @@ Flip the stock wire handles down into legs and feed balls from waist height whil
 
 ## 3. Exact 1:1 Size Check — Robot vs. Standard 30" 6-Racket Tennis Bag
 
-| Dimension | **TennisBot `Rev Z11`** | **Standard 6-Racket Tennis Bag** | Difference |
+| Dimension | **TennisBot `Rev Z12`** | **Standard 6-Racket Tennis Bag** | Difference |
 | :--- | :---: | :---: | :--- |
-| **Length (Open / Carry)** | **`24.6"`** open / **`18.4"`** carry (`9.1"` tall!) | **`30.0"`** | **5.4"–11.6" shorter** than the bag! |
+| **Length (Open / Carry)** | **`24.6"`** open / **`24.6"`** carry (`9.1"` tall!) | **`30.0"`** | **5.4" shorter** than the bag! |
 | **Robot Width (Basket Width)** | **`14.2"`** (`360 mm`) / **`9.0"`** Ballport | **`10.5"`** (`267 mm`) | zero side walls, zero wheel guards |
 | **Autonomous Fill** | **`~55–62` level / `~70` heaped** | — | Off-the-shelf **\$39 Amazon Tourna Ballport 80** |
 | **Carry Split (2-Piece)** | **`~9.5 lb` chassis + `~11 lb` full Ballport** | — | Featherweight 2-piece lift, fits any sedan trunk |
@@ -60,6 +60,6 @@ Flip the stock wire handles down into legs and feed balls from waist height whil
 | :---: | :---: |
 | ![Top-down vs bag](images/true_scale_vs_bag_top.png) | ![Size summary vs bag](images/true_scale_vs_bag_34.png) |
 
-### Fold-Down Tower + Slide-In Wings Animation (`Rev Z11`)
+### Fold-Down Tower + Slide-In Wings Animation (`Rev Z12`)
 
-![Rev Z11 fold animation](images/rev_z11_fold_anim.gif)
+![Rev Z12 fold animation](images/rev_z11_fold_anim.gif)

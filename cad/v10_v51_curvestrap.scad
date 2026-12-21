@@ -199,6 +199,7 @@ module baffle_hex_2d() {
       translate([-CHUTE_HY + 8, DECK_Z1 + 10]) square([CHUTE_HY * 2 - 16, 293]);
       for (sgn = [-1, 1]) for (mz = [148, 243, 338])
         translate([sgn * (CHUTE_HY - 4), mz]) circle(r = 10, $fn = 14);
+      translate([-CHUTE_HY - 2, 126]) square([CHUTE_HY * 2 + 4, 20]); // Solid seam around Z=136 hinge split
     }
 }
 
@@ -275,8 +276,12 @@ module rear_power_bay() {
   // -Y right side: 150x65x94 mm 12.8V 6Ah 4S LiFePO4 battery (~800 g) lengthwise at X=-80..+70, Y=-179.5..-114.5 (flush INSIDE |Y|=180 deck edge!)
   color([0.16, 0.19, 0.23]) translate([-5, -147.0, DECK_Z1]) rounded_box(150, 65, 94, 5);
   color([0.92, 0.38, 0.12]) translate([-5, -147.0, DECK_Z1 + 94]) rounded_box(70, 22, 4, 1);
-  // Thin 2 mm TPU protective rub bumper on outer battery face (Y=-180.5 -> takes wall/fence rubs instead of bare pack!)
-  color([0.14, 0.15, 0.18]) translate([-5, -180.5, DECK_Z1 + 47]) cube([140, 2, 24], center = true);
+  // Full-length wrap-around edge rub guard seated directly on Y=-180 deck edge (X=-84..+74, protects both corners!)
+  color([0.14, 0.15, 0.18]) {
+    translate([-5, -181.5, DECK_Z1 + 25]) cube([158, 3, 50], center = true);
+    translate([-82.5, -168, DECK_Z1 + 25]) cube([3, 30, 50], center = true);
+    translate([ 72.5, -168, DECK_Z1 + 25]) cube([3, 30, 50], center = true);
+  }
 
   // +Y left side: Electronics & Dual Mini VESC box (125x60x65 mm) lengthwise at X=-77.5..+47.5, Y=119.5..179.5 (5 mm clear of basket!)
   color([0.18, 0.22, 0.27]) translate([-15, 149.5, DECK_Z1]) rounded_box(125, 60, 65, 5);
@@ -351,19 +356,31 @@ module hood_lip_posed(a = 0) {
 
 TOWER_FOLD = 0; // Rev Z11: 0 = upright court mode, 90 = folded flat backward into empty basket bay (232 mm / 9.1" tall!)
 
-// 5a. Rev Z11: Hinged Chassis-Mounted Soft-Foam Pinch Belt Elevator (folds -90 deg into empty bay in 2 seconds!)
+// 5a. Rev Z12: Hinged Soft-Foam Pinch Belt Elevator (real clevis ears + upright M5 lock pins + dedicated P2 gearmotor — ZERO belt prying!)
 module top_drop_elevator() {
   // Fixed lower chute back wall (X=90..94, Z=26..136) anchored to deck & cheeks
-  color([0.22, 0.25, 0.30])
+  color([0.22, 0.25, 0.30]) {
     difference() {
       translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 110]);
       translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
         baffle_hex_2d();
     }
-  // Twin safety-orange quick-release tower hinge pins at (90, ±51, 136)
+    // Real integrated cheek clevis ears at (90, ±51, 136) + upright lock tabs at (178, ±51, 144)
+    for (sgn = [-1, 1]) {
+      y_c = sgn > 0 ? CHUTE_HY + 5 : -CHUTE_HY - 10;
+      translate([90, y_c + 5, 136]) rotate([90, 0, 0]) linear_extrude(height = 5)
+        difference() { circle(r = 8, $fn = 20); circle(r = 2.7, $fn = 16); }
+      translate([178, y_c + 5, 144]) rotate([90, 0, 0]) linear_extrude(height = 5)
+        difference() { hull() { circle(r = 6, $fn = 18); translate([0, -10]) square([12, 6], center = true); } circle(r = 2.7, $fn = 16); }
+    }
+  }
+  // Twin safety-orange quick-release M5 hinge pins at (90, ±51, 136)
   color([0.92, 0.38, 0.12])
-  for (sgn = [-1, 1])
-    cyl_y(90, sgn * 45, sgn * 56, 136, 4.5);
+  for (sgn = [-1, 1]) {
+    cyl_y(90, sgn * 45, sgn * 58, 136, 3.0);
+    // Twin upright M5 quick-release lock pins at (178, ±51, 144) when upright
+    if (TOWER_FOLD < 5) cyl_y(178, sgn * 45, sgn * 58, 144, 3.0);
+  }
 
   // Pivoting upper tower (rotates -TOWER_FOLD around (90, 0, 136) straight back into empty basket bay!)
   translate([90, 0, 136])
@@ -379,7 +396,12 @@ module top_drop_elevator() {
             y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
             translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
               difference() {
-                translate([90, 136]) square([96, 284]);
+                union() {
+                  translate([90, 136]) square([96, 284]);
+                  translate([90, 136]) circle(r = 8, $fn = 20);
+                }
+                translate([90, 136]) circle(r = 2.7, $fn = 16);
+                if (TOWER_FOLD < 5) translate([178, 144]) circle(r = 2.7, $fn = 16);
                 roof_above_2d();
                 translate([90, 136]) elev_plate_hex_2d();
               }
@@ -397,27 +419,23 @@ module top_drop_elevator() {
             cyl_y(168, -24, 24, 336, 16.0);
           }
         color([0.74, 0.78, 0.84]) {
-          cyl_y(168, -51.5, 94.0, 152, 4.5);
+          cyl_y(168, -51.5, 58.0, 152, 4.5);
           cyl_y(168, -51.5, 51.5, 336, 4.5);
         }
+        // Compact dedicated 12V gearmotor directly on P2 (quick-unplug XT30 -> ZERO belt crossing the hinge!)
+        color([0.34, 0.38, 0.44]) cyl_y(168, 52, 92, 152, 14.0);
+        color([0.92, 0.38, 0.12]) cyl_y(168, 92, 96, 152, 6.0);
       }
-  // 2-Stage Constant-Length GT2 Jackshaft Drive (Stage 1 fixed: P1->pivot(115,92); Stage 2 shown when upright)
-  color([0.74, 0.78, 0.84]) {
-    cyl_y(P1_X,      82, 87, P1_Z, 10.0);
-    cyl_y(ARM_PIV_X, 82, 93, P1_Z, 10.0);
-    if (TOWER_FOLD < 5) cyl_y(168, 88, 93, 152, 10.0);
-  }
-  color([0.14, 0.15, 0.18]) {
-    hull() {
-      cyl_y(P1_X,      83, 86, P1_Z, 11.2);
-      cyl_y(ARM_PIV_X, 83, 86, P1_Z, 11.2);
+  // Briefcase-style safety-orange Velcro trunk cinch & grab handle when folded down!
+  if (TOWER_FOLD > 45)
+    color([0.92, 0.38, 0.12]) {
+      translate([20, 0, 232]) rounded_box(22, 122, 6, 2);
+      for (sgn = [-1, 1]) translate([20, sgn * 58, 134]) rounded_box(22, 6, 100, 2);
+      // Arch grab handle right over the locked folded brick's CG
+      rod([20, -45, 235], [20, -35, 270], 5.0);
+      rod([20, -35, 270], [20,  35, 270], 5.5);
+      rod([20,  35, 270], [20,  45, 235], 5.0);
     }
-    if (TOWER_FOLD < 5)
-      hull() {
-        cyl_y(ARM_PIV_X, 89, 92, P1_Z, 11.2);
-        cyl_y(168,       89, 92,  152, 11.2);
-      }
-  }
 }
 
 // 5b. Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 (13" x 9" x 12" = 330 x 229 x 305 mm, Matte-Black Molded PP, $39!) + $3 8-deg Slick HDPE Floor Insert!
@@ -658,7 +676,7 @@ module intake_static() {
 module net_glide_arch_rail_2d() {
   apts = [
     [197, 158], [265, 156], [260, 175],
-    [253, 192], [224, 197.5], [176, 197.5], [118, 179]
+    [253, 192], [224, 197.5], [176, 197.5], [118, 128]
   ];
   for (i = [0 : len(apts) - 2]) {
     hull() {
@@ -667,7 +685,7 @@ module net_glide_arch_rail_2d() {
     }
   }
   translate([197, 158]) circle(r = 6.5, $fn = 20);
-  translate([118, 179]) circle(r = 6.5, $fn = 20);
+  translate([118, 128]) circle(r = 6.5, $fn = 20);
   translate([265, 156]) circle(r = 5.0, $fn = 20);
   translate([253, 192]) circle(r = 5.0, $fn = 20);
 }
@@ -681,8 +699,8 @@ module net_glide_arch() {
         rotate([90, 0, 0])
           difference() {
             linear_extrude(height = 6) net_glide_arch_rail_2d();
-            translate([188, 158, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
-            translate([118, 179, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
+            translate([197, 158, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
+            translate([118, 128, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
             translate([265, 156, z_pock]) cylinder(h = 5, r = 2.6, $fn = 16);
             translate([253, 192, z_pock]) cylinder(h = 5, r = 2.6, $fn = 16);
           }
@@ -747,29 +765,18 @@ module curved_amortized_straps() {
       [105.0, sgn * 179.0]
     ];
 
-    if (WING_FOLD < 0.5) {
-      color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
-      color([0.85, 0.28, 0.10])
-      difference() {
-        hull() {
-          translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-          translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
-        }
-        hull() {
-          translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-          translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
-        }
+    // Rev Z12: wings stay clipped on in trunk mode (24.6" x 14.2" x 9.1" — zero warping, zero loose parts!)
+    color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
+    color([0.85, 0.28, 0.10])
+    difference() {
+      hull() {
+        translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+        translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
       }
-    } else {
-      // Rev Z11 SLIDE-IN STOW: flexible 2 mm wing straightens smoothly along its outer side rail at |Y|=182 (X=-35..208,
-      // flush w/ front bumper, +49 mm clear of rear wheel, +16 mm clear of caster domes — ZERO loose parts in trunk!)
-      stowed_pts = [
-        [208.0, sgn * 182.0], [160.0, sgn * 182.0], [112.0, sgn * 182.0],
-        [ 64.0, sgn * 182.0], [ 16.0, sgn * 182.0], [-32.0, sgn * 182.0]
-      ];
-      color([0.93, 0.94, 0.96]) meshed_wing_strip(stowed_pts);
-      color([0.85, 0.28, 0.10])
-        translate([208.0, sgn * 182.0, 8]) cylinder(h = 70, r = 5.5, $fn = 20);
+      hull() {
+        translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+        translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+      }
     }
 
     // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
@@ -878,17 +885,27 @@ module ref_balls(active = true) {
 // 9. Printable Individual ASA Part Modules (Rev Z9: Honeycombed & Tower-Mounted!)
 // =============================================================================
 module stl_cheek() {
-  // Rev Z9: Honeycombed through-web 18 mm cheek (keeps solid rim, pivot ring, cutout ring & M4 mount pads!)
-  translate([-BAFFLE_X, -6, 0])
+  // Rev Z12: Honeycombed 18 mm cheek + real rear M5 hinge clevis ear (90,136) + front upright M5 lock tab (178,144) + net-arch M4 (118,128)!
+  translate([-BAFFLE_X + 12, -6, 0])
   difference() {
-    linear_extrude(height = CHEEK_OUTY - CHUTE_HY)
-      difference() {
-        polygon(points = [
-          [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
-          [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
-        ]);
-        cheek_hex_2d();
-      }
+    union() {
+      linear_extrude(height = CHEEK_OUTY - CHUTE_HY)
+        difference() {
+          polygon(points = [
+            [BAFFLE_X, 6], [185, 6], [CHEEK_FX, 10],
+            [CHEEK_FX, CHEEK_Z1], [BAFFLE_X, CHEEK_Z1]
+          ]);
+          cheek_hex_2d();
+        }
+      // Rear M5 tower hinge clevis ear (Z_stl=5..12 -> flush at |Y|=51..58, backed solid to Z_stl=0 -> support-free!)
+      translate([90, 136, 0]) cylinder(h = 12, r = 8, $fn = 20);
+      // Front upright M5 tower lock tab (Z_stl=5..12 -> flush at |Y|=51..58, backed solid to Z_stl=0 -> support-free!)
+      translate([178, 144, 0])
+        hull() { cylinder(h = 12, r = 6, $fn = 18); translate([0, -10, 6]) cube([12, 6, 12], center = true); }
+    }
+    translate([90, 136, -1])  cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16);
+    translate([178, 144, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16);
+    translate([118, 128, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.2, $fn = 16); // Fixed net-arch rear M4
     translate([176, 82, -1]) cube([24, 40, CHEEK_OUTY - CHUTE_HY + 2]);
     translate([ARM_PIV_X, P1_Z, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 4.2);
     translate([142, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
@@ -1021,26 +1038,48 @@ module stl_motor_encoder_shroud() {
   }
 }
 
-module stl_chassis_front_baffle() {
-  // Rev Z9: Full-height X=90..94, Z=26..339 chute back wall (laid flat on bed Z_stl=0.00!) w/ 16 mm hex mesh & side M4 bosses!
+module stl_chassis_front_baffle_lower() {
+  // Rev Z12: FIXED lower chute back wall (X=90..94, Z=26..136, flat on bed Z_stl=0.00!) w/ 2x M4 side tabs
   rotate([0, -90, 0])
     translate([-90, 0, -DECK_Z1])
       difference() {
         union() {
-          translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
+          translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 110]);
+          for (sgn = [-1, 1])
+            translate([90, sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5, DECK_Z1 + 12]) cube([4, 5, 16]);
+        }
+        translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
+          baffle_hex_2d();
+        for (sgn = [-1, 1])
+          cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, DECK_Z1 + 20, 1.65);
+      }
+}
+
+module stl_chassis_front_baffle_upper() {
+  // Rev Z12: HINGED upper chute back wall (X=90..94, Z=136..339, flat on bed Z_stl=0.00!) w/ side M4 bosses!
+  rotate([0, -90, 0])
+    translate([-90, 0, -136])
+      difference() {
+        union() {
+          translate([90, -CHUTE_HY, 136]) cube([4, CHUTE_HY*2, 203]);
           for (sgn = [-1, 1]) {
             y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
             for (mz = [148, 243, 338])
               translate([90, y0, mz - 6]) cube([4, 5, 12]);
           }
         }
-        // Rev Z9: 16 mm hex mesh in back wall
         translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
           baffle_hex_2d();
         for (sgn = [-1, 1])
           for (mz = [148, 243, 338])
             cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, mz, 1.65);
       }
+}
+
+module stl_chassis_front_baffle() {
+  // Kept as alias for backwards compatibility: side-by-side lower + upper split halves
+  stl_chassis_front_baffle_lower();
+  translate([125, 0, 0]) stl_chassis_front_baffle_upper();
 }
 
 module stl_chassis_lower_sill_and_ramp() {
@@ -1142,19 +1181,23 @@ module stl_rev_z_elevator_plate() {
       difference() { cube([96, 214, 5]); translate([6, 6, -1]) cube([84, 202, 7]); }
       // upper hood-wall extension (3 mm web, trimmed to the roof curve below)
       translate([0, 214, 0]) cube([96, 70, 3]);
+      // Real rear M5 tower hinge clevis ear (local (0,0) -> world (90,136))
+      translate([0, 0, 0]) cylinder(h = 5, r = 8, $fn = 20);
       hull() { translate([8, 20, 0]) cylinder(h = 5, r = 3, $fn = 12); translate([78, 194, 0]) cylinder(h = 5, r = 3, $fn = 12); }
       for (mz = [12, 107, 202]) translate([2, mz, 0]) cylinder(h = 5, r = 5, $fn = 16);
       translate([78, 16, 0])  cylinder(h = 8, r = 15, $fn = 32); // P2 608ZZ boss (X=90+78=168, Z=136+16=152)
       translate([78, 200, 0]) cylinder(h = 8, r = 15, $fn = 32); // P3 608ZZ boss (X=90+78=168, Z=136+200=336)
     }
+    translate([0, 0, -1])  cylinder(h = 8, r = 2.7, $fn = 16);   // M5 hinge pin bore (world (90,136))
+    translate([88, 8, -1]) cylinder(h = 8, r = 2.7, $fn = 16);   // M5 upright lock-pin bore (world (178,144))
     translate([78, 16, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
     translate([78, 16, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
+    for (a = [90, 210, 330]) translate([78 + 8.5 * cos(a), 16 + 8.5 * sin(a), -1]) cylinder(h = 10, r = 1.65, $fn = 14); // 3x M3 P2 gearmotor mount
     translate([78, 200, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
     translate([78, 200, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
     for (mz = [12, 107, 202])
-      translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle()!
-    translate([28, 43, -1]) cylinder(h = 8, r = 2.2, $fn = 16);   // Rev Z9: M4 net-arch rear mount (world X=118, Z=179)
-    translate([26, 273, -1]) cylinder(h = 8, r = 2.2, $fn = 16);  // Rev Z9: M4 hood roof side bolt tab (world X=116, Z=409)
+      translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle_upper()!
+    translate([26, 273, -1]) cylinder(h = 8, r = 2.2, $fn = 16);  // M4 hood roof side bolt tab (world X=116, Z=409)
     // Rev Z9: hex mesh through the 3 mm web (lower body + upper hood-wall extension)
     translate([0, 0, -1]) linear_extrude(height = 10) elev_plate_hex_2d();
     translate([-90, -136, -1]) linear_extrude(height = 12) roof_above_2d();  // trim to roof underside
@@ -1232,7 +1275,7 @@ module stl_net_glide_arch() {
     difference() {
       linear_extrude(height = 6) net_glide_arch_rail_2d();
       translate([197, 158, -1]) cylinder(h = 8, r = 2.2, $fn = 16); // M4 into X=197 brow post!
-      translate([118, 179, -1]) cylinder(h = 8, r = 2.2, $fn = 16); // M4 into mast portal
+      translate([118, 128, -1]) cylinder(h = 8, r = 2.2, $fn = 16); // M4 into mast portal
       translate([265, 156,  2]) cylinder(h = 5, r = 2.6, $fn = 16); // Lower 4 mm inward blind pocket
       translate([253, 192,  2]) cylinder(h = 5, r = 2.6, $fn = 16); // Upper 4 mm inward blind pocket
     }
@@ -1259,7 +1302,7 @@ module stl_estop_electronics_box() {
   difference() {
     rounded_box(60, 125, 65, 4);
     translate([0, 0, 2.5]) rounded_box(54, 119, 64, 3);   // Rev Z8: 3 mm walls / 2.5 mm floor (was 4/5) + 60 mm deep -> -45 g
-    translate([28, 0, 16]) cube([12, 34, 18], center = true); // Wide +X wire grommet
+    translate([-28, 0, 16]) cube([12, 34, 18], center = true); // Wide inboard -Y wire grommet (long 125 mm side wall!)
     for (dx = [-18, 18]) for (dy = [-46, 46])
       translate([dx, dy, -1]) cylinder(h = 8, r = 2.2, $fn = 16);
     for (dx = [-25, 25]) for (dy = [-57, 57])
@@ -1503,6 +1546,10 @@ if (PART == "folded_assembly") {
   stl_motor_encoder_shroud();
 } else if (PART == "v51_chassis_front_baffle") {
   stl_chassis_front_baffle();
+} else if (PART == "v51_chassis_front_baffle_lower") {
+  stl_chassis_front_baffle_lower();
+} else if (PART == "v51_chassis_front_baffle_upper") {
+  stl_chassis_front_baffle_upper();
 } else if (PART == "v51_chassis_lower_sill_ramp") {
   stl_chassis_lower_sill_and_ramp();
 } else if (PART == "v51_mast_portal_hinge_base") {
