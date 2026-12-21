@@ -195,6 +195,7 @@ def run_all_cases(record_trace: bool = False) -> list:
         ("AT THE NET — wet dew ball", dict(ball_dia_mm=69.5, mu_wheel=0.35, y_off_mm=0.0, n_existing=0, at_net=True)),
         ("AT THE NET — sagging net drag (1.5 N)", dict(ball_dia_mm=67.0, mu_wheel=0.85, y_off_mm=0.0, n_existing=0, at_net=True, net_drag_n=1.5)),
         ("AT THE NET — wet + 3rd ball + net drag", dict(ball_dia_mm=69.5, mu_wheel=0.35, y_off_mm=10.0, n_existing=2, at_net=True, net_drag_n=1.0)),
+        ("AT THE NET — 15deg parallel glance (ski-tip)", dict(ball_dia_mm=67.0, mu_wheel=0.80, y_off_mm=45.0, n_existing=0, at_net=True, net_drag_n=1.5)),
     ]
     return [simulate_pickup(label, record_trace=record_trace, **kw) for label, kw in cases]
 

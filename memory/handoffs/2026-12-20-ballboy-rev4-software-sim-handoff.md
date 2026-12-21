@@ -13,7 +13,7 @@ Source of truth: [`ballboy/protocol/ballboy_spec.json`](../../ballboy/protocol/b
 | **Longitudinal CG** | `X = 60.8..61.9 mm` (`< 70 mm` axle) | Statically pitch-stable in all 4 states (loaded/empty, with/without phone) |
 | **Camera Pose** | `X = +68 mm`, `Y = 0`, `Z = 260 mm` | Mounted directly over front drive wheels on 4-leg carbon A-frame (`< 15 cm` blind spot, zero wobble) |
 | **Barrel Tilt States** | `-8.0°` pickup / `0.0°` park & close-roll / `+26.0°` launch | Pivot at `(X = -16 mm, Z = 74 mm)`; `44 mm` vertical & `50 mm` motor-pod clearance to phone |
-| **Intake Geometry** | `220 mm` flex TPU wings + `40 mm` open-bottom U-slot | `±70 mm` off-center capture; `18 mm` short net-safe lip (`0 mm` net snag) |
+| **Intake Geometry** | `220 mm` closed ski-tip TPU wings + `40 mm` open-bottom U-slot | Closed return rail to wheel cheek (zero net hook on parallel sweep); `±70 mm` capture; `BallBoyBrain` stages at `x = 0.65 m` & backs straight out (`x < 0.55 m`) |
 | **Pinch Rollers** | Twin `60 mm` honeycomb airless TPU (`60→64 mm` wet flex) | `1,150 RPM` pickup, `1,800 RPM` flat close-roll (`< 5 m`), `3,150 RPM` service toss, `6,500 RPM` baseline 1-bounce toss |
 | **Battery** | `4S 12.8V 3Ah LiFePO4` (`2S+2S` saddle cheeks) | `11.1 V` toss limp-home, `10.8 V` drive cutoff (`~5+ hr` robot-only / `~3.5 hr` w/ USB phone top-up) |
 

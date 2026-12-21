@@ -283,6 +283,46 @@ static void test_review_safety_fixes() {
   std::printf("PASS: test_review_safety_fixes\n");
 }
 
+void test_net_parallel_sweep_stages_and_backs_out_cleanly() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+
+  // Place robot near net (x = 0.20, y = 2.0) chasing a net ball at (0.15, 0.50):
+  // MUST stage out toward x = 0.65 m (positive vx component) rather than scraping parallel along x = 0.15 m!
+  brain.ekf.x = 0.20f;
+  brain.ekf.y = 2.00f;
+  brain.ekf.th = -1.57f;  // Facing -Y (parallel to net)
+  brain.target_wx = 0.15f;
+  brain.target_wy = 0.50f;
+  brain.phase = ballboy::kBbDartOut;
+  brain.dart_start_t = 0.0f;
+
+  ballboy::BallBoyInput in{};
+  in.t = 0.5f;
+  in.dt = 0.05f;
+  in.mode = ballboy::kModeMatchSafe;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+  // Desired heading from (0.20, 2.00) to staging point (0.65, 0.50) has dx = +0.45 > 0 -> turns AWAY from net (w_cmd > 0)!
+  assert(out.w_cmd > 0.1f);
+  assert(out.intake_pull == 0);
+
+  // After scooping right against the net (x = 0.18, facing net th = pi):
+  // kBbReturnPark MUST back straight out (v_cmd < 0, w_cmd == 0) BEFORE spinning parallel!
+  brain.ekf.x = 0.18f;
+  brain.ekf.y = 0.50f;
+  brain.ekf.th = 3.10f;
+  brain.phase = ballboy::kBbReturnPark;
+  in.t = 1.0f;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  assert(out.v_cmd < -0.20f);
+  assert(std::fabs(out.w_cmd) < 1e-4f);
+  std::printf("PASS: test_net_parallel_sweep_stages_and_backs_out_cleanly\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_first_serve_net_fault_and_modes();
@@ -290,6 +330,7 @@ int main() {
   test_doubles_back_turned_partner_and_warm_hold();
   test_close_roll_fallback_and_limp_home();
   test_review_safety_fixes();
-  std::printf("ALL 6 BALLBOY BRAIN TESTS PASSED!\n");
+  test_net_parallel_sweep_stages_and_backs_out_cleanly();
+  std::printf("ALL 7 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }

@@ -310,7 +310,14 @@ class BallBoyBrain {
           break;
         }
         const float dist = std::hypot(target_wx - ekf.x, target_wy - ekf.y);
-        if (dist <= 0.65f) {
+        // Anti-net-snag corridor: NEVER cruise parallel inside x < 0.55 m!
+        // Stage on the safe x = 0.65 m lane until laterally aligned, then scoop perpendicular into the net.
+        const bool near_net_ball = (target_wx < 0.50f);
+        const bool need_stage = near_net_ball && (std::fabs(target_wy - ekf.y) > 0.25f);
+        if (need_stage) {
+          drive_toward(0.65f, target_wy, cfg.cruise_v_mps, &out.v_cmd, &out.w_cmd);
+          out.intake_pull = 0;
+        } else if (dist <= 0.65f) {
           phase = kBbScoopNet;
           scoop_start_t = in.t;
           out.v_cmd = cfg.approach_v_mps;
@@ -339,6 +346,13 @@ class BallBoyBrain {
       }
 
       case kBbReturnPark: {
+        // Anti-net-snag reverse pull-out: if nose is near the net (x < 0.55 m) and facing the net,
+        // back straight out into the safe lane BEFORE turning parallel toward park!
+        if (ekf.x < 0.55f && std::cos(ekf.th) < -0.25f) {
+          out.v_cmd = -0.35f;
+          out.w_cmd = 0.0f;
+          break;
+        }
         const float dp = std::hypot(cfg.park_x - ekf.x, cfg.park_y - ekf.y);
         if (dp <= 0.25f) {
           const float dth = wrap_pi(cfg.park_th - ekf.th);

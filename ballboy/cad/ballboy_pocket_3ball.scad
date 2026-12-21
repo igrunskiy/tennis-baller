@@ -206,15 +206,26 @@ module intake_cowling_and_motors(folded = false) {
           cube([36, 56, FUNNEL_DEPTH_MM + 8], center = true);
       }
 
+    // Closed-loop "ski-tip" net-glide TPU wings: outer tip sweeps smoothly back into the wheel bumper cheek
+    // so there is ZERO open hook tip or trailing gap to catch a 45 mm net mesh on parallel sweep!
     for (sy = [-1, 1]) {
       translate([2, sy * (BARREL_ID_MM / 2 + 12), BARREL_LEN_MM - 2])
         rotate([0, -90, 0])
-          rotate([0, 0, folded ? sy * 155 : 0])
+          rotate([0, 0, folded ? sy * 155 : 0]) {
+            // Front funneling blade (220 mm span, 54.5 deg taper)
             hull() {
               cube([6, 3.0, 38], center = true);
               translate([WING_LEN_MM, sy * (WING_SPAN_MM / 2 - BARREL_ID_MM / 2 - 12), 0])
-                cube([4, 2.4, 32], center = true);
+                cylinder(h = 32, d = 6, center = true);
             }
+            // Closed rear ski-glide return rail tying outer tip smoothly back to wheel cheek (ZERO net hook!)
+            hull() {
+              translate([WING_LEN_MM, sy * (WING_SPAN_MM / 2 - BARREL_ID_MM / 2 - 12), 0])
+                cylinder(h = 32, d = 6, center = true);
+              translate([-34, sy * (y_wheel + 22 - (BARREL_ID_MM / 2 + 12)), 0])
+                cube([6, 3.0, 32], center = true);
+            }
+          }
     }
   }
 }
