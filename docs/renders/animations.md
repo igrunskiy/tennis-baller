@@ -6,7 +6,7 @@ Permanent GitHub-hosted animated GIFs (work natively on every phone and browser,
 
 ## 0a. Verified Fold-Down Tower Trunk Pack (`Rev Z12`)
 
-Pop two upright lock pins to fold the entire honeycomb tower flat into the empty basket bay (dedicated upper motor unplugs cleanly, net arch stays bolted down, wings stay clipped on!). **Zero loose parts — `24.6" × 14.2" × 9.1"`!**
+Pop two upright lock pins to fold the entire honeycomb tower flat into the empty basket bay (dedicated upper motor unplugs cleanly, net arch stays bolted down, both still-curved wings tuck right underneath on two soft orange foam support bars!). **Zero loose parts, zero warping — `18.4" × 14.2" × 9.1"`!**
 
 ![Rev Z11 fold animation](images/rev_z11_fold_anim.gif)
 

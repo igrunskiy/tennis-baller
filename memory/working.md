@@ -1,8 +1,8 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-21 11:38 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z12` — Verified Fold-Down Tower `24.6"×14.2"×9.1"`, Side Power Bays, Honeycomb)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+- **Last Updated:** `2026-12-21 12:35 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z12b` — Wings-Under-Tower Trunk Pack `18.4"×14.2"×9.1"`, Side Power Bays, Honeycomb)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
   - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**.
   - **What's New in `v5.1 Rev Z12` (Option A stress-test fixes):**
     - Real M5 hinge clevis ears `(90,136)` + twin upright M5 lock pins `(178,144)`, net-glide arch bolted to fixed cheek `(118,128)`, dedicated plug-in 12V gearmotor on `P2` (no belt crossing hinge), split baffle STLs lower/upper (**21 STLs, all `zmin=0.00`**), orange Velcro trunk cinch + briefcase grab handle, wings stay clipped on (zero warping/loose parts), full-length wrap-around battery guard, inboard `-Y` E-box grommet. Product reviewer: **PASS**.

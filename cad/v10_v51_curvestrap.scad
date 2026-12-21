@@ -765,18 +765,43 @@ module curved_amortized_straps() {
       [105.0, sgn * 179.0]
     ];
 
-    // Rev Z12: wings stay clipped on in trunk mode (24.6" x 14.2" x 9.1" — zero warping, zero loose parts!)
-    color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
-    color([0.85, 0.28, 0.10])
-    difference() {
-      hull() {
-        translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-        translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
+    if (WING_FOLD < 0.5) {
+      color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
+      color([0.85, 0.28, 0.10])
+      difference() {
+        hull() {
+          translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+          translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
+        }
+        hull() {
+          translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+          translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+        }
       }
-      hull() {
-        translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-        translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+    } else {
+      // Rev Z12b: still-curved wings pop off & tuck INSIDE the empty bay RIGHT UNDER the folded tower!
+      // Rests on deck (Z=26..110 mm, |Y|<=107, zero clash w/ side boxes); 2x 26 mm orange foam cradle pads (Z=110..136)
+      // turn the wings into a snug cushion supporting the folded tower — 18.4" x 14.2" x 9.1", ZERO warping!
+      translate([135, sgn * 72, 18]) rotate([0, 0, 180]) {
+        color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
+        color([0.85, 0.28, 0.10])
+        difference() {
+          hull() {
+            translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
+            translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
+          }
+          hull() {
+            translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
+            translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
+          }
+        }
       }
+      // Soft orange EVA foam cradle crossbar resting on top of both curved wings (Z=110..136, |Y|<=108) -> supports folded tower!
+      if (sgn > 0)
+        color([0.92, 0.38, 0.12]) {
+          translate([-145, 0, 110]) rounded_box(22, 214, 26, 3);
+          translate([ -65, 0, 110]) rounded_box(22, 214, 26, 3);
+        }
     }
 
     // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
