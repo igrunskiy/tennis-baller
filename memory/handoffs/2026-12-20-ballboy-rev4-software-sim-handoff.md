@@ -29,3 +29,24 @@ Source of truth: [`ballboy/protocol/ballboy_spec.json`](../../ballboy/protocol/b
    - Simulate 3 consecutive net-ball pickups (including balls resting directly against the sagging net tape & doubles sideline) followed by 3 single-ball 1-bounce returns (`5 m`–`12 m`) and `< 5 m` flat rolls under ±5 mph wind & battery sag (`12.8 V → 11.1 V`).
 3. **Interactive HTML Court Replay (`tennisbot-replay-rendering` compliant):**
    - Top-down court + side-profile ballistics replay showing parked sideline watch → dart → scoop → park → player call-back → 1-bounce toss.
+
+---
+
+## 4. New Feature & Stress-Test Request (2026-12-21): Catching Rolling Balls
+**Founder Request:** Implement and rigorously stress-test catching rolling balls in `ballboy/core/` (`NetBallTracker` + `BallBoyBrain`) and `ballboy/sim/` without ever chasing live rally shots.
+
+### A. Required Behaviors
+1. **Parked "Feed Me" Catch (`kBbParkedWatch`):**
+   - When `ball_count < 3`, `limp_11v1 == 0`, and a tracked ball within `2.5 m` is rolling toward the parked robot's intake (`0.3–2.5 m/s`, projected lateral miss at mouth `<= 0.10 m` inside the `220 mm` closed ski-tip wings), automatically hold park (`v = 0, w = 0`), tilt to `-8°` pickup, and spin intake rollers inward (`1,150 RPM`, `3.6 m/s` rim speed) until captured or ball passes (`timeout 2.0 s`).
+   - **Hard Safety Lock:** NEVER spin up or move for balls `> 2.5 m/s` (live rally) or when a player is `< 2.0 m` away.
+2. **Slow-Roll Lead Intercept (`kBbDartOut` / `kBbScoopNet`):**
+   - Instead of freezing `(target_wx, target_wy)` at dart start, continuously refresh the tracked ball's position and lead slow creeping motion (`0.10–0.65 m/s`) by `0.35 s`: `(wx + vx * 0.35, wy + vy * 0.35)`.
+   - Must preserve the anti-net-snag `x = 0.65 m` parallel staging lane and straight reverse pull-out (`x < 0.55 m`).
+
+### B. Required Stress-Test Matrix (Must Pass in C++ + Newtonian Physics Sim)
+- **Head-on rolled feed:** `0.5 m/s`, `1.5 m/s`, and `2.5 m/s` rolled straight into parked robot → `100%` capture; `4.0 m/s` live shot → ignored (`0 RPM`).
+- **Off-center rolled feed:** `±55 mm` lateral miss at `1.2 m/s` into `220 mm` closed ski-tip TPU wings → funneled and captured.
+- **Creeping net-parallel ball:** Ball rolling at `0.40 m/s` along `x = 0.12 m` net tape → robot stages at `x = 0.65 m`, leads intercept cleanly, scoops without chasing behind it or snagging the net.
+- **Wet dew + 3rd-ball stack:** `69.5 mm` wet ball (`mu = 0.35`) rolling at `1.5 m/s` with 2 balls already in tube → captured without bounce-out.
+- **Live rally false-trigger rejection:** `12 m/s` rally ball passing `0.4 m` beside parked robot → stays parked, `0 RPM`, zero false darts.
+
