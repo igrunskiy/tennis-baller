@@ -55,3 +55,7 @@ Flip the stock wire handles down into legs and feed balls from waist height whil
 | **Robot Width (Basket Width)** | **`14.2"`** (`360 mm`) / **`9.0"`** Ballport | **`10.5"`** (`267 mm`) | zero side walls, zero wheel guards |
 | **Autonomous Fill** | **`~55–62` level / `~70` heaped** | — | Off-the-shelf **\$39 Amazon Tourna Ballport 80** |
 | **Carry Split (2-Piece)** | **`~9.5 lb` chassis + `~11 lb` full Ballport** | — | Featherweight 2-piece lift, fits any sedan trunk |
+
+| Top-Down 1:1 Footprint vs. 30" Bag | Side-by-Side Size Summary |
+| :---: | :---: |
+| ![Top-down vs bag](images/true_scale_vs_bag_top.png) | ![Size summary vs bag](images/true_scale_vs_bag_34.png) |
