@@ -130,6 +130,9 @@ class BallBoyBrain {
   float dart_start_t = -1.0f;
   float spinup_start_t = -1.0f;
   bool wave_rearm_required = false;
+  bool parked_catch_active = false;
+  float parked_catch_start_t = -1.0f;
+  uint8_t parked_catch_ball_count = 0;
   uint8_t last_vision_hz = proto::kWatchVisionHz;
 
   void reset(const BallBoyConfig& c) {
@@ -158,6 +161,9 @@ class BallBoyBrain {
     dart_start_t = -1.0f;
     spinup_start_t = -1.0f;
     wave_rearm_required = false;
+    parked_catch_active = false;
+    parked_catch_start_t = -1.0f;
+    parked_catch_ball_count = 0;
     last_vision_hz = proto::kWatchVisionHz;
   }
 
@@ -201,14 +207,16 @@ class BallBoyBrain {
     out.requested_vision_hz = proto::kActiveVisionHz;
 
     if (phase == kBbPaused) {
+      parked_catch_active = false;
       out.phase = phase;
       out.requested_vision_hz = proto::kWatchVisionHz;
       last_vision_hz = out.requested_vision_hz;
       return out;
     }
 
-    // 3. Limp-home 11.1 V guard: refuse new darts/tosses, return to park if away
+    // 3. Limp-home 11.1 V guard: refuse new darts/tosses/catches, return to park if away
     if (in.limp_11v1 != 0) {
+      parked_catch_active = false;
       const float dp = std::hypot(cfg.park_x - ekf.x, cfg.park_y - ekf.y);
       if (dp > 0.30f) {
         phase = kBbReturnPark;
@@ -263,6 +271,7 @@ class BallBoyBrain {
         // Priority A: Player summon (clicker or fresh visual wave) when balls > 0 & valid facing target
         if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
             best_toss_target != nullptr) {
+          parked_catch_active = false;
           if (wave_call) wave_rearm_required = true;
           aim_bearing_rad = best_toss_target->bearing_rad;
           aim_dist_m = best_toss_target->dist_m;
@@ -282,9 +291,46 @@ class BallBoyBrain {
           break;
         }
 
+        const bool can_hold_more = (in.ball_count < cfg.magazine_capacity);
+
+        // Priority A2: Parked "Feed Me" Catch for slow rolled balls (0.3-2.5 m/s, <=0.10 m lateral miss).
+        // Hard safety lock: NEVER spin up for >2.5 m/s live rally balls, player <2.0 m away, full tube, or limp-home.
+        const bool catch_safety_ok = can_hold_more && (in.limp_11v1 == 0) &&
+                                     !person_too_close_dart &&
+                                     !tracker.saw_fast_rally_ball(in.t, 0.5f);
+        if (parked_catch_active) {
+          const bool captured = (in.ball_count > parked_catch_ball_count);
+          const bool timed_out = ((in.t - parked_catch_start_t) >= 2.0f);
+          if (!catch_safety_ok || captured || timed_out) {
+            parked_catch_active = false;
+          } else {
+            out.v_cmd = 0.0f;
+            out.w_cmd = 0.0f;
+            out.intake_pull = 1;
+            out.target_rpm = proto::kFlywheelIntakeRpm;
+            out.tilt_up = 0;
+            out.requested_vision_hz = proto::kActiveVisionHz;
+            break;
+          }
+        } else if (catch_safety_ok) {
+          const NetBallTrack* feed =
+              tracker.best_incoming_feed_ball(in.t, ekf.x, ekf.y, ekf.th);
+          if (feed != nullptr) {
+            parked_catch_active = true;
+            parked_catch_start_t = in.t;
+            parked_catch_ball_count = in.ball_count;
+            out.v_cmd = 0.0f;
+            out.w_cmd = 0.0f;
+            out.intake_pull = 1;
+            out.target_rpm = proto::kFlywheelIntakeRpm;
+            out.tilt_up = 0;
+            out.requested_vision_hz = proto::kActiveVisionHz;
+            break;
+          }
+        }
+
         // Priority B: Net ball dart (Match Mode = clicker double-tap only; Practice Mode = acoustic silence gate)
         const NetBallTrack* settled = tracker.best_settled_net_ball(in.t);
-        const bool can_hold_more = (in.ball_count < cfg.magazine_capacity);
         const bool practice_ready =
             (in.mode == kModePracticeAuto) &&
             (in.secs_since_racket_hit >= proto::kRacketSilenceMinSec) &&
@@ -292,6 +338,7 @@ class BallBoyBrain {
             !person_near_net;
 
         if (can_hold_more && settled != nullptr && (click_dart || practice_ready)) {
+          parked_catch_active = false;
           target_wx = settled->wx;
           target_wy = settled->wy;
           last_ball_count = in.ball_count;
@@ -309,6 +356,8 @@ class BallBoyBrain {
           phase = kBbReturnPark;
           break;
         }
+        // Slow-roll lead intercept: refresh tracked ball & lead creeping motion (0.10-0.65 m/s) by 0.35 s.
+        refresh_lead_target(in.t);
         const float dist = std::hypot(target_wx - ekf.x, target_wy - ekf.y);
         // Anti-net-snag corridor: NEVER cruise parallel inside x < 0.55 m!
         // Stage on the safe x = 0.65 m lane until laterally aligned, then scoop perpendicular into the net.
@@ -335,6 +384,7 @@ class BallBoyBrain {
           phase = kBbReturnPark;
           break;
         }
+        refresh_lead_target(in.t);
         out.intake_pull = 1;
         out.v_cmd = cfg.approach_v_mps * 0.6f;
         if (in.ball_count > last_ball_count || (in.t - scoop_start_t) >= 2.2f) {
@@ -456,6 +506,20 @@ class BallBoyBrain {
   }
 
  private:
+  void refresh_lead_target(float t) {
+    const NetBallTrack* tr = tracker.find_nearest_track(t, target_wx, target_wy, 1.00f);
+    if (!tr) return;
+    const float spd = std::hypot(tr->vx, tr->vy);
+    float nx = tr->wx;
+    float ny = tr->wy;
+    if (spd >= 0.10f && spd <= 0.65f) {
+      nx += tr->vx * 0.35f;
+      ny += tr->vy * 0.35f;
+    }
+    target_wx = std::max(0.0f, nx);
+    target_wy = std::clamp(ny, -5.60f, 5.60f);
+  }
+
   void drive_toward(float gx, float gy, float v_max, float* v_out, float* w_out) const {
     const float dx = gx - ekf.x;
     const float dy = gy - ekf.y;

@@ -21,6 +21,7 @@ struct NetBallTrack {
   float vy = 0.0f;
   float first_settled_t = -1.0f;
   float last_seen_t = -1.0f;
+  int obs_count = 0;
   bool active = false;
 };
 
@@ -68,14 +69,21 @@ class NetBallTracker {
         if (dt > 0.02f) {
           const float ivx = (b.wx - tr.wx) / dt;
           const float ivy = (b.wy - tr.wy) / dt;
-          tr.vx = 0.5f * tr.vx + 0.5f * ivx;
-          tr.vy = 0.5f * tr.vy + 0.5f * ivy;
+          if (tr.obs_count <= 1) {
+            // Immediate velocity estimate on 2nd sample so 4 m/s+ shots are rejected on frame 1.
+            tr.vx = ivx;
+            tr.vy = ivy;
+          } else {
+            tr.vx = 0.5f * tr.vx + 0.5f * ivx;
+            tr.vy = 0.5f * tr.vy + 0.5f * ivy;
+          }
         }
         tr.wx = b.wx;
         tr.wy = b.wy;
         tr.last_seen_t = t;
+        tr.obs_count++;
         const float spd = std::hypot(tr.vx, tr.vy);
-        if (spd > proto::kRallyFastBallMps) {
+        if (spd > proto::kRallyFastBallMps + 1e-3f) {
           last_fast_ball_t_ = t;
           tr.first_settled_t = -1.0f;
         } else if (spd < proto::kBallSettledSpeedMps) {
@@ -93,6 +101,7 @@ class NetBallTracker {
             tracks_[i].vy = 0.0f;
             tracks_[i].first_settled_t = t;
             tracks_[i].last_seen_t = t;
+            tracks_[i].obs_count = 1;
             break;
           }
         }
@@ -118,6 +127,71 @@ class NetBallTracker {
       const float score = std::fabs(tr.wx) + 0.25f * std::fabs(tr.wy);
       if (score < best_score) {
         best_score = score;
+        best = &tr;
+      }
+    }
+    return best;
+  }
+
+  // Returns the soonest-arriving ball rolling toward the parked robot's intake mouth
+  // within max_range_m (2.5 m), speed in [0.30, kRallyFastBallMps], and projected
+  // lateral miss <= max_lat_miss_m (0.10 m inside the 220 mm closed ski-tip wings).
+  const NetBallTrack* best_incoming_feed_ball(float t, float rx, float ry, float rth,
+                                              float max_range_m = 2.50f,
+                                              float max_lat_miss_m = 0.10f) const {
+    const float fx = std::cos(rth);
+    const float fy = std::sin(rth);
+    const float lx = -fy;
+    const float ly = fx;
+    const NetBallTrack* best = nullptr;
+    float best_t_hit = 1e9f;
+
+    for (int i = 0; i < kMaxTracks; ++i) {
+      const NetBallTrack& tr = tracks_[i];
+      if (!tr.active || tr.obs_count < 2) continue;
+      if ((t - tr.last_seen_t) > 0.6f) continue;
+
+      const float spd = std::hypot(tr.vx, tr.vy);
+      if (spd < 0.30f || spd > proto::kRallyFastBallMps + 1e-3f) continue;
+
+      const float dx = tr.wx - rx;
+      const float dy = tr.wy - ry;
+      const float dist = std::hypot(dx, dy);
+      if (dist > max_range_m) continue;
+
+      const float p_fwd = dx * fx + dy * fy;
+      const float p_lat = dx * lx + dy * ly;
+      const float v_fwd = tr.vx * fx + tr.vy * fy;
+      const float v_lat = tr.vx * lx + tr.vy * ly;
+
+      // Must be in front of intake and moving toward it.
+      if (p_fwd < -0.05f || v_fwd >= -0.15f) continue;
+      const float t_hit = std::max(0.0f, -p_fwd / v_fwd);
+      const float miss_lat = std::fabs(p_lat + v_lat * t_hit);
+      if (miss_lat > max_lat_miss_m) continue;
+
+      if (t_hit < best_t_hit) {
+        best_t_hit = t_hit;
+        best = &tr;
+      }
+    }
+    return best;
+  }
+
+  // Finds the nearest fresh track within max_dist_m for slow-roll lead intercept during dart/scoop.
+  const NetBallTrack* find_nearest_track(float t, float wx, float wy,
+                                         float max_dist_m = 1.00f) const {
+    const NetBallTrack* best = nullptr;
+    float best_d = max_dist_m;
+    for (int i = 0; i < kMaxTracks; ++i) {
+      const NetBallTrack& tr = tracks_[i];
+      if (!tr.active) continue;
+      if ((t - tr.last_seen_t) > 0.6f) continue;
+      const float spd = std::hypot(tr.vx, tr.vy);
+      if (spd > proto::kRallyFastBallMps + 1e-3f) continue;
+      const float d = std::hypot(tr.wx - wx, tr.wy - wy);
+      if (d <= best_d) {
+        best_d = d;
         best = &tr;
       }
     }

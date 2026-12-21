@@ -323,6 +323,249 @@ void test_net_parallel_sweep_stages_and_backs_out_cleanly() {
   std::printf("PASS: test_net_parallel_sweep_stages_and_backs_out_cleanly\n");
 }
 
+static void test_parked_feed_me_catch_speeds_and_rejection() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+
+  // Head-on feeds at 0.5, 1.5, and 2.5 m/s MUST trigger parked catch (v=0, w=0, intake_pull=1, 1150 RPM).
+  const float catch_speeds[3] = {0.5f, 1.5f, 2.5f};
+  for (float spd : catch_speeds) {
+    brain.reset(cfg);
+    brain.set_park_pose(2.0f, 0.0f, 3.14159265f);  // Facing -X toward incoming ball at x < 2.0
+    ballboy::BallBoyInput in{};
+    in.dt = 0.1f;
+    in.mode = ballboy::kModeMatchSafe;
+    in.ball_count = 0;
+
+    // Frame 0: ball 2.0 m ahead (x = 0.0)
+    ballboy::BallObs b0{0.0f, 0.0f, 2.0f};
+    in.t = 0.0f;
+    in.balls = &b0;
+    in.n_balls = 1;
+    auto out = brain.step(in);
+    assert(out.phase == ballboy::kBbParkedWatch);
+    assert(out.intake_pull == 0);
+    assert(out.target_rpm == 0);
+
+    // Frame 1 (0.1 s later): ball moved +spd*0.1 m toward robot
+    ballboy::BallObs b1{spd * 0.1f, 0.0f, 2.0f - spd * 0.1f};
+    in.t = 0.1f;
+    in.balls = &b1;
+    out = brain.step(in);
+    assert(out.phase == ballboy::kBbParkedWatch);
+    assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f);
+    assert(out.intake_pull == 1);
+    assert(out.target_rpm == ballboy::proto::kFlywheelIntakeRpm);
+    assert(out.tilt_up == 0);
+  }
+
+  // 4.0 m/s live shot straight at parked robot -> MUST be ignored (0 RPM, intake_pull=0)!
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 0;
+  ballboy::BallObs f0{0.0f, 0.0f, 2.0f};
+  ballboy::BallObs f1{0.4f, 0.0f, 1.6f};
+  in.t = 0.0f;
+  in.balls = &f0;
+  in.n_balls = 1;
+  auto out = brain.step(in);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+  in.t = 0.1f;
+  in.balls = &f1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.intake_pull == 0);
+  assert(out.target_rpm == 0);
+  std::printf("PASS: test_parked_feed_me_catch_speeds_and_rejection\n");
+}
+
+static void test_parked_catch_offcenter_and_safety_locks() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+
+  // Off-center rolled feed (+55 mm and -55 mm projected lateral miss at 1.2 m/s) -> MUST catch!
+  const float offsets[2] = {0.055f, -0.055f};
+  for (float y_off : offsets) {
+    brain.reset(cfg);
+    brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+    ballboy::BallBoyInput in{};
+    in.dt = 0.1f;
+    in.mode = ballboy::kModeMatchSafe;
+    in.ball_count = 1;
+    ballboy::BallObs b0{0.2f, y_off, 1.8f};
+    ballboy::BallObs b1{0.32f, y_off, 1.68f};
+    in.t = 0.0f;
+    in.balls = &b0;
+    in.n_balls = 1;
+    brain.step(in);
+    in.t = 0.1f;
+    in.balls = &b1;
+    auto out = brain.step(in);
+    assert(out.phase == ballboy::kBbParkedWatch);
+    assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f);
+    assert(out.intake_pull == 1);
+    assert(out.target_rpm == ballboy::proto::kFlywheelIntakeRpm);
+  }
+
+  // Player < 2.0 m away during 1.2 m/s feed -> hard-locked (0 RPM, intake_pull=0)!
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+  ballboy::PlayerObs close_player{1.2f, 0.8f, 0.0f, 1.5f, 1, 0, 1};
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 0;
+  in.players = &close_player;
+  in.n_players = 1;
+  ballboy::BallObs b0{0.2f, 0.0f, 1.8f};
+  ballboy::BallObs b1{0.32f, 0.0f, 1.68f};
+  in.t = 0.0f;
+  in.balls = &b0;
+  in.n_balls = 1;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &b1;
+  auto out = brain.step(in);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+
+  // Full tube (ball_count == 3) -> hard-locked (0 RPM)!
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+  in.players = nullptr;
+  in.n_players = 0;
+  in.ball_count = 3;
+  in.t = 0.0f;
+  in.balls = &b0;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &b1;
+  out = brain.step(in);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+
+  // Limp-home 11.1 V -> hard-locked (0 RPM)!
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+  in.ball_count = 0;
+  in.limp_11v1 = 1;
+  in.t = 0.0f;
+  in.balls = &b0;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &b1;
+  out = brain.step(in);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+
+  // Timeout 2.0 s without capture -> cleanly returns to 0 RPM, intake_pull=0!
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+  in.limp_11v1 = 0;
+  in.ball_count = 0;
+  in.t = 0.0f;
+  in.balls = &b0;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &b1;
+  out = brain.step(in);
+  assert(out.intake_pull == 1 && out.target_rpm == ballboy::proto::kFlywheelIntakeRpm);
+
+  // No balls seen, advance past 2.0 s timeout (t = 2.1 s)
+  in.balls = nullptr;
+  in.n_balls = 0;
+  in.t = 1.5f;
+  out = brain.step(in);
+  assert(out.intake_pull == 1 && out.target_rpm == ballboy::proto::kFlywheelIntakeRpm);
+  in.t = 2.15f;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+  std::printf("PASS: test_parked_catch_offcenter_and_safety_locks\n");
+}
+
+static void test_slow_roll_lead_intercept_and_net_safety() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+
+  // Start in kBbDartOut near net (x = 0.25, y = 2.00) chasing a ball creeping at 0.40 m/s along -Y at x = 0.12 m.
+  brain.ekf.x = 0.25f;
+  brain.ekf.y = 2.00f;
+  brain.ekf.th = -1.57f;
+  brain.target_wx = 0.12f;
+  brain.target_wy = 1.00f;
+  brain.phase = ballboy::kBbDartOut;
+  brain.dart_start_t = 0.0f;
+
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+
+  // Frame 0: ball at (0.12, 1.00)
+  ballboy::BallObs c0{0.12f, 1.00f, 1.0f};
+  in.t = 0.1f;
+  in.balls = &c0;
+  in.n_balls = 1;
+  brain.step(in);
+
+  // Frame 1: ball crept to (0.12, 0.96) -> vy = -0.40 m/s -> lead by 0.35 s => target_wy = 0.96 - 0.14 = 0.82!
+  ballboy::BallObs c1{0.12f, 0.96f, 1.04f};
+  in.t = 0.2f;
+  in.balls = &c1;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+  assert(std::fabs(brain.target_wx - 0.12f) < 0.02f);
+  assert(std::fabs(brain.target_wy - (0.96f - 0.40f * 0.35f)) < 0.02f);
+  // Anti-net-snag: still stages out toward x = 0.65 m (turns away from net: w_cmd > 0) with intake off!
+  assert(out.w_cmd > 0.1f);
+  assert(out.intake_pull == 0);
+
+  // Reverse pull-out still intact when nose is close to net (x < 0.55 m, facing net)
+  brain.ekf.x = 0.18f;
+  brain.ekf.y = 0.82f;
+  brain.ekf.th = 3.10f;
+  brain.phase = ballboy::kBbReturnPark;
+  in.t = 0.5f;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  assert(out.v_cmd < -0.20f);
+  assert(std::fabs(out.w_cmd) < 1e-4f);
+  std::printf("PASS: test_slow_roll_lead_intercept_and_net_safety\n");
+}
+
+static void test_live_rally_12mps_false_trigger_rejection() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 10.0f;  // Even if mic silence elapsed!
+  in.ball_count = 0;
+
+  // 12 m/s rally ball passing 0.4 m beside parked robot
+  for (int i = 0; i < 4; ++i) {
+    const float t = i * 0.1f;
+    ballboy::BallObs rally{0.2f + i * 1.2f, 0.4f, 1.8f};
+    in.t = t;
+    in.balls = &rally;
+    in.n_balls = 1;
+    const auto out = brain.step(in);
+    assert(out.phase == ballboy::kBbParkedWatch);
+    assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f);
+    assert(out.intake_pull == 0);
+    assert(out.target_rpm == 0);
+  }
+  std::printf("PASS: test_live_rally_12mps_false_trigger_rejection\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_first_serve_net_fault_and_modes();
@@ -331,6 +574,10 @@ int main() {
   test_close_roll_fallback_and_limp_home();
   test_review_safety_fixes();
   test_net_parallel_sweep_stages_and_backs_out_cleanly();
-  std::printf("ALL 7 BALLBOY BRAIN TESTS PASSED!\n");
+  test_parked_feed_me_catch_speeds_and_rejection();
+  test_parked_catch_offcenter_and_safety_locks();
+  test_slow_roll_lead_intercept_and_net_safety();
+  test_live_rally_12mps_false_trigger_rejection();
+  std::printf("ALL 11 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }
