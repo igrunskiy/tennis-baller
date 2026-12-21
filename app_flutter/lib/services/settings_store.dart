@@ -62,7 +62,7 @@ class AppSettings {
     this.polarity = const MotorPolarity(),
     this.mountHeightM = 0.476,
     this.nominalPitchDownDeg = 27.0,
-    this.basketCapacity = 30,
+    this.basketCapacity = 75,
     this.driveMaxSpeedPct = 80,
     this.useParallelNetHug = true,
   });

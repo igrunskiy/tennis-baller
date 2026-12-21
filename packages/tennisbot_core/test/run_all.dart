@@ -808,9 +808,9 @@ void main() {
             Detection(
               cls: DetectionClass.tennisBall,
               left: 0.46,
-              top: 0.89,
+              top: 0.90,
               right: 0.54,
-              bottom: 0.97,
+              bottom: 0.98,
               confidence: 0.9,
             ),
             Detection(
@@ -887,40 +887,40 @@ void main() {
     expect(!legacyDelta.valid && !odo.hasEncoderLock && odo.totalDistanceM == 0.0,
         'legacy 6B TELEM leaves WheelOdometryFusion inactive');
 
-    // Straight forward 1 full wheel rev (248 ticks * 1.27 mm = 0.31496 m) in 0.50 s
+    // Straight forward 1 full Rev Z11 hub-wheel rev (90 ticks * 4.01 mm = 0.3609 m) in 0.50 s
     final fwdDelta = odo.integrateTelem(
       const TelemPacket(
-        vbatMv: 19300,
+        vbatMv: 12800,
         switchMask: 0,
         ballCount: 0,
         statusFlags: 0,
         seq: 8,
-        leftEncTicksDelta: 248,
-        rightEncTicksDelta: 248,
+        leftEncTicksDelta: 90,
+        rightEncTicksDelta: 90,
       ),
       dtS: 0.50,
     );
     expect(fwdDelta.valid && odo.hasEncoderLock, '12B TELEM locks encoder odometry');
-    expect((odo.pose.xM - 0.31496).abs() < 1e-4 && odo.pose.yM.abs() < 1e-6,
+    expect((odo.pose.xM - 0.3609).abs() < 1e-4 && odo.pose.yM.abs() < 1e-6,
         'straight 1-rev odometry x=${odo.pose.xM}');
-    expect((fwdDelta.speedMps - 0.62992).abs() < 1e-3,
-        'speedMps=${fwdDelta.speedMps} matches 0.630 m/s');
+    expect((fwdDelta.speedMps - 0.7218).abs() < 1e-3,
+        'speedMps=${fwdDelta.speedMps} matches 0.722 m/s');
 
-    // Pure CCW pivot: left -100 ticks, right +100 ticks -> ds == 0, dth = 200*0.00127/0.380 = +0.6684 rad
+    // Pure CCW pivot: left -30 ticks, right +30 ticks -> ds == 0, dth = 60*0.00401/0.320 = +0.7519 rad
     final pivDelta = odo.integrateTelem(
       const TelemPacket(
-        vbatMv: 19300,
+        vbatMv: 12800,
         switchMask: 0,
         ballCount: 0,
         statusFlags: 0,
         seq: 9,
-        leftEncTicksDelta: -100,
-        rightEncTicksDelta: 100,
+        leftEncTicksDelta: -30,
+        rightEncTicksDelta: 30,
       ),
       dtS: 0.25,
     );
     expect(pivDelta.linearDispM.abs() < 1e-9, 'pure pivot has zero linear disp');
-    expect((pivDelta.dThetaRad - (200 * 0.00127 / 0.380)).abs() < 1e-4,
+    expect((pivDelta.dThetaRad - (60 * 0.00401 / 0.320)).abs() < 1e-4,
         'pure pivot yaw=${pivDelta.dThetaRad}');
 
     // Gyro/ARKit yaw fusion overrides clay wheel-slip heading drift
@@ -932,8 +932,8 @@ void main() {
         ballCount: 0,
         statusFlags: 0,
         seq: 10,
-        leftEncTicksDelta: 66,
-        rightEncTicksDelta: 99, // same 42 mm clay slip suggests +0.1103 rad turn at 1.27 mm/tick
+        leftEncTicksDelta: 20,
+        rightEncTicksDelta: 30, // ~40 mm clay slip suggests +0.1253 rad turn at 4.01 mm/tick
       ),
       dtS: 0.25,
       gyroDthRad: 0.0, // gyro proves robot drove straight

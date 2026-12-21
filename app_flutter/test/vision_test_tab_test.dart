@@ -202,9 +202,9 @@ void main() {
     await tester.pump();
     expect(find.text('Map: Off'), findsOneWidget);
 
-    // Mount toggle: V10-Low (0.45m/27deg) -> Compact (0.30m/21deg) -> restores V10-Low 27deg!
-    await tester.ensureVisible(find.text('Mount: 0.45m/27°'));
-    await tester.tap(find.text('Mount: 0.45m/27°'));
+    // Mount toggle: V10-Low Rev Z11 (0.48m/27deg) -> Compact (0.30m/21deg) -> restores V10-Low 27deg!
+    await tester.ensureVisible(find.text('Mount: 0.48m/27°'));
+    await tester.tap(find.text('Mount: 0.48m/27°'));
     await tester.pump();
     expect(ctrl.settings.nominalPitchDownDeg, 21.0);
     await tester.tap(find.text('Mount: 0.30m/21°'));

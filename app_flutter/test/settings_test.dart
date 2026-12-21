@@ -15,7 +15,7 @@ void main() {
       settingsStore: store,
     );
     expect(ctrl1.settings.hardwareProfile, HardwareProfile.v10Low);
-    expect(ctrl1.settings.basketCapacity, 30);
+    expect(ctrl1.settings.basketCapacity, 75);
     ctrl1.setPolarity(invertLeft: true, invertIntake: true);
     ctrl1.setMountPreset(heightM: 0.476, pitchDownDeg: 27.0);
     ctrl1.setDriveMaxSpeedPct(100);
@@ -39,7 +39,7 @@ void main() {
     expect(ctrl2.fsm.geometry.pose.wallWiperHalfWidthM, 0.213);
     expect(ctrl2.fsm.geometry.pose.rampLipForwardOffsetM, 0.005);
     expect(ctrl2.fsm.geometry.pose.intakeLateralOffsetM, 0.054);
-    expect(ctrl2.settings.basketCapacity, 30);
+    expect(ctrl2.settings.basketCapacity, 75);
     expect(ctrl2.driveMaxSpeedPct, 100);
     expect(ctrl2.fsm.driveMaxSpeedPct, 100);
     expect(ctrl2.useParallelNetHug, isFalse);

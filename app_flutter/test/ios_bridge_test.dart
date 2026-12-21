@@ -159,22 +159,22 @@ void main() {
 
     expect(ctrl.hasWheelEncoders, isFalse);
     expect(ctrl.hasWingFlex, isFalse);
-    // Rev Q/R 200-220 RPM encoders: 248 ticks/rev * 1.27 mm/tick = 0.31496 m per rev
+    // Rev Z11 quiet BLDC hub wheels: 90 ticks/rev * 4.01 mm/tick = 0.3609 m per rev
     transport.emit(const TelemPacket(
       vbatMv: 12850,
       switchMask: 0,
       ballCount: 0,
       statusFlags: 0,
       seq: 1,
-      leftEncTicksDelta: 248,
-      rightEncTicksDelta: 248,
+      leftEncTicksDelta: 90,
+      rightEncTicksDelta: 90,
       wingLeftHalfDeg: 18, // 9.0 deg
       wingRightHalfDeg: 0,
     ));
     await Future<void>.delayed(Duration.zero);
 
     expect(ctrl.hasWheelEncoders, isTrue);
-    expect(ctrl.odometryDistanceM, closeTo(0.31496, 1e-4));
+    expect(ctrl.odometryDistanceM, closeTo(0.3609, 1e-4));
     expect(ctrl.hasWingFlex, isTrue);
     expect(ctrl.wingLeftDeg, 9.0);
     expect(ctrl.wingRightDeg, 0.0);
