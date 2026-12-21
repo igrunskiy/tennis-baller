@@ -198,7 +198,7 @@ void loop() {
   // 2. Twin RS-390 pinch/toss motors (closed-loop proportional trim around feed-forward)
   int8_t pinch_pct = 0;
   if (launch_out.intake_pull_cmd) {
-    pinch_pct = -22;  // Slow inward pull (~600 RPM)
+    pinch_pct = -22;  // Slow inward pull (target: 1150 RPM, duty includes brushed load margin)
   } else if (launch_out.flywheel_rpm_cmd > 0) {
     const int ff = static_cast<int>((static_cast<uint32_t>(launch_out.flywheel_rpm_cmd) * 100UL) /
                                     9000UL);
@@ -210,10 +210,10 @@ void loop() {
   }
   write_mdd3a(4, 5, pinch_pct);
 
-  // 3. DS3235 35kg tilt servo (-6 deg pickup @ 870 us, 0 deg flat park/roll @ 1000 us, +26 deg launch @ 1580 us)
+  // 3. DS3235 35kg tilt servo (-8 deg pickup @ 822 us, 0 deg flat park/roll @ 1000 us, +26 deg launch @ 1580 us)
   uint16_t tilt_us = 1000;
   if (launch_out.intake_pull_cmd) {
-    tilt_us = 870;   // -6 deg nose-down -> front mouth inner floor 3.9 mm above court!
+    tilt_us = 822;   // -8 deg nose-down pickup tilt (Rev 4; linear from 0 deg @ 1000 us / +26 deg @ 1580 us)
   } else if (launch_out.tilt_up_cmd) {
     tilt_us = 1580;  // +26 deg nose-up -> 1-bounce baseline toss
   }

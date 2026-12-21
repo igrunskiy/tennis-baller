@@ -73,7 +73,7 @@ struct BallBoyInput {
 struct BallBoyOutput {
   float v_cmd;
   float w_cmd;
-  uint8_t intake_pull;         // 1 = slow inward 600 RPM flat pickup
+  uint8_t intake_pull;         // 1 = slow inward 1150 RPM -8 deg pickup
   uint16_t target_rpm;         // 0 = OFF; 1800..7800 outward toss/roll
   uint8_t tilt_up;             // 1 = +26 deg nose-up launch; 0 = 0 deg flat
   uint8_t roll_mode;           // 1 = flat gentle roll (< 5.0 m)

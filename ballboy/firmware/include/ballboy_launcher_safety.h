@@ -17,8 +17,8 @@ struct LaunchCmd {
 
 struct LaunchOut {
   uint16_t flywheel_rpm_cmd = 0;  // 0 = OFF; >0 = outward toss/roll (or intake pull when intake_pull_cmd=true)
-  bool intake_pull_cmd = false;   // true = inward slow pickup @ 600 RPM
-  bool tilt_up_cmd = false;       // true = +26 deg nose-up launch; false = 0 deg flat pickup/roll
+  bool intake_pull_cmd = false;   // true = inward slow pickup @ 1150 RPM
+  bool tilt_up_cmd = false;       // true = +26 deg nose-up launch; false = 0 deg park/roll (-8 deg when intake_pull_cmd=true)
   bool gate_fire_pulse = false;   // 1-tick edge trigger for MG90S dual-prong escapement
   bool fan_on = false;
   bool roll_mode = false;
@@ -171,7 +171,7 @@ class LauncherSafetyController {
     const bool req_roll = (last_launch_.mode_flags & proto::kLaunchFlagRollMode) != 0;
     const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
 
-    // Intake pull mode runs flat (0 deg) at slow 600 RPM while driving onto a net ball.
+    // Intake pull mode tilts to -8 deg at 1150 RPM while driving onto a net ball.
     if (req_intake && !req_arm) {
       armed_active_ = false;
       tilted_up_ = false;
