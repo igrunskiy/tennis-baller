@@ -19,7 +19,7 @@ Moving the battery and electronics to the sides leaves the rear completely clean
 ![OP-COURT 01 Rev Z12 Rear](images/op_court_01_rev_z9_rear.jpg)
 
 ### 2-Piece Carry & Car-Trunk Mode (`~9.5 lb` Empty Chassis!)
-Lift out the basket (it rides separately in your trunk with the balls), pop the front tower latch pin to fold the entire honeycomb tower flat into the empty bay, pop both curved white wings off (2 quick pins, ~5 sec) and tuck them **still-curved** right underneath the folded tower on two soft orange foam cradle bars, then clamp the whole sandwich shut with one orange Velcro cinch + grab handle. **Zero loose parts, zero warping, no belt prying — `18.4" × 14.2" × 9.1"`!**
+Lift out the basket (it rides separately in your trunk with the balls), pop the front tower latch pin to fold the entire honeycomb tower flat into the empty bay, pop both curved white wings off (2 quick pins, ~5 sec) and tuck them **still-curved** right underneath the folded tower (zero extra foam bars or loose parts!), then wrap one orange Velcro cinch + grab handle over the folded tower to lock everything shut. **Zero loose parts, zero warping, no belt prying — `18.4" × 14.2" × 9.1"`!**
 
 ![OP-COURT 01 Rev Z12 2-Piece Carry](images/op_court_01_rev_z_carry.jpg)
 

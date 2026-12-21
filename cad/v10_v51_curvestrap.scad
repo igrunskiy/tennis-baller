@@ -796,12 +796,7 @@ module curved_amortized_straps() {
           }
         }
       }
-      // Soft orange EVA foam cradle crossbar resting on top of both curved wings (Z=110..136, |Y|<=108) -> supports folded tower!
-      if (sgn > 0)
-        color([0.92, 0.38, 0.12]) {
-          translate([-145, 0, 110]) rounded_box(22, 214, 26, 3);
-          translate([ -65, 0, 110]) rounded_box(22, 214, 26, 3);
-        }
+      // No extra foam bars: folded tower holds itself on the rear hinge pins + Velcro cinch, trapping both curved wings safely underneath!
     }
 
     // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
