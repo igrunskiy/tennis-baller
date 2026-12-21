@@ -15,22 +15,28 @@
 #include "tennisbot_protocol.h"
 #include "tennisbot_safety.h"
 #include "tennisbot_v9_hw.h"
+#ifdef TENNISBOT_DRIVE_VESC
+#include "tennisbot_vesc.h"
+#endif
 
 using namespace tennisbot;
 
 // =============================================================================
-// TennisBot ESP32-WROOM-32 Firmware — V10-Low-Fixed (v3.2) & V9 (v2.2) Default
+// TennisBot ESP32-WROOM-32 Firmware — V10-Low-Fixed v5.1 Rev Z11 Default
 // Build flags:
-//   -DTENNISBOT_MVP_DAY1=1  Day-1 4-board + Hall encoders MVP (Ryobi 18V ONE+)
-//   -DTENNISBOT_USB_BENCH=1 USB bench mode (disables VBAT LVC)
-//   -DTENNISBOT_HW_V8=1     Legacy V8.8 (TB6612 + 47k/10k divider)
+//   -DTENNISBOT_DRIVE_VESC=1 Quiet BLDC hub wheels via Dual Mini VESC (UART2 GPIO 16/17)
+//   -DTENNISBOT_MVP_DAY1=1   Legacy brushed Cytron MDD3A + single-phase Hall MVP
+//   -DTENNISBOT_USB_BENCH=1  USB bench mode (disables VBAT LVC)
+//   -DTENNISBOT_HW_V8=1      Legacy V8.8 (TB6612 + 47k/10k divider)
 // =============================================================================
 
-// Drive: Cytron MDD3A (dual 3A cont / 5A peak, 20 kHz PWM/PWM)
+#ifndef TENNISBOT_DRIVE_VESC
+// Legacy brushed drive: Cytron MDD3A (dual 3A cont / 5A peak, 20 kHz PWM/PWM)
 constexpr int kPinDriveL1 = 25;
 constexpr int kPinDriveL2 = 26;
 constexpr int kPinDriveR1 = 27;
 constexpr int kPinDriveR2 = 14;
+#endif
 
 #ifdef TENNISBOT_HW_V8
 // Legacy V8.8 Intake: TB6612FNG bridged A+B
@@ -47,19 +53,27 @@ constexpr int kPinIntakeIn2 = 19;
 constexpr float kDividerRatio = kV9DividerRatio;
 constexpr uint8_t kBasketCap = kV10BasketCapacity;
 
-// Internal dry-box I2C (Wire): INA219 @ 0x40 (isolated from external nose ToF bus)
+// Internal dry-box I2C (Wire): INA219 @ 0x40 + BNO085 @ 0x4A (isolated from external nose ToF bus)
 constexpr int kPinWireSda = 23;
 constexpr int kPinWireScl = 4;
 
-// External isolated I2C (Wire1 + 100 mA PPTC): 2x VL53L1X @ 0x30 (L) / 0x31 (R)
+// External isolated I2C (Wire1 + 100 mA PPTC): 2x VL53L1X @ 0x30/0x31 + PCA9546A 0x70 (2x AS5600)
 // Single-XSHUT boot enumeration: Left XSHUT tied HIGH (3.3V), Right XSHUT on GPIO 21.
 constexpr int kPinWire1Sda = 15;
 constexpr int kPinWire1Scl = 5;
 constexpr int kPinTofXshutR = 21;
 
 // HLK-LD2410C 24 GHz mmWave Radar (tucked flush inside 2.0 mm ASA brow fairing)
+#ifdef TENNISBOT_DRIVE_VESC
+// Rev Z11: VESC owns UART2 (GPIO 16/17); LD2410C moves cleanly to UART1 on freed Cytron pins (GPIO 25/26).
+constexpr int kPinRadarRx = kPinRadarRxVescMode;  // GPIO 25 RX <- LD2410C TX
+constexpr int kPinRadarTx = kPinRadarTxVescMode;  // GPIO 26 TX -> LD2410C RX
+static HardwareSerial& g_radar_serial = Serial1;
+#else
 constexpr int kPinRadarRx = 16;   // ESP32 UART2 RX <- LD2410C TX
 constexpr int kPinRadarTx = 17;   // ESP32 UART2 TX -> LD2410C RX
+static HardwareSerial& g_radar_serial = Serial2;
+#endif
 constexpr int kPinRadarOut = 13;  // Digital OUT hardware veto (HIGH = close obstacle <= 0.60 m)
 #endif
 
@@ -92,10 +106,19 @@ static uint8_t g_tof_l_cm = 0;
 static uint8_t g_tof_r_cm = 0;
 static Ld2410Parser g_ld2410;
 
-// V10-Low-Fixed v5.1 Rev R: Hall wheel encoders (GPIO 36/39), 2x AS5600 wing-flex (Wire1 PCA9546A 0x70),
-// BNO085 internal IMU (Wire0 0x4A), and Rev Q 200 ms drive PWM slew ramp
+// V10-Low-Fixed v5.1 Rev Z11 / Rev R:
+//   - Rev Z11 (TENNISBOT_DRIVE_VESC): Dual Mini VESC FOC on UART2 (GPIO 16/17) + true 2-direction 90-CPR Hall tach
+//   - Legacy MDD3A: Single-phase Hall PCNT (GPIO 36/39) + WheelVelocityPI
+#ifdef TENNISBOT_DRIVE_VESC
+static VescDualDriver g_vesc(kVescRightCanId, /*invert_left=*/false, /*invert_right=*/true);
+#else
 static WheelEncoderTracker g_enc;
 static WheelVelocityPI g_vel_pi;
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+static pcnt_unit_handle_t g_pcnt_left = nullptr;
+static pcnt_unit_handle_t g_pcnt_right = nullptr;
+#endif
+#endif
 static DriveSlewLimiter g_drive_slew;
 static RevRWingFlexTracker g_wing_flex;
 static bool g_wing_mux_ok = false;
@@ -103,10 +126,6 @@ static bool g_bno085_ok = false;
 static int8_t g_applied_left_pct = 0;
 static int8_t g_applied_right_pct = 0;
 static uint32_t g_last_loop_ms = 0;
-#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-static pcnt_unit_handle_t g_pcnt_left = nullptr;
-static pcnt_unit_handle_t g_pcnt_right = nullptr;
-#endif
 #endif
 
 // Cross-compatible LEDC helpers for ESP32 Arduino Core 2.x and 3.x
@@ -177,20 +196,20 @@ static uint16_t read_vbat_mv() {
 #ifndef TENNISBOT_HW_V8
 static void init_ld2410c_radar() {
   pinMode(kPinRadarOut, INPUT_PULLDOWN);
-  Serial2.begin(kLd2410Baud, SERIAL_8N1, kPinRadarRx, kPinRadarTx);
+  g_radar_serial.begin(kLd2410Baud, SERIAL_8N1, kPinRadarRx, kPinRadarTx);
   delay(50);
 
   // Configure 0.20 m fine-gate mode + 0.60 m (3-gate) digital OUT hardware veto
-  Serial2.write(kLd2410CmdEnableConfig, sizeof(kLd2410CmdEnableConfig));
+  g_radar_serial.write(kLd2410CmdEnableConfig, sizeof(kLd2410CmdEnableConfig));
   delay(25);
-  Serial2.write(kLd2410CmdSetFineGate020m, sizeof(kLd2410CmdSetFineGate020m));
+  g_radar_serial.write(kLd2410CmdSetFineGate020m, sizeof(kLd2410CmdSetFineGate020m));
   delay(25);
-  Serial2.write(kLd2410CmdSetVeto060m, sizeof(kLd2410CmdSetVeto060m));
+  g_radar_serial.write(kLd2410CmdSetVeto060m, sizeof(kLd2410CmdSetVeto060m));
   delay(25);
-  Serial2.write(kLd2410CmdEndConfig, sizeof(kLd2410CmdEndConfig));
+  g_radar_serial.write(kLd2410CmdEndConfig, sizeof(kLd2410CmdEndConfig));
   delay(25);
-  while (Serial2.available() > 0) {
-    (void)Serial2.read();
+  while (g_radar_serial.available() > 0) {
+    (void)g_radar_serial.read();
   }
 }
 
@@ -312,6 +331,16 @@ static uint16_t read_ina219_ma() {
   return (ma >= 65535.0f) ? 65535 : static_cast<uint16_t>(ma);
 }
 
+#ifdef TENNISBOT_DRIVE_VESC
+// Rev Z11 Dual Mini VESC UART2 (GPIO 16 RX / GPIO 17 TX @ 115200 baud)
+static void init_vesc_uart2() {
+  Serial2.begin(kVescBaud, SERIAL_8N1, kPinVescRx, kPinVescTx);
+  delay(20);
+  while (Serial2.available() > 0) {
+    (void)Serial2.read();
+  }
+}
+#else
 // V10-Low-Fixed v3.2 Option A Hall wheel encoders: ESP32 hardware PCNT on GPIO 36 (VP) & 39 (VN).
 // Both pins are input-only with external 10 kOhm pull-ups to 3.3 V; 10-12.5 us hardware glitch
 // filter rejects 20 kHz motor PWM EMI while passing max ~935 Hz Hall pulses with >80x margin.
@@ -399,6 +428,7 @@ static void drain_wheel_encoders_pcnt(uint16_t& raw_l, uint16_t& raw_r) {
 }
 #endif
 #endif
+#endif
 
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* srv, ble_gap_conn_desc* desc) override {
@@ -410,7 +440,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     g_ble_connected = false;
     g_safety.on_ble_disconnect();
 #ifndef TENNISBOT_HW_V8
+#ifndef TENNISBOT_DRIVE_VESC
     g_vel_pi.reset();
+#endif
     g_drive_slew.reset();
     g_applied_left_pct = 0;
     g_applied_right_pct = 0;
@@ -446,11 +478,19 @@ void setup() {
     pwm_init(pins[ch], ch);
   }
 #else
+#ifdef TENNISBOT_DRIVE_VESC
+  // Rev Z11: DRV8871 intake uses 20 kHz PWM on GPIO 18/19; Dual Mini VESC drives hubs over UART2
+  pwm_init(kPinIntakeIn1, 4);
+  pwm_init(kPinIntakeIn2, 5);
+  init_vesc_uart2();
+#else
   const int pins[6] = {
       kPinDriveL1, kPinDriveL2, kPinDriveR1, kPinDriveR2, kPinIntakeIn1, kPinIntakeIn2};
   for (int ch = 0; ch < 6; ch++) {
     pwm_init(pins[ch], ch);
   }
+  init_wheel_encoders_pcnt();
+#endif
 
   // Boot-time 18V / 4S 12.8V LiFePO4 / 3S LiPo pack auto-detection (82k/10k divider: >15.2V=18V, >12.75V=LiFePO4 10.8/11.4V, else 3S 9.9/10.5V)
 #ifdef TENNISBOT_BATT_3S_LIPO
@@ -460,7 +500,6 @@ void setup() {
 #endif
 
   init_ld2410c_radar();
-  init_wheel_encoders_pcnt();
 #ifndef TENNISBOT_MVP_DAY1
   init_ina219();
   init_bno085_wire0();
@@ -506,17 +545,26 @@ void loop() {
   const uint32_t dt_ms = (g_last_loop_ms == 0) ? 10 : (now - g_last_loop_ms);
   g_last_loop_ms = now;
 
+#ifdef TENNISBOT_DRIVE_VESC
+  // Drain Dual Mini VESC UART2 telemetry (true 2-direction 90-CPR Hall tach + motor current)
+  while (Serial2.available() > 0) {
+    g_vesc.feed_rx_byte(static_cast<uint8_t>(Serial2.read()), now);
+  }
+  enc_stall_bump = g_vesc.wheel_stalled();
+  total_ma = g_vesc.total_motor_current_ma();
+#else
   // Drain hardware PCNT wheel encoder counts and attribute signed direction from previous motor drive
   uint16_t raw_l = 0;
   uint16_t raw_r = 0;
   drain_wheel_encoders_pcnt(raw_l, raw_r);
   g_enc.update(now, raw_l, raw_r, g_applied_left_pct, g_applied_right_pct);
   enc_stall_bump = g_enc.wheel_stalled();
+#endif
 
   // No-Lift V9/V10 deletes basket switch (kSwBasketOrStandOpen stays 0).
-  // HLK-LD2410C UART2 live distance parser + GPIO-13 hardware fallback
-  while (Serial2.available() > 0) {
-    g_ld2410.feed(static_cast<uint8_t>(Serial2.read()), now);
+  // HLK-LD2410C UART live distance parser + GPIO-13 hardware fallback
+  while (g_radar_serial.available() > 0) {
+    g_ld2410.feed(static_cast<uint8_t>(g_radar_serial.read()), now);
   }
   const bool radar_uart_live = g_ld2410.is_live(now);
   const uint16_t radar_dist_cm = g_ld2410.distance_cm(now);
@@ -552,8 +600,25 @@ void loop() {
   write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, out.left_pct);
   write_pwm_bridge(kPinDriveR1, 2, kPinDriveR2, 3, out.right_pct);
   write_intake_tb6612(out.intake_pct);
+#elif defined(TENNISBOT_DRIVE_VESC)
+  // Rev Z11: smooth 200 ms accel / 50 ms brake slew -> Dual Mini VESC FOC ERPM + active brake over UART2
+  const bool safety_cut = (out.left_pct == 0 && out.right_pct == 0 && out.intake_pct == 0);
+  g_drive_slew.step(out.left_pct, out.right_pct, dt_ms, safety_cut, g_applied_left_pct, g_applied_right_pct);
+
+  uint8_t vesc_tx[32];
+  const size_t drive_len = g_vesc.build_drive_frames(
+      g_applied_left_pct, g_applied_right_pct, safety_cut, now, vesc_tx, sizeof(vesc_tx));
+  if (drive_len > 0) {
+    Serial2.write(vesc_tx, drive_len);
+  }
+  uint8_t vesc_poll[16];
+  const size_t poll_len = g_vesc.build_next_poll_frame(now, vesc_poll, sizeof(vesc_poll));
+  if (poll_len > 0) {
+    Serial2.write(vesc_poll, poll_len);
+  }
+  write_pwm_bridge(kPinIntakeIn1, 4, kPinIntakeIn2, 5, out.intake_pct);
 #else
-  // Closed-loop velocity PI trim + Rev Q 200 ms drive PWM slew ramp (instant 0% on safety stop)
+  // Legacy MDD3A: Closed-loop velocity PI trim + 200 ms accel / 50 ms brake PWM slew ramp
   const bool enc_live = g_enc.has_encoder_feedback();
   const int8_t pi_l = g_vel_pi.step_channel(
       out.left_pct, g_enc.last_signed_left(), dt_ms, enc_live, enc_stall_bump, true);
@@ -576,11 +641,16 @@ void loop() {
 #ifndef TENNISBOT_HW_V8
     int16_t enc_dl = 0;
     int16_t enc_dr = 0;
+#ifdef TENNISBOT_DRIVE_VESC
+    g_vesc.consume_telem_deltas(enc_dl, enc_dr);
+    const bool send_12b = g_vesc.has_feedback();
+#else
     g_enc.consume_telem_deltas(enc_dl, enc_dr);
 #ifdef TENNISBOT_MVP_DAY1
     const bool send_12b = true;
 #else
     const bool send_12b = g_enc.has_encoder_feedback();
+#endif
 #endif
     if (g_wing_flex.any_present()) {
       uint8_t buf[kTelemLenRevR];

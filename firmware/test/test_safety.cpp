@@ -3,6 +3,7 @@
 
 #include "../include/tennisbot_safety.h"
 #include "../include/tennisbot_v9_hw.h"
+#include "../include/tennisbot_vesc.h"
 
 using namespace tennisbot;
 
@@ -658,6 +659,164 @@ int main() {
     assert(l == 0 && r == 0);
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 18 SUITES PASSED\n");
+  // Suite 19: Rev Z11 Dual Mini VESC CRC-16/XMODEM, binary framing, CAN forward & parser resilience
+  {
+    const uint8_t check_vec[9] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    assert(vesc_crc16(check_vec, 9) == 0x31C3);
+
+    uint8_t frame[32];
+    const size_t n_rpm = vesc_build_set_rpm(1868, /*forward_can=*/false, 1, frame, sizeof(frame));
+    assert(n_rpm == 10);
+    assert(frame[0] == 0x02 && frame[1] == 5 && frame[2] == kVescCommSetRpm && frame[9] == 0x03);
+
+    VescPacketParser parser;
+    // Feed leading garbage bytes -> parser recovers cleanly on real frame
+    assert(!parser.feed(0xAA));
+    assert(!parser.feed(0xFF));
+    bool got = false;
+    for (size_t i = 0; i < n_rpm; ++i) {
+      got = parser.feed(frame[i]);
+    }
+    assert(got && parser.payload_len() == 5);
+    assert(parser.payload()[0] == kVescCommSetRpm);
+    assert(vesc_get_be32(&parser.payload()[1]) == 1868);
+
+    // Corrupted CRC MUST be rejected
+    frame[7] ^= 0x01;
+    got = false;
+    for (size_t i = 0; i < n_rpm; ++i) got = parser.feed(frame[i]);
+    assert(!got);
+
+    // CAN-forwarded Right hub command wraps inner payload with [COMM_FORWARD_CAN, can_id]
+    const size_t n_can = vesc_build_set_rpm(-1868, /*forward_can=*/true, 1, frame, sizeof(frame));
+    assert(n_can == 12);
+    got = false;
+    for (size_t i = 0; i < n_can; ++i) got = parser.feed(frame[i]);
+    assert(got && parser.payload_len() == 7);
+    assert(parser.payload()[0] == kVescCommForwardCan && parser.payload()[1] == 1);
+    assert(parser.payload()[2] == kVescCommSetRpm && vesc_get_be32(&parser.payload()[3]) == -1868);
+  }
+
+  // Suite 20: Rev Z11 VescDualDriver FOC ERPM, active brake + park release, true 2-direction rollback & stall
+  {
+    auto make_values_frame = [](int32_t erpm, int32_t tach, int16_t vin_x10, int32_t motor_curr_x100,
+                                uint8_t fault, uint8_t* out, size_t cap) -> size_t {
+      uint8_t p[54] = {};
+      p[0] = kVescCommGetValues;
+      vesc_put_be32(&p[5], motor_curr_x100);
+      vesc_put_be32(&p[23], erpm);
+      p[27] = static_cast<uint8_t>((vin_x10 >> 8) & 0xFF);
+      p[28] = static_cast<uint8_t>(vin_x10 & 0xFF);
+      vesc_put_be32(&p[45], tach);
+      vesc_put_be32(&p[49], tach >= 0 ? tach : -tach);
+      p[53] = fault;
+      return vesc_pack_frame(p, sizeof(p), out, cap);
+    };
+
+    VescDualDriver vesc(kVescRightCanId, /*invert_left=*/false, /*invert_right=*/true);
+    // Unpopulated USB bench: no feedback -> NEVER false wheel stall
+    assert(!vesc.has_feedback() && !vesc.wheel_stalled());
+
+    // 100% forward -> Left +3737 ERPM direct, Right -3737 ERPM (mirrored hub!) over CAN ID 1
+    uint8_t tx[32];
+    const size_t n_drv = vesc.build_drive_frames(100, 100, false, 1000, tx, sizeof(tx));
+    assert(n_drv == 22);  // 10B direct + 12B CAN-forwarded
+    VescPacketParser p;
+    size_t idx = 0;
+    while (idx < n_drv && !p.feed(tx[idx++])) {}
+    assert(p.payload_len() == 5 && p.payload()[0] == kVescCommSetRpm);
+    const int32_t erpm_l = vesc_get_be32(&p.payload()[1]);
+    assert(erpm_l >= 3730 && erpm_l <= 3745);
+    while (idx < n_drv && !p.feed(tx[idx++])) {}
+    assert(p.payload_len() == 7 && p.payload()[0] == kVescCommForwardCan && p.payload()[1] == 1);
+    assert(p.payload()[2] == kVescCommSetRpm && vesc_get_be32(&p.payload()[3]) == -erpm_l);
+
+    // Alternating poll + true 2-direction tachometer:
+    // Baseline L=1000, R=-2000 (mirrored raw -> +2000 logical)
+    uint8_t poll[16], rx[80];
+    assert(vesc.build_next_poll_frame(1010, poll, sizeof(poll)) == 6);  // Left direct
+    // In-flight poll suppresses premature second poll
+    assert(vesc.build_next_poll_frame(1020, poll, sizeof(poll)) == 0);
+    size_t n_rx = make_values_frame(900, 1000, 132, 150, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1020);
+    assert(vesc.build_next_poll_frame(1025, poll, sizeof(poll)) == 8);  // Right CAN
+    n_rx = make_values_frame(-900, -2000, 132, 150, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1030);
+    int16_t dl = 99, dr = 99;
+    vesc.consume_telem_deltas(dl, dr);
+    assert(dl == 0 && dr == 0);  // First sample establishes baseline cleanly
+    assert(vesc.has_feedback() && vesc.is_online(1035));
+    assert(vesc.v_in_mv() == 13200 && vesc.total_motor_current_ma() == 3000);
+
+    // Forward 1 full rev (+90 ticks L, raw -90 ticks R -> +90 logical R!)
+    assert(vesc.build_next_poll_frame(1050, poll, sizeof(poll)) == 6);
+    n_rx = make_values_frame(900, 1090, 132, 120, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1055);
+    assert(vesc.build_next_poll_frame(1060, poll, sizeof(poll)) == 8);
+    n_rx = make_values_frame(-900, -2090, 132, 120, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1065);
+    vesc.consume_telem_deltas(dl, dr);
+    assert(dl == 90 && dr == 90);
+
+    // True 2-direction slope rollback: EVEN WHILE commanding forward, rolling backward reports NEGATIVE ticks!
+    assert(vesc.build_next_poll_frame(1080, poll, sizeof(poll)) == 6);
+    n_rx = make_values_frame(-120, 1078, 132, 50, 0, rx, sizeof(rx));  // -12 ticks L
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1085);
+    assert(vesc.build_next_poll_frame(1090, poll, sizeof(poll)) == 8);
+    n_rx = make_values_frame(120, -2078, 132, 50, 0, rx, sizeof(rx));  // raw +12 -> -12 logical R
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1095);
+    vesc.consume_telem_deltas(dl, dr);
+    assert(dl == -12 && dr == -12);
+
+    // VESC reboot spike guard (tach resets 1078 -> 5000): must NOT inject huge bogus jump
+    assert(vesc.build_next_poll_frame(1110, poll, sizeof(poll)) == 6);
+    n_rx = make_values_frame(0, 5000, 132, 0, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1115);
+    vesc.consume_telem_deltas(dl, dr);
+    assert(dl == 0);
+
+    // Poll timeout recovery: if Right VESC fails to reply within 40 ms, next poll advances cleanly to Left
+    assert(vesc.build_next_poll_frame(1120, poll, sizeof(poll)) == 8);  // Right CAN
+    assert(vesc.build_next_poll_frame(1140, poll, sizeof(poll)) == 0);  // Still waiting (20 ms < 40 ms)
+    assert(vesc.build_next_poll_frame(1165, poll, sizeof(poll)) == 6);  // Timed out -> Left direct!
+
+    // Safety cut while spinning sends 8.0 A active brake, then releases to 0.0 duty after stop dwell
+    n_rx = make_values_frame(800, 5000, 132, 0, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1170);
+    const size_t n_brk = vesc.build_drive_frames(50, 50, /*safety_cut=*/true, 1200, tx, sizeof(tx));
+    assert(n_brk == 22);
+    p.reset();
+    idx = 0;
+    while (idx < n_brk && !p.feed(tx[idx++])) {}
+    assert(p.payload()[0] == kVescCommSetCurrentBrake && vesc_get_be32(&p.payload()[1]) == 8000);
+
+    // Wheel stops (erpm = 0) and dwells >= 150 ms -> releases cleanly to 0% duty (zero park draw)
+    assert(vesc.build_next_poll_frame(1210, poll, sizeof(poll)) == 8);  // Right
+    assert(vesc.build_next_poll_frame(1260, poll, sizeof(poll)) == 6);  // Left after timeout
+    n_rx = make_values_frame(0, 5000, 132, 0, 0, rx, sizeof(rx));
+    for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], 1265);
+    const size_t n_park = vesc.build_drive_frames(0, 0, /*safety_cut=*/true, 1400, tx, sizeof(tx));
+    p.reset();
+    idx = 0;
+    while (idx < n_park && !p.feed(tx[idx++])) {}
+    assert(p.payload()[0] == kVescCommSetDuty && vesc_get_be32(&p.payload()[1]) == 0);
+
+    // Stall detection: >= 25% command with 0 erpm & 0 tach delta for >= 400 ms trips wheel_stalled()
+    vesc.build_drive_frames(60, 60, false, 1500, tx, sizeof(tx));
+    for (uint32_t t = 1520; t <= 2000; t += 45) {
+      // Force Left poll cleanly after each 45 ms timeout
+      if (vesc.build_next_poll_frame(t, poll, sizeof(poll)) == 8) {
+        // Right timed out next step; feed Left reply on next step
+        n_rx = make_values_frame(0, -2078, 132, 200, 0, rx, sizeof(rx));
+        for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], t + 5);
+      } else {
+        n_rx = make_values_frame(0, 5000, 132, 200, 0, rx, sizeof(rx));
+        for (size_t i = 0; i < n_rx; ++i) vesc.feed_rx_byte(rx[i], t + 5);
+      }
+    }
+    assert(vesc.wheel_stalled());
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 20 SUITES PASSED\n");
   return 0;
 }
