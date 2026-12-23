@@ -815,32 +815,28 @@ module arch_mast_and_phone(fold_angle = 0) {
     // Unified 27.0 deg downward pitch — DEEP-SHADE WHITE ASA CRADLE (exact [179.8, +54.0, 476.4] @ 27.0 deg!)
     translate([162, 0, 463])
       rotate([0, 27, 0]) {
+            // Rev Z13e: Part 1 — Open-Viewport Visor Frame (142x64 mm wide-open -X screen window!)
             color([0.94, 0.95, 0.96]) {
               difference() {
                 union() {
+                  // Open-viewport -X bezel (keeps 15 mm solid bottom spine Z=-43..-28 for 2x M3 bolts!)
                   difference() {
                     translate([-8, 0, 2]) cube([6, 164, 88], center = true);
-                    // Rev Z13d: 40x40 mm cooling fan opening (Ø36 mm @ Y=-19, Z=0) + side vent + 4x M3 fan holes!
-                    translate([-8, -19, 0]) rotate([0, 90, 0]) cylinder(h = 10, r = 18, center = true, $fn = 24);
-                    for (fy = [-16, 16]) for (fz = [-16, 16])
-                      translate([-8, -19 + fy, fz]) rotate([0, 90, 0]) cylinder(h = 10, r = 1.65, center = true, $fn = 12);
-                    translate([-8,  54, 0]) cube([10, 24, 56], center = true);
-                    for (sy = [-68, 31]) for (sz = [-1, 1])
-                      translate([-8, sy, sz * 28]) cube([10, 14, 4], center = true);
+                    translate([-8, 0, 4]) cube([10, 142, 64], center = true); // Wide-open 142x64 mm touchscreen viewport!
                   }
                   translate([2, 0, -41])    cube([18, 164, 4], center = true);
                   difference() {
                     translate([1, -80, 0])  cube([16, 4, 82], center = true);
                     translate([2, -80, 0])  cube([12, 8, 18], center = true); // Right-angle USB-C charger pass-through!
                   }
-                  translate([-1, 80, -36])  cube([20, 4, 14], center = true);
+                  translate([-1, 80, -35])  cube([20, 4, 12], center = true); // +Y anti-slip corner stop
                   translate([3, 0, 43])     cube([18, 36, 5], center = true);
                   hull() {
                     translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
                     translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
                     translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
                   }
-                  translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true);
+                  translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true); // 35 mm deep sun visor
                   translate([10, 0, -38])   cube([3, 164, 6], center = true);
                 }
                 for (sgn = [-1, 1]) {
@@ -848,14 +844,41 @@ module arch_mast_and_phone(fold_angle = 0) {
                   translate([-6.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 3.5, r = 3.8, center = true, $fn = 16);
                 }
               }
+              // Rev Z13e: Part 2 — Flush +X "Braun Cassette" SoC Jet-Plenum (Y=-68..+16, X=+13..+24.5 -> 5.0 mm open air gap off +X back glass, 12.6 mm clear of 0.5x FOV!)
+              difference() {
+                union() {
+                  // Outer slatted cassette shell (X=+13..+24.5, Y=-68..+16, Z=-37..+43)
+                  translate([18.75, -26, 3]) cube([11.5, 84, 80], center = true);
+                  // 4x corner 5 mm standoff pads (X=+8..+13) keeping a real 5.0 mm open air plenum across the hot SoC!
+                  for (py = [-64, 12]) for (pz = [-33, 39])
+                    translate([10.5, py, pz]) cube([5, 6, 6], center = true);
+                  // Bottom mounting tabs locking into Part 1 bottom rail (Z=-41)
+                  for (py = [-62, 12])
+                    translate([12, py, -39]) cube([12, 8, 4], center = true);
+                }
+                // Hollow 40x40x10 mm fan bay inside cassette (X=+12.5..+22.5, Y=-46..-6, Z=-20..+20)
+                translate([17.5, -26, 0]) cube([10.5, 41, 41], center = true);
+                // Open plenum face toward phone back glass (X=+12..+15, Y=-64..+18 -> open +Y cross-flow exit!)
+                translate([13.5, -23, 3]) cube([4, 82, 72], center = true);
+                // Braun-style 7-slot horizontal intake grille on front +X face (X=+22..+26)
+                for (sz = [-15, -10, -5, 0, 5, 10, 15])
+                  translate([24.0, -26, sz]) cube([5, 36, 2.5], center = true);
+                // Top chimney vents (3x 18x4 mm) & bottom convection/drain vents (3x 16x3.5 mm)
+                for (vy = [-48, -26, -4]) {
+                  translate([18, vy,  41]) cube([8, 16, 6], center = true);
+                  translate([18, vy, -35]) cube([8, 16, 6], center = true);
+                }
+              }
             }
-            // Rev Z13d: Whisper-quiet 40x40x10 mm 5V cooling fan on cradle back + right-angle USB-C charger plug!
-            color([0.16, 0.18, 0.22]) translate([-16, -19, 0]) difference() {
-              cube([10, 40, 40], center = true);
-              rotate([0, 90, 0]) cylinder(h = 12, r = 18, center = true, $fn = 20);
+            // 40x40x10 mm 5V silent cooling fan inside +X cassette (orange hub visible through white Braun slats!)
+            color([0.16, 0.18, 0.22]) translate([18.0, -26, 0]) difference() {
+              cube([9.5, 39.5, 39.5], center = true);
+              rotate([0, 90, 0]) cylinder(h = 12, r = 17.5, center = true, $fn = 20);
             }
-            color([0.92, 0.38, 0.12]) translate([-16, -19, 0]) rotate([0, 90, 0]) cylinder(h = 8, r = 8, center = true, $fn = 16);
+            color([0.92, 0.38, 0.12]) translate([18.0, -26, 0]) rotate([0, 90, 0]) cylinder(h = 8, r = 8.0, center = true, $fn = 16);
+            // Right-angle USB-C charger plug on -Y end
             color([0.14, 0.16, 0.20]) translate([2, -83, 0]) cube([10, 10, 14], center = true);
+            // Landscape iPhone body (OLED screen faces -X open viewport, rear 0.5x camera faces +X court!)
             color([0.10, 0.11, 0.14]) translate([2, 0, 0]) cube([12, 154, 78], center = true);
             color([0.22, 0.24, 0.28]) translate([8.5, 54, 20]) cube([2.5, 28, 28], center = true);
           }
@@ -1238,33 +1261,29 @@ module stl_rev_z_mast_top_bridge() {
 }
 
 module stl_phone_cradle_canopy_white_asa() {
-  // Rev Z13d: 100% FLAT-BACK SUPPORT-FREE DEEP-SHADE WHITE ASA CRADLE + 40x40x10 mm 5V cooling fan mount + right-angle USB-C charger slot!
+  // Rev Z13e: 2-PIECE 100% SUPPORT-FREE WHITE ASA CROSS-FLOW SoC COOLING CRADLE (both flat on Z_stl=0.00!)
+  // Part 1 (left): Open-Viewport Visor Frame (142x64 mm open -X screen window, 35 mm visor, -Y USB-C notch, 2x M3 mount spine)
   translate([0, 0, 11])
     rotate([0, -90, 0]) {
       difference() {
         union() {
           difference() {
             translate([-8, 0, 2]) cube([6, 164, 88], center = true);
-            translate([-8, -19, 0]) rotate([0, 90, 0]) cylinder(h = 10, r = 18, center = true, $fn = 24); // Ø36 mm 40x40 fan bore
-            for (fy = [-16, 16]) for (fz = [-16, 16])
-              translate([-8, -19 + fy, fz]) rotate([0, 90, 0]) cylinder(h = 10, r = 1.65, center = true, $fn = 12); // 4x M3 fan holes (32x32 mm)
-            translate([-8,  54, 0]) cube([10, 24, 56], center = true); // Y=+42..+66
-            for (sy = [-68, 31]) for (sz = [-1, 1])
-              translate([-8, sy, sz * 28]) cube([10, 14, 4], center = true);
+            translate([-8, 0, 4]) cube([10, 142, 64], center = true);
           }
           translate([2, 0, -41])    cube([18, 164, 4], center = true);
           difference() {
             translate([1, -80, 0])  cube([16, 4, 82], center = true);
-            translate([2, -80, 0])  cube([12, 8, 18], center = true); // Right-angle USB-C charger cable pass-through!
+            translate([2, -80, 0])  cube([12, 8, 18], center = true);
           }
-          translate([-1, 80, -36])  cube([20, 4, 14], center = true); // +Y flat-on-bed anti-slip stop lip!
+          translate([-1, 80, -35])  cube([20, 4, 12], center = true);
           translate([3, 0, 43])     cube([18, 36, 5], center = true);
           hull() {
             translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
             translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
             translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
           }
-          translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true); // 35 mm sun visor (>51 deg clear of 0.5x lens!)
+          translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true);
           translate([10, 0, -38])   cube([3, 164, 6], center = true);
         }
         for (sgn = [-1, 1]) {
@@ -1273,6 +1292,26 @@ module stl_phone_cradle_canopy_white_asa() {
         }
       }
     }
+  // Part 2 (right, X_stl=+105): Flush +X "Braun Cassette" SoC Jet-Plenum (+X grille flat on bed Z_stl=0.00, 0 supports!)
+  translate([105, 26, 24.5])
+    rotate([0, 90, 0])
+      difference() {
+        union() {
+          translate([18.75, -26, 3]) cube([11.5, 84, 80], center = true);
+          for (py = [-64, 12]) for (pz = [-33, 39])
+            translate([10.5, py, pz]) cube([5, 6, 6], center = true);
+          for (py = [-62, 12])
+            translate([12, py, -39]) cube([12, 8, 4], center = true);
+        }
+        translate([17.5, -26, 0]) cube([10.5, 41, 41], center = true);
+        translate([13.5, -23, 3]) cube([4, 82, 72], center = true);
+        for (sz = [-15, -10, -5, 0, 5, 10, 15])
+          translate([24.0, -26, sz]) cube([5, 36, 2.5], center = true);
+        for (vy = [-48, -26, -4]) {
+          translate([18, vy,  41]) cube([8, 16, 6], center = true);
+          translate([18, vy, -35]) cube([8, 16, 6], center = true);
+        }
+      }
 }
 
 module stl_net_glide_arch() {
