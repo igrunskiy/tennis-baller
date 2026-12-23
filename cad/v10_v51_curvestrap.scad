@@ -826,17 +826,18 @@ module arch_mast_and_phone(fold_angle = 0) {
                   }
                   translate([2, 0, -41])    cube([18, 164, 4], center = true);
                   difference() {
-                    translate([1, -80, 0])  cube([16, 4, 82], center = true);
-                    translate([2, -80, 0])  cube([12, 8, 18], center = true); // Right-angle USB-C charger pass-through!
+                    translate([5.5, -80, 2]) cube([25, 4, 86], center = true); // -Y sun-hood side cheek (X=-7..+18)
+                    translate([2, -80, 0])   cube([12, 8, 18], center = true); // Right-angle USB-C charger pass-through!
                   }
-                  translate([-1, 80, -35])  cube([20, 4, 12], center = true); // +Y anti-slip corner stop
+                  // Rev Z13f: +Y beveled anti-glare sun-hood cheek (clears 106° 0.5x FOV by >5° while shading camera island!)
+                  translate([4.5, 80, 2]) cube([23, 4, 86], center = true);
                   translate([3, 0, 43])     cube([18, 36, 5], center = true);
                   hull() {
                     translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
                     translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
                     translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
                   }
-                  translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true); // 35 mm deep sun visor
+                  translate([9.0, 0, 45.5]) cube([40, 164, 3], center = true); // Rev Z13f: 40 mm deep sun visor (+7.8 mm clear of 0.5x VFOV!)
                   translate([10, 0, -38])   cube([3, 164, 6], center = true);
                 }
                 for (sgn = [-1, 1]) {
@@ -878,9 +879,16 @@ module arch_mast_and_phone(fold_angle = 0) {
             color([0.92, 0.38, 0.12]) translate([18.0, -26, 0]) rotate([0, 90, 0]) cylinder(h = 8, r = 8.0, center = true, $fn = 16);
             // Right-angle USB-C charger plug on -Y end
             color([0.14, 0.16, 0.20]) translate([2, -83, 0]) cube([10, 10, 14], center = true);
-            // Landscape iPhone body (OLED screen faces -X open viewport, rear 0.5x camera faces +X court!)
+            // Landscape iPhone body (OLED screen faces -X open viewport, rear 3-camera island faces +X court!)
             color([0.10, 0.11, 0.14]) translate([2, 0, 0]) cube([12, 154, 78], center = true);
-            color([0.22, 0.24, 0.28]) translate([8.5, 54, 20]) cube([2.5, 28, 28], center = true);
+            // Distinct iPhone Pro 3-lens camera plateau + 3 silver trim rings + dark glass lenses + LED flash!
+            color([0.24, 0.27, 0.32]) translate([8.8, 54, 18]) cube([2.4, 34, 34], center = true);
+            for (lp = [[46, 26], [46, 10], [61, 18]]) {
+              color([0.78, 0.82, 0.88]) translate([10.5, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.6, r = 6.2, center = true, $fn = 20);
+              color([0.04, 0.06, 0.12]) translate([11.2, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.0, r = 4.6, center = true, $fn = 20);
+            }
+            color([0.96, 0.94, 0.78]) translate([10.2, 61, 28]) rotate([0, 90, 0]) cylinder(h = 1.6, r = 2.8, center = true, $fn = 14); // LED flash
+            color([0.15, 0.17, 0.20]) translate([10.2, 61,  8]) rotate([0, 90, 0]) cylinder(h = 1.6, r = 2.6, center = true, $fn = 14); // LiDAR dot
           }
   }
 }
@@ -1273,17 +1281,17 @@ module stl_phone_cradle_canopy_white_asa() {
           }
           translate([2, 0, -41])    cube([18, 164, 4], center = true);
           difference() {
-            translate([1, -80, 0])  cube([16, 4, 82], center = true);
-            translate([2, -80, 0])  cube([12, 8, 18], center = true);
+            translate([5.5, -80, 2]) cube([25, 4, 86], center = true);
+            translate([2, -80, 0])   cube([12, 8, 18], center = true);
           }
-          translate([-1, 80, -35])  cube([20, 4, 12], center = true);
+          translate([4.5, 80, 2])   cube([23, 4, 86], center = true);
           translate([3, 0, 43])     cube([18, 36, 5], center = true);
           hull() {
             translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
             translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
             translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
           }
-          translate([6.5, 0, 45.5]) cube([35, 164, 3], center = true);
+          translate([9.0, 0, 45.5]) cube([40, 164, 3], center = true);
           translate([10, 0, -38])   cube([3, 164, 6], center = true);
         }
         for (sgn = [-1, 1]) {
