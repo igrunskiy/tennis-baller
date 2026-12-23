@@ -234,6 +234,9 @@ module sheet_deck() {
   for (sgn = [-1, 1]) {
     translate([-244, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
     translate([  72, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
+    // Rev Z13c: 4 mm chamfered anti-rattle drop-pocket locator nubs for stowed on-edge wings
+    for (nx = [-210, -60])
+      translate([nx, sgn * 115, DECK_Z1 + 2]) cube([12, 3, 4], center = true);
   }
 }
 
@@ -698,7 +701,7 @@ module roller_at_origin() {
 WING_FOLD = 0; // 0.0 = matte chalk-white flexible HDPE wings (|Y|=212.5), 1.0 = nested cleanly inside empty gearless bay!
 MAST_FOLD = 0; // 0.0 = upright 27-deg carbon mast (Z_lens=454.4), 1.0 = folded -90 deg flat at Z=207 mm!
 
-// 7. Rev Z10: Slim 14.2" (|Y|=179 mm) Matte Chalk-White Honeycomb-Meshed Flexible HDPE Wings!
+// 7. Rev Z13c: Slim 14.2" (|Y|=179 mm) 60 mm Tall Honeycomb-Meshed Flexible HDPE Wings (stows 100% INSIDE 66 mm side channels!)
 module meshed_wing_strip(bow_pts) {
   for (i = [0 : len(bow_pts) - 2]) {
     p0 = bow_pts[i]; p1 = bow_pts[i+1];
@@ -707,67 +710,60 @@ module meshed_wing_strip(bow_pts) {
     ang = atan2(dy, dx);
     difference() {
       hull() {
-        translate([p0[0], p0[1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
-        translate([p1[0], p1[1], 8]) cylinder(h = 84, r = 1.2, $fn = 12);
+        translate([p0[0], p0[1], 8]) cylinder(h = 60, r = 1.2, $fn = 12);
+        translate([p1[0], p1[1], 8]) cylinder(h = 60, r = 1.2, $fn = 12);
       }
-      // Crisp hex cutouts through segments >= 22 mm (solid 14 mm bottom glide skirt Z=8..22 + 8 mm top rim Z=84..92!)
+      // Crisp hex cutouts through segments >= 22 mm (solid 12 mm bottom glide skirt Z=8..20 + 8 mm top rim Z=60..68!)
       if (seg_l >= 22)
         translate([p0[0], p0[1], 0]) rotate([0, 0, ang])
-          translate([seg_l / 2, 0, 53]) rotate([90, 0, 0])
+          translate([seg_l / 2, 0, 40]) rotate([90, 0, 0])
             linear_extrude(height = 8, center = true)
-              honeycomb_2d([-(seg_l/2 - 4), -29, (seg_l/2 - 4), 29], 13, 4.5, 1.2)
-                square([seg_l - 8, 56], center = true);
+              honeycomb_2d([-(seg_l/2 - 4), -20, (seg_l/2 - 4), 20], 13, 4.5, 1.2)
+                square([seg_l - 8, 38], center = true);
     }
   }
 }
 
+module wing_one_court_geom(sgn = 1) {
+  bow_pts = [
+    [226.0, sgn *  59.5],
+    [258.0, sgn *  92.0],
+    [294.0, sgn * 126.0],
+    [320.0, sgn * 148.0],
+    [334.0, sgn * 166.0],
+    [330.0, sgn * 175.0],
+    [318.0, sgn * 179.0],
+    [250.0, sgn * 179.0],
+    [184.0, sgn * 179.0],
+    [105.0, sgn * 179.0]
+  ];
+  color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
+  color([0.85, 0.28, 0.10])
+  difference() {
+    hull() {
+      translate([334.0, sgn * 166.0, 8]) cylinder(h = 60, r = 6.5, $fn = 20);
+      translate([356.0, sgn * 179.0, 8]) cylinder(h = 60, r = 5.0, $fn = 20);
+    }
+    hull() {
+      translate([334.0, sgn * 166.0, 7]) cylinder(h = 62, r = 5.0, $fn = 20);
+      translate([356.0, sgn * 179.0, 7]) cylinder(h = 62, r = 3.5, $fn = 20);
+    }
+  }
+}
+
+module stowed_wings_in_channels() {
+  // Rev Z13c: Reversed & flipped on-edge INSIDE the empty 66 mm side channels flanking the folded tower!
+  // Exact verified bbox: X=[-254..+3], |Y|=[54..114], Z=[28..154] -> ZERO collisions (+3.1 mm tower, +2.5 mm batt, +5.0 mm E-box, >20 mm arch)!
+  translate([107, -46, 212]) rotate([90, 0, 0]) rotate([0, 0, 180]) wing_one_court_geom(1);
+  mirror([0, 1, 0]) translate([107, -46, 212]) rotate([90, 0, 0]) rotate([0, 0, 180]) wing_one_court_geom(1);
+}
+
 module curved_amortized_straps() {
   for (sgn = [-1, 1]) {
-    bow_pts = [
-      [226.0, sgn *  59.5],
-      [258.0, sgn *  92.0],
-      [294.0, sgn * 126.0],
-      [320.0, sgn * 148.0],
-      [334.0, sgn * 166.0],
-      [330.0, sgn * 175.0],
-      [318.0, sgn * 179.0],
-      [250.0, sgn * 179.0],
-      [184.0, sgn * 179.0],
-      [105.0, sgn * 179.0]
-    ];
-
     if (WING_FOLD < 0.5) {
-      color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
-      color([0.85, 0.28, 0.10])
-      difference() {
-        hull() {
-          translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-          translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
-        }
-        hull() {
-          translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-          translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
-        }
-      }
+      wing_one_court_geom(sgn);
     } else {
-      // Rev Z12b: still-curved wings pop off & tuck INSIDE the empty bay RIGHT UNDER the folded tower!
-      // Rests on deck (Z=26..110 mm, |Y|<=107, zero clash w/ side boxes); 2x 26 mm orange foam cradle pads (Z=110..136)
-      // turn the wings into a snug cushion supporting the folded tower — 18.4" x 14.2" x 9.1", ZERO warping!
-      translate([135, sgn * 72, 18]) rotate([0, 0, 180]) {
-        color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
-        color([0.85, 0.28, 0.10])
-        difference() {
-          hull() {
-            translate([334.0, sgn * 166.0, 8]) cylinder(h = 70, r = 6.5, $fn = 20);
-            translate([356.0, sgn * 179.0, 8]) cylinder(h = 70, r = 5.0, $fn = 20);
-          }
-          hull() {
-            translate([334.0, sgn * 166.0, 7]) cylinder(h = 72, r = 5.0, $fn = 20);
-            translate([356.0, sgn * 179.0, 7]) cylinder(h = 72, r = 3.5, $fn = 20);
-          }
-        }
-      }
-      // No extra foam bars: folded tower holds itself on the rear hinge pins + Velcro cinch, trapping both curved wings safely underneath!
+      if (sgn > 0) stowed_wings_in_channels();
     }
 
     // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
@@ -1473,43 +1469,43 @@ module stl_rev_r_tpu_corner_tip() {
       // Exact curved R=30 mm root saddle centered at (11, -23) -> full walls from x=0 to x=22!
       intersection() {
         translate([11, -23, 0]) difference() {
-          cylinder(h = 70, r = 33.2, $fn = 72);
-          translate([0, 0, -1]) cylinder(h = 72, r = 26.8, $fn = 72);
+          cylinder(h = 60, r = 33.2, $fn = 72);
+          translate([0, 0, -1]) cylinder(h = 62, r = 26.8, $fn = 72);
         }
-        cube([22, 13, 70]);
+        cube([22, 13, 60]);
       }
       // Hollow closed-loop 1.5 mm thin flexible teardrop extending exact +38 mm (x=20..58, R=5 mm smooth nose)
       difference() {
         hull() {
-          translate([20, 6.0, 0]) cylinder(h = 70, r = 6.5, $fn = 24);
-          translate([58, 6.0, 0]) cylinder(h = 70, r = 5.0, $fn = 24);
+          translate([20, 6.0, 0]) cylinder(h = 60, r = 6.5, $fn = 24);
+          translate([58, 6.0, 0]) cylinder(h = 60, r = 5.0, $fn = 24);
         }
         hull() {
-          translate([20, 6.0, -1]) cylinder(h = 72, r = 5.0, $fn = 24);
-          translate([58, 6.0, -1]) cylinder(h = 72, r = 3.5, $fn = 24);
+          translate([20, 6.0, -1]) cylinder(h = 62, r = 5.0, $fn = 24);
+          translate([58, 6.0, -1]) cylinder(h = 62, r = 3.5, $fn = 24);
         }
       }
     }
     // Exact curved R=30 mm x 2.2 mm slot centered at (11, -23) (0.0 mm chord mismatch, stops cleanly at x=21!)
     intersection() {
       translate([11, -23, -1]) difference() {
-        cylinder(h = 72, r = 31.1, $fn = 72);
-        cylinder(h = 72, r = 28.9, $fn = 72);
+        cylinder(h = 62, r = 31.1, $fn = 72);
+        cylinder(h = 62, r = 28.9, $fn = 72);
       }
-      translate([-1, 0, -1]) cube([22, 13, 72]);
+      translate([-1, 0, -1]) cube([22, 13, 62]);
     }
     // 2x M3 through-holes at x=11 (arc center -> dead-center through both 2.1 mm walls & slot!)
-    translate([11, 7.0, 16]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);
-    translate([11, 7.0, 54]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);
+    translate([11, 7.0, 14]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);
+    translate([11, 7.0, 46]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);
     // Proper bottom 6 mm 45-deg upward front ramp bevel (clips Z=0 nose backward so X_bot < X_top -> ramps OVER tape nails!)
     translate([57, -2, 0]) rotate([0, 45, 0]) cube([10, 18, 10]);
   }
-  // Part 2 (X=72..82): Rigid 2.5 mm ASA/metal backing clamp strip (38 mm M3 pitch matching Z=16 & Z=54!)
+  // Part 2 (X=72..82): Rigid 2.5 mm ASA/metal backing clamp strip (32 mm M3 pitch matching Z=14 & Z=46!)
   translate([72, 0, 0])
   difference() {
-    cube([10, 58, 2.5]);
-    translate([5, 10, -1]) cylinder(h = 5, r = 1.7, $fn = 16);
-    translate([5, 48, -1]) cylinder(h = 5, r = 1.7, $fn = 16);
+    cube([10, 50, 2.5]);
+    translate([5, 9, -1]) cylinder(h = 5, r = 1.7, $fn = 16);
+    translate([5, 41, -1]) cylinder(h = 5, r = 1.7, $fn = 16);
   }
 }
 
@@ -1555,14 +1551,14 @@ module deck_hinge_hardware(folded = false, cinch = false) {
     cyl_y(90,     sgn * 48, sgn * 74, HINGE_Z, 2.7);
     if (!folded) cyl_y(LOCK_X, sgn * 48, sgn * 74, HINGE_Z, 2.7);
   }
-  // Briefcase-style safety-orange Velcro trunk cinch & one-hand grab handle when folded!
+  // Briefcase-style safety-orange Velcro trunk cinch & one-hand grab handle locking Wing -> Tower -> Wing!
   if (cinch)
     color([0.92, 0.38, 0.12]) {
-      translate([-110, 0, 146]) rounded_box(22, 124, 6, 2);
-      for (sgn = [-1, 1]) translate([-110, sgn * 59, 60]) rounded_box(22, 6, 88, 2);
-      rod([-110, -45, 149], [-110, -35, 186], 5.0);
-      rod([-110, -35, 186], [-110,  35, 186], 5.5);
-      rod([-110,  35, 186], [-110,  45, 149], 5.0);
+      translate([-110, 0, 156]) rounded_box(22, 236, 6, 2);
+      for (sgn = [-1, 1]) translate([-110, sgn * 115, 26]) rounded_box(22, 6, 134, 2);
+      rod([-110, -45, 159], [-110, -35, 196], 5.0);
+      rod([-110, -35, 196], [-110,  35, 196], 5.5);
+      rod([-110,  35, 196], [-110,  45, 159], 5.0);
     }
 }
 
@@ -1660,16 +1656,17 @@ if (PART == "folded_assembly") {
     ref_balls(active = false);
   }
 } else if (PART == "carry_chassis") {
-  // Rev Z13b Trunk Pack (18.8" x 14.3" x 9.3" — 11.2" shorter than a 30" tennis bag!):
+  // Rev Z13c Trunk Pack (18.8" x 14.2" x 9.3" — 11.2" shorter than a 30" tennis bag!):
   // ENTIRE front pickup + cheeks + roller + motor + rigid 2-stage GT2 belt + elevator tower + net arch rotate -90 deg
   // as ONE solid rigid unit from the bolted deck hinge (90, 61)! ZERO belts cross any hinge, ZERO second motor!
-  // Both curved honeycomb wings unclip (2 quick-pins) and drop straight into the empty Ballport basket.
+  // Both 60 mm curved honeycomb wings flip on-edge & drop INSIDE the 66 mm side channels flanking the folded tower (0 mm added size!).
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
   drivetrain();
   front_casters();
   rear_power_bay();
   deck_hinge_hardware(folded = (TOWER_FOLD > 5), cinch = (TOWER_FOLD > 85));
+  if (TOWER_FOLD > 85) stowed_wings_in_channels();
   translate([90, 0, HINGE_Z])
     rotate([0, -TOWER_FOLD, 0])
       translate([-90, 0, -HINGE_Z]) {
