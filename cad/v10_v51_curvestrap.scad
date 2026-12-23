@@ -825,20 +825,20 @@ module arch_mast_and_phone(fold_angle = 0) {
                     translate([-8, 0, 4]) cube([10, 142, 64], center = true); // Wide-open 142x64 mm touchscreen viewport!
                   }
                   translate([2, 0, -41])    cube([18, 164, 4], center = true);
+                  // Rev Z13g: Full front (+X) AND rear (-X) 3-sided sun-hood cheeks (blocks overhead & side sun off BOTH cameras AND black OLED touchscreen!)
                   difference() {
-                    translate([5.5, -80, 2]) cube([25, 4, 86], center = true); // -Y sun-hood side cheek (X=-7..+18)
-                    translate([2, -80, 0])   cube([12, 8, 18], center = true); // Right-angle USB-C charger pass-through!
+                    translate([-7.5, -80, 2]) cube([51, 4, 86], center = true); // -Y full sun cheek (X=-33..+18)
+                    translate([2, -80, 0])    cube([12, 8, 18], center = true); // Right-angle USB-C pass-through
                   }
-                  // Rev Z13f: +Y beveled anti-glare sun-hood cheek (clears 106° 0.5x FOV by >5° while shading camera island!)
-                  translate([4.5, 80, 2]) cube([23, 4, 86], center = true);
-                  translate([3, 0, 43])     cube([18, 36, 5], center = true);
+                  translate([-8.0, 80, 2])    cube([50, 4, 86], center = true); // +Y full sun cheek (X=-33..+17, >5° clear of 0.5x FOV!)
+                  translate([3, 0, 43])       cube([18, 36, 5], center = true);
                   hull() {
                     translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
                     translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
                     translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
                   }
-                  translate([9.0, 0, 45.5]) cube([40, 164, 3], center = true); // Rev Z13f: 40 mm deep sun visor (+7.8 mm clear of 0.5x VFOV!)
-                  translate([10, 0, -38])   cube([3, 164, 6], center = true);
+                  translate([-7.0, 0, 45.5])  cube([72, 164, 3], center = true); // Rev Z13g: 72 mm dual-sided sun visor (40 mm front + 32 mm rear screen hood!)
+                  translate([10, 0, -38])     cube([3, 164, 6], center = true);
                 }
                 for (sgn = [-1, 1]) {
                   translate([-8, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
@@ -1269,10 +1269,10 @@ module stl_rev_z_mast_top_bridge() {
 }
 
 module stl_phone_cradle_canopy_white_asa() {
-  // Rev Z13e: 2-PIECE 100% SUPPORT-FREE WHITE ASA CROSS-FLOW SoC COOLING CRADLE (both flat on Z_stl=0.00!)
-  // Part 1 (left): Open-Viewport Visor Frame (142x64 mm open -X screen window, 35 mm visor, -Y USB-C notch, 2x M3 mount spine)
-  translate([0, 0, 11])
-    rotate([0, -90, 0]) {
+  // Rev Z13g: 2-PIECE 100% SUPPORT-FREE WHITE ASA DUAL-SHADE SoC COOLING CRADLE (both flat on Z_stl=0.00!)
+  // Part 1 (left): Dual-sided 72 mm Sun Hood + Open-Viewport Frame (printed TOP-VISOR-DOWN at Z_stl=0.00!)
+  translate([0, 0, 47])
+    rotate([180, 0, 0]) {
       difference() {
         union() {
           difference() {
@@ -1281,18 +1281,18 @@ module stl_phone_cradle_canopy_white_asa() {
           }
           translate([2, 0, -41])    cube([18, 164, 4], center = true);
           difference() {
-            translate([5.5, -80, 2]) cube([25, 4, 86], center = true);
-            translate([2, -80, 0])   cube([12, 8, 18], center = true);
+            translate([-7.5, -80, 2]) cube([51, 4, 86], center = true);
+            translate([2, -80, 0])    cube([12, 8, 18], center = true);
           }
-          translate([4.5, 80, 2])   cube([23, 4, 86], center = true);
-          translate([3, 0, 43])     cube([18, 36, 5], center = true);
+          translate([-8.0, 80, 2])    cube([50, 4, 86], center = true);
+          translate([3, 0, 43])       cube([18, 36, 5], center = true);
           hull() {
             translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
             translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
             translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
           }
-          translate([9.0, 0, 45.5]) cube([40, 164, 3], center = true);
-          translate([10, 0, -38])   cube([3, 164, 6], center = true);
+          translate([-7.0, 0, 45.5])  cube([72, 164, 3], center = true);
+          translate([10, 0, -38])     cube([3, 164, 6], center = true);
         }
         for (sgn = [-1, 1]) {
           translate([-8, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
