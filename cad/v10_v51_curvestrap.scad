@@ -860,9 +860,9 @@ module arch_mast_and_phone(fold_angle = 0) {
                 translate([17.5, -26, 0]) cube([10.5, 41, 41], center = true);
                 // Open plenum face toward phone back glass (X=+12..+15, Y=-64..+18 -> open +Y cross-flow exit!)
                 translate([13.5, -23, 3]) cube([4, 82, 72], center = true);
-                // Braun-style 7-slot horizontal intake grille on front +X face (X=+22..+26)
+                // Braun-style 7-slot horizontal intake grille on front +X face (cuts cleanly into fan bay!)
                 for (sz = [-15, -10, -5, 0, 5, 10, 15])
-                  translate([24.0, -26, sz]) cube([5, 36, 2.5], center = true);
+                  translate([23.5, -26, sz]) cube([8, 36, 2.8], center = true);
                 // Top chimney vents (3x 18x4 mm) & bottom convection/drain vents (3x 16x3.5 mm)
                 for (vy = [-48, -26, -4]) {
                   translate([18, vy,  41]) cube([8, 16, 6], center = true);
@@ -1306,7 +1306,7 @@ module stl_phone_cradle_canopy_white_asa() {
         translate([17.5, -26, 0]) cube([10.5, 41, 41], center = true);
         translate([13.5, -23, 3]) cube([4, 82, 72], center = true);
         for (sz = [-15, -10, -5, 0, 5, 10, 15])
-          translate([24.0, -26, sz]) cube([5, 36, 2.5], center = true);
+          translate([23.5, -26, sz]) cube([8, 36, 2.8], center = true);
         for (vy = [-48, -26, -4]) {
           translate([18, vy,  41]) cube([8, 16, 6], center = true);
           translate([18, vy, -35]) cube([8, 16, 6], center = true);
