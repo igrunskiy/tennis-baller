@@ -530,6 +530,8 @@ class SafetyController {
   }
 
   bool has_urgent_telem() const { return urgent_telem_pending_; }
+  uint8_t ball_count() const { return ball_count_; }
+  uint8_t status_flags() const { return compute_status_flags(); }
 
   TelemState build_telemetry() {
     const uint8_t sf = compute_status_flags();

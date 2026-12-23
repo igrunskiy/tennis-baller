@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for OP-COURT POCKET Rev 4 visual-servoing & camera simulator."""
+"""Unit tests for OP-COURT POCKET Rev 5 visual-servoing & camera simulator."""
 
 import json
 import pathlib
@@ -17,7 +17,7 @@ class TestVisualServoing(unittest.TestCase):
         cam = sim.Rev4CameraModel()
         self.assertAlmostEqual(cam.x_m, 0.068, places=4)
         self.assertAlmostEqual(cam.y_m, 0.0, places=4)
-        self.assertAlmostEqual(cam.z_m, 0.260, places=4)
+        self.assertAlmostEqual(cam.z_m, 0.269, places=4)
         self.assertLess(cam.optical_near_ground_m, 0.15)
 
         h_res = sim.evaluate_homography_accuracy(cam)

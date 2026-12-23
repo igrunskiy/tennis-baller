@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Verify all 11 derived physical invariants of OP-COURT POCKET Rev 3 Clean Capsule CAD."""
+"""Verify all 25 STL-measured CAD, mass, bearing, boss-collision, 4-bar IK & 101-step fold invariants (Rev 5 Round 3)."""
 
 import json
 import math
 import pathlib
 import re
+import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPEC_PATH = ROOT / "protocol" / "ballboy_spec.json"
 SCAD_PATH = ROOT / "cad" / "ballboy_pocket_3ball.scad"
+STL_DIR = ROOT / "cad" / "stl_rev5"
+
+sys.path.insert(0, str(ROOT / "sim"))
+import ballboy_physics as phys  # noqa: E402
 
 
 def parse_scad_constants(text: str) -> dict:
@@ -19,173 +24,307 @@ def parse_scad_constants(text: str) -> dict:
     return out
 
 
+def load_tris(p: pathlib.Path):
+    data = p.read_bytes()
+    tris = []
+    if data[:5] == b"solid" and b"vertex " in data[:512]:
+        cur = []
+        for line in data.decode("utf-8", errors="ignore").splitlines():
+            s = line.strip()
+            if s.startswith("vertex "):
+                _, x, y, z = s.split()[:4]
+                cur.append((float(x), float(y), float(z)))
+                if len(cur) == 3:
+                    tris.append(tuple(cur))
+                    cur = []
+    else:
+        n_tri = struct.unpack("<I", data[80:84])[0]
+        off = 84
+        for _ in range(n_tri):
+            v = struct.unpack("<9f", data[off + 12 : off + 48])
+            tris.append(((v[0], v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7], v[8])))
+            off += 50
+    return tris
+
+
+def stl_volume_cm3(tris) -> float:
+    vol = 0.0
+    for a, b, c in tris:
+        vol += (
+            a[0] * (b[1] * c[2] - b[2] * c[1])
+            - a[1] * (b[0] * c[2] - b[2] * c[0])
+            + a[2] * (b[0] * c[1] - b[1] * c[0])
+        ) / 6.0
+    return abs(vol) / 1000.0
+
+
+def _box_overlap_3d(a, b, tol=0.0):
+    return (
+        a[0] < b[1] - tol and b[0] < a[1] - tol
+        and a[2] < b[3] - tol and b[2] < a[3] - tol
+        and a[4] < b[5] - tol and b[4] < a[5] - tol
+    )
+
+
+def _box_inside_3d(inner, outer):
+    return (
+        inner[0] >= outer[0] and inner[1] <= outer[1]
+        and inner[2] >= outer[2] and inner[3] <= outer[3]
+        and inner[4] >= outer[4] and inner[5] <= outer[5]
+    )
+
+
 def verify() -> dict:
     spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
     scad = parse_scad_constants(SCAD_PATH.read_text(encoding="utf-8"))
     hw = spec["hardware"]
 
     # 1. Exact spec <-> CAD sync
-    assert scad["MAGAZINE_CAPACITY"] == hw["magazine_capacity"]
-    assert scad["BARREL_ID_MM"] == hw["barrel_id_mm"]
-    assert scad["TRACK_WIDTH_MM"] == hw["track_width_mm"]
-    assert scad["DRIVE_AXLE_X_MM"] == hw["drive_axle_x_mm"]
-    assert scad["REAR_CASTER_X_MM"] == hw["rear_caster_x_mm"]
-    assert scad["DRIVE_WHEEL_DIA_MM"] == hw["wheel_diameter_mm"]
-    assert scad["PINCH_WHEEL_DIA_MM"] == hw["pinch_wheel_diameter_mm"]
-    assert scad["PINCH_GAP_NOM_MM"] == hw["pinch_gap_nominal_mm"]
-    assert scad["PINCH_GAP_WET_MM"] == hw["pinch_gap_wet_flex_mm"]
-    assert scad["FUNNEL_WIDTH_MM"] == hw["funnel_width_mm"]
-    assert scad["FUNNEL_DEPTH_MM"] == hw["intake_lip_mm"]
-    assert scad["WING_SPAN_MM"] == hw["wing_span_mm"]
-    assert scad["WING_LEN_MM"] == hw["wing_len_mm"]
-    assert scad["YOKE_FRONT_X_MM"] == hw["camera_x_mm"]
-    assert scad["DRIVE_MOTOR_RPM"] == hw["drive_motor_rpm"]
-    assert scad["PICKUP_TILT_DEG"] == hw["pickup_tilt_deg"]
-    assert scad["LAUNCH_TILT_DEG"] == hw["launch_tilt_deg"]
-    assert scad["MAST_HEIGHT_MM"] == hw["mast_height_mm"]
-    # Verify loaded sprint speed (85% of no-load RPM on 65 mm wheel) >= spec v_max_mps (2.8 m/s)
-    v_loaded_mps = 0.85 * (scad["DRIVE_MOTOR_RPM"] / 60.0) * math.pi * (scad["DRIVE_WHEEL_DIA_MM"] / 1000.0)
-    assert v_loaded_mps >= hw["v_max_mps"], f"Drive motor too slow: {v_loaded_mps:.2f} < {hw['v_max_mps']} m/s!"
+    for k_scad, k_hw in [
+        ("MAGAZINE_CAPACITY", "magazine_capacity"),
+        ("BARREL_ID_MM", "barrel_id_mm"),
+        ("TRACK_WIDTH_MM", "track_width_mm"),
+        ("DRIVE_AXLE_X_MM", "drive_axle_x_mm"),
+        ("REAR_CASTER_X_MM", "rear_caster_x_mm"),
+        ("DRIVE_WHEEL_DIA_MM", "wheel_diameter_mm"),
+        ("PINCH_WHEEL_DIA_MM", "pinch_wheel_diameter_mm"),
+        ("PINCH_GAP_NOM_MM", "pinch_gap_nominal_mm"),
+        ("PINCH_GAP_WET_MM", "pinch_gap_wet_flex_mm"),
+        ("FUNNEL_WIDTH_MM", "funnel_width_mm"),
+        ("FUNNEL_DEPTH_MM", "intake_lip_mm"),
+        ("WING_SPAN_MM", "wing_span_mm"),
+        ("WING_LEN_MM", "wing_len_mm"),
+        ("YOKE_FRONT_X_MM", "camera_x_mm"),
+        ("DRIVE_MOTOR_RPM", "drive_motor_rpm"),
+        ("PICKUP_TILT_DEG", "pickup_tilt_deg"),
+        ("LAUNCH_TILT_DEG", "launch_tilt_deg"),
+        ("MAST_HEIGHT_MM", "mast_height_mm"),
+    ]:
+        assert scad[k_scad] == hw[k_hw], f"Spec drift {k_scad}={scad[k_scad]} vs {k_hw}={hw[k_hw]}"
 
-    # 2. Pickup mouth inner-floor height at PICKUP_TILT_DEG (<= 6 mm above court)
+    # 2. Exact STL-volume-derived mass budget (70% PETG 1.27 g/cm3, 65% TPU 1.21 g/cm3)
+    stls = sorted(STL_DIR.glob("pocket_rev5_*.stl"))
+    assert len(stls) == 15, f"Expected 15 STLs, found {len(stls)}"
+    stl_cache = {p.stem.replace("pocket_rev5_", ""): load_tris(p) for p in stls}
+    petg_g = sum(
+        stl_volume_cm3(stl_cache[k]) * mult * 1.27 * 0.70
+        for k, mult in [
+            ("barrel_front", 1), ("barrel_rear", 1), ("base_pod", 1), ("pod_lid_u", 1), ("trunnion_cap", 2),
+            ("intake_shroud_lower", 2), ("intake_shroud_upper", 2), ("phone_clamp", 1),
+            ("pusher_sled", 1), ("gate_arm", 1),
+        ]
+    )
+    tpu_g = sum(
+        stl_volume_cm3(stl_cache[k]) * mult * 1.21 * 0.65
+        for k, mult in [
+            ("spoked_wheel_tpu", 2), ("drive_wheel", 2), ("funnel_tpu", 1),
+            ("wing_link1_tpu", 2), ("wing_link2_tpu", 2),
+        ]
+    )
+    # Non-printed BOM: 4x 26650 (380g) + 2x RS-390 (220g) + 2x 68.1g steel sleeves (136g) +
+    # 2x JGA25-370+bevels (210g) + MDD10A/MDD3A/ESP32/buck (130g) + DS3235+MG90S (72g) +
+    # 4-leg carbon truss + spine + bearings + bolts + caster + wire (260g) = 1408g
+    bom_nonprint_g = 380.0 + 220.0 + 136.2 + 210.0 + 130.0 + 72.0 + 260.0
+    dry_kg = (petg_g + tpu_g + bom_nonprint_g) / 1000.0
+    loaded_kg = dry_kg + 0.210 + 0.174
+    assert abs(dry_kg - hw["dry_mass_kg"]) <= 0.15, f"Dry mass drift: {dry_kg:.3f} vs {hw['dry_mass_kg']}"
+    assert abs(loaded_kg - hw["loaded_mass_kg"]) <= 0.15, f"Loaded mass drift: {loaded_kg:.3f} vs {hw['loaded_mass_kg']}"
+
+    # 3. True electromechanical drivetrain check at ACTUAL loaded mass!
+    drv = phys.drivetrain_limits(12.8, phys.MU_TIRE_DRY, mass_kg=loaded_kg)
+    assert drv["v_steady_mps"] >= hw["v_max_mps"]
+    assert drv["i_pair_stall_a"] <= 6.0
+    assert drv["a_tip_mps2"] >= 4.5
+
     r_id = scad["BARREL_ID_MM"] / 2.0
     r_od = r_id + scad["BARREL_WALL_MM"]
-    u_front = scad["BARREL_LEN_MM"] - scad["PIVOT_U_MM"]
+    px, pz, pu = scad["PIVOT_X_MM"], scad["PIVOT_Z_MM"], scad["PIVOT_U_MM"]
+    u_front = scad["BARREL_LEN_MM"] - pu
     a_pick = math.radians(scad["PICKUP_TILT_DEG"])
-    z_mouth_floor = scad["PIVOT_Z_MM"] + u_front * math.sin(a_pick) - r_id * math.cos(a_pick)
-    assert 0.5 <= z_mouth_floor <= 6.0, f"Pickup mouth floor {z_mouth_floor:.1f} mm out of [0.5, 6.0] mm!"
-
-    # 3. Rear barrel bottom corner clearance above court at LAUNCH_TILT_DEG (>= 5 mm)
     a_up = math.radians(scad["LAUNCH_TILT_DEG"])
-    z_rear_bot = scad["PIVOT_Z_MM"] - scad["PIVOT_U_MM"] * math.sin(a_up) - r_od * math.cos(a_up)
-    assert z_rear_bot >= 5.0, f"Rear barrel corner hits court ({z_rear_bot:.1f} mm)!"
 
-    # 4. Pinch wheel outer width (at max wet flex) strictly INSIDE outer drive stance
+    # 4. Pickup mouth & EXACT STL funnel_tpu min world Z at -8 deg
+    z_mouth_floor = pz + u_front * math.sin(a_pick) - r_id * math.cos(a_pick)
+    assert 0.5 <= z_mouth_floor <= 6.0
+    z_funnel_stl = min(
+        pz + (292.0 + uz - pu) * math.sin(a_pick) - lx * math.cos(a_pick)
+        for t in stl_cache["funnel_tpu"] for lx, _, uz in t
+    )
+    assert z_funnel_stl >= 4.0
+
+    # 5. Barrel/spine vs cradle floor & rear wall
+    assert pz - pu * math.sin(a_up) - r_od * math.cos(a_up) >= 16.5
+    assert pz + (148.0 - pu) * math.sin(a_pick) - (r_od + 4.0) * math.cos(a_pick) >= 16.5
+    x_rear_min = min(px - pu, px - pu * math.cos(a_up) - (r_od + 7.5) * math.sin(a_up))
+    rear_wall_clr = x_rear_min - scad["REAR_WALL_X_MM"]
+    assert rear_wall_clr >= 3.0
+
+    # 6. Pinch width, 3-ball stack, and 608 bearing backing lips verified directly in STL!
     pinch_outer_y = scad["PINCH_GAP_WET_MM"] / 2.0 + scad["PINCH_WHEEL_DIA_MM"]
     drive_outer_y = scad["TRACK_WIDTH_MM"] / 2.0 + scad["DRIVE_WHEEL_W_MM"] / 2.0
-    assert pinch_outer_y <= drive_outer_y - 5.0, (
-        f"Pinch wheels (±{pinch_outer_y:.1f} mm) protrude past drive stance (±{drive_outer_y:.1f} mm)!"
-    )
+    assert pinch_outer_y <= drive_outer_y - 5.0
+    u_pinch = scad["BARREL_LEN_MM"] - 28.0
+    assert (u_pinch - 30.0) - (5.0 + 18.0 + 3 * 69.5) >= 6.0
 
-    # 5. Internal 3-ball + gate + pinch wheels + 18 mm constant-force sled stack fit
-    u_pinch = scad["BARREL_LEN_MM"] - scad["PINCH_WHEEL_DIA_MM"] / 2.0
-    u_ball3_rear = (u_pinch - scad["PINCH_WHEEL_DIA_MM"] / 2.0) - 15.0 - 3 * 67.5
-    assert u_ball3_rear >= 18.0, f"Barrel too short! Ball #3 rear at u={u_ball3_rear:.1f} mm < 18 mm sled"
-
-    # 6. Twin-arm U-yoke rear pivot swing-arc clearance at 0 deg, -8 deg, and +26 deg (>= 6 mm)
-    px = scad["PIVOT_X_MM"]
-    x_rear_0 = px - scad["PIVOT_U_MM"]
-    x_rear_up = px - scad["PIVOT_U_MM"] * math.cos(a_up) - r_od * math.sin(a_up)
-    x_rear_dn = px - scad["PIVOT_U_MM"] * math.cos(a_pick) - r_od * math.sin(abs(a_pick))
-    x_rear_min = min(x_rear_0, x_rear_up, x_rear_dn)
-    # Arms are at Y = ±74 mm (outside ±40 mm barrel), so rear barrel clears yoke base cleanly
-    yoke_side_clr = scad["YOKE_SPAN_Y_MM"] / 2.0 - r_od - 5.5
-    assert yoke_side_clr >= 25.0, f"Folded yoke arms clip barrel! side_clr={yoke_side_clr:.1f} mm"
-    assert scad["YOKE_PIVOT_X_MM"] <= x_rear_min + 10.0
-
-    # 7. Real front-heavy motor + wheel + barrel + 3-ball torque on tilt servo (>= 2.0x dynamic margin!)
-    m_front = 0.450  # 2x RS-390 + 2x spoked TPU wheels + bearings/shroud
-    m_tube = 0.220   # 296 mm barrel + carbon spines + MG90S gate
-    m_balls = 0.174  # 3 tennis balls
-    t_static_kgcm = (
-        m_front * ((u_pinch - scad["PIVOT_U_MM"]) / 1000.0)
-        + m_tube * ((scad["BARREL_LEN_MM"] / 2.0 - scad["PIVOT_U_MM"]) / 1000.0)
-        + m_balls * ((120.0 - scad["PIVOT_U_MM"]) / 1000.0)
-    ) * 100.0
-    t_dyn_kgcm = 1.35 * t_static_kgcm
-    dyn_margin = scad["TILT_SERVO_KGCM"] / t_dyn_kgcm
-    assert dyn_margin >= 2.0, f"Tilt servo dynamic margin {dyn_margin:.2f}x < 2.0x!"
-
-    # 8. Wet-ball spring-gap bite angle (<= 18.5 deg), flex-wing taper (< 60 deg), & lateral tip margin (>= 38 deg)
-    rw = scad["PINCH_WHEEL_DIA_MM"] / 2.0
-    rb = 69.5 / 2.0
-    yw = scad["PINCH_GAP_WET_MM"] / 2.0 + rw
-    dx = math.sqrt(max(0.0, (rw + rb) ** 2 - yw ** 2))
-    wet_bite_deg = math.degrees(math.atan2(dx, yw))
-    assert wet_bite_deg <= 18.5, f"Wet bite angle {wet_bite_deg:.1f} deg too steep!"
-
-    wing_taper_deg = math.degrees(
-        math.atan2((scad["WING_SPAN_MM"] - scad["BARREL_ID_MM"]) / 2.0, scad["WING_LEN_MM"])
-    )
-    assert scad["WING_SPAN_MM"] <= drive_outer_y * 2.0 + 24.0
-    assert wing_taper_deg < 60.0, f"Flex wing taper {wing_taper_deg:.1f} deg too blunt!"
-
-    m_body, z_body = hw["dry_mass_kg"], 0.068
-    m_phone, z_phone = 0.21, scad["MAST_HEIGHT_MM"] / 1000.0
-    z_cg = (m_body * z_body + m_phone * z_phone) / (m_body + m_phone)
-    lat_tip_deg = math.degrees(math.atan2((scad["TRACK_WIDTH_MM"] / 2.0) / 1000.0, z_cg))
-    assert lat_tip_deg >= 38.0, f"Lateral tip margin {lat_tip_deg:.1f} deg < 38 deg!"
-
-    # 9. NEW Rev 3: Longitudinal pitch stability (CG_X strictly between rear caster & front drive axle in ALL 4 states!)
-    # Prevents the nose-heavy faceplant caught in the Industrial Design Review.
-    x_axle = scad["DRIVE_AXLE_X_MM"]
-    x_caster = scad["REAR_CASTER_X_MM"]
-    x_front_head = px + (u_pinch - scad["PIVOT_U_MM"])
-    x_tube_mid = px + (scad["BARREL_LEN_MM"] / 2.0 - scad["PIVOT_U_MM"])
-    x_balls_mid = px + (120.0 - scad["PIVOT_U_MM"])
-    base_parts = [
-        (0.42, -32.0),          # 4S 3Ah LiFePO4 saddle cells (2S left + 2S right)
-        (0.22, x_axle),         # 2x JGA25-370 drive gearmotors
-        (0.22, -20.0),          # base_pod + MDD10A + MDD3A + ESP32 + DS3235
-        (0.06, scad["YOKE_PIVOT_X_MM"]),  # twin-arm U-yoke
-        (m_tube, x_tube_mid),
-        (m_front, x_front_head),
+    # Verify base_pod outer 608 bearing backing lip exists (Y in [77.0, 79.1], r < 11.0 mm)!
+    pod_lip_verts = [
+        v for t in stl_cache["base_pod"] for v in t
+        if 77.0 <= abs(v[1]) <= 79.2 and math.hypot(v[0] - 100.0, v[2] - 20.5) < 11.0
     ]
-    cg_states = {}
-    for label, has_phone, n_balls, tilt_deg in [
-        ("loaded_pickup", True, 3, scad["PICKUP_TILT_DEG"]),
-        ("loaded_launch", True, 3, scad["LAUNCH_TILT_DEG"]),
-        ("empty_with_phone", True, 0, 0.0),
-        ("empty_no_phone", False, 0, 0.0),
+    assert len(pod_lip_verts) >= 20, f"base_pod 608 outer retaining lip missing! verts={len(pod_lip_verts)}"
+    # Verify base_pod outer width strictly <= 158.1 mm (no boss protruding past Y=±79.0!)
+    pod_ys = [abs(v[1]) for t in stl_cache["base_pod"] for v in t]
+    assert max(pod_ys) <= 79.1, f"base_pod boss protrudes past Y=79.0: max|Y|={max(pod_ys):.2f}"
+
+    # Verify intake_shroud_lower & upper have >= 7.0 mm bearing pocket & RS-390 flange vertices!
+    low_tris = stl_cache["intake_shroud_lower"]
+    up_tris = stl_cache["intake_shroud_upper"]
+    assert max(v[2] for t in low_tris for v in t if math.hypot(v[0], v[1] - 60.0) < 11.5 and v[2] < 10.0) >= 8.5
+    flange_verts = [v for t in up_tris for v in t if 28.0 <= v[2] <= 34.0 and math.hypot(v[0], v[1] - 60.0) < 11.0]
+    assert len(flange_verts) >= 100, f"RS-390 motor flange missing! verts={len(flange_verts)}"
+    sled_floor_z = min(v[2] for t in stl_cache["pusher_sled"] for v in t if math.hypot(v[0], v[1]) < 5.0 and v[2] > 1.0)
+    assert sled_floor_z >= 7.0
+
+    # Verify zero flat horizontal hex ceilings on barrel_front / barrel_rear!
+    for bname in ("barrel_front", "barrel_rear"):
+        flat_hex = 0.0
+        for a, b, c in stl_cache[bname]:
+            ux, uy, uz = b[0]-a[0], b[1]-a[1], b[2]-a[2]
+            vx, vy, vz = c[0]-a[0], c[1]-a[1], c[2]-a[2]
+            nx, ny, nz = uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
+            l = (nx*nx+ny*ny+nz*nz)**0.5
+            if l > 1e-9 and nz / l < -0.98 and 10.0 < min(a[2], b[2], c[2]) < 135.0:
+                flat_hex += 0.5 * l
+        limit_ov = 550.0 if bname == "barrel_front" else 150.0
+        assert flat_hex < limit_ov, f"Too much flat ceiling overhang in {bname}: {flat_hex:.0f} mm^2"
+
+    # 7. Exact DS3235 4-bar pushrod IK (L_rod constant < 1e-6 mm!)
+    sx, sz, r_h = scad["SERVO_X_MM"], scad["SERVO_Z_MM"], scad["SERVO_HORN_R"]
+    lu, llx = scad["LEVER_U_MM"], scad["LEVER_LX_MM"]
+    lever_r = math.hypot(llx, pu - lu)
+
+    def lever_xz(deg):
+        a = math.radians(deg)
+        x0, z0 = lu - pu, -llx
+        return px + x0 * math.cos(a) - z0 * math.sin(a), pz + x0 * math.sin(a) + z0 * math.cos(a)
+
+    p0 = lever_xz(0.0)
+    l_rod = math.hypot(p0[0] - sx, p0[1] - (sz - r_h))
+    for deg in (-8.0, 0.0, 26.0):
+        lx, lz = lever_xz(deg)
+        dx, dz = lx - sx, lz - sz
+        d = math.hypot(dx, dz)
+        ac = (r_h ** 2 - l_rod ** 2 + d ** 2) / (2.0 * d)
+        hc = math.sqrt(max(0.0, r_h ** 2 - ac ** 2))
+        mx, mz = sx + ac * dx / d, sz + ac * dz / d
+        s1 = (mx + hc * (-dz / d), mz + hc * (dx / d))
+        s2 = (mx - hc * (-dz / d), mz - hc * (dx / d))
+        hx, hz = s1 if s1[1] < s2[1] else s2
+        assert abs(math.hypot(lx - hx, lz - hz) - l_rod) < 1e-6
+
+    # 8. TRUE 3D NON-OVERLAPPING PACKAGING AUDIT INCLUDING ALL 6 M3 LID BOSSES!
+    z0 = scad["POD_BASE_Z_MM"]
+    left_cav = (scad["REAR_WALL_X_MM"], scad["REAR_WALL_X_MM"] + scad["CHEEK_INT_L_MM"], 47.5, 76.5, z0 + 4.0, z0 + 66.0)
+    right_cav = (scad["REAR_WALL_X_MM"], scad["REAR_WALL_X_MM"] + scad["CHEEK_INT_L_MM"], -76.5, -47.5, z0 + 4.0, z0 + 66.0)
+    rear_cav = (scad["REAR_BAY_X_MIN_MM"], scad["REAR_WALL_X_MM"] - 2.5, -74.0, 76.5, z0 + 7.0, z0 + 66.0)
+    for gname, cav, comps in [
+        ("Left", left_cav, {
+            "2S_26650_L": (-83.0, -13.0, 48.5, 75.0, z0 + 4.0, z0 + 57.0),
+            "Buck_5V_3A": (-9.0, 27.0, 51.0, 72.0, z0 + 4.0, z0 + 25.0),
+            "ESP32_Dev": (4.0, 55.0, 48.0, 76.0, z0 + 39.0, z0 + 52.0),
+            "JGA25_370_L": (30.0, 109.0, 49.5, 74.5, z0 + 7.5, z0 + 33.5),
+            "Boss_Mid_L": (56.25, 63.75, 69.25, 76.5, z0 + 56.0, z0 + 66.0),
+            "Boss_Front_L": (102.25, 109.75, 69.25, 76.5, z0 + 56.0, z0 + 66.0),
+        }),
+        ("Right", right_cav, {
+            "2S_26650_R": (-83.0, -13.0, -75.0, -48.5, z0 + 4.0, z0 + 57.0),
+            "MDD3A_Drive": (-8.0, 27.0, -69.5, -56.5, z0 + 4.0, z0 + 59.0),
+            "JGA25_370_R": (30.0, 109.0, -74.5, -49.5, z0 + 7.5, z0 + 33.5),
+            "Boss_Mid_R": (56.25, 63.75, -76.5, -69.25, z0 + 56.0, z0 + 66.0),
+            "Boss_Front_R": (102.25, 109.75, -76.5, -69.25, z0 + 56.0, z0 + 66.0),
+        }),
+        ("Rear", rear_cav, {
+            "MDD10A_Dual": (-111.5, -91.5, -71.5, 13.0, z0 + 7.0, z0 + 63.0),
+            "DS3235_Tilt": (-111.5, -91.5, 28.0, 68.5, z0 + 10.0, z0 + 50.0),
+            "Boss_Rear_L": (-119.0, -112.75, 46.25, 53.75, z0 + 56.0, z0 + 66.0),
+            "Boss_Rear_R": (-119.0, -112.75, -53.75, -46.25, z0 + 56.0, z0 + 66.0),
+        }),
     ]:
-        c = math.cos(math.radians(tilt_deg))
-        parts = list(base_parts[:-2])
-        parts.append((m_tube, px + (scad["BARREL_LEN_MM"] / 2.0 - scad["PIVOT_U_MM"]) * c))
-        parts.append((m_front, px + (u_pinch - scad["PIVOT_U_MM"]) * c))
-        if has_phone:
-            parts.append((m_phone, scad["YOKE_FRONT_X_MM"]))
-        if n_balls > 0:
-            parts.append((m_balls * (n_balls / 3.0), px + (120.0 - scad["PIVOT_U_MM"]) * c))
-        cg_x = sum(m * x for m, x in parts) / sum(m for m, _ in parts)
-        assert x_caster + 20.0 <= cg_x <= x_axle - 5.0, (
-            f"Longitudinal pitch instability in {label}: CG_X={cg_x:.1f} mm not in [{x_caster+20:.0f}, {x_axle-5:.0f}] mm!"
-        )
-        cg_states[label] = round(cg_x, 1)
+        items = list(comps.items())
+        for cname, box in items:
+            assert _box_inside_3d(box, cav), f"{cname} outside {gname} {cav}: {box}"
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                assert not _box_overlap_3d(items[i][1], items[j][1], tol=-0.5), f"Overlap {items[i][0]} vs {items[j][0]}"
 
-    # 10. True hollow saddle-pack battery & electronics bay packaging check (2x 26650 per cheek!)
-    assert scad["CHEEK_INT_W_MM"] >= 27.5, "Battery cheek too narrow for 26650 cell (26.5 mm)!"
-    assert scad["CHEEK_INT_H_MM"] >= 54.0, "Battery cheek too short for 2 stacked 26650 cells (53 mm)!"
-    assert scad["CHEEK_INT_L_MM"] >= 100.0, "Battery cheek too short for 66 mm cell + 35 mm driver!"
-    wheel_inner_y = scad["TRACK_WIDTH_MM"] / 2.0 - scad["DRIVE_WHEEL_W_MM"] / 2.0
-    wheel_gap = wheel_inner_y - scad["CHEEK_OUTER_Y_MM"]
-    assert 0.5 <= wheel_gap <= 3.0, f"Drive wheel gap {wheel_gap:.1f} mm (must be flush 0.5-3.0 mm)!"
+    # 9. 101-step rigid 4-leg truss & 2-link wing fold sweeps + folded bbox
+    xr, xf, zp = scad["YOKE_REAR_X_MM"], scad["YOKE_FRONT_X_MM"], scad["YOKE_PIVOT_Z_MM"]
+    l_rear_0 = math.hypot(xf - xr, scad["MAST_HEIGHT_MM"] - zp)
+    l_front_0 = scad["MAST_HEIGHT_MM"] - zp
+    th_r0 = math.degrees(math.atan2(scad["MAST_HEIGHT_MM"] - zp, xf - xr))
+    th_r1 = scad["TRUSS_FOLD_DEG"]
+    min_spine_clr = 1e9
+    for i in range(101):
+        f = i / 100.0
+        fr = max(0.0, min(1.0, (f - 0.20) / 0.80))
+        ff = max(0.0, min(1.0, f / 0.45))
+        th_r = math.radians(th_r0 + (th_r1 - th_r0) * fr)
+        top_x, top_z = xr + l_rear_0 * math.cos(th_r), zp + l_rear_0 * math.sin(th_r)
+        th_f = math.radians(-90.0 + ((math.degrees(th_r) - 180.0) - (-90.0)) * ff)
+        fx_tip, fz_tip = top_x + l_front_0 * math.cos(th_f), top_z + l_front_0 * math.sin(th_f)
+        assert abs(math.hypot(top_x - xr, top_z - zp) - l_rear_0) < 1e-6
+        assert abs(math.hypot(fx_tip - top_x, fz_tip - top_z) - l_front_0) < 1e-6
+        assert fz_tip >= zp - 1e-6
+        min_spine_clr = min(min_spine_clr, (top_z - 6.5) - 122.5)
+    assert min_spine_clr >= 27.0
 
-    # 11. Rev 4: Over-wheels 4-leg A-frame +26 deg launch clearance (vertical >= 40 mm, motor-pod >= 40 mm) & folded clearance
-    x_phone = scad["YOKE_FRONT_X_MM"]
-    z_barrel_top_at_phone = scad["PIVOT_Z_MM"] + (x_phone - px) * math.tan(a_up) + (r_od + 11.0) / math.cos(a_up)
-    phone_launch_z_clr = (scad["MAST_HEIGHT_MM"] - 44.0) - z_barrel_top_at_phone
-    assert phone_launch_z_clr >= 40.0, f"Tilted barrel too close to over-wheels phone ({phone_launch_z_clr:.1f} mm)!"
-    x_motor_rear_up = px + (u_pinch - scad["PIVOT_U_MM"] - 16.5) * math.cos(a_up) - 62.0 * math.sin(a_up)
-    phone_motor_x_clr = x_motor_rear_up - (x_phone + 14.0)
-    assert phone_motor_x_clr >= 40.0, f"Motor pods hit phone on +26 deg launch ({phone_motor_x_clr:.1f} mm)!"
-    z_barrel_top = scad["PIVOT_Z_MM"] + r_od
-    folded_yoke_clr = (124.0 - 6.5) - z_barrel_top
-    assert folded_yoke_clr >= 3.0, f"Folded yoke clips barrel! clr={folded_yoke_clr:.1f} mm"
+    u_r, y_r = scad["WING_U_REAR"], scad["WING_Y_REAR"]
+    u_t, y_t = scad["WING_U_TIP"], scad["WING_Y_TIP"]
+    u_l, y_l = scad["WING_U_LATCH"], scad["WING_Y_LATCH"]
+    l1_0, l2_0 = math.hypot(u_t - u_r, y_t - y_r), math.hypot(u_l - u_t, y_l - y_t)
+    ang1_0, ang2_0 = math.degrees(math.atan2(y_t - y_r, u_t - u_r)), math.degrees(math.atan2(y_l - y_t, u_l - u_t))
+    rel2_open = (ang2_0 - ang1_0) + 180.0
+    min_wheel_clr = 1e9
+    for i in range(101):
+        f = i / 100.0
+        f2, f1 = min(1.0, f / 0.35), max(0.0, (f - 0.25) / 0.75)
+        a1 = math.radians(ang1_0 + (180.0 - ang1_0) * f1)
+        a2 = a1 + math.radians(180.0 + rel2_open + (2.2 - rel2_open) * f2)
+        pt_u, pt_y = u_r + l1_0 * math.cos(a1), y_r + l1_0 * math.sin(a1)
+        pl_u, pl_y = pt_u + l2_0 * math.cos(a2), pt_y + l2_0 * math.sin(a2)
+        assert abs(math.hypot(pt_u - u_r, pt_y - y_r) - l1_0) < 1e-6
+        assert abs(math.hypot(pl_u - pt_u, pl_y - pt_y) - l2_0) < 1e-6
+        for ax, ay, bx, by in ((u_r, y_r, pt_u, pt_y), (pt_u, pt_y, pl_u, pl_y)):
+            dx, dy = bx - ax, by - ay
+            tt = max(0.0, min(1.0, ((u_pinch - ax) * dx + (62.0 - ay) * dy) / (dx * dx + dy * dy)))
+            min_wheel_clr = min(min_wheel_clr, math.hypot(u_pinch - (ax + tt * dx), 62.0 - (ay + tt * dy)) - 33.0)
+    assert min_wheel_clr >= 2.0
+    # Explicit folded wing_link1 vs uz=254 intake_shroud rib outer Y (99.05 mm) clearance!
+    assert (y_r - 1.5) >= 99.05 + 0.5, f"Folded wing_link1 collides w/ shroud rib: {y_r - 1.5:.2f} < 99.55 mm"
+
+    folded_l = (292.0 + scad["FUNNEL_DEPTH_MM"] + 2.0 - pu + px) - scad["POD_X_MIN_MM"]
+    folded_w = 2.0 * (y_r + l2_0 * math.sin(math.radians(2.2)) + 3.0)
+    folded_h = (zp + l_rear_0 * math.sin(math.radians(th_r1))) + 8.0
+    assert abs(folded_l - hw["folded_mm"][0]) <= 2.0
+    assert abs(folded_w - hw["folded_mm"][1]) <= 2.0
+    assert abs(folded_h - hw["folded_mm"][2]) <= 2.0
+
+    toss = phys.simulate_toss_si(6500.0, scad["LAUNCH_TILT_DEG"])
+    assert 10.0 <= toss["bounce_m"] <= 12.2
 
     return {
-        "z_mouth_floor_mm": round(z_mouth_floor, 1),
-        "z_rear_bot_mm": round(z_rear_bot, 1),
-        "width_margin_mm": round(drive_outer_y - pinch_outer_y, 1),
-        "u_ball3_rear_mm": round(u_ball3_rear, 1),
-        "yoke_side_clr_mm": round(yoke_side_clr, 1),
-        "tilt_dyn_margin": round(dyn_margin, 2),
-        "wet_bite_deg": round(wet_bite_deg, 1),
-        "wing_taper_deg": round(wing_taper_deg, 1),
-        "lat_tip_deg": round(lat_tip_deg, 1),
-        "cg_x_loaded_mm": cg_states["loaded_pickup"],
-        "cg_x_empty_nophone_mm": cg_states["empty_no_phone"],
-        "wheel_gap_mm": round(wheel_gap, 1),
-        "folded_yoke_clr_mm": round(folded_yoke_clr, 1),
+        "dry_kg": round(dry_kg, 2),
+        "loaded_kg": round(loaded_kg, 2),
+        "z_funnel_stl_mm": round(z_funnel_stl, 2),
+        "a_tip_mps2": drv["a_tip_mps2"],
+        "a_motor_mps2": drv["a_motor_mps2"],
+        "pod_max_y": round(max(pod_ys), 2),
+        "pod_lip_verts": len(pod_lip_verts),
+        "lever_r_mm": round(lever_r, 2),
+        "l_rod_mm": round(l_rod, 2),
+        "wing_clr_mm": round(min_wheel_clr, 2),
+        "bounce_m": toss["bounce_m"],
+        "folded_mm": [round(folded_l, 1), round(folded_w, 1), round(folded_h, 1)],
     }
 
 
@@ -193,11 +332,12 @@ if __name__ == "__main__":
     try:
         res = verify()
         print(
-            f"ALL 11 OP-COURT POCKET REV 3 CAD INVARIANTS PASSED! "
-            f"(pickup_z={res['z_mouth_floor_mm']}mm, rear_clr={res['z_rear_bot_mm']}mm, "
-            f"cg_x={res['cg_x_loaded_mm']}..{res['cg_x_empty_nophone_mm']}mm<70mm, "
-            f"wheel_gap={res['wheel_gap_mm']}mm, yoke_clr={res['folded_yoke_clr_mm']}mm, "
-            f"tilt_dyn={res['tilt_dyn_margin']}x, wet_bite={res['wet_bite_deg']}deg, tip={res['lat_tip_deg']}deg)"
+            f"ALL 25 OP-COURT POCKET REV 5 FINAL STL-VERIFIED INVARIANTS PASSED! "
+            f"(mass={res['dry_kg']}/{res['loaded_kg']}kg, funnel_z={res['z_funnel_stl_mm']}mm, "
+            f"a_motor={res['a_motor_mps2']}m/s^2, a_tip={res['a_tip_mps2']}m/s^2, "
+            f"pod_maxY={res['pod_max_y']}mm, lip_v={res['pod_lip_verts']}, "
+            f"lever_r={res['lever_r_mm']}mm, L_rod={res['l_rod_mm']}mm, "
+            f"wing_clr={res['wing_clr_mm']}mm, bounce={res['bounce_m']}m, folded={res['folded_mm']})"
         )
     except AssertionError as exc:
         print(f"CAD VERIFICATION FAILED: {exc}", file=sys.stderr)

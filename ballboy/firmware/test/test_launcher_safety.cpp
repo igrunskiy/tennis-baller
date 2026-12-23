@@ -230,11 +230,44 @@ static void test_stale_drive_watchdog_unlock_and_stationary_wheel_block() {
   ctrl.step(1300, 12800, 0, 0, false, &drive, &launch);
   assert(!launch.gate_fire_pulse);
 
-  // Once wheel actually reaches >= 70% target RPM (5500 RPM) -> fires cleanly!
+  // At 5500 RPM (~84.6% < 92%), gate MUST stay closed to avoid short throws!
+  assert(ctrl.on_launch_cmd(launch_pkt, 1350));
+  ctrl.step(1350, 12800, 0, 5500, false, &drive, &launch);
+  assert(!launch.gate_fire_pulse);
+
+  // Once wheel actually reaches >= 92% target RPM (6050 RPM) -> fires cleanly!
   assert(ctrl.on_launch_cmd(launch_pkt, 1400));
-  ctrl.step(1400, 12800, 0, 5500, false, &drive, &launch);
+  ctrl.step(1400, 12800, 0, 6050, false, &drive, &launch);
   assert(launch.gate_fire_pulse);
   std::printf("PASS: test_stale_drive_watchdog_unlock_and_stationary_wheel_block\n");
+}
+
+static void test_intake_ir_pickup_counting_without_auto_unjam() {
+  ballboy::LauncherSafetyController ctrl;
+  uint8_t drive_pkt[4];
+  make_drive_pkt(drive_pkt, 50, 50, 0, 0);
+  tennisbot::MotorOut drive{};
+  ballboy::LaunchOut launch{};
+
+  // Pickup 4 rising edges spaced >= 250 ms apart -> increments 0->1->2->3 and caps at 3!
+  uint32_t t = 100;
+  for (int i = 0; i < 4; ++i) {
+    ctrl.on_drive_cmd(drive_pkt, t);
+    ctrl.step(t, 12800, 0, 0, false, &drive, &launch, false, false);
+    t += 50;
+    ctrl.on_drive_cmd(drive_pkt, t);
+    ctrl.step(t, 12800, 0, 0, false, &drive, &launch, false, true);
+    t += 220;
+  }
+  assert(ctrl.build_launch_telem().ball_count == 3);
+  // Sustained blockage for 2500 ms (leaf debris) MUST NOT freeze drive motors via TennisBot auto_unjam!
+  for (int k = 0; k < 25; ++k) {
+    t += 100;
+    ctrl.on_drive_cmd(drive_pkt, t);
+    ctrl.step(t, 12800, tennisbot::kSwThroatIr, 0, false, &drive, &launch, false, true);
+    assert(drive.left_pct > 0 && drive.right_pct > 0);
+  }
+  std::printf("PASS: test_intake_ir_pickup_counting_without_auto_unjam\n");
 }
 
 int main() {
@@ -244,6 +277,7 @@ int main() {
   test_idempotent_feed_dwell_cooldown_and_exit_ir();
   test_lifepo4_mid_session_boot_sag_and_limp_home();
   test_stale_drive_watchdog_unlock_and_stationary_wheel_block();
-  std::printf("ALL 6 BALLBOY LAUNCHER SAFETY TESTS PASSED!\n");
+  test_intake_ir_pickup_counting_without_auto_unjam();
+  std::printf("ALL 7 BALLBOY LAUNCHER SAFETY TESTS PASSED!\n");
   return 0;
 }

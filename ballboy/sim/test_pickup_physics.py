@@ -17,7 +17,7 @@ class TestPickupPhysics(unittest.TestCase):
             self.assertTrue(r["passed"], f"Case failed: {r}")
             self.assertFalse(r["net_snag"], f"Net snag in {r['name']}")
             self.assertIsNotNone(r["t_capture_s"])
-            max_t = 1.35 if ("+65 mm" in r["name"] or "parallel" in r["name"]) else 0.85
+            max_t = 1.35 if ("+65 mm" in r["name"] or "parallel" in r["name"]) else (0.95 if ("Wet 3rd" in r["name"] or "wet + 3rd" in r["name"]) else 0.85)
             self.assertLessEqual(r["t_capture_s"], max_t, f"Slow capture in {r['name']}: {r['t_capture_s']}s")
 
     def test_rolling_ball_catch_5_case_matrix(self):

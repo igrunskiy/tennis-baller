@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Visual-servoing & camera homography simulator for OP-COURT POCKET Rev 4.
+"""Visual-servoing & camera homography simulator for OP-COURT POCKET Rev 5.
 
 Models:
-  - Rev 4 camera mount: X = +68 mm, Y = 0 mm, Z = 260 mm over front drive axle
-  - Chassis stance: drive axle X = +70 mm, 180 mm track, Ø 65 mm wheels, rear caster X = -84 mm
-  - Intake geometry: 220 mm flex-TPU wings (±70 mm capture envelope), 40 mm open-bottom U-slot
+  - Rev 5 camera mount: X = +68 mm, Y = 0 mm, Z = 269 mm above court
+  - Chassis stance: anti-faceplant drive axle X = +100 mm, 180 mm track, Ø 65 mm wheels, rear caster X = -100 mm
+  - Intake geometry: 220 mm compliant TPU wings (±70 mm capture envelope), 122 mm 45° funnel, 44 mm open-bottom U-slot
   - Exact pinhole ground-plane homography + inverse projection, pixel noise/jitter,
     and < 15 cm near-field blind spot with odometry dead-reckoning handoff.
 
@@ -72,11 +72,11 @@ def _mat3_inv(m: List[List[float]]) -> List[List[float]]:
 
 @dataclass(frozen=True)
 class Rev4CameraModel:
-    """Exact pinhole camera mounted on the Rev 4 carbon A-frame above the front axle."""
+    """Exact pinhole camera mounted on the Rev 5 carbon A-frame (alias kept for compatibility)."""
 
     x_m: float = 0.068          # +68 mm forward of robot origin
     y_m: float = 0.0            # centered
-    z_m: float = 0.260          # 260 mm above court surface
+    z_m: float = 0.269          # 269 mm above court surface (Rev 5!)
     pitch_down_deg: float = 31.0
     width_px: int = 640
     height_px: int = 480
@@ -230,15 +230,15 @@ class Rev4CameraModel:
 
 @dataclass(frozen=True)
 class Rev4Chassis:
-    drive_axle_x_m: float = 0.070
-    rear_caster_x_m: float = -0.084
+    drive_axle_x_m: float = 0.100
+    rear_caster_x_m: float = -0.100
     track_width_m: float = 0.180
     wheel_diameter_m: float = 0.065
     wing_span_m: float = 0.220
-    funnel_width_m: float = 0.140
-    capture_envelope_half_m: float = 0.070  # ±70 mm off-center capture envelope
-    open_bottom_slot_m: float = 0.040
-    intake_capture_x_m: float = 0.045       # ball centroid enters pinch rollers just ahead of origin
+    funnel_width_m: float = 0.122
+    capture_envelope_half_m: float = 0.070
+    open_bottom_slot_m: float = 0.044
+    intake_capture_x_m: float = 0.045
 
 
 def evaluate_homography_accuracy(cam: Rev4CameraModel, seed: int = 7) -> dict:

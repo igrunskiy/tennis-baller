@@ -27,7 +27,7 @@ class BallBoyProto {
   static const int flywheelMaxRpm = 7800;
   static const int flywheelIntakeRpm = 1150;
   static const int flywheelRollRpm = 1800;
-  static const int flywheelServiceRpm = 3150;
+  static const int flywheelServiceRpm = 4000;
   static const int flywheelBaselineRpm = 6500;
   static const int rpmWireScale = 50;
   static const int minArmMs = 700;

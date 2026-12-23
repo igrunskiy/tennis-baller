@@ -94,65 +94,15 @@ def _load_lib():
     return lib
 
 
-def simulate_toss(rpm_pre: float = 6500.0, launch_deg: float = 26.0, wheel_mass_g: float = 95.0) -> dict:
-    """Real aerodynamic drag + twin-wheel droop + 1-bounce trajectory simulation."""
-    m = 0.058
-    r_b = 0.0335
-    r_w = 0.030
-    rho = 1.225
-    g = 9.81
-    cd = 0.55
-    area = math.pi * r_b * r_b
-
-    # Twin 60mm wheels angular momentum droop
-    i_tot = 2.0 * 0.72 * (wheel_mass_g / 1000.0) * (r_w ** 2)
-    droop_ratio = i_tot / (i_tot + m * (r_w ** 2))
-    rpm_post = rpm_pre * droop_ratio
-    v_rim = (rpm_post / 60.0) * math.pi * (2.0 * r_w)
-    v0 = 0.85 * v_rim
-
-    th = math.radians(launch_deg)
-    x, z = 0.0, 0.14
-    vx, vz = v0 * math.cos(th), v0 * math.sin(th)
-    t = 0.0
-    dt = 0.002
-    bounces = 0
-    bounce_m = 0.0
-    z_at_13_1 = None
-    t_at_13_1 = None
-
-    for _ in range(4000):
-        v = math.hypot(vx, vz)
-        if v < 0.1:
-            break
-        fd = 0.5 * rho * cd * area * v * v
-        ax = -(fd / m) * (vx / v)
-        az = -g - (fd / m) * (vz / v)
-        vx += ax * dt
-        vz += az * dt
-        x += vx * dt
-        z += vz * dt
-        t += dt
-        if z <= r_b and vz < 0.0:
-            bounces += 1
-            if bounces == 1:
-                bounce_m = x
-                z = r_b
-                vz = 0.72 * abs(vz)
-                vx = 0.80 * vx
-            else:
-                break
-        if x >= 13.1 and z_at_13_1 is None:
-            z_at_13_1 = z
-            t_at_13_1 = t
-
-    return {
-        "v0_mps": round(v0, 2),
-        "droop_pct": round((1.0 - droop_ratio) * 100.0, 1),
-        "bounce_m": round(bounce_m, 2),
-        "height_at_13_1m": round(z_at_13_1, 2) if z_at_13_1 is not None else None,
-        "flight_time_s": round(t_at_13_1, 2) if t_at_13_1 is not None else None,
-    }
+def simulate_toss(rpm_pre: float = 6500.0, launch_deg: float = 26.0, wheel_mass_g: float = 142.9) -> dict:
+    """Real aerodynamic drag + CAD steel-rim inertia droop + 1-bounce trajectory via unified SI engine."""
+    _ = wheel_mass_g
+    import sys as _sys
+    _sim_dir = str(pathlib.Path(__file__).resolve().parent)
+    if _sim_dir not in _sys.path:
+        _sys.path.insert(0, _sim_dir)
+    import ballboy_physics as _phys
+    return _phys.simulate_toss_si(rpm_pre=rpm_pre, launch_deg=launch_deg)
 
 
 def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
@@ -289,13 +239,15 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                         back_turned_tosses += 1
                     pending_exit_t = t + 0.9
 
-        # Extrapolate observed energy to a full 2-hour (7200 s) match on 4S 12.8V 3Ah LiFePO4 (32.6 Wh usable)
+        # Full 2-hour (7200 s) subsystem energy budget on 4S 12.8V 3Ah LiFePO4 (32.6 Wh usable)
         scale_2h = 7200.0 / max(t, 1.0)
-        wh_esp_2h = 1.6 * 2.0  # 1.6 W continuous (0 mA brushed idle)
-        wh_drive_2h = (12.8 * 1.1) * (drive_s * scale_2h / 3600.0)
-        wh_toss_2h = (12.8 * 3.8) * (toss_spin_s * scale_2h / 3600.0)
+        wh_esp_2h = (1.6 / 0.85) * 2.0                  # ESP32 + sensors through 85% 5V buck
+        wh_drive_2h = (12.8 * 1.45) * (drive_s * scale_2h / 3600.0)  # avg cruise+accel w/ BEMF
+        wh_intake_2h = (12.8 * 2.4) * (max(balls_picked, 1) * 1.2 * scale_2h / 3600.0)  # closed-loop 1150 RPM
+        wh_toss_2h = (12.8 * 5.2) * (max(toss_spin_s, balls_tossed * 1.4) * scale_2h / 3600.0)  # spin-up + warm
+        wh_servos_2h = (5.0 * 0.45 / 0.85) * (max(balls_picked + balls_tossed, 1) * 0.8 * scale_2h / 3600.0)
         wh_fan_2h = 1.3
-        wh_tot_2h = wh_esp_2h + wh_drive_2h + wh_toss_2h + wh_fan_2h
+        wh_tot_2h = wh_esp_2h + wh_drive_2h + wh_intake_2h + wh_toss_2h + wh_servos_2h + wh_fan_2h
         usable_wh = 32.6
         est_hours = usable_wh / (wh_tot_2h / 2.0)
 

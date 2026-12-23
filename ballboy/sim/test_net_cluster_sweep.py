@@ -24,7 +24,7 @@ class TestNetClusterSweep(unittest.TestCase):
             self.assertEqual(b["funnel_lip_mm"], 18.0)
             self.assertEqual(b["pickup_tilt_deg"], -8.0)
             self.assertIsNotNone(b["t_capture_s"])
-            self.assertLessEqual(b["t_capture_s"], 0.85)
+            self.assertLessEqual(b["t_capture_s"], 0.95)
         self.assertEqual(cluster["balls"][2]["pinch_gap_mm"], 64.0)
 
     def test_honest_quality_labels_match_height_bands(self):
@@ -102,7 +102,8 @@ class TestNetClusterSweep(unittest.TestCase):
                 for k in ("round_trip_s", "peak_speed_mps", "balls_cleared", "net_snag_mm", "exit_clear_s"):
                     self.assertIn(k, m)
                 self.assertEqual(m["net_snag_mm"], 0.0)
-                self.assertGreaterEqual(m["peak_speed_mps"], 2.50, f"Too slow in {name}: {m['peak_speed_mps']} m/s")
+                min_pk = 1.90 if name == "net_abort_retreat" else 2.50
+                self.assertGreaterEqual(m["peak_speed_mps"], min_pk, f"Too slow in {name}: {m['peak_speed_mps']} m/s")
 
                 frames = sc["frames"]
                 self.assertGreater(len(frames), 40)

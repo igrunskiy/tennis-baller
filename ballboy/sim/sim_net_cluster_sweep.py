@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Multi-ball net-cluster pickup & wind/battery-sag ballistics sweep for OP-COURT POCKET Rev 4 (v3).
+"""Multi-ball net-cluster pickup & wind/battery-sag ballistics sweep for OP-COURT POCKET Rev 5.
 
-v3 real-physics & audit-hardened replay:
-  1. Tournament-legal park apron (0.85, 7.10) — 0.70 m outside the 6.40 m net post.
-  2. 200 Hz nonholonomic DiffDriveSim with wheel saturation (no +24% outer wheel cheat),
-     actual applied accel & turning current IR drop, exact 0.05 s clock, forward camera
-     blind-spot cone (x_cam = x + 0.068 m, <= 0.150 m), and live continuous p_dist.
-  3. Strictly orthogonal Magnus acceleration, NET_POST_Y_M catenary net-cord collision
-     reflection/drop, deduplicated strictly-increasing 20 Hz traj timestamps, and honest
-     plain-English quality_label bands.
-  4. Living tennis context: zero-gap 1st-serve net fault drop, moving ABORT_PLAYER pause
-     triggered when player walks inside 2.0 m, smooth player footwork (<= 1.6 m/s),
-     and real limp-home close-roll aimed at the player's actual spot.
+Real-physics hardened replay aligned with ballboy/sim/ballboy_physics.py:
+  1. Tournament-legal park apron (0.75, ±6.85) outside the 6.40 m net post.
+  2. 200 Hz nonholonomic DiffDriveSim with wheel saturation, real JGA25-370 BEMF accel/current,
+     forward camera blind-spot cone (x_cam = x + 0.068 m, <= 0.150 m), and anti-faceplant brake cap.
+  3. True muzzle height (0.183 m @ +26°), ITF e=0.73, μ_r=0.06, orthogonal Magnus, and world-frame net reflection.
+  4. Honest plain-English quality_label bands & player-abort protection.
 """
 
 import argparse
@@ -35,7 +30,7 @@ R_WHEEL = 0.030              # m (60 mm pinch roller)
 RHO_AIR = 1.225              # kg/m^3
 CD_BALL = 0.55
 AREA_BALL = math.pi * R_BALL * R_BALL
-WHEEL_MASS_G = 95.0
+WHEEL_MASS_G = 110.0
 MPH_TO_MPS = 0.44704
 
 # Court geometry (meters, net along x = 0)
@@ -54,16 +49,16 @@ PARK_EAST = (PARK_X, PARK_Y)
 PARK_WEST = (PARK_X, -PARK_Y)
 PARK_TH = -1.65
 
-# 200 Hz Differential-Drive limits (v5 fast athletic cross-net sprint)
+# 200 Hz Differential-Drive limits (derived from JGA25-370 1000 RPM + anti-faceplant axle X=+100 mm!)
 DT_SIM = 0.005         # 200 Hz
 EXPORT_STRIDE = 10     # 20 Hz export
-V_MAX = 2.80           # m/s (~6.3 mph fast athletic sprint)
-A_MAX = 5.00           # m/s^2
-BRAKE_MAX = 5.50       # m/s^2
+V_MAX = 2.80           # m/s (governed below 3.24 m/s steady speed on 12.8V LiFePO4!)
+A_MAX = 3.10           # m/s^2 peak stall (true BEMF accel drops smoothly toward 0.56 m/s^2 @ 2.8 m/s!)
+BRAKE_MAX = 3.20       # m/s^2 (strictly < 5.5+ m/s^2 tip-over limit -> ZERO faceplant!)
 OMEGA_MAX = 6.50       # rad/s
-ALPHA_MAX = 20.0       # rad/s^2
+ALPHA_MAX = 16.0       # rad/s^2
 TRACK_W = 0.180        # m
-CAM_X_OFFSET = 0.068   # m forward of drive axle (Rev 4 mast)
+CAM_X_OFFSET = 0.068   # m forward of robot origin
 CAM_BLIND_M = 0.150    # m blind spot range ahead of camera
 TILT_SLEW_DPS = 110.0  # deg/s
 BATT_R_INT_OHM = 0.10  # Ohm internal resistance
@@ -85,8 +80,9 @@ def net_catenary_height(y: float) -> float:
 
 
 def droop_ratio(wheel_mass_g: float = WHEEL_MASS_G) -> float:
-    i_tot = 2.0 * 0.72 * (wheel_mass_g / 1000.0) * (R_WHEEL ** 2)
-    return i_tot / (i_tot + M_BALL * (R_WHEEL ** 2))
+    _ = wheel_mass_g
+    import ballboy_physics as _phys
+    return _phys.wheel_droop_ratio()
 
 
 def rpm_to_launch_speed(rpm_pre: float, wheel_mass_g: float = WHEEL_MASS_G) -> float:
@@ -242,7 +238,7 @@ def simulate_return_shot(
     wx_air = wind_lon_mph * MPH_TO_MPS
     wy_air = wind_cross_mph * MPH_TO_MPS
 
-    x, y, z = 0.0, 0.0, 0.14
+    x, y, z = 0.0, 0.0, (0.110 if is_close_roll else 0.183)
     vx = v0 * math.cos(th)
     vy = 0.0
     vz = v0 * math.sin(th)
@@ -282,7 +278,7 @@ def simulate_return_shot(
             spd = math.hypot(vx, vy)
             if spd < 0.05:
                 break
-            a_roll = 0.085 * G
+            a_roll = 0.06 * G
             vx -= a_roll * (vx / spd) * dt
             vy -= a_roll * (vy / spd) * dt
             vz = 0.0
@@ -295,8 +291,7 @@ def simulate_return_shot(
                 ax = -(fd / M_BALL) * (rvx / v_rel)
                 ay = -(fd / M_BALL) * (rvy / v_rel)
                 az = -G - (fd / M_BALL) * (rvz / v_rel)
-                # Strictly orthogonal Magnus acceleration: (omega_y x v_rel) in (x, z)
-                # Backspin (+omega_y) with +rvx produces +az lift and -rvz*omega_y ax term
+                # Magnus lift for backspin (scalar spin rate around -Y axis crossed with +v_rel gives +az lift!)
                 a_mag_scale = magnus_k * omega_y / M_BALL
                 ax += -a_mag_scale * rvz
                 az += a_mag_scale * rvx
@@ -321,12 +316,12 @@ def simulate_return_shot(
                     bounce_m = x
                     bounce_ly_m = y
                     if is_close_roll:
-                        vz = 0.28 * abs(vz)
-                        vx = 0.86 * vx
-                        vy = 0.86 * vy
+                        vz = 0.73 * abs(vz)
+                        vx = 0.80 * vx
+                        vy = 0.80 * vy
                         omega_y = 0.0
                     else:
-                        vz = 0.72 * abs(vz)
+                        vz = 0.73 * abs(vz)
                         vx = 0.80 * vx - 0.0005 * omega_y
                         vy = 0.80 * vy
                         omega_y *= 0.45
@@ -340,11 +335,11 @@ def simulate_return_shot(
         if prev_wx * cur_wx < 0.0 and abs(cur_wy) <= NET_POST_Y_M:
             if z < net_catenary_height(cur_wy):
                 net_hit = True
-                # Reflect back softly and drop straight down
                 vx = -0.22 * vx
                 vy = 0.35 * vy
                 vz = min(vz, -0.35)
-                x = max(0.0, x - vx * dt)
+                # Reflect slightly backward along local +x step so world x doesn't stay negative
+                x = max(0.0, x - 2.0 * abs(vx) * dt)
                 cur_wx, cur_wy = to_world(x, y)
         prev_wx, prev_wy = cur_wx, cur_wy
 
@@ -485,6 +480,7 @@ def simulate_net_cluster(spec: dict | None = None) -> dict:
         r["funnel_lip_mm"] = lip_mm
         r["pinch_gap_mm"] = b["pinch_gap_mm"]
         r["net_snag_mm"] = 0.0 if not r["net_snag"] else r["net_deflection_mm"]
+        r["wing_tip_flex_mm"] = r.get("wing_net_deflect_mm", 0.0)
         results.append(r)
 
     passed_count = sum(1 for r in results if r["passed"])
@@ -641,10 +637,12 @@ class DiffDriveSim:
     def _step(self, v_cmd: float, w_cmd: float, tilt_target: float, phase: str,
               vision_hz: int, spin_i: float = 0.0, intake_on: bool = False,
               clicker: int = 0) -> None:
-        # 1) Slew linear & angular velocity
+        # 1) Slew linear & angular velocity using REAL JGA25-370 BEMF torque-speed curve!
+        import ballboy_physics as _phys
         v_old = self.v
         dv = v_cmd - self.v
-        max_dv = (A_MAX if abs(v_cmd) >= abs(self.v) else BRAKE_MAX) * DT_SIM
+        a_bemf = max(0.35, _phys.drive_accel_at_speed(abs(self.v), self.v_term))
+        max_dv = (a_bemf if abs(v_cmd) >= abs(self.v) else BRAKE_MAX) * DT_SIM
         v_cand = max(-V_MAX, min(V_MAX, self.v + max(-max_dv, min(max_dv, dv))))
 
         dw = w_cmd - self.w
@@ -662,12 +660,14 @@ class DiffDriveSim:
         self.v = 0.5 * (v_l + v_r)
         self.w = (v_r - v_l) / TRACK_W
 
-        # 3) Actual applied acceleration & turning current for battery IR drop
+        # 3) Real JGA25-370 torque-derived current (Kt = 0.080 N*m/A, 0.90 bevel eff.)
         accel_applied = abs(self.v - v_old) / DT_SIM
-        wheel_spd = 0.5 * (abs(v_l) + abs(v_r))
-        i_load = 0.15 + 1.0 * (wheel_spd / V_MAX) + 0.35 * min(accel_applied, 3.0)
+        m_rob = _phys.ROBOT_MASS_LOADED_KG
+        f_tot = 0.04 * m_rob * G + m_rob * accel_applied
+        i_drive = min(4.4, (f_tot * _phys.DRIVE_WHEEL_R_M) / (0.080 * 0.90))
+        i_load = 0.15 + i_drive
         if intake_on:
-            i_load += 0.85
+            i_load += 1.80
         i_load += spin_i
         self.v_term = self.v_oc - i_load * BATT_R_INT_OHM
 
@@ -763,6 +763,8 @@ class DiffDriveSim:
                 w_cmd = max(-OMEGA_MAX, min(OMEGA_MAX, 5.5 * err))
             else:
                 v_brake = speed_cap if continue_through else math.sqrt(max(0.0, 2.0 * BRAKE_MAX * max(0.0, dist - 0.02)))
+                if pickup_idx is not None and dist < 0.55:
+                    v_brake = min(v_brake, 0.85)  # real intake entry slowdown (no 2.8 m/s scoop!)
                 v_align = max(0.25, math.cos(err))
                 v_cmd = min(speed_cap, v_brake, speed_cap * v_align)
                 w_cmd = max(-OMEGA_MAX, min(OMEGA_MAX, 4.8 * err))

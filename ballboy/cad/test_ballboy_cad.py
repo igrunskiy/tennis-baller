@@ -24,7 +24,7 @@ class TestBallBoyCad(unittest.TestCase):
             text=True,
         )
         self.assertEqual(res.returncode, 0, f"CAD verifier failed:\n{res.stdout}\n{res.stderr}")
-        self.assertIn("ALL 11 OP-COURT POCKET REV 3 CAD INVARIANTS PASSED", res.stdout)
+        self.assertIn("ALL 25 OP-COURT POCKET REV 5 FINAL STL-VERIFIED INVARIANTS PASSED", res.stdout)
 
 
 if __name__ == "__main__":
