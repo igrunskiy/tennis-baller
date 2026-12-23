@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 
+import 'screens/ballboy_control_tab.dart';
 import 'screens/court_vision_test_tab.dart';
+import 'services/ballboy_session.dart';
 import 'services/bot_controller.dart';
 import 'services/settings_store.dart';
 import 'widgets/court_map_view.dart';
@@ -15,9 +17,15 @@ void main() {
 
 class TennisBotApp extends StatefulWidget {
   final BotController? controller;
+  final BallBoySessionController? ballBoySession;
   final int initialTabIndex;
 
-  const TennisBotApp({super.key, this.controller, this.initialTabIndex = 0});
+  const TennisBotApp({
+    super.key,
+    this.controller,
+    this.ballBoySession,
+    this.initialTabIndex = 0,
+  });
 
   @override
   State<TennisBotApp> createState() => _TennisBotAppState();
@@ -26,6 +34,8 @@ class TennisBotApp extends StatefulWidget {
 class _TennisBotAppState extends State<TennisBotApp> {
   late final BotController _ctrl;
   late final bool _ownsController;
+  late final BallBoySessionController _ballBoySession;
+  late final bool _ownsBallBoySession;
   late int _tabIndex;
 
   @override
@@ -35,11 +45,14 @@ class _TennisBotAppState extends State<TennisBotApp> {
     _ownsController = widget.controller == null;
     _ctrl = widget.controller ??
         BotController(settingsStore: SettingsStore.defaultSandbox());
+    _ownsBallBoySession = widget.ballBoySession == null;
+    _ballBoySession = widget.ballBoySession ?? BallBoySessionController();
   }
 
   @override
   void dispose() {
     if (_ownsController) _ctrl.dispose();
+    if (_ownsBallBoySession) _ballBoySession.dispose();
     super.dispose();
   }
 
@@ -63,7 +76,7 @@ class _TennisBotAppState extends State<TennisBotApp> {
             backgroundColor: const Color(0xFF000000),
             appBar: AppBar(
               backgroundColor: const Color(0xFF000000),
-              title: const Text('TennisBot'),
+              title: Text(_tabIndex == 3 ? 'OP-COURT POCKET' : 'TennisBot'),
               actions: [
                 TextButton.icon(
                   onPressed: _ctrl.toggleConnection,
@@ -90,7 +103,12 @@ class _TennisBotAppState extends State<TennisBotApp> {
                 ? CourtVisionTestTab(ctrl: _ctrl)
                 : (_tabIndex == 1
                     ? _AutoHudTab(ctrl: _ctrl)
-                    : _ManualBenchTab(ctrl: _ctrl)),
+                    : (_tabIndex == 2
+                        ? _ManualBenchTab(ctrl: _ctrl)
+                        : BallBoyControlTab(
+                            ctrl: _ctrl,
+                            session: _ballBoySession,
+                          ))),
             bottomNavigationBar: NavigationBar(
               backgroundColor: const Color(0xFF0A0A0A),
               selectedIndex: _tabIndex,
@@ -110,6 +128,10 @@ class _TennisBotAppState extends State<TennisBotApp> {
                 NavigationDestination(
                   icon: Icon(Icons.build_circle_outlined),
                   label: 'Manual / Bench',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.smart_toy_outlined),
+                  label: 'BallBoy',
                 ),
               ],
             ),

@@ -104,7 +104,7 @@ def verify() -> dict:
 
     # 2. Exact STL-volume-derived mass budget (70% PETG 1.27 g/cm3, 65% TPU 1.21 g/cm3)
     stls = sorted(STL_DIR.glob("pocket_rev5_*.stl"))
-    assert len(stls) == 15, f"Expected 15 STLs, found {len(stls)}"
+    assert len(stls) == 17, f"Expected 17 STLs, found {len(stls)}"
     stl_cache = {p.stem.replace("pocket_rev5_", ""): load_tris(p) for p in stls}
     petg_g = sum(
         stl_volume_cm3(stl_cache[k]) * mult * 1.27 * 0.70
@@ -121,6 +121,11 @@ def verify() -> dict:
             ("wing_link1_tpu", 2), ("wing_link2_tpu", 2),
         ]
     )
+    shield_petg_g = stl_volume_cm3(stl_cache["phone_shield_bezel"]) * 1.27 * 0.70
+    fan_clip_petg_g = stl_volume_cm3(stl_cache["fan_clip_4010"]) * 1.27 * 0.70
+    pc_sheet_g = (16.2 * 8.2 * (scad["PC_SHIELD_THICK_MM"] / 10.0)) * 1.20  # 162x82x3mm Lexan/PC
+    fan_4010_g = 16.0
+    shield_fan_kit_g = shield_petg_g + fan_clip_petg_g + pc_sheet_g + fan_4010_g
     # Non-printed BOM: 4x 26650 (380g) + 2x RS-390 (220g) + 2x 68.1g steel sleeves (136g) +
     # 2x JGA25-370+bevels (210g) + MDD10A/MDD3A/ESP32/buck (130g) + DS3235+MG90S (72g) +
     # 4-leg carbon truss + spine + bearings + bolts + caster + wire (260g) = 1408g
@@ -309,12 +314,49 @@ def verify() -> dict:
     assert abs(folded_w - hw["folded_mm"][1]) <= 2.0
     assert abs(folded_h - hw["folded_mm"][2]) <= 2.0
 
+    # 10. Snap-on 3 mm polycarbonate phone face shield & 4010 cooling-fan clip verification
+    sh_tris = stl_cache["phone_shield_bezel"]
+    fc_tris = stl_cache["fan_clip_4010"]
+    # Verify phone_shield_bezel central vertical rear rib + top visor hook exists (Y in [-5.1..+5.1], X in [3.9..14.6], Z_print >= 85)
+    rib_verts = [v for t in sh_tris for v in t if abs(v[1]) <= 5.1 and 3.9 <= v[0] <= 14.6 and v[2] >= 85.0]
+    assert len(rib_verts) >= 12, f"phone_shield_bezel central impact rib/hook missing! verts={len(rib_verts)}"
+    # Verify 67 mph (30 m/s, 26.1 J) direct hit on 3 mm PC sheet (halved 76 x 80 mm span by central rib)
+    t_pc = scad["PC_SHIELD_THICK_MM"]
+    gap_pc = scad["PC_SHIELD_GAP_MM"]
+    e_ball = 0.5 * 0.058 * (30.0 ** 2)
+    f_peak = math.sqrt(2.0 * e_ball * 15000.0)  # ~885 N peak contact force over Ø45 mm patch
+    a_span = 76.0  # mm clear span per half (central rib at Y=-5..+5)
+    d_plate = 2350.0 * (t_pc ** 3) / (12.0 * (1.0 - 0.37 ** 2))
+    sigma_pc_mpa = 0.38 * f_peak / (t_pc ** 2)
+    w_pc_mm = 0.0072 * f_peak * (a_span ** 2) / d_plate
+    assert sigma_pc_mpa <= 45.0, f"PC shield stress too high: {sigma_pc_mpa:.1f} MPa"
+    assert w_pc_mm <= gap_pc - 1.5, f"PC shield deflection touches phone glass: w={w_pc_mm:.2f} mm vs gap={gap_pc:.1f} mm"
+    # Verify fan_clip_4010 folded spine clearance (world Z = top_z_folded + FAN_CLIP_REAR_X_MM >= 122.5 + 12.0)
+    top_z_folded = zp + l_rear_0 * math.sin(math.radians(th_r1))
+    fan_folded_clr = (top_z_folded + scad["FAN_CLIP_REAR_X_MM"]) - 122.5
+    assert fan_folded_clr >= 12.0, f"fan_clip_4010 folded spine clearance too tight: {fan_folded_clr:.2f} mm"
+    # Verify fan_clip_4010 prints flat (Z_print in [0..24.1]) and clears shield bezel top hook (+2.0 mm gap)
+    fc_zs = [v[2] for t in fc_tris for v in t]
+    assert max(fc_zs) <= 24.5, f"fan_clip_4010 exceeds X=+2.0 hook envelope: {max(fc_zs):.2f} mm"
+    # Verify anti-faceplant margin WITH optional shield + 4010 fan kit mounted at X=+68, Z=322 mm
+    kit_kg = shield_fan_kit_g / 1000.0
+    total_kit_kg = loaded_kg + kit_kg
+    x_cg_kit = (loaded_kg * 49.0 + kit_kg * scad["YOKE_FRONT_X_MM"]) / total_kit_kg
+    z_cg_kit = (loaded_kg * 82.0 + kit_kg * (scad["MAST_HEIGHT_MM"] + 53.0)) / total_kit_kg
+    a_tip_kit = 9.81 * (scad["DRIVE_AXLE_X_MM"] - x_cg_kit) / z_cg_kit
+    assert a_tip_kit >= 5.0, f"Anti-faceplant too low with shield+fan kit: {a_tip_kit:.2f} m/s^2"
+
     toss = phys.simulate_toss_si(6500.0, scad["LAUNCH_TILT_DEG"])
     assert 10.0 <= toss["bounce_m"] <= 12.2
 
     return {
         "dry_kg": round(dry_kg, 2),
         "loaded_kg": round(loaded_kg, 2),
+        "shield_fan_kit_g": round(shield_fan_kit_g, 1),
+        "sigma_pc_mpa": round(sigma_pc_mpa, 1),
+        "w_pc_mm": round(w_pc_mm, 2),
+        "fan_folded_clr_mm": round(fan_folded_clr, 1),
+        "a_tip_kit_mps2": round(a_tip_kit, 2),
         "z_funnel_stl_mm": round(z_funnel_stl, 2),
         "a_tip_mps2": drv["a_tip_mps2"],
         "a_motor_mps2": drv["a_motor_mps2"],
@@ -332,8 +374,10 @@ if __name__ == "__main__":
     try:
         res = verify()
         print(
-            f"ALL 25 OP-COURT POCKET REV 5 FINAL STL-VERIFIED INVARIANTS PASSED! "
-            f"(mass={res['dry_kg']}/{res['loaded_kg']}kg, funnel_z={res['z_funnel_stl_mm']}mm, "
+            f"ALL 27 OP-COURT POCKET REV 5 FINAL STL-VERIFIED INVARIANTS PASSED! "
+            f"(mass={res['dry_kg']}/{res['loaded_kg']}kg, kit=+{res['shield_fan_kit_g']}g, "
+            f"pc_hit={res['sigma_pc_mpa']}MPa/{res['w_pc_mm']}mm, fan_clr={res['fan_folded_clr_mm']}mm, "
+            f"a_tip_kit={res['a_tip_kit_mps2']}m/s^2, funnel_z={res['z_funnel_stl_mm']}mm, "
             f"a_motor={res['a_motor_mps2']}m/s^2, a_tip={res['a_tip_mps2']}m/s^2, "
             f"pod_maxY={res['pod_max_y']}mm, lip_v={res['pod_lip_verts']}, "
             f"lever_r={res['lever_r_mm']}mm, L_rod={res['l_rod_mm']}mm, "

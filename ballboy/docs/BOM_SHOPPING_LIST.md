@@ -60,3 +60,12 @@
 - **Safety-Orange + Black TPU 90A/95A** (`~220 g`) — Plate 3 (pinch wheels, drive wheels, funnel, 2-link compliant wings — feed from external spool, never AMS)
 
 See [`../cad/README_PRINTING.md`](../cad/README_PRINTING.md) for the exact 3-plate Bambu Lab X1 Carbon slicing layout and step-by-step assembly order.
+
+---
+
+## 5. Snap-On Phone Shield & Sun-Cooling Kit (~$15, Optional — Recommended!)
+
+| Qty | Part | Exact Spec (Matches `phone_shield_bezel.stl` & `fan_clip_4010.stl`) | Est. USD |
+|---:|---|---|---:|
+| 1 | **Clear Polycarbonate Sheet** | **`3.0 mm` (`1/8"`) clear polycarbonate (Lexan)** cut to ONE flat **`162 × 82 mm`** rectangle (score-and-snap from an `8×10"` sheet; **never acrylic** — acrylic shatters!) | $10 |
+| 1 | **Phone Cooling Fan** | **`4010` (`40 × 40 × 10 mm`) `5 V` brushless axial fan** (`2-pin` JST, `~6.5 CFM`) + `4× M3×14` screws — wires to the `5 V` buck & clicks into `fan_clip_4010` | $5 |

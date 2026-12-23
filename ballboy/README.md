@@ -30,7 +30,7 @@ Ultra-compact, tennis-bag-portable sibling of main **TennisBot** that parks quie
 - [`sim/ballboy_physics.py`](sim/ballboy_physics.py) — **single unified true-SI physics engine** (`5 kHz` contact pickup + CAD steel-rim inertia + `Cd = 0.55` ballistics + `JGA25-370` BEMF drivetrain).
 - [`firmware/`](firmware/) — ESP32 `LauncherSafetyController` + hardened `main.cpp` + safety tests.
 - [`core/`](core/) — C++17 `BallBoyBrain` + `12 m` `NetBallTracker`.
-- [`cad/`](cad/) — parametric OpenSCAD (`<= 238 mm` parts), **15 manifold STLs** (`0` non-manifold edges, `Z = 0.00`, bed-adhesion checked) in [`cad/stl_rev5/`](cad/stl_rev5/), **25-invariant** STL-measured verifier, and [`cad/README_PRINTING.md`](cad/README_PRINTING.md).
+- [`cad/`](cad/) — parametric OpenSCAD (`<= 238 mm` parts), **17 manifold STLs** (incl. snap-on `3 mm` polycarbonate `phone_shield_bezel` & `fan_clip_4010`, `0` non-manifold edges, `Z = 0.00`, bed-adhesion checked) in [`cad/stl_rev5/`](cad/stl_rev5/), **27-invariant** STL-measured verifier, [`cad/README_PRINTING.md`](cad/README_PRINTING.md), and [`docs/BOM_SHOPPING_LIST.md`](docs/BOM_SHOPPING_LIST.md).
 - [`tools/build_3d_viewer.py`](tools/build_3d_viewer.py) → [`docs/ballboy_rev5_3d_viewer.html`](docs/ballboy_rev5_3d_viewer.html) — zero-WebGL, per-pixel `Float32Array` Z-buffer 3D CAD viewer with exact 4-bar pushrod IK, fixed mirrored normals, X-Ray internals, and unified SI animations.
 
 ---

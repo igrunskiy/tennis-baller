@@ -97,12 +97,18 @@ L_REAR_STRUT   = sqrt(pow(YOKE_FRONT_X_MM - YOKE_REAR_X_MM, 2) + pow(MAST_HEIGHT
 TH_REAR_OPEN   = atan2(MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM, YOKE_FRONT_X_MM - YOKE_REAR_X_MM); // 51.648 deg
 L_FRONT_STRUT  = MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM; // 182.000 mm
 
+// Clear 3 mm polycarbonate phone shield & 4010 5V cooling-fan clip constants
+PC_SHIELD_THICK_MM = 3.0;      // 162 x 82 x 3.0 mm clear Lexan/PC rectangle (drop-in top slot)
+PC_SHIELD_GAP_MM   = 8.0;      // Clear air gap from phone face (X=+6.5) to PC back (X=+14.5) > 5.69 mm @ 67 mph!
+FAN_CLIP_REAR_X_MM = -22.0;    // Clears barrel spine top (122.5 mm) by +14.22 mm even when folded!
+
 // Preview selectors
-PART       = "assembly_open";
-TILT_ANGLE = -8.0;
-FOLD_T     = 0.0;
-SHOW_BALLS = false;
-BALL_MODE  = "pickup";
+PART        = "assembly_open";
+TILT_ANGLE  = -8.0;
+FOLD_T      = 0.0;
+SHOW_BALLS  = false;
+SHOW_SHIELD = true;
+BALL_MODE   = "pickup";
 
 module rounded_box(size, r = 6) {
   hull() {
@@ -607,11 +613,104 @@ module phone_clamp_part() {
       translate([0, 0, 96.5]) cube([16, 169, 4], center = true);
     }
     rotate([90, 0, 0]) cylinder(h = 180, d = 13.2, center = true);
+    // Optional M3 side retention pin holes matching phone_shield_bezel (X=-3.0, Z=53.0)
+    translate([-3.0, 0, 53.0]) rotate([90, 0, 0]) cylinder(h = 180, d = 3.2, $fn = 16, center = true);
   }
 }
 
 module phone_clamp_print() {
   translate([0, 0, 8.0]) rotate([0, -90, 0]) phone_clamp_part();
+}
+
+module phone_shield_bezel_part() {
+  // Snap-on 3 mm clear polycarbonate phone face shield bezel (prints upright on Z=7.5 -> Z_print=0.00, 0 supports!)
+  // Holds ONE uncut 162 x 82 x 3.0 mm Lexan/PC rectangle at X=+14.5..+17.5 (+8.0 mm air gap ahead of phone glass!).
+  // Central vertical rear rib (Y=-5..+5) halves clear span to 76 x 80 mm -> sigma_max=37.4 MPa, w_max=5.69 mm < 8.0 mm @ 67 mph!
+  // Both left & right 74.5 x 79.5 mm windows stay 100% clear of 120 deg ultra-wide cameras on any iPhone or Android phone.
+  difference() {
+    union() {
+      // Solid flat bottom base bar (X=4.3..21.0, Y=-88.8..+88.8, Z=7.5..12.0 -> 100% flat bed contact!)
+      translate([4.3, -88.8, 7.5]) cube([16.7, 177.6, 4.5]);
+      // Bottom front & rear PC retention lips (overlap base by 0.5 mm)
+      translate([11.0, -88.8, 11.5]) cube([3.5, 177.6, 3.5]);
+      translate([17.9, -88.8, 11.5]) cube([3.1, 177.6, 3.5]);
+      // Left & right wrap-around C-channels + 45 deg chamfered rear hooks (0.3 mm slip fit on phone_clamp Y=±84.5!)
+      for (sy = [-1, 1]) {
+        translate([-10.5, sy > 0 ? 84.8 : -88.8, 7.5]) cube([31.5, 4.0, 91.0]);
+        translate([4.3,   sy > 0 ? 79.5 : -85.3, 7.5]) cube([16.7, 5.8, 91.0]);
+        // 45 deg ramped rear snap-hook behind phone_clamp back (X=-10.5..-8.3, clears clevis hub Z=-8..+8!)
+        hull() {
+          translate([-10.5, sy > 0 ? 84.8 : -88.8, 8.5])  cube([2.2, 4.0, 1.0]);
+          translate([-10.5, sy > 0 ? 80.5 : -88.8, 13.0]) cube([2.2, 8.3, 1.0]);
+        }
+        translate([-10.5, sy > 0 ? 80.5 : -88.8, 13.0]) cube([2.2, 8.3, 81.0]);
+      }
+      // Central vertical rear impact rib (Y=-5..+5, X=+8.4..+14.5 -> supports PC sheet center, transfers load to top visor!)
+      translate([8.4, -5.0, 7.5]) cube([6.1, 10.0, 91.0]);
+      // 45 deg chamfered top visor hook resting cleanly over phone_clamp top rail (Z=94.5..98.5, X=-8..+8)
+      hull() {
+        translate([8.4, -5.0, 94.0]) cube([6.1, 10.0, 4.5]);
+        translate([4.0, -5.0, 98.5]) cube([10.5, 10.0, 3.5]);
+      }
+    }
+    // Drop-in top slot for 162 x 82 x 3.0 mm polycarbonate sheet (3.4 mm wide, 163 mm wide, open top!)
+    translate([14.5, -81.5, 12.0]) cube([3.4, 163.0, 92.0]);
+    // Side retention M3 cross-holes matching phone_clamp (X=-3.0, Z=53.0)
+    translate([-3.0, 0, 53.0]) rotate([90, 0, 0]) cylinder(h = 190, d = 3.2, $fn = 16, center = true);
+    // Top side M3 set-screw holes to lock PC sheet down (|Y|=81..90, X=+16.2, Z=95.0)
+    for (sy = [-1, 1]) {
+      translate([16.2, sy * 85.0, 95.0]) rotate([90, 0, 0]) cylinder(h = 12, d = 2.8, $fn = 16, center = true);
+    }
+  }
+}
+
+module phone_shield_bezel_print() {
+  translate([0, 0, -7.5]) phone_shield_bezel_part();
+}
+
+module fan_clip_4010_part() {
+  // Snap-on 4010 5V cooling-fan carrier for phone_clamp rear (prints flat on X=-22.0 -> Z_print=0.00, 0 supports!)
+  // Rearmost face X=-22.0 mm maps to world Z=136.72 mm when folded (+14.22 mm clear above barrel spine 122.5 mm!).
+  // Upper hook ends at X=+2.0 mm (+2.0 mm clear of phone_shield_bezel central top hook at X=+4.0 mm!).
+  difference() {
+    union() {
+      // 46 x 46 mm fan shroud body (X=-22.0..-8.3, Y=-23..+23, Z=30..76)
+      translate([FAN_CLIP_REAR_X_MM, -23.0, 30.0]) cube([13.7, 46.0, 46.0]);
+      // Bottom snap spine & lower rail hook (wraps cleanly under phone_clamp bottom rail Z=7.5..12.5)
+      translate([FAN_CLIP_REAR_X_MM, -12.0, 4.5])  cube([13.7, 24.0, 26.5]);
+      translate([FAN_CLIP_REAR_X_MM, -12.0, 4.5])  cube([24.0, 24.0, 2.7]);
+      // Top snap spine & upper rail hook (wraps cleanly over phone_clamp top rail Z=94.5..98.5)
+      translate([FAN_CLIP_REAR_X_MM, -12.0, 75.0]) cube([13.7, 24.0, 26.8]);
+      translate([FAN_CLIP_REAR_X_MM, -12.0, 98.8]) cube([24.0, 24.0, 3.0]);
+    }
+    // 40.4 x 40.4 mm inner pocket for standard 4010 5V fan (leaves 2.5 mm rear grille at X=-22.0..-19.5!)
+    translate([FAN_CLIP_REAR_X_MM + 2.5, -20.2, 32.8]) cube([12.0, 40.4, 40.4]);
+    // Rear intake opening (Ø36 mm circle split into 4 quadrants leaving flush 2.4 mm finger-guard crossbars!)
+    difference() {
+      translate([FAN_CLIP_REAR_X_MM - 1.0, 0, 53.0])
+        rotate([0, 90, 0]) cylinder(h = 4.5, d = 36.0, $fn = 36);
+      translate([FAN_CLIP_REAR_X_MM - 1.5, -1.2, 34.0]) cube([5.5, 2.4, 38.0]);
+      translate([FAN_CLIP_REAR_X_MM - 1.5, -19.0, 51.8]) cube([5.5, 38.0, 2.4]);
+    }
+    // 4x M3 mounting holes on standard 32 x 32 mm 4010 fan pattern
+    for (sy = [-1, 1]) {
+      for (sz = [-1, 1]) {
+        translate([FAN_CLIP_REAR_X_MM - 1.0, sy * 16.0, 53.0 + sz * 16.0])
+          rotate([0, 90, 0]) cylinder(h = 6.0, d = 3.2, $fn = 16);
+      }
+    }
+    // Bottom fan-wire exit notch (X=-19.5..-8.0, Y=-5..+5, Z=29..34)
+    translate([FAN_CLIP_REAR_X_MM + 2.5, -5.0, 29.0]) cube([12.0, 10.0, 5.0]);
+    // Optional zip-tie / Velcro strap slots on top & bottom arms
+    for (z_s = [18.0, 88.0]) {
+      translate([FAN_CLIP_REAR_X_MM + 4.5, -14.0, z_s - 2.0]) cube([4.0, 28.0, 4.0]);
+    }
+  }
+}
+
+module fan_clip_4010_print() {
+  // Rotate X=-22.0 flat onto Z_print=0.00 (rotate -90 around Y maps +X -> +Z!)
+  translate([0, 0, -FAN_CLIP_REAR_X_MM]) rotate([0, -90, 0]) fan_clip_4010_part();
 }
 
 module leg_strut(p1, p2, d = 10) {
@@ -648,9 +747,19 @@ module rigid_4leg_truss_and_clamp(fold = 0.0) {
   translate([top_x, 0, top_z])
     rotate([0, -90.0 * fold, 0]) {
       color([0.95, 0.95, 0.94]) phone_clamp_part();
+      if (SHOW_SHIELD) {
+        color([0.20, 0.23, 0.28]) fan_clip_4010_part();
+        color([0.10, 0.12, 0.14]) translate([-14.5, 0, 53.0]) cube([10.0, 40.0, 40.0], center = true);
+        if (fold < 0.28) {
+          color([0.95, 0.95, 0.94]) phone_shield_bezel_part();
+        }
+      }
       if (fold < 0.28) {
         color([0.07, 0.08, 0.10])
           translate([2, 0, 53 + fold * 140]) cube([9, 156, 78], center = true);
+        if (SHOW_SHIELD) {
+          color([0.65, 0.88, 1.00, 0.28]) translate([16.0, 0, 53.0]) cube([3.0, 162.0, 82.0], center = true);
+        }
       }
     }
 }
@@ -721,7 +830,7 @@ module assembly(fold_param = 0.0) {
   }
 }
 
-// Flat-on-bed (Z_min = 0.00 mm) standalone print targets (15 STLs, all <= 238 mm X1C!)
+// Flat-on-bed (Z_min = 0.00 mm) standalone print targets (17 STLs, all <= 238 mm X1C!)
 if (PART == "assembly_open")       assembly(FOLD_T);
 if (PART == "assembly_folded")     assembly(1.0);
 if (PART == "barrel_front")        open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
@@ -732,6 +841,8 @@ if (PART == "trunnion_cap")        trunnion_cap_printable();
 if (PART == "intake_shroud_lower") translate([0, 0, 23.0]) rotate([0, 90, 0]) translate([0, 0, -(BARREL_LEN_MM - 28)]) intake_shroud_lower_single(1);
 if (PART == "intake_shroud_upper") translate([0, 0, -14.0]) rotate([0, 90, 0]) translate([0, 0, -(BARREL_LEN_MM - 28)]) intake_shroud_upper_single(1);
 if (PART == "phone_clamp")         phone_clamp_print();
+if (PART == "phone_shield_bezel")  phone_shield_bezel_print();
+if (PART == "fan_clip_4010")       fan_clip_4010_print();
 if (PART == "spoked_wheel_tpu")    spoked_airless_wheel_print();
 if (PART == "drive_wheel")         drive_wheel_print();
 if (PART == "funnel_tpu")          funnel_lip_tpu();

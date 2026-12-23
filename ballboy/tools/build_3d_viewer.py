@@ -34,6 +34,8 @@ CAD_PARTS = [
     ("intake_lower", "intake_shroud_lower"),
     ("intake_upper", "intake_shroud_upper"),
     ("phone_clamp", "phone_clamp"),
+    ("phone_shield", "phone_shield_bezel"),
+    ("fan_clip", "fan_clip_4010"),
     ("spoked_wheel", "spoked_wheel_tpu"),
     ("drive_wheel", "drive_wheel"),
     ("funnel_tpu", "funnel_tpu"),
@@ -937,8 +939,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const mClampPivot = mMul(M_rob, mMul(mTrans(topX, 0, topZ), mRotY(-Math.PI/2 * curFold)));
     const mClampCAD = mMul(mClampPivot, mMul(mRotY(Math.PI/2), mTrans(0, 0, -8)));
     drawMesh(M.phone_clamp, mClampCAD, COL.white, 0.20, 24, false, true);
+    const mFanCAD = mMul(mClampPivot, mMul(mRotY(Math.PI/2), mTrans(0, 0, -22)));
+    drawMesh(M.fan_clip, mFanCAD, COL.lid, 0.22, 24, false, true);
+    drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(-14.5, 0, 53), mScale(10, 40, 40))), COL.dark, 0.20, 20, false, false);
     if (curFold < 0.28) {
+      drawMesh(M.phone_shield, mMul(mClampPivot, mTrans(0, 0, 7.5)), COL.white, 0.20, 24, false, true);
       drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(2, 0, 53 + curFold*140), mScale(9, 156, 78))), COL.screen, 0.65, 96, false, true);
+      drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(16, 0, 53), mScale(3, 162, 82))), [165, 224, 255], 0.45, 48, true, false);
     }
 
     // 5. Tilting Barrel + Split Zero-Overhang Shrouds + Exact 4-Bar DS3235 Horn/Pushrod IK!
