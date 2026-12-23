@@ -825,19 +825,31 @@ module arch_mast_and_phone(fold_angle = 0) {
                     translate([-8, 0, 4]) cube([10, 142, 64], center = true); // Wide-open 142x64 mm touchscreen viewport!
                   }
                   translate([2, 0, -41])    cube([18, 164, 4], center = true);
-                  // Rev Z13g: Full front (+X) AND rear (-X) 3-sided sun-hood cheeks (blocks overhead & side sun off BOTH cameras AND black OLED touchscreen!)
+                  // Rev Z13h: Honeycombed -Y & +Y sun-hood side cheeks + OPEN +Y 1-second phone slide-in slot (X=-5..+9)!
                   difference() {
-                    translate([-7.5, -80, 2]) cube([51, 4, 86], center = true); // -Y full sun cheek (X=-33..+18)
+                    translate([-7.5, -80, 2]) cube([51, 4, 86], center = true); // -Y sun cheek (X=-33..+18)
                     translate([2, -80, 0])    cube([12, 8, 18], center = true); // Right-angle USB-C pass-through
+                    // Honeycomb airflow vents through -Y cheek (front & rear bays)
+                    translate([-21, -80, 2]) rotate([90, 0, 0]) linear_extrude(height = 10, center = true)
+                      honeycomb_2d([-8, -32, 8, 32], 10, 3.2, 1.0) square([16, 62], center = true);
+                    translate([12, -80, 2]) rotate([90, 0, 0]) linear_extrude(height = 10, center = true)
+                      honeycomb_2d([-5, -32, 5, 32], 10, 3.2, 1.0) square([10, 62], center = true);
                   }
-                  translate([-8.0, 80, 2])    cube([50, 4, 86], center = true); // +Y full sun cheek (X=-33..+17, >5° clear of 0.5x FOV!)
+                  difference() {
+                    translate([-8.0, 80, 2])  cube([50, 4, 86], center = true); // +Y sun cheek (X=-33..+17)
+                    // OPEN +Y PHONE SLIDE-IN SLOT (X=-5..+9.5, Z=-33..+41 -> phone glides straight in from +Y, retained by 6 mm bottom stop!)
+                    translate([2.25, 80, 4])  cube([14.5, 10, 74], center = true);
+                    // Honeycomb airflow vents through +Y rear screen cheek
+                    translate([-21, 80, 2]) rotate([90, 0, 0]) linear_extrude(height = 10, center = true)
+                      honeycomb_2d([-8, -32, 8, 32], 10, 3.2, 1.0) square([16, 62], center = true);
+                  }
                   translate([3, 0, 43])       cube([18, 36, 5], center = true);
                   hull() {
                     translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
                     translate([10, 0, 38.0]) cube([3, 36, 2], center = true);
                     translate([ 6, 0, 43.0]) cube([3, 36, 2], center = true);
                   }
-                  translate([-7.0, 0, 45.5])  cube([72, 164, 3], center = true); // Rev Z13g: 72 mm dual-sided sun visor (40 mm front + 32 mm rear screen hood!)
+                  translate([-7.0, 0, 45.5])  cube([72, 164, 3], center = true); // 72 mm dual-sided sun visor
                   translate([10, 0, -38])     cube([3, 164, 6], center = true);
                 }
                 for (sgn = [-1, 1]) {
@@ -1283,8 +1295,17 @@ module stl_phone_cradle_canopy_white_asa() {
           difference() {
             translate([-7.5, -80, 2]) cube([51, 4, 86], center = true);
             translate([2, -80, 0])    cube([12, 8, 18], center = true);
+            translate([-21, -80, 2]) rotate([90, 0, 0]) linear_extrude(height = 10, center = true)
+              honeycomb_2d([-8, -32, 8, 32], 10, 3.2, 1.0) square([16, 62], center = true);
+            translate([12, -80, 2]) rotate([90, 0, 0]) linear_extrude(height = 10, center = true)
+              honeycomb_2d([-5, -32, 5, 32], 10, 3.2, 1.0) square([10, 62], center = true);
           }
-          translate([-8.0, 80, 2])    cube([50, 4, 86], center = true);
+          difference() {
+            translate([-8.0, 80, 2])  cube([50, 4, 86], center = true);
+            translate([2.25, 80, 4])  cube([14.5, 10, 74], center = true);
+            translate([-21, 80, 2]) rotate([90, 0, 0]) linear_extrude(height = 10, center = true)
+              honeycomb_2d([-8, -32, 8, 32], 10, 3.2, 1.0) square([16, 62], center = true);
+          }
           translate([3, 0, 43])       cube([18, 36, 5], center = true);
           hull() {
             translate([10, 0, 43.0]) cube([3, 36, 2], center = true);
