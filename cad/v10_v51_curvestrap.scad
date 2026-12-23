@@ -820,13 +820,19 @@ module arch_mast_and_phone(fold_angle = 0) {
                 union() {
                   difference() {
                     translate([-8, 0, 2]) cube([6, 164, 88], center = true);
-                    translate([-8, -19, 0]) cube([10, 78, 56], center = true);
+                    // Rev Z13d: 40x40 mm cooling fan opening (Ø36 mm @ Y=-19, Z=0) + side vent + 4x M3 fan holes!
+                    translate([-8, -19, 0]) rotate([0, 90, 0]) cylinder(h = 10, r = 18, center = true, $fn = 24);
+                    for (fy = [-16, 16]) for (fz = [-16, 16])
+                      translate([-8, -19 + fy, fz]) rotate([0, 90, 0]) cylinder(h = 10, r = 1.65, center = true, $fn = 12);
                     translate([-8,  54, 0]) cube([10, 24, 56], center = true);
                     for (sy = [-68, 31]) for (sz = [-1, 1])
                       translate([-8, sy, sz * 28]) cube([10, 14, 4], center = true);
                   }
                   translate([2, 0, -41])    cube([18, 164, 4], center = true);
-                  translate([1, -80, 0])    cube([16, 4, 82], center = true);
+                  difference() {
+                    translate([1, -80, 0])  cube([16, 4, 82], center = true);
+                    translate([2, -80, 0])  cube([12, 8, 18], center = true); // Right-angle USB-C charger pass-through!
+                  }
                   translate([-1, 80, -36])  cube([20, 4, 14], center = true);
                   translate([3, 0, 43])     cube([18, 36, 5], center = true);
                   hull() {
@@ -843,6 +849,13 @@ module arch_mast_and_phone(fold_angle = 0) {
                 }
               }
             }
+            // Rev Z13d: Whisper-quiet 40x40x10 mm 5V cooling fan on cradle back + right-angle USB-C charger plug!
+            color([0.16, 0.18, 0.22]) translate([-16, -19, 0]) difference() {
+              cube([10, 40, 40], center = true);
+              rotate([0, 90, 0]) cylinder(h = 12, r = 18, center = true, $fn = 20);
+            }
+            color([0.92, 0.38, 0.12]) translate([-16, -19, 0]) rotate([0, 90, 0]) cylinder(h = 8, r = 8, center = true, $fn = 16);
+            color([0.14, 0.16, 0.20]) translate([2, -83, 0]) cube([10, 10, 14], center = true);
             color([0.10, 0.11, 0.14]) translate([2, 0, 0]) cube([12, 154, 78], center = true);
             color([0.22, 0.24, 0.28]) translate([8.5, 54, 20]) cube([2.5, 28, 28], center = true);
           }
@@ -1225,20 +1238,25 @@ module stl_rev_z_mast_top_bridge() {
 }
 
 module stl_phone_cradle_canopy_white_asa() {
-  // 100% FLAT-BACK SUPPORT-FREE DEEP-SHADE WHITE ASA CRADLE (35 mm visor, split OLED window, Y=-68/+31 Velcro w/ 4 mm webs, top catch, +Y stop!)
+  // Rev Z13d: 100% FLAT-BACK SUPPORT-FREE DEEP-SHADE WHITE ASA CRADLE + 40x40x10 mm 5V cooling fan mount + right-angle USB-C charger slot!
   translate([0, 0, 11])
     rotate([0, -90, 0]) {
       difference() {
         union() {
           difference() {
             translate([-8, 0, 2]) cube([6, 164, 88], center = true);
-            translate([-8, -19, 0]) cube([10, 78, 56], center = true); // Y=-58..+20
+            translate([-8, -19, 0]) rotate([0, 90, 0]) cylinder(h = 10, r = 18, center = true, $fn = 24); // Ø36 mm 40x40 fan bore
+            for (fy = [-16, 16]) for (fz = [-16, 16])
+              translate([-8, -19 + fy, fz]) rotate([0, 90, 0]) cylinder(h = 10, r = 1.65, center = true, $fn = 12); // 4x M3 fan holes (32x32 mm)
             translate([-8,  54, 0]) cube([10, 24, 56], center = true); // Y=+42..+66
             for (sy = [-68, 31]) for (sz = [-1, 1])
               translate([-8, sy, sz * 28]) cube([10, 14, 4], center = true);
           }
           translate([2, 0, -41])    cube([18, 164, 4], center = true);
-          translate([1, -80, 0])    cube([16, 4, 82], center = true);
+          difference() {
+            translate([1, -80, 0])  cube([16, 4, 82], center = true);
+            translate([2, -80, 0])  cube([12, 8, 18], center = true); // Right-angle USB-C charger cable pass-through!
+          }
           translate([-1, 80, -36])  cube([20, 4, 14], center = true); // +Y flat-on-bed anti-slip stop lip!
           translate([3, 0, 43])     cube([18, 36, 5], center = true);
           hull() {

@@ -512,11 +512,13 @@
     "pack_18v_autodetect_threshold_mv": 15200,
     "regulators": {
       "motor_bus": "Direct native 12.8V 4S LiFePO4 bus into Dual Mini VESC (gearless hub wheels) + DRV8871 (silicone-isolated intake)",
-      "logic_bus": "5V / 3A buck (ESP32 + sensors + BNO085 inside 60x125x65 mm electronics box at rear-left of power strip)"
+      "logic_bus": "5V / 3A buck (ESP32 + sensors + BNO085 inside 60x125x65 mm electronics box)",
+      "phone_charger_bus": "Dedicated 12V->5V 3A USB-C PD buck module ($4, ~12 g, inside sealed electronics box) feeding one braided right-angle USB-C cable up the tower (quick-unplug at cradle when folding) + 5V tap for 40 mm phone cooling fan"
     },
     "current_budget_a_at_12_8v": {
       "idle_electronics": 0.35,
       "cruise_drive_plus_intake": 3.2,
+      "phone_charge_plus_fan": 0.85,
       "wet_ball_pickup_peak": 7.5,
       "hard_stall_vesc_clamped": 16.0
     },
@@ -527,8 +529,8 @@
       "watchdog_ms": 250
     },
     "phone_parasol": {
-      "construction": "Zero-fan 1-piece white ASA easy-slide cradle w/ 35 mm deep sun visor (X=-11..+24, >51 deg clear of 0.5x lens), split -X OLED/breeze window (Y=-58..+20 & +42..+66), Y=-68/+31 Velcro slots (4.0 mm webs, 0 neck-arm overlap, >11 mm clear of 0.5x lens), 45-deg top-center 3 mm downward retaining lip, and +Y anti-slip stop lip (phone runs <=10 min bursts)",
-      "estimated_ambient_operating_max_c": 42.0
+      "construction": "Rev Z13d: 1-piece white ASA deep-shade cradle w/ 35 mm sun visor, 40x40x10 mm 5V silent cooling fan (~18 dB, 0.25 W, 15 g, 4x M3 on 32x32 mm pattern behind Ø36 mm rear bore) blowing directly onto iPhone back, and right-angle USB-C pass-through cutout on -Y wall (quick-unplugs cleanly when popping cradle off to fold)",
+      "estimated_ambient_operating_max_c": 46.0
     }
   },
   "cmf_finish": {
