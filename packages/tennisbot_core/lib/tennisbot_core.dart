@@ -5,6 +5,7 @@ export 'src/court_map.dart';
 export 'src/flight_log.dart';
 export 'src/fsm.dart';
 export 'src/geometry.dart';
+export 'src/hard_example_monitor.dart';
 export 'src/native_brain_stub.dart'
     if (dart.library.ffi) 'src/native_brain_ffi.dart';
 export 'src/odometry.dart';

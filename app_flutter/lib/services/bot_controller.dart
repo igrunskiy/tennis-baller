@@ -106,6 +106,7 @@ class BotController extends ChangeNotifier {
   final NativeTennisBotBrain? nativeBrain;
   final VisionToBrainAdapter brainAdapter;
   final CourtMapTracker courtMap;
+  final HardExampleMonitor hardExamples;
   final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
@@ -140,6 +141,7 @@ class BotController extends ChangeNotifier {
   bool _arRecording = false;
   bool _spokeNeedOperatorPose = false;
   ({double xM, double yM, double thetaRad})? _operatorDraftPose;
+  String? _lastHardExampleReason;
   double? _lastVisionGyroYawRad;
   double _pendingGyroDthRad = 0.0;
   bool _hasPendingGyroDth = false;
@@ -166,6 +168,7 @@ class BotController extends ChangeNotifier {
     NativeTennisBotBrain? nativeBrain,
     VisionToBrainAdapter? brainAdapter,
     CourtMapTracker? courtMap,
+    HardExampleMonitor? hardExamples,
     this.onSpeak,
   })  : transport = transport ??
             (!kIsWeb && Platform.isIOS ? IosBleTransport() : MockBotTransport()),
@@ -190,7 +193,8 @@ class BotController extends ChangeNotifier {
         odometry = odometry ?? WheelOdometryFusion(),
         nativeBrain = nativeBrain ?? NativeTennisBotBrain.tryOpen(),
         brainAdapter = brainAdapter ?? VisionToBrainAdapter(),
-        courtMap = courtMap ?? CourtMapTracker() {
+        courtMap = courtMap ?? CourtMapTracker(),
+        hardExamples = hardExamples ?? HardExampleMonitor() {
     this.nativeBrain?.reset(
           basketCapacity: _settings.basketCapacity,
           parallelNetHug: _settings.useParallelNetHug,
@@ -252,6 +256,20 @@ class BotController extends ChangeNotifier {
   bool get hasWheelEncoders => odometry.hasEncoderLock;
   bool get hasWingFlex => _latestTelem?.hasWingFlex ?? false;
   double? get wingLeftDeg => _latestTelem?.wingLeftDeg;
+  bool get autoCaptureHardExamples => hardExamples.enabled;
+  int get hardExampleCount => hardExamples.captureCount;
+  String? get lastHardExampleReason => _lastHardExampleReason;
+
+  void toggleAutoCaptureHardExamples() {
+    hardExamples.enabled = !hardExamples.enabled;
+    notifyListeners();
+  }
+
+  void resetHardExampleCount() {
+    hardExamples.reset();
+    _lastHardExampleReason = null;
+    notifyListeners();
+  }
   double? get wingRightDeg => _latestTelem?.wingRightDeg;
   bool get nativeBrainAvailable => nativeBrain != null;
   bool get useParallelNetHug => _settings.useParallelNetHug;
@@ -599,6 +617,28 @@ class BotController extends ChangeNotifier {
         frame: visionOverride,
         pose: activeCameraPose,
         brainSnap: useEkfSnap ? _lastBrainOutput?.snapshot : null,
+      );
+    }
+
+    // Thermal-safe, rate-limited auto-capture of hard court examples (missed pickups,
+    // failed self-localization, low-conf balls, chute jams) -> Documents/hard_examples/
+    final hardTrig = hardExamples.evaluate(
+      nowMs: now,
+      pose: activeCameraPose,
+      vision: _latestVision,
+      telem: _latestTelem,
+      brainSnap: _lastBrainOutput?.snapshot,
+      activeDetector: _activeDetector,
+      thermalState: _thermalState,
+      isAutonomous: out.state == BotState.scan || out.state == BotState.chase,
+      interruptedBySafety:
+          out.state == BotState.pausedPerson || out.state == BotState.fault,
+    );
+    if (hardTrig != null) {
+      _lastHardExampleReason = hardTrig.reason.tag;
+      visionBridge?.saveHardExample(
+        reason: hardTrig.reason.tag,
+        metadataJson: hardTrig.metadataJson,
       );
     }
 

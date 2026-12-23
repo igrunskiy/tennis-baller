@@ -2000,6 +2000,171 @@ void main() {
         'dual-arm head-on contact MUST still trigger avoidObstacle (got ${outDual.state})');
   });
 
+  test('HardExampleMonitor captures missed pickups, chute jams & low-conf balls with thermal/cooldown/cap guards', () {
+    const pose = CameraPose.v10Low();
+    const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
+    final mon = HardExampleMonitor(maxCapturesPerSession: 3);
+
+    VisionFrame closeBallFrame(int seq, int tsMs, {double conf = 0.85}) => VisionFrame(
+          seq: seq,
+          timestampMs: tsMs,
+          imu: imu,
+          detections: [
+            Detection(
+              cls: DetectionClass.tennisBall,
+              left: 0.46,
+              top: 0.82,
+              right: 0.54,
+              bottom: 0.90,
+              confidence: conf,
+            ),
+          ],
+        );
+
+    VisionFrame emptyFrame(int seq, int tsMs) => VisionFrame(
+          seq: seq,
+          timestampMs: tsMs,
+          imu: imu,
+          detections: const [],
+        );
+
+    TelemPacket telemWith(int count, {int statusFlags = 0}) => TelemPacket(
+          vbatMv: 13200,
+          switchMask: 0,
+          ballCount: count,
+          statusFlags: statusFlags,
+          seq: 1,
+        );
+
+    // 1. Successful pickup (ballCount increments 0 -> 1) MUST NOT trigger missed_pickup!
+    expect(
+      mon.evaluate(
+        nowMs: 1000,
+        pose: pose,
+        vision: closeBallFrame(1, 1000),
+        telem: telemWith(0),
+        brainSnap: null,
+        activeDetector: 'coreml',
+        thermalState: 0,
+        isAutonomous: true,
+      ) == null,
+      'close approach arms without immediate trigger',
+    );
+    expect(
+      mon.evaluate(
+        nowMs: 1800,
+        pose: pose,
+        vision: emptyFrame(2, 1800),
+        telem: telemWith(1),
+        brainSnap: null,
+        activeDetector: 'coreml',
+        thermalState: 0,
+        isAutonomous: true,
+      ) == null,
+      'ballCount++ disarms cleanly',
+    );
+    expect(mon.captureCount == 0, 'zero false captures on clean pickup');
+
+    // 2. Missed pickup (close ball disappears >= 1.8 s with no ballCount++) -> triggers missed_pickup!
+    mon.evaluate(
+      nowMs: 3000,
+      pose: pose,
+      vision: closeBallFrame(3, 3000),
+      telem: telemWith(1),
+      brainSnap: null,
+      activeDetector: 'coreml',
+      thermalState: 0,
+      isAutonomous: true,
+    );
+    final missed = mon.evaluate(
+      nowMs: 5000,
+      pose: pose,
+      vision: emptyFrame(4, 5000),
+      telem: telemWith(1),
+      brainSnap: null,
+      activeDetector: 'coreml',
+      thermalState: 0,
+      isAutonomous: true,
+    );
+    expect(missed != null && missed.reason == HardExampleReason.missedPickup,
+        'missed pickup triggers capture');
+    expect(missed!.metadataJson.contains('"missed_pickup"'), 'metadata JSON tags reason');
+
+    // 3. Global 4s cooldown blocks immediate low_conf_ball at t=6000
+    expect(
+      mon.evaluate(
+        nowMs: 6000,
+        pose: pose,
+        vision: closeBallFrame(5, 6000, conf: 0.30),
+        telem: telemWith(1),
+        brainSnap: null,
+        activeDetector: 'coreml',
+        thermalState: 0,
+        isAutonomous: true,
+      ) == null,
+      'global cooldown suppresses burst capture',
+    );
+
+    // 4. Thermal >= 2 (.serious/.critical) suppresses capture even after cooldown
+    expect(
+      mon.evaluate(
+        nowMs: 12000,
+        pose: pose,
+        vision: closeBallFrame(6, 12000, conf: 0.30),
+        telem: telemWith(1),
+        brainSnap: null,
+        activeDetector: 'coreml',
+        thermalState: 2,
+        isAutonomous: true,
+      ) == null,
+      'serious thermal state pauses hard-example capture',
+    );
+
+    // 5. After cooldown + cool thermal -> low_conf_ball fires (capture #2)
+    final lowConf = mon.evaluate(
+      nowMs: 12500,
+      pose: pose,
+      vision: closeBallFrame(7, 12500, conf: 0.30),
+      telem: telemWith(1),
+      brainSnap: null,
+      activeDetector: 'coreml',
+      thermalState: 0,
+      isAutonomous: true,
+    );
+    expect(lowConf != null && lowConf.reason == HardExampleReason.lowConfBall,
+        'low-confidence ball triggers capture');
+
+    // 6. Chute jam rising edge fires (capture #3 -> hits session cap 3)
+    final jam = mon.evaluate(
+      nowMs: 18000,
+      pose: pose,
+      vision: emptyFrame(8, 18000),
+      telem: telemWith(1, statusFlags: BleSpec.statusChuteJam),
+      brainSnap: null,
+      activeDetector: 'coreml',
+      thermalState: 0,
+      isAutonomous: true,
+    );
+    expect(jam != null && jam.reason == HardExampleReason.chuteJam,
+        'chute jam triggers capture');
+    expect(mon.captureCount == 3, 'captureCount reaches maxCapturesPerSession=3');
+
+    // 7. Session cap prevents any 4th capture
+    expect(
+      mon.evaluate(
+        nowMs: 40000,
+        pose: pose,
+        vision: closeBallFrame(9, 40000, conf: 0.28),
+        telem: telemWith(1),
+        brainSnap: null,
+        activeDetector: 'coreml',
+        thermalState: 0,
+        isAutonomous: true,
+      ) == null,
+      'session cap blocks captures past maxCapturesPerSession',
+    );
+  });
+
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');
   if (_failed > 0) exit(1);
 }

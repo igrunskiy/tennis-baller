@@ -497,6 +497,26 @@ class _CourtVisionTestTabState extends State<CourtVisionTestTab> {
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    onPressed: ctrl.toggleAutoCaptureHardExamples,
+                    icon: Icon(
+                      ctrl.autoCaptureHardExamples
+                          ? Icons.auto_awesome
+                          : Icons.auto_awesome_outlined,
+                      size: 16,
+                      color: ctrl.autoCaptureHardExamples
+                          ? const Color(0xFF00E676)
+                          : Colors.white54,
+                    ),
+                    label: Text(
+                      ctrl.autoCaptureHardExamples
+                          ? 'AutoLog: ${ctrl.hardExampleCount}'
+                          : 'AutoLog: OFF',
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                     onPressed: _cycleLayoutMode,
                     icon: const Icon(Icons.map_outlined, size: 16),
                     label: Text(_mapButtonLabel),

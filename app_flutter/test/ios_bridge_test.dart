@@ -330,6 +330,59 @@ void main() {
     expect(stopMsg, contains('Photos'));
     expect(calls, ['startArRecording', 'stopArRecording']);
   });
+
+  test('BotController auto-captures low-conf hard examples over IosVisionBridge and honors toggle', () async {
+    const visionChannel = MethodChannel('com.tennisbot/vision');
+    final savedArgs = <Map<dynamic, dynamic>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(visionChannel, (call) async {
+      if (call.method == 'saveHardExample') {
+        savedArgs.add(call.arguments as Map<dynamic, dynamic>);
+        return true;
+      }
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(visionChannel, null);
+    });
+
+    final bridge = IosVisionBridge();
+    final ctrl = BotController(transport: MockBotTransport(), visionBridge: bridge);
+    addTearDown(ctrl.dispose);
+
+    expect(ctrl.autoCaptureHardExamples, isTrue);
+    expect(ctrl.hardExampleCount, 0);
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    ctrl.tickNow(
+      visionOverride: VisionFrame(
+        seq: 1,
+        timestampMs: now,
+        imu: const ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0),
+        detections: const [
+          Detection(
+            cls: DetectionClass.tennisBall,
+            left: 0.45,
+            top: 0.65,
+            right: 0.51,
+            bottom: 0.72,
+            confidence: 0.31,
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(ctrl.hardExampleCount, 1);
+    expect(ctrl.lastHardExampleReason, 'low_conf_ball');
+    expect(savedArgs.length, 1);
+    expect(savedArgs.first['reason'], 'low_conf_ball');
+    expect((savedArgs.first['metaJson'] as String), contains('"low_conf_ball"'));
+
+    ctrl.toggleAutoCaptureHardExamples();
+    expect(ctrl.autoCaptureHardExamples, isFalse);
+  });
 }
 
 class _EncMockTransport extends MockBotTransport {

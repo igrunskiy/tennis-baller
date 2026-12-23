@@ -245,6 +245,16 @@ class IosVisionBridge {
   Future<String?> captureSnapshot(String tag) async =>
       _method.invokeMethod<String>('captureSnapshot', tag);
 
+  Future<bool> saveHardExample({
+    required String reason,
+    required String metadataJson,
+  }) async =>
+      (await _method.invokeMethod<bool>('saveHardExample', {
+        'reason': reason,
+        'metaJson': metadataJson,
+      })) ??
+      false;
+
   Future<bool> startArRecording() async =>
       (await _method.invokeMethod<bool>('startArRecording')) ?? false;
 

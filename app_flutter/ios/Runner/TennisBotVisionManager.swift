@@ -58,6 +58,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var pendingSnapshotTag: String?
   private var pendingSnapshotResult: FlutterResult?
 
+  // Background hard-example auto-capture (zero captureQueue/main-thread lag)
+  private let hardExampleQueue = DispatchQueue(label: "com.tennisbot.hard_examples", qos: .utility)
+  private var pendingHardExampleReason: String?
+  private var pendingHardExampleMeta: String?
+
   // Latest IMU attitude (degrees) — defaults to V10-Low 27 deg
   private var latestPitchDownDeg: Double = 27.0
   private var latestRollDeg: Double = 0.0
@@ -207,6 +212,19 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         }
         self.pendingSnapshotTag = tag
         self.pendingSnapshotResult = result
+      }
+    case "saveHardExample":
+      let args = call.arguments as? [String: Any]
+      let reason = (args?["reason"] as? String) ?? "hard_example"
+      let metaJson = (args?["metaJson"] as? String) ?? "{}"
+      captureQueue.async { [weak self] in
+        guard let self = self, self.session?.isRunning == true else {
+          DispatchQueue.main.async { result(false) }
+          return
+        }
+        self.pendingHardExampleReason = reason
+        self.pendingHardExampleMeta = metaJson
+        DispatchQueue.main.async { result(true) }
       }
     case "startArRecording":
       DispatchQueue.main.async { [weak self] in
@@ -555,6 +573,31 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         } else {
           snapCallback(FlutterError(code: "SNAP_FAIL", message: "Could not encode full-res JPEG", details: nil))
         }
+      }
+    }
+
+    if let hardReason = pendingHardExampleReason {
+      let hardMeta = pendingHardExampleMeta ?? "{}"
+      pendingHardExampleReason = nil
+      pendingHardExampleMeta = nil
+      // Dispatch encoding + disk I/O off captureQueue onto a low-priority utility queue (0 ms live lag).
+      let bufRef = pixelBuffer
+      let ctx = ciContext
+      hardExampleQueue.async {
+        let ciImage = CIImage(cvPixelBuffer: bufRef)
+        guard let cgImage = ctx.createCGImage(ciImage, from: ciImage.extent),
+              let jpeg = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.88),
+              let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+          return
+        }
+        let dir = docs.appendingPathComponent("hard_examples", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safeReason = hardReason.replacingOccurrences(of: " ", with: "_")
+        let baseName = "\(tsMs)_\(safeReason)"
+        let jpgUrl = dir.appendingPathComponent("\(baseName).jpg")
+        let jsonUrl = dir.appendingPathComponent("\(baseName).json")
+        try? jpeg.write(to: jpgUrl)
+        try? hardMeta.write(to: jsonUrl, atomically: true, encoding: .utf8)
       }
     }
 
