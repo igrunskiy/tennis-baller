@@ -29,7 +29,7 @@ Ultra-compact, tennis-bag-portable sibling of main **TennisBot** that mimics a r
 - [`firmware/`](firmware/) — ESP32 `LauncherSafetyController` composing `../../firmware/include/tennisbot_safety.h`.
 - [`core/`](core/) — C++17 `BallBoyBrain` + `12 m` `NetBallTracker` composing `../../core/include/tennisbot/ekf.hpp`.
 - [`sim/`](sim/) — closed-loop match/rally, aerodynamic 1-bounce toss, 2-hour battery sim (`ctypes` → `libballboy.so`), and `0.5 ms` Newtonian contact-physics pickup sim (`11/11` open-court + at-the-net + flex-wing cases).
-- [`cad/`](cad/) — parametric Bambu Lab X1 Carbon support-free OpenSCAD (`<= 186 mm` parts) + **11-invariant** verifier + printing guide.
+- [`cad/`](cad/) — parametric Bambu Lab X1 Carbon support-free OpenSCAD (`<= 192 mm` parts), **8 ready-to-slice STLs** in [`cad/stl_rev4/`](cad/stl_rev4/), **11-invariant** verifier (`95 mm` closed ski-tip wings + `1000 RPM` `2.8 m/s` sprint drive), and printing guide.
 - **Mobile App:** Shared `LaunchCmd`/`LaunchTelem` codec in `packages/tennisbot_core/` + `BallBoySessionController` in `app_flutter/lib/services/ballboy_session.dart`.
 
 ---

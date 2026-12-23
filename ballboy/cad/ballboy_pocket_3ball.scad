@@ -32,14 +32,15 @@ DRIVE_AXLE_X_MM     = 70.0;    // Forward drive axle ahead of CG in ALL 4 states
 REAR_CASTER_X_MM    = -84.0;   // Ø16 mm steel ball-transfer rear caster
 DRIVE_WHEEL_DIA_MM  = 65.0;
 DRIVE_WHEEL_W_MM    = 18.0;
+DRIVE_MOTOR_RPM     = 1000.0;  // 2x JGA25-370 12V 1000 RPM encoder gearmotors (~2.85 m/s / 6.4 mph net sprint!)
 
 PINCH_WHEEL_DIA_MM  = 60.0;
 PINCH_GAP_NOM_MM    = 60.0;    // Spring-flex preload (flexes to 64.0 mm on swollen 69.5 mm wet balls)
 PINCH_GAP_WET_MM    = 64.0;
 FUNNEL_WIDTH_MM     = 140.0;   // 5.5 in inner funnel throat
 FUNNEL_DEPTH_MM     = 18.0;    // Short net-safe lip: 0 mm net snag & 8 mm wheel-to-net margin!
-WING_SPAN_MM        = 220.0;   // 2 mm soft TPU 95A DJI-style fold-back wings (+-70 mm capture!)
-WING_LEN_MM         = 52.0;    // Folds flush against cowling cheeks in tennis bag
+WING_SPAN_MM        = 220.0;   // 2 mm soft TPU 95A closed ski-tip fold-back wings (+-70 mm capture!)
+WING_LEN_MM         = 95.0;    // Extended ahead of pinch-wheel dead-zone (37.5 deg taper -> zero rolling kick-out!)
 MAST_HEIGHT_MM      = 260.0;   // 4-leg A-frame camera height directly over front drive wheels (zero wobble!)
 TILT_SERVO_KGCM     = 35.0;    // DS3235 35 kg*cm metal-gear servo (2.03x+ dynamic margin)
 
@@ -382,11 +383,85 @@ module assembly(folded = false) {
   }
 }
 
+module phone_clamp_print() {
+  // Open-back universal phone clamp oriented flat on Z=0 (support-free!)
+  translate([0, 0, 2.5]) {
+    translate([0, 44, 0]) cube([166, 4, 26], center = true);
+    translate([0, -44, 0]) cube([166, 5, 16], center = true);
+    for (sx = [-1, 1]) translate([sx * 82, 0, 0]) cube([5, 88, 12], center = true);
+  }
+}
+
+module funnel_tpu_print() {
+  // Short 18 mm open-bottom orange TPU nose collar sitting flat on Z=0
+  difference() {
+    hull() {
+      cylinder(h = 2, d = BARREL_OD_MM);
+      translate([0, 0, FUNNEL_DEPTH_MM])
+        scale([1.02, FUNNEL_WIDTH_MM / BARREL_OD_MM, 1.0])
+          cylinder(h = 2, d = BARREL_OD_MM);
+    }
+    translate([0, 0, -1])
+      hull() {
+        cylinder(h = 2, d = BARREL_ID_MM);
+        translate([0, 0, FUNNEL_DEPTH_MM + 2])
+          scale([1.02, (FUNNEL_WIDTH_MM - 8) / BARREL_ID_MM, 1.0])
+            cylinder(h = 2, d = BARREL_ID_MM);
+      }
+    translate([BARREL_OD_MM / 2 - 4, 0, FUNNEL_DEPTH_MM / 2])
+      cube([36, 56, FUNNEL_DEPTH_MM + 8], center = true);
+  }
+}
+
+module flex_wing_tpu_print() {
+  // Single 95 mm closed ski-tip orange TPU wing lying flat on Z=0 (print 2x, mirror 2nd in Bambu Studio!)
+  y_wheel = PINCH_GAP_NOM_MM / 2 + PINCH_WHEEL_DIA_MM / 2;
+  translate([0, 0, 19]) {
+    hull() {
+      cube([6, 3.0, 38], center = true);
+      translate([WING_LEN_MM, WING_SPAN_MM / 2 - BARREL_ID_MM / 2 - 12, 0])
+        cylinder(h = 32, d = 6, center = true);
+    }
+    hull() {
+      translate([WING_LEN_MM, WING_SPAN_MM / 2 - BARREL_ID_MM / 2 - 12, 0])
+        cylinder(h = 32, d = 6, center = true);
+      translate([-34, y_wheel + 22 - (BARREL_ID_MM / 2 + 12), 0])
+        cube([6, 3.0, 32], center = true);
+    }
+  }
+}
+
+module intake_shroud_print() {
+  // Single-side RS-390 motor pod + bearing arms + wheel bumper cheek (print 2x, mirror 2nd!)
+  y_wheel = PINCH_GAP_NOM_MM / 2 + PINCH_WHEEL_DIA_MM / 2;
+  translate([0, 0, 24]) {
+    for (sx = [-17, 17]) {
+      hull() {
+        translate([sx, BARREL_OD_MM / 2 - 2, -34]) cube([4, 10, 12], center = true);
+        translate([sx, y_wheel, 0]) rotate([0, 90, 0]) cylinder(h = 4, d = 26, center = true);
+      }
+    }
+    difference() {
+      translate([0, y_wheel + 20, -2])
+        hull() {
+          translate([-20, 0, -18]) cube([42, 16, 4], center = true);
+          translate([-16, 0,  18]) cube([36, 16, 4], center = true);
+        }
+      translate([0, y_wheel, 0])
+        rotate([0, 90, 0]) cylinder(h = 30, d = PINCH_WHEEL_DIA_MM + 4, center = true);
+    }
+    translate([-38, y_wheel, 0])
+      rotate([0, 90, 0]) cylinder(h = 48, d = 33, center = true);
+  }
+}
+
 if (PART == "assembly_open")    assembly(false);
 if (PART == "assembly_folded")  assembly(true);
 if (PART == "barrel_front")     open_ribbed_barrel_half(BARREL_HALF_LEN_MM, true);
 if (PART == "barrel_rear")      open_ribbed_barrel_half(BARREL_HALF_LEN_MM, false);
-if (PART == "base_pod")         base_pod();
-if (PART == "intake_cowling")   intake_cowling_and_motors(false);
-if (PART == "yoke_arch")        twin_arm_yoke_and_clamp(false);
-if (PART == "spoked_wheel_tpu") spoked_airless_wheel(PINCH_WHEEL_DIA_MM, 26);
+if (PART == "base_pod")         translate([0, 0, -10]) base_pod();
+if (PART == "intake_shroud_x2") intake_shroud_print();
+if (PART == "phone_clamp")      phone_clamp_print();
+if (PART == "spoked_wheel_tpu") translate([0, 0, 13]) spoked_airless_wheel(PINCH_WHEEL_DIA_MM, 26);
+if (PART == "funnel_tpu")       funnel_tpu_print();
+if (PART == "flex_wing_tpu_x2") flex_wing_tpu_print();

@@ -35,10 +35,17 @@ def verify() -> dict:
     assert scad["PINCH_GAP_NOM_MM"] == hw["pinch_gap_nominal_mm"]
     assert scad["PINCH_GAP_WET_MM"] == hw["pinch_gap_wet_flex_mm"]
     assert scad["FUNNEL_WIDTH_MM"] == hw["funnel_width_mm"]
+    assert scad["FUNNEL_DEPTH_MM"] == hw["intake_lip_mm"]
     assert scad["WING_SPAN_MM"] == hw["wing_span_mm"]
+    assert scad["WING_LEN_MM"] == hw["wing_len_mm"]
+    assert scad["YOKE_FRONT_X_MM"] == hw["camera_x_mm"]
+    assert scad["DRIVE_MOTOR_RPM"] == hw["drive_motor_rpm"]
     assert scad["PICKUP_TILT_DEG"] == hw["pickup_tilt_deg"]
     assert scad["LAUNCH_TILT_DEG"] == hw["launch_tilt_deg"]
     assert scad["MAST_HEIGHT_MM"] == hw["mast_height_mm"]
+    # Verify loaded sprint speed (85% of no-load RPM on 65 mm wheel) >= spec v_max_mps (2.8 m/s)
+    v_loaded_mps = 0.85 * (scad["DRIVE_MOTOR_RPM"] / 60.0) * math.pi * (scad["DRIVE_WHEEL_DIA_MM"] / 1000.0)
+    assert v_loaded_mps >= hw["v_max_mps"], f"Drive motor too slow: {v_loaded_mps:.2f} < {hw['v_max_mps']} m/s!"
 
     # 2. Pickup mouth inner-floor height at PICKUP_TILT_DEG (<= 6 mm above court)
     r_id = scad["BARREL_ID_MM"] / 2.0
