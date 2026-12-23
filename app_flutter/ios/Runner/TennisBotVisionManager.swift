@@ -580,14 +580,46 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           )
           detections.append(contentsOf: nearDets)
 
+          // Complement CoreML sports-ball detections with <1.8 ms optic-yellow blobs so tiny/shadowed
+          // tennis balls are never missed, while rejecting any yellow blob overlapping a person or bag/basket.
+          let yellowDets = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+          for yd in yellowDets {
+            guard let yl = yd["l"] as? Double, let yt = yd["t"] as? Double,
+                  let yr = yd["r"] as? Double, let yb = yd["b"] as? Double else { continue }
+            let ycx = 0.5 * (yl + yr)
+            let ycy = 0.5 * (yt + yb)
+            var overlapsExisting = false
+            for ed in detections {
+              guard let el = ed["l"] as? Double, let et = ed["t"] as? Double,
+                    let er = ed["r"] as? Double, let eb = ed["b"] as? Double else { continue }
+              let ec = ed["cls"] as? String
+              if ec == "person" || ec == "ballBasket" {
+                if ycx >= el - 0.02 && ycx <= er + 0.02 && ycy >= et - 0.02 && ycy <= eb + 0.02 {
+                  overlapsExisting = true
+                  break
+                }
+              } else if ec == "tennisBall" {
+                let ix0 = max(yl, el), iy0 = max(yt, et)
+                let ix1 = min(yr, er), iy1 = min(yb, eb)
+                if ix1 > ix0 && iy1 > iy0 {
+                  overlapsExisting = true
+                  break
+                }
+              }
+            }
+            if !overlapsExisting {
+              detections.append(yd)
+            }
+          }
+
           // Update Person-Alert Boost, context cache (person + tennisNet + ballBasket), and ball cache
-          let contextDets = nearDets.filter {
+          let contextDets = detections.filter {
             let c = $0["cls"] as? String
             return c == "person" || c == "tennisNet" || c == "ballBasket"
           }
           cachedContextDetections = contextDets
           cachedContextTime = now
-          cachedBallDetections = nearDets.filter { ($0["cls"] as? String) == "tennisBall" }
+          cachedBallDetections = detections.filter { ($0["cls"] as? String) == "tennisBall" }
           cachedBallTime = now
           if contextDets.contains(where: { ($0["cls"] as? String) == "person" }) {
             lastPersonSeenTime = now
@@ -648,12 +680,20 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
       }
 
-      // Fast (<1 ms) painted court-line RANSAC + fence-base boundary RANSAC + Day-1 standing-basket fallback
+      // Fast (<1 ms) painted court-line RANSAC + fence-base boundary RANSAC + Day-1 net & standing-basket fallbacks
       let horizonTopDownY = computeHorizonTopDownY(pitchDownDeg: latestPitchDownDeg)
       courtLines = detectCourtLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
       let fenceLines = detectFenceBaseLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
       if !fenceLines.isEmpty {
         courtLines.append(contentsOf: fenceLines)
+      }
+      let hasCoreMlNet = detections.contains { ($0["cls"] as? String) == "tennisNet" }
+      if !hasCoreMlNet, let netHit = detectTennisNetFallback(
+        pixelBuffer: pixelBuffer,
+        horizonY: horizonTopDownY
+      ) {
+        detections.append(netHit.box)
+        courtLines.append(netHit.baseLine)
       }
       let hasCoreMlBasket = detections.contains { ($0["cls"] as? String) == "ballBasket" }
       if !hasCoreMlBasket, let basketDet = detectStandingBasketFallback(
@@ -1306,6 +1346,145 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     return outLines
   }
 
+  /// Fast (<1 ms) Day-1 visual tennis-net detector used when Core ML runs COCO-80 (which has no
+  /// `tennisNet` class) or optic-yellow fallback. Looks for the signature horizontal white net
+  /// headband directly above dark high-texture woven net mesh, then estimates the ground-contact
+  /// net base so BOTH `Net-Stealth` (`tennisNet` box) and `GlobalLocalizer` (`cls == 2` net ray)
+  /// work out of the box on Day 1.
+  private func detectTennisNetFallback(
+    pixelBuffer: CVPixelBuffer,
+    horizonY: Double
+  ) -> (box: [String: Any], baseLine: [String: Any])? {
+    CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+
+    guard CVPixelBufferGetPlaneCount(pixelBuffer) >= 2,
+          let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0),
+          let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else {
+      return nil
+    }
+
+    let yWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+    let yHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+    guard yWidth >= 64, yHeight >= 48 else { return nil }
+
+    let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+    let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+    let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
+    let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
+
+    let gridW = 96
+    let gridH = 72
+    let stepX = max(1, yWidth / gridW)
+    let stepY = max(1, yHeight / gridH)
+    let invW = 1.0 / Double(gridW)
+    let invH = 1.0 / Double(gridH)
+
+    // Tennis net headband sits near/slightly below horizon (top 15%..72% of frame).
+    let startGy = max(4, min(gridH - 18, Int(floor(max(0.08, horizonY - 0.14) * Double(gridH)))))
+    let endGy = max(startGy + 4, min(gridH - 14, Int(ceil(0.72 * Double(gridH)))))
+
+    var bestScore = 0
+    var bestGy = -1
+    var bestMinGx = gridW
+    var bestMaxGx = 0
+    var bestBaseGy = -1
+
+    for gy in startGy..<endGy {
+      let py = min(yHeight - 1, gy * stepY)
+      let yRow = py * yStride
+      let uvRow = (py >> 1) * uvStride
+
+      var hitCount = 0
+      var minGx = gridW
+      var maxGx = 0
+      var baseSum = 0
+
+      for gx in 4..<(gridW - 4) {
+        let px = min(yWidth - 1, gx * stepX)
+        let yVal = Int(yPtr[yRow + px])
+        if yVal < 175 { continue }
+
+        let uvIdx = uvRow + ((px >> 1) << 1)
+        let cb = Int(uvPtr[uvIdx])
+        let cr = Int(uvPtr[uvIdx + 1])
+        if abs(cb - 128) > 20 || abs(cr - 128) > 20 { continue }
+
+        // Directly below a white net headband sits dark, textured woven net mesh (3..9 grid rows down)
+        let pxL = max(0, (gx - 1) * stepX)
+        let pxR = min(yWidth - 1, (gx + 1) * stepX)
+        var meshLuma = 0
+        var meshTex = 0
+        let sampleRows = min(6, gridH - 2 - gy)
+        if sampleRows < 4 { continue }
+        for k in 2..<(2 + sampleRows) {
+          let rowM = min(yHeight - 1, (gy + k) * stepY) * yStride
+          let ym = Int(yPtr[rowM + px])
+          meshLuma += ym
+          meshTex += abs(Int(yPtr[rowM + pxR]) - Int(yPtr[rowM + pxL]))
+        }
+        let avgMeshY = meshLuma / sampleRows
+        let avgMeshTex = meshTex / sampleRows
+        // Must drop significantly darker than the white headband AND show woven-mesh texture
+        if yVal - avgMeshY < 55 || avgMeshY > 125 || avgMeshTex < 9 { continue }
+
+        // Walk downward from mesh until luma rises back onto bright painted court floor (net base)
+        var baseGy = min(gridH - 2, gy + 10)
+        let maxWalk = min(gridH - 2, gy + 26)
+        for ky in (gy + 4)..<maxWalk {
+          let rowK = min(yHeight - 1, ky * stepY) * yStride
+          let yk = Int(yPtr[rowK + px])
+          let texK = abs(Int(yPtr[rowK + pxR]) - Int(yPtr[rowK + pxL]))
+          if yk >= avgMeshY + 24 && texK <= 7 {
+            baseGy = ky
+            break
+          }
+        }
+        if baseGy <= gy + 4 { continue }
+
+        hitCount += 1
+        if gx < minGx { minGx = gx }
+        if gx > maxGx { maxGx = gx }
+        baseSum += baseGy
+      }
+
+      let span = maxGx - minGx
+      if hitCount >= 16 && span >= 20 && hitCount > bestScore {
+        bestScore = hitCount
+        bestGy = gy
+        bestMinGx = minGx
+        bestMaxGx = maxGx
+        bestBaseGy = baseSum / hitCount
+      }
+    }
+
+    guard bestGy >= 0, bestBaseGy > bestGy + 4 else { return nil }
+    let l = max(0.0, Double(bestMinGx) * invW)
+    let r = min(1.0, Double(bestMaxGx + 1) * invW)
+    let t = max(0.0, Double(bestGy) * invH)
+    let b = min(0.96, Double(bestBaseGy) * invH)
+    guard (r - l) >= 0.22, b > horizonY + 0.02 else { return nil }
+
+    let conf = min(0.88, 0.55 + Double(bestScore) * 0.008)
+    let box: [String: Any] = [
+      "cls": "tennisNet",
+      "l": l,
+      "t": t,
+      "r": r,
+      "b": b,
+      "conf": conf,
+      "far": false,
+    ]
+    let baseLine: [String: Any] = [
+      "x0": l,
+      "y0": b,
+      "x1": r,
+      "y1": b,
+      "cls": 2,
+    ]
+    return (box: box, baseLine: baseLine)
+  }
+
   /// Day-1 standing-basket / ball-hopper fallback detector when Core ML does not yet emit
   /// a `ballBasket` class. Looks for a tight elevated cluster of >=3 yellow balls sitting
   /// above a distinct wire/leg support column extending down to the court plane.
@@ -1671,13 +1850,30 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       classMap = [(5, "tennisBall"), (6, "person"), (7, "tennisNet")]
     } else if cols == 85 {
       hasObjectness = true
-      classMap = [(5 + 32, "tennisBall"), (5 + 0, "person")]
+      // COCO-80 Day-1 YOLOX-Tiny: sports ball (32), person (0), plus court bags/benches/chairs as keep-out obstacles
+      classMap = [
+        (5 + 32, "tennisBall"),
+        (5 + 0, "person"),
+        (5 + 13, "ballBasket"), // bench
+        (5 + 24, "ballBasket"), // backpack / tennis bag
+        (5 + 26, "ballBasket"), // handbag / tote
+        (5 + 28, "ballBasket"), // suitcase / rolling ball cart
+        (5 + 56, "ballBasket"), // courtside chair
+      ]
     } else if cols == 7 {
       hasObjectness = false
       classMap = [(4, "tennisBall"), (5, "person"), (6, "tennisNet")]
     } else if cols == 84 {
       hasObjectness = false
-      classMap = [(4 + 32, "tennisBall"), (4 + 0, "person")]
+      classMap = [
+        (4 + 32, "tennisBall"),
+        (4 + 0, "person"),
+        (4 + 13, "ballBasket"),
+        (4 + 24, "ballBasket"),
+        (4 + 26, "ballBasket"),
+        (4 + 28, "ballBasket"),
+        (4 + 56, "ballBasket"),
+      ]
     } else {
       return []
     }

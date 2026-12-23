@@ -69,18 +69,27 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+      - name: Build Day-1 Apache-2.0 YOLOX-Tiny Core ML FP16 ANE model
+        run: |
+          python3 -m pip install --quiet torch coremltools
+          python3 tools/fetch_day1_coreml_model.py --out build/TennisBotDetector.mlpackage
       - name: Build frozen V7.3b C++17 iOS XCFramework
         run: bash core/build_ios_xcframework.sh
-      - name: Build iOS Runner (no-codesign Release AOT) with linked V7.3b brain on macOS
+      - name: Build iOS Runner (no-codesign Release AOT) with linked V7.3b brain & compiled Core ML model
         working-directory: app_flutter
         run: |
           flutter pub get
           flutter build ios --no-codesign --release
           nm -gU build/ios/iphoneos/Runner.app/Runner | grep -q "tb_step"
+          xcrun coremlcompiler compile ../build/TennisBotDetector.mlpackage build/ios/iphoneos/Runner.app/
+          test -d build/ios/iphoneos/Runner.app/TennisBotDetector.mlmodelc
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
           (cd build/ipa && zip -qr TennisBot-unsigned.ipa Payload)

@@ -346,6 +346,10 @@ class TestTools(unittest.TestCase):
         self.assertIn("rawCls.isFinite", src)
         self.assertIn("min(1.0, max(0.0, bestScore))", src)
         self.assertNotIn("< arr.count", src)
+        # Day-1 on-court AI completeness: COCO bags/benches mapped to ballBasket + <1 ms visual net fallback
+        self.assertIn('(5 + 24, "ballBasket")', src)
+        self.assertIn('(5 + 13, "ballBasket")', src)
+        self.assertIn("detectTennisNetFallback", src)
 
     def test_export_yolox_coreml_preprocessing_and_image_type(self):
         import types
