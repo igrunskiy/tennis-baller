@@ -120,7 +120,7 @@ module honeycomb_2d(bbox, af, web, s = 1.5) {
 module deck_outline_2d() {
   polygon(points = [
     [-260,  172], [-252,  180], [ 178,  180], [ 196,  154],
-    [ 196,   64], [ CHEEK_FX,  64], [ CHEEK_FX, -64], [ 196, -64],
+    [ 196,   86], [ CHEEK_FX,  86], [ CHEEK_FX, -86], [ 196, -86],
     [ 196, -154], [ 178, -180], [-252, -180], [-260, -172]
   ]);
 }
@@ -199,7 +199,6 @@ module baffle_hex_2d() {
       translate([-CHUTE_HY + 8, DECK_Z1 + 10]) square([CHUTE_HY * 2 - 16, 293]);
       for (sgn = [-1, 1]) for (mz = [148, 243, 338])
         translate([sgn * (CHUTE_HY - 4), mz]) circle(r = 10, $fn = 14);
-      translate([-CHUTE_HY - 2, 126]) square([CHUTE_HY * 2 + 4, 20]); // Solid seam around Z=136 hinge split
     }
 }
 
@@ -217,8 +216,9 @@ module sheet_deck() {
     linear_extrude(height = DECK_T)
       difference() {
         deck_outline_2d();
-        translate([BAFFLE_X, -CHUTE_HY])
-          square([CHEEK_FX - BAFFLE_X + 5, CHUTE_HY * 2]);
+        // Rev Z13b: Open front U-slot (|Y|<=65) so both 18 mm cheeks (|Y|=46..64) swing cleanly with +1 mm side clearance!
+        translate([BAFFLE_X - 4, -65])
+          square([CHEEK_FX - BAFFLE_X + 10, 130]);
         for (sgn = [-1, 1]) {
           translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
           // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..174, R8 corners -> 6 mm outer ribbon, 2 mm tire side gap)
@@ -285,8 +285,8 @@ module rear_power_bay() {
 
   // +Y left side: Electronics & Dual Mini VESC box (125x60x65 mm) lengthwise at X=-77.5..+47.5, Y=119.5..179.5 (5 mm clear of basket!)
   color([0.18, 0.22, 0.27]) translate([-15, 149.5, DECK_Z1]) rounded_box(125, 60, 65, 5);
-  color([0.92, 0.78, 0.10]) translate([-15, 149.5, DECK_Z1 + 65]) cylinder(h = 10, r = 18, $fn = 24);
-  color([0.85, 0.12, 0.14]) translate([-15, 149.5, DECK_Z1 + 75]) cylinder(h = 14, r = 16, $fn = 24);
+  color([0.92, 0.78, 0.10]) translate([-42, 149.5, DECK_Z1 + 65]) cylinder(h = 10, r = 18, $fn = 24);
+  color([0.85, 0.12, 0.14]) translate([-42, 149.5, DECK_Z1 + 75]) cylinder(h = 14, r = 16, $fn = 24);
 
   // Thin 3 mm TPU rear rub strip right behind Ballport (X=-258.5)
   color([0.18, 0.20, 0.24]) translate([-258.5, 0, DECK_Z1 + 10]) cube([3, 280, 20], center = true);
@@ -354,88 +354,59 @@ module hood_lip_posed(a = 0) {
   translate([LIP_HX, 0, LIP_HZ]) rotate([0, a, 0]) translate([-LIP_HX, 0, -LIP_HZ]) hood_lip();
 }
 
-TOWER_FOLD = 0; // Rev Z11: 0 = upright court mode, 90 = folded flat backward into empty basket bay (232 mm / 9.1" tall!)
+TOWER_FOLD = 0; // Rev Z13: 0 = upright court mode, 90 = ENTIRE front unit folds as ONE rigid piece from the deck bottom (90, 26)!
 
-// 5a. Rev Z12: Hinged Soft-Foam Pinch Belt Elevator (real clevis ears + upright M5 lock pins + dedicated P2 gearmotor — ZERO belt prying!)
+// 5a. Rev Z13: ONE Solid Rigid Pickup + Soft-Foam Pinch Belt Tower (ZERO mid-tower split, ZERO belt crossing a hinge, ONE motor!)
 module top_drop_elevator() {
-  // Fixed lower chute back wall (X=90..94, Z=26..136) anchored to deck & cheeks
+  // Single full-height chute back wall (X=90..94, Z=26..339) + honeycombed side plates (X=90..186, Z=136..~417)
   color([0.22, 0.25, 0.30]) {
     difference() {
-      translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 110]);
+      translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
       translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
         baffle_hex_2d();
     }
-    // Real integrated cheek clevis ears at (90, ±51, 136) + upright lock tabs at (178, ±51, 144)
     for (sgn = [-1, 1]) {
-      y_c = sgn > 0 ? CHUTE_HY + 5 : -CHUTE_HY - 10;
-      translate([90, y_c + 5, 136]) rotate([90, 0, 0]) linear_extrude(height = 5)
-        difference() { circle(r = 8, $fn = 20); circle(r = 2.7, $fn = 16); }
-      translate([178, y_c + 5, 144]) rotate([90, 0, 0]) linear_extrude(height = 5)
-        difference() { hull() { circle(r = 6, $fn = 18); translate([0, -10]) square([12, 6], center = true); } circle(r = 2.7, $fn = 16); }
+      y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
+      translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
+        difference() {
+          translate([90, 136]) square([96, 284]);
+          roof_above_2d();
+          translate([90, 136]) elev_plate_hex_2d();
+        }
     }
   }
-  // Twin safety-orange quick-release M5 hinge pins at (90, ±51, 136)
+  // Chalk-white ASA curved top-drop hood roof + flexible TPU drop lip
+  color([0.93, 0.94, 0.96]) {
+    hood_fixed();
+    hood_lip_posed(lip_angle(LIFT));
+  }
+  // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,336,R=16))
   color([0.92, 0.38, 0.12])
-  for (sgn = [-1, 1]) {
-    cyl_y(90, sgn * 45, sgn * 58, 136, 3.0);
-    // Twin upright M5 quick-release lock pins at (178, ±51, 144) when upright
-    if (TOWER_FOLD < 5) cyl_y(178, sgn * 45, sgn * 58, 144, 3.0);
-  }
-
-  // Pivoting upper tower (rotates -TOWER_FOLD around (90, 0, 136) straight back into empty basket bay!)
-  translate([90, 0, 136])
-    rotate([0, -TOWER_FOLD, 0])
-      translate([-90, 0, -136]) {
-        color([0.22, 0.25, 0.30]) {
-          difference() {
-            translate([90, -CHUTE_HY, 136]) cube([4, CHUTE_HY*2, 203]);
-            translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
-              baffle_hex_2d();
-          }
-          for (sgn = [-1, 1]) {
-            y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
-            translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
-              difference() {
-                union() {
-                  translate([90, 136]) square([96, 284]);
-                  translate([90, 136]) circle(r = 8, $fn = 20);
-                }
-                translate([90, 136]) circle(r = 2.7, $fn = 16);
-                if (TOWER_FOLD < 5) translate([178, 144]) circle(r = 2.7, $fn = 16);
-                roof_above_2d();
-                translate([90, 136]) elev_plate_hex_2d();
-              }
-          }
-        }
-        // Chalk-white ASA curved top-drop hood roof + flexible TPU drop lip
-        color([0.93, 0.94, 0.96]) {
-          hood_fixed();
-          hood_lip_posed(lip_angle(LIFT));
-        }
-        // Continuous 40 mm Wide Soft 20A Foam Pinch Belt (P2=(168,152,R=16) -> P3=(168,336,R=16))
-        color([0.92, 0.38, 0.12])
-          hull() {
-            cyl_y(168, -24, 24, 152, 16.0);
-            cyl_y(168, -24, 24, 336, 16.0);
-          }
-        color([0.74, 0.78, 0.84]) {
-          cyl_y(168, -51.5, 58.0, 152, 4.5);
-          cyl_y(168, -51.5, 51.5, 336, 4.5);
-        }
-        // Compact dedicated 12V gearmotor directly on P2 (quick-unplug XT30 -> ZERO belt crossing the hinge!)
-        color([0.34, 0.38, 0.44]) cyl_y(168, 52, 92, 152, 14.0);
-        color([0.92, 0.38, 0.12]) cyl_y(168, 92, 96, 152, 6.0);
-      }
-  // Briefcase-style safety-orange Velcro trunk cinch & grab handle when folded down!
-  if (TOWER_FOLD > 45)
-    color([0.92, 0.38, 0.12]) {
-      translate([20, 0, 232]) rounded_box(22, 122, 6, 2);
-      for (sgn = [-1, 1]) translate([20, sgn * 58, 134]) rounded_box(22, 6, 100, 2);
-      // Arch grab handle right over the locked folded brick's CG
-      rod([20, -45, 235], [20, -35, 270], 5.0);
-      rod([20, -35, 270], [20,  35, 270], 5.5);
-      rod([20,  35, 270], [20,  45, 235], 5.0);
+    hull() {
+      cyl_y(168, -24, 24, 152, 16.0);
+      cyl_y(168, -24, 24, 336, 16.0);
     }
+  color([0.74, 0.78, 0.84]) {
+    cyl_y(168, -51.5, 94.0, 152, 4.0);
+    cyl_y(168, -51.5, 51.5, 336, 4.0);
+  }
+  // Original single-motor 2-Stage Constant-Length GT2 Jackshaft Drive — rides 100% RIGID inside the folding unit!
+  // Zero belts cross any hinge, zero unplugging, zero stretching!
+  color([0.74, 0.78, 0.84]) {
+    cyl_y(P1_X,      82, 87, P1_Z, 10.0);
+    cyl_y(ARM_PIV_X, 82, 93, P1_Z, 10.0);
+    cyl_y(168,       88, 93,  152, 10.0);
+  }
+  color([0.14, 0.15, 0.18]) {
+    hull() {
+      cyl_y(P1_X,      83, 86, P1_Z, 11.2);
+      cyl_y(ARM_PIV_X, 83, 86, P1_Z, 11.2);
+    }
+    hull() {
+      cyl_y(ARM_PIV_X, 89, 92, P1_Z, 11.2);
+      cyl_y(168,       89, 92,  152, 11.2);
+    }
+  }
 }
 
 // 5b. Rev Z5: Off-the-Shelf Amazon Tourna Ballport 80 (13" x 9" x 12" = 330 x 229 x 305 mm, Matte-Black Molded PP, $39!) + $3 8-deg Slick HDPE Floor Insert!
@@ -841,12 +812,6 @@ module tower_phone_mount_geom() {
 }
 
 module arch_mast_and_phone(fold_angle = 0) {
-  // Compact spacer bosses on the elevator plates so the orange net-glide arch bolts straight to the tower
-  if (TOWER_FOLD < 45)
-    color([0.24, 0.27, 0.32])
-    for (sgn = [-1, 1])
-      cyl_y(118, sgn * 51, sgn * 63, 179, 7.0);
-
   // Quick-remove phone cradle + tiny direct tower mount (in carry mode, pop it off — robot top stays clean & flat at Z=423!)
   if (abs(fold_angle) < 45) {
     color([0.26, 0.29, 0.34]) tower_phone_mount_geom();
@@ -905,7 +870,7 @@ module ref_balls(active = true) {
 // 9. Printable Individual ASA Part Modules (Rev Z9: Honeycombed & Tower-Mounted!)
 // =============================================================================
 module stl_cheek() {
-  // Rev Z12: Honeycombed 18 mm cheek + real rear M5 hinge clevis ear (90,136) + front upright M5 lock tab (178,144) + net-arch M4 (118,128)!
+  // Rev Z13b: Honeycombed 18 mm cheek + raised bottom M5 hinge (90,61) + front upright M5 lock (196,61) + net-arch M4 (118,128)!
   translate([-BAFFLE_X + 12, -6, 0])
   difference() {
     union() {
@@ -917,14 +882,13 @@ module stl_cheek() {
           ]);
           cheek_hex_2d();
         }
-      // Rear M5 tower hinge clevis ear (Z_stl=5..12 -> flush at |Y|=51..58, backed solid to Z_stl=0 -> support-free!)
-      translate([90, 136, 0]) cylinder(h = 12, r = 8, $fn = 20);
-      // Front upright M5 tower lock tab (Z_stl=5..12 -> flush at |Y|=51..58, backed solid to Z_stl=0 -> support-free!)
-      translate([178, 144, 0])
-        hull() { cylinder(h = 12, r = 6, $fn = 18); translate([0, -10, 6]) cube([12, 6, 12], center = true); }
+      // Solid boss around rear bottom M5 hinge bore (90, 61)
+      translate([90, 61, 0]) cylinder(h = CHEEK_OUTY - CHUTE_HY, r = 9, $fn = 20);
+      // Solid boss around front bottom M5 upright lock bore (196, 61)
+      translate([196, 61, 0]) cylinder(h = CHEEK_OUTY - CHUTE_HY, r = 8, $fn = 20);
     }
-    translate([90, 136, -1])  cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16);
-    translate([178, 144, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16);
+    translate([90, 61, -1])   cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16); // Bottom deck M5 hinge pin bore
+    translate([196, 61, -1])  cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16); // Bottom deck M5 upright lock bore
     translate([118, 128, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.2, $fn = 16); // Fixed net-arch rear M4
     translate([176, 82, -1]) cube([24, 40, CHEEK_OUTY - CHUTE_HY + 2]);
     translate([ARM_PIV_X, P1_Z, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 4.2);
@@ -1097,9 +1061,24 @@ module stl_chassis_front_baffle_upper() {
 }
 
 module stl_chassis_front_baffle() {
-  // Kept as alias for backwards compatibility: side-by-side lower + upper split halves
-  stl_chassis_front_baffle_lower();
-  translate([125, 0, 0]) stl_chassis_front_baffle_upper();
+  // Rev Z13: ONE solid rigid 313 mm chute back wall (X=90..94, Z=26..339, flat on bed Z_stl=0.00!) w/ side M4 bosses!
+  rotate([0, -90, 0])
+    translate([-90, 0, -DECK_Z1])
+      difference() {
+        union() {
+          translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
+          for (sgn = [-1, 1]) {
+            y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
+            for (mz = [148, 243, 338])
+              translate([90, y0, mz - 6]) cube([4, 5, 12]);
+          }
+        }
+        translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
+          baffle_hex_2d();
+        for (sgn = [-1, 1])
+          for (mz = [148, 243, 338])
+            cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, mz, 1.65);
+      }
 }
 
 module stl_chassis_lower_sill_and_ramp() {
@@ -1192,31 +1171,25 @@ module stl_mast_neck_arm() {
 }
 
 module stl_rev_z_elevator_plate() {
-  // Rev Z8 lightened: 3 mm ASA web + 6 mm-wide 5 mm rim + 5 mm diagonal rib on the OUTER face (ball face = bed side stays dead flat)
-  // -33 g per plate vs Rev Z5 solid 5 mm plate; 608ZZ bearing seats for P2(168,152) & P3(168,336) unchanged
-  // Rev Z8: plate extended up to the hood roof underside (local y=0..~281) so it doubles as the hood side wall
+  // Rev Z13 lightened: 3 mm ASA web + 6 mm-wide 5 mm rim + 5 mm diagonal rib on the OUTER face (ball face = bed side stays dead flat)
+  // Rigidly bolted to full-height chute back wall — NO mid-tower hinge, NO extra P2 motor (driven by rigid GT2 jackshaft!)
   difference() {
     union() {
       cube([96, 214, 3]);
       difference() { cube([96, 214, 5]); translate([6, 6, -1]) cube([84, 202, 7]); }
       // upper hood-wall extension (3 mm web, trimmed to the roof curve below)
       translate([0, 214, 0]) cube([96, 70, 3]);
-      // Real rear M5 tower hinge clevis ear (local (0,0) -> world (90,136))
-      translate([0, 0, 0]) cylinder(h = 5, r = 8, $fn = 20);
       hull() { translate([8, 20, 0]) cylinder(h = 5, r = 3, $fn = 12); translate([78, 194, 0]) cylinder(h = 5, r = 3, $fn = 12); }
       for (mz = [12, 107, 202]) translate([2, mz, 0]) cylinder(h = 5, r = 5, $fn = 16);
       translate([78, 16, 0])  cylinder(h = 8, r = 15, $fn = 32); // P2 608ZZ boss (X=90+78=168, Z=136+16=152)
       translate([78, 200, 0]) cylinder(h = 8, r = 15, $fn = 32); // P3 608ZZ boss (X=90+78=168, Z=136+200=336)
     }
-    translate([0, 0, -1])  cylinder(h = 8, r = 2.7, $fn = 16);   // M5 hinge pin bore (world (90,136))
-    translate([88, 8, -1]) cylinder(h = 8, r = 2.7, $fn = 16);   // M5 upright lock-pin bore (world (178,144))
     translate([78, 16, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
     translate([78, 16, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
-    for (a = [90, 210, 330]) translate([78 + 8.5 * cos(a), 16 + 8.5 * sin(a), -1]) cylinder(h = 10, r = 1.65, $fn = 14); // 3x M3 P2 gearmotor mount
     translate([78, 200, 1.0])  cylinder(h = 8, r = 11.05, $fn = 32);
     translate([78, 200, -1.0]) cylinder(h = 10, r = 5.0, $fn = 24);
     for (mz = [12, 107, 202])
-      translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle_upper()!
+      translate([2, mz, -1]) cylinder(h = 8, r = 2.2, $fn = 16);    // 3x M4 mount holes @ X_world=92 matching stl_chassis_front_baffle()!
     translate([26, 273, -1]) cylinder(h = 8, r = 2.2, $fn = 16);  // M4 hood roof side bolt tab (world X=116, Z=409)
     // Rev Z9: hex mesh through the 3 mm web (lower body + upper hood-wall extension)
     translate([0, 0, -1]) linear_extrude(height = 10) elev_plate_hex_2d();
@@ -1333,7 +1306,7 @@ module stl_estop_electronics_box() {
   translate([70, 0, 0])
   difference() {
     rounded_box(60, 125, 4, 4);
-    translate([0, 0, -1]) cylinder(h = 8, r = 11.2, $fn = 24); // 22 mm E-stop switch hole (matches assembly X=-302, Y=128)
+    translate([0, -27, -1]) cylinder(h = 8, r = 11.2, $fn = 24); // 22 mm E-stop switch hole (matches assembly X=-42, Y=149.5 -> clears folded motor!)
     for (dx = [-25, 25]) for (dy = [-57, 57])
       translate([dx, dy, -1]) cylinder(h = 8, r = 1.7, $fn = 14);
   }
@@ -1540,6 +1513,59 @@ module stl_rev_r_tpu_corner_tip() {
   }
 }
 
+HINGE_Z = 61; // Rev Z13b: 1-piece bottom hinge at (90, 61) -> TPU lip clears ground +7 mm, hood clears rear bumper +12 mm, motor clears E-box +34 mm!
+LOCK_X  = 196;
+
+module deck_hinge_clevis_one() {
+  // Single +Y bolted clevis rail in world coords (Y=65..83, Z=26..70, X=81..204)
+  difference() {
+    union() {
+      // Horizontal 5 mm flange bolted to the |Y|=65..86 solid Dibond deck arm
+      translate([81, 65, DECK_Z1]) cube([123, 18, 5]);
+      // Upright 6 mm clevis web (Y=65..71) connecting rear hinge (90,61) and front lock (196,61)
+      translate([0, 71, 0]) rotate([90, 0, 0]) linear_extrude(height = 6) {
+        hull() { translate([90, HINGE_Z]) circle(r = 9, $fn = 20); translate([90, DECK_Z1 + 2]) square([18, 4], center = true); }
+        hull() { translate([LOCK_X, HINGE_Z]) circle(r = 8, $fn = 20); translate([LOCK_X, DECK_Z1 + 2]) square([16, 4], center = true); }
+        translate([90, DECK_Z1]) square([LOCK_X - 90, 14]);
+      }
+    }
+    // 2x M5 horizontal pin bores at (90, 61) and (196, 61)
+    cyl_y(90,     63, 73, HINGE_Z, 2.7);
+    cyl_y(LOCK_X, 63, 73, HINGE_Z, 2.7);
+    // 3x M4 vertical deck mounting holes through flange (Y=77, centered on exposed 71..83 shelf)
+    for (mx = [90, 143, LOCK_X])
+      translate([mx, 77, DECK_Z1 - 1]) cylinder(h = 10, r = 2.2, $fn = 16);
+  }
+}
+
+module stl_deck_hinge_clevis_x2() {
+  // Rev Z13b: Printable L+R pair of bolted deck hinge clevis rails (flat on Z=0, 0 supports!)
+  translate([-142, -55, -DECK_Z1]) deck_hinge_clevis_one();
+  translate([-142,  55, -DECK_Z1]) mirror([0, 1, 0]) deck_hinge_clevis_one();
+}
+
+module deck_hinge_hardware(folded = false, cinch = false) {
+  color([0.22, 0.25, 0.30]) {
+    deck_hinge_clevis_one();
+    mirror([0, 1, 0]) deck_hinge_clevis_one();
+  }
+  // Safety-orange quick-release M5 pins (hinge pins always in; upright lock pins pull out to fold!)
+  color([0.92, 0.38, 0.12])
+  for (sgn = [-1, 1]) {
+    cyl_y(90,     sgn * 48, sgn * 74, HINGE_Z, 2.7);
+    if (!folded) cyl_y(LOCK_X, sgn * 48, sgn * 74, HINGE_Z, 2.7);
+  }
+  // Briefcase-style safety-orange Velcro trunk cinch & one-hand grab handle when folded!
+  if (cinch)
+    color([0.92, 0.38, 0.12]) {
+      translate([-110, 0, 146]) rounded_box(22, 124, 6, 2);
+      for (sgn = [-1, 1]) translate([-110, sgn * 59, 60]) rounded_box(22, 6, 88, 2);
+      rod([-110, -45, 149], [-110, -35, 186], 5.0);
+      rod([-110, -35, 186], [-110,  35, 186], 5.5);
+      rod([-110,  35, 186], [-110,  45, 149], 5.0);
+    }
+}
+
 if (PART == "folded_assembly") {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
@@ -1554,6 +1580,8 @@ if (PART == "folded_assembly") {
   arch_mast_and_phone(fold_angle = 90);
 } else if (PART == "v51_cheek_x2") {
   stl_cheek();
+} else if (PART == "v51_deck_hinge_clevis_x2") {
+  stl_deck_hinge_clevis_x2();
 } else if (PART == "v51_direct_drive_swingarm_plus") {
   stl_direct_drive_swingarm_plus();
 } else if (PART == "v51_guide_swingarm_minus") {
@@ -1632,25 +1660,31 @@ if (PART == "folded_assembly") {
     ref_balls(active = false);
   }
 } else if (PART == "carry_chassis") {
-  // Rev Z11 Trunk Pack (18.4" x 14.3" x 9.1" — 11.6" shorter than a 30" tennis bag!):
-  // Upper tower folds -90 deg flat into the empty basket bay, both honeycomb wings slide straight back flush w/ front bumper!
-  // Zero loose parts; basket with balls rides separately right beside it in the trunk!
+  // Rev Z13b Trunk Pack (18.8" x 14.3" x 9.3" — 11.2" shorter than a 30" tennis bag!):
+  // ENTIRE front pickup + cheeks + roller + motor + rigid 2-stage GT2 belt + elevator tower + net arch rotate -90 deg
+  // as ONE solid rigid unit from the bolted deck hinge (90, 61)! ZERO belts cross any hinge, ZERO second motor!
+  // Both curved honeycomb wings unclip (2 quick-pins) and drop straight into the empty Ballport basket.
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
   drivetrain();
   front_casters();
   rear_power_bay();
-  top_drop_elevator();
-  intake_static();
-  translate([P1_X, 0, P1_Z]) roller_at_origin();
-  curved_amortized_straps();
-  arch_mast_and_phone(fold_angle = 90);
+  deck_hinge_hardware(folded = (TOWER_FOLD > 5), cinch = (TOWER_FOLD > 85));
+  translate([90, 0, HINGE_Z])
+    rotate([0, -TOWER_FOLD, 0])
+      translate([-90, 0, -HINGE_Z]) {
+        top_drop_elevator();
+        intake_static();
+        translate([P1_X, 0, P1_Z]) roller_at_origin();
+        arch_mast_and_phone(fold_angle = 90);
+      }
 } else {
   color([0.86, 0.89, 0.93]) translate([40, 0, -1]) cube([1040, 680, 2], center = true);
   sheet_deck();
   drivetrain();
   front_casters();
   rear_power_bay();
+  deck_hinge_hardware(folded = false);
   basket_and_baffle(solid_walls = false, fold_bail = false);
   top_drop_elevator();
   intake_static();

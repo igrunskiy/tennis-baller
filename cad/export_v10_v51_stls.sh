@@ -10,13 +10,13 @@ mkdir -p "$OUT_DIR"
 
 PARTS=(
   v51_cheek_x2
+  v51_deck_hinge_clevis_x2
   v51_direct_drive_swingarm_plus
   v51_guide_swingarm_minus
   v51_radar_tof_brow
   v51_caster_dome_x2
   v51_motor_encoder_shroud_x2
-  v51_chassis_front_baffle_lower
-  v51_chassis_front_baffle_upper
+  v51_chassis_front_baffle
   v51_chassis_lower_sill_ramp
   v51_phone_cradle_canopy_white_asa
   v51_ryobi_dock_base
@@ -32,7 +32,7 @@ PARTS=(
   v51_rev_z9_tower_phone_mount
 )
 
-echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev Z12 STLs from $SCAD -> $OUT_DIR ..."
+echo "Exporting ${#PARTS[@]} V10-Low v5.1 Rev Z13 STLs from $SCAD -> $OUT_DIR ..."
 
 export_one() {
   local p="$1"

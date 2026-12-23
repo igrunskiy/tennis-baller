@@ -1,11 +1,11 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-21 12:35 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z12b` — Wings-Under-Tower Trunk Pack `18.4"×14.2"×9.1"`, Side Power Bays, Honeycomb)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
-  - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**.
-  - **What's New in `v5.1 Rev Z12` (Option A stress-test fixes):**
-    - Real M5 hinge clevis ears `(90,136)` + twin upright M5 lock pins `(178,144)`, net-glide arch bolted to fixed cheek `(118,128)`, dedicated plug-in 12V gearmotor on `P2` (no belt crossing hinge), split baffle STLs lower/upper (**21 STLs, all `zmin=0.00`**), orange Velcro trunk cinch + briefcase grab handle, wings stay clipped on (zero warping/loose parts), full-length wrap-around battery guard, inboard `-Y` E-box grommet. Product reviewer: **PASS**.
+- **Last Updated:** `2026-12-23 08:32 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z13b` — Verified 1-Piece Bottom-Hinge Fold `18.8"×14.3"×9.3"`, Side Power Bays, Honeycomb)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+  - **Verification:** `tools/sync_spec.py --check`: **PASS**; ESP32 Firmware `test_safety`: **PASS**; Product & Adversarial reviews: **PASS**.
+  - **What's New in `v5.1 Rev Z13b` (1-piece bottom-hinge fold):**
+    - Replaced split `Z=136` mid-tower fold with **ONE rigid bottom-hinged unit** pivoting `-90°` around bolted deck clevis rails at `(X=90, Z=61)` (`LOCK_X=196`). Original single-motor **2-stage GT2 jackshaft belt** + orange foam pinch belt ride 100% rigid inside the folding unit — **zero belts cross any hinge, zero second motor, zero unplugging!** Extended front Dibond deck arms to `[208, ±86]`, widened front U-cutout to `|Y| ≤ 65`, added printable `v51_deck_hinge_clevis_x2.stl` (**21 STLs, all `zmin = 0.00`**), verified `+34.2 mm` motor-to-E-box clearance, `+7.0 mm` TPU lip floor clearance, `0.26°` hinge stiffness, and orange Velcro briefcase grab handle over CG (`X=-110`). Curved wings unclip via 2 pins and drop into the empty Ballport basket.
     - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change); keep chute back wall & hood front slope hexed vs solid smooth (wet-ball spray trade-off).
 - **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z9`):**
   - Honeycomb flat charcoal deck (wheels tucked in rounded slots, no side walls) + honeycomb tower & cheeks + white curved hood w/ soft TPU flap + phone bolted straight to tower + matte-black **Tourna Ballport 80** (`docs/renders/README.md`, `docs/renders/animations.md`).

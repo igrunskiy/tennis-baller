@@ -4,11 +4,11 @@ Permanent GitHub-hosted animated GIFs (work natively on every phone and browser,
 
 ---
 
-## 0a. Verified Fold-Down Tower Trunk Pack (`Rev Z12`)
+## 0a. Verified 1-Piece Bottom-Hinge Fold (`Rev Z13b`)
 
-Pop two upright lock pins to fold the entire honeycomb tower flat into the empty basket bay (dedicated upper motor unplugs cleanly, net arch stays bolted down, both still-curved wings tuck right underneath — zero extra foam bars!). **Zero loose parts, zero warping — `18.4" × 14.2" × 9.1"`!**
+Pop 2 front M5 lock pins on the bolted deck hinge rails (`X = 196, Z = 61`), pop off the phone cradle (2 thumbscrews) and both curved wings (2 pins into the basket), and rotate the **entire front pickup + cheeks + roller + motor + rigid 2-stage GT2 belt + foam pinch belt + tower + net arch** backward as **ONE rigid unit** into the empty bay. **Zero belts cross any hinge, zero second motor — `18.8" × 14.3" × 9.3"`!**
 
-![Rev Z11 fold animation](images/rev_z11_fold_anim.gif)
+![Rev Z13b 1-piece fold animation](images/rev_z11_fold_anim.gif)
 
 ---
 
