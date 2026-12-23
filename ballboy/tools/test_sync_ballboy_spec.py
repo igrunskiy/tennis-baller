@@ -34,8 +34,8 @@ class TestSyncBallBoySpec(unittest.TestCase):
         self.assertEqual(hw["magazine_capacity"], 3)
         self.assertEqual(hw["pickup_tilt_deg"], -8.0)
         self.assertEqual(hw["launch_tilt_deg"], 26.0)
-        self.assertLessEqual(hw["folded_mm"][0], 370)
-        self.assertLessEqual(hw["folded_mm"][1], 218)
+        self.assertLessEqual(hw["folded_mm"][0], 390)
+        self.assertLessEqual(hw["folded_mm"][1], 250)
         self.assertLessEqual(hw["max_printed_part_mm"], 245)
 
         l = spec["launcher"]

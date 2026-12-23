@@ -30,9 +30,9 @@
   },
   "hardware": {
     "magazine_capacity": 3,
-    "folded_mm": [368, 215, 167],
-    "max_printed_part_mm": 238,
-    "track_width_mm": 180,
+    "folded_mm": [380, 245, 179],
+    "max_printed_part_mm": 240,
+    "track_width_mm": 194,
     "drive_axle_x_mm": 100.0,
     "rear_caster_x_mm": -100.0,
     "wheel_diameter_mm": 65,
@@ -46,13 +46,13 @@
     "wing_span_mm": 220.0,
     "wing_len_mm": 84.0,
     "open_bottom_slot_mm": 44.0,
-    "barrel_id_mm": 74.0,
+    "barrel_id_mm": 72.0,
     "pickup_tilt_deg": -8.0,
     "launch_tilt_deg": 26.0,
-    "camera_x_mm": 68.0,
+    "camera_x_mm": 66.0,
     "mast_height_mm": 269,
-    "dry_mass_kg": 2.40,
-    "loaded_mass_kg": 2.79
+    "dry_mass_kg": 2.57,
+    "loaded_mass_kg": 2.96
   },
   "launcher": {
     "flywheel_max_rpm": 7800,

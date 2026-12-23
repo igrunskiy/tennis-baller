@@ -1,12 +1,8 @@
-// OP-COURT POCKET Rev 5 ESP32-WROOM-32 NimBLE Firmware (Arduino-ESP32 core 2.x, pinned @6.9.0)
-// Composes shared TennisBot BLE service + SafetyController, adding:
-//   - Cytron MDD3A (3A/ch IN1/IN2) for 2x JGA25-370 12V 1000 RPM drive gearmotors
-//   - Cytron MDD10A (10A/ch Sign-Magnitude PWM + DIR!) for 2x RS-390 pinch/toss wheels
-//   - DS3235 180 deg 35kg tilt servo w/ 1.86x pushrod IK centered @ 1500 us
-//     (-8 deg = 1410 us, 0 deg = 1500 us, +26 deg = 2004 us)
-//   - MG90S dual-prong 1-ball escapement at u=230 mm (+38 deg off spine, +75 deg clear swing)
-//   - micros()-period tach (2 PPR, 100 ms timeout -> 0 RPM), intake stall guard, instant ESTOP cut,
-//     true 0.45 s floating-point toss soft-start, and calibrated analogReadMilliVolts() EMA battery ADC.
+// OP-COURT POCKET Rev 6.2 ESP32-WROOM-32 NimBLE Firmware (Arduino-ESP32 core 2.x, pinned @6.9.0)
+//   - Drive: Cytron MDD3A (3A/ch IN1/IN2) for 2x JGA25-370 12V 1000 RPM gearmotors
+//   - Pinch/Toss: Cytron MDD10A (10A/ch Sign-Magnitude PWM + DIR!) for 2x RS-390 (9500-10500 RPM, R>=1.4 Ω)
+//   - Tilt: DS3235 180 deg 35kg (bounded 4-bar 5.01x @ -8 deg -> 843/1186/2158 us, 450 ms slew!)
+//   - Escapement: 2x dedicated MG90S single-finger gates (F=GPIO 18 u=238, R=GPIO 4 u=180.7, 9.98 mm window!)
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
@@ -27,10 +23,11 @@ constexpr int kPinPinchLDir = 16;
 constexpr int kPinPinchRPwm = 32;
 constexpr int kPinPinchRDir = 33;
 
-// Servos (50 Hz 16-bit low-speed LEDC ch 8..9) & Fan MOSFET
-constexpr int kPinTiltServo = 17;   // DS3235 180 deg 35kg (neutral 1500 us)
-constexpr int kPinGateServo = 18;   // MG90S dual-prong 1-ball gate
-constexpr int kPinFanMosfet = 23;   // 4010 phone cooling fan MOSFET
+// Servos (50 Hz 16-bit low-speed LEDC ch 8..10) & Fan MOSFET
+constexpr int kPinTiltServo     = 17;  // DS3235 180 deg 35kg (843 / 1186 / 2158 us)
+constexpr int kPinGateServo     = 18;  // Front MG90S gate (u = 238.0 mm, LEDC ch 9)
+constexpr int kPinGateRearServo = 4;   // Rear  MG90S gate (u = 180.7 mm, LEDC ch 10)
+constexpr int kPinFanMosfet     = 23;  // 4010 phone cooling fan MOSFET
 
 // Sensors
 constexpr int kPinIntakeIr = 22;
@@ -45,10 +42,10 @@ constexpr int kMotorPwmBits = 8;
 constexpr int kServoPwmHz = 50;
 constexpr int kServoPwmBits = 16;
 
-// DS3235 180 deg calibrated endpoints (11.11 us/deg around 1500 us, exact 4-bar pushrod IK!)
-constexpr uint16_t kTiltPickupUs = 1410;  // -8 deg barrel -> -8.1 deg servo
-constexpr uint16_t kTiltParkUs   = 1500;  //  0 deg barrel ->  0.0 deg servo (neutral)
-constexpr uint16_t kTiltLaunchUs = 2004;  // +26 deg barrel -> +45.4 deg servo
+// Exact Rev 6.3 bounded DS3235 4-bar IK (5.01x @ -8 deg, horn X in [-114.1, -90.5]!):
+constexpr uint16_t kTiltPickupUs = 843;   // -8 deg barrel -> -159.9 deg servo
+constexpr uint16_t kTiltParkUs   = 1186;  //  0 deg barrel -> -129.1 deg servo
+constexpr uint16_t kTiltLaunchUs = 2158;  // +26 deg barrel ->  -41.6 deg servo
 
 #ifdef TENNISBOT_USB_BENCH
 constexpr bool kUsbBench = true;
@@ -178,13 +175,16 @@ void setup() {
     ledcAttachPin(pinch_pwm_pins[i], 4 + i);
     ledcWrite(4 + i, 0);
   }
-  // Servos: LS LEDC ch 8..9 (neutral 1500 us park, 1100 us gate closed)
+  // Servos: LS LEDC ch 8..10 (1186 us park, Front=1500 closed, Rear=1000 open)
   ledcSetup(8, kServoPwmHz, kServoPwmBits);
   ledcAttachPin(kPinTiltServo, 8);
   write_servo_us(8, kTiltParkUs);
   ledcSetup(9, kServoPwmHz, kServoPwmBits);
   ledcAttachPin(kPinGateServo, 9);
-  write_servo_us(9, 1100);
+  write_servo_us(9, 1500);
+  ledcSetup(10, kServoPwmHz, kServoPwmBits);
+  ledcAttachPin(kPinGateRearServo, 10);
+  write_servo_us(10, 1000);
 
   g_ctrl.configure_boot_voltage(read_vbat_mv());
 
@@ -251,10 +251,13 @@ void loop() {
     stall_start_ms = 0;
   }
 
+  static uint16_t tilt_us_now = kTiltParkUs;
+  static uint16_t last_tilt_tgt = kTiltParkUs;
+  const bool tilt_settled_in = (abs(static_cast<int>(tilt_us_now) - static_cast<int>(last_tilt_tgt)) <= 40);
   tennisbot::MotorOut drive_out{};
   ballboy::LaunchOut launch_out{};
   portENTER_CRITICAL(&g_ctrl_mux);
-  g_ctrl.step(now, vbat, 0, rpm_est, exit_blocked, &drive_out, &launch_out, intake_stall_fault, intake_blocked);
+  g_ctrl.step(now, vbat, 0, rpm_est, exit_blocked, &drive_out, &launch_out, intake_stall_fault, intake_blocked, tilt_settled_in);
   portEXIT_CRITICAL(&g_ctrl_mux);
 
   // 1. Drive motors (MDD3A IN1/IN2, 20 kHz silent PWM)
@@ -313,18 +316,32 @@ void loop() {
   write_mdd10a(4, kPinPinchLDir, pinch_pct);
   write_mdd10a(5, kPinPinchRDir, static_cast<int8_t>(-pinch_pct));  // counter-rotating right wheel
 
-  // 3. DS3235 180 deg tilt servo (calibrated around 1500 us neutral!) & MG90S gate (+75 deg clear swing!)
-  uint16_t tilt_us = kTiltParkUs;
-  if (launch_out.intake_pull_cmd) {
-    tilt_us = kTiltPickupUs;
-  } else if (launch_out.tilt_up_cmd) {
-    tilt_us = kTiltLaunchUs;
+  // 3. Smooth DS3235 4-bar tilt slew (450 ms, zero boot jump, exact 843 / 1186 / 2158 us!)
+  uint16_t tilt_tgt = kTiltParkUs;
+  if (launch_out.intake_pull_cmd) tilt_tgt = kTiltPickupUs;
+  else if (launch_out.tilt_up_cmd) tilt_tgt = kTiltLaunchUs;
+  last_tilt_tgt = tilt_tgt;
+  const int16_t max_us_step = static_cast<int16_t>((dt_ms * 1315UL) / 450UL);
+  if (tilt_tgt > tilt_us_now + max_us_step) tilt_us_now += max_us_step;
+  else if (tilt_tgt + max_us_step < tilt_us_now) tilt_us_now -= max_us_step;
+  else tilt_us_now = tilt_tgt;
+  write_servo_us(8, tilt_us_now);
+
+  // 4. Sequenced out-of-phase dual MG90S gates (ZERO simultaneous open window even under 3.5 N load!):
+  //    PICKUP=(1000,1000) | HOLD=(1500,1000) | FIRE: 0..130ms R=1500 -> 130..370ms F=1000 -> 370..450ms F=1500
+  static uint32_t fire_start_ms = 0;
+  if (launch_out.gate_fire_pulse) fire_start_ms = now;
+  uint16_t gate_f_us = 1500, gate_r_us = 1000;
+  if (fire_start_ms != 0 && (now - fire_start_ms) < 450) {
+    const uint32_t dt_f = now - fire_start_ms;
+    gate_r_us = 1500;
+    gate_f_us = (dt_f >= 130 && dt_f < 370) ? 1000 : 1500;
+  } else {
+    fire_start_ms = 0;
+    if (launch_out.gate_open_for_pickup) { gate_f_us = 1000; gate_r_us = 1000; }
   }
-  write_servo_us(8, tilt_us);
-  if (launch_out.gate_fire_pulse) {
-    gate_pulse_until_ms = now + 260;
-  }
-  write_servo_us(9, (now < gate_pulse_until_ms) ? 1950 : 1100);
+  write_servo_us(9, gate_f_us);
+  write_servo_us(10, gate_r_us);
   digitalWrite(kPinFanMosfet, launch_out.fan_on ? HIGH : LOW);
 
   // 4. Notify BOTH base TELEM (6 bytes) and LAUNCH_TELEM (6 bytes) strictly at TX time (250 ms)

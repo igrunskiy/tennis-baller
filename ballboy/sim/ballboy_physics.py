@@ -44,21 +44,21 @@ C_BARREL_WALL = 20.0        # N*s/m
 K_NET_MESH = 80.0           # N/m (flexible lower hanging tennis net mesh)
 C_NET_MESH = 3.0            # N*s/m
 
-# --- Canonical Rev 5 Geometry Constants (meters, synced 1:1 with SCAD & ballboy_spec.json) ---
-BARREL_LEN_M = 0.296
-BARREL_ID_HALF_M = 0.037
+# --- Canonical Rev 6.1 Geometry Constants (meters, synced 1:1 with SCAD & ballboy_spec.json) ---
+BARREL_LEN_M = 0.310
+BARREL_ID_HALF_M = 0.036
 PIVOT_X_M = -0.016
-PIVOT_Z_M = 0.075
+PIVOT_Z_M = 0.0825
 PIVOT_U_M = 0.050
-U_PINCH_M = BARREL_LEN_M - 0.028  # 0.268 m
-U_MOUTH_M = BARREL_LEN_M          # 0.296 m
+U_PINCH_M = 0.274                 # 274 mm
+U_MOUTH_M = BARREL_LEN_M          # 0.310 m
 R_PINCH_WHEEL_M = 0.030           # 60 mm OD pinch wheel
 GAP_NOM_M = 0.060
 Y_WHEEL_NOM_M = GAP_NOM_M * 0.5 + R_PINCH_WHEEL_M  # 0.060 m
-WING_U_REAR_M = 0.274
-WING_U_LATCH_M = 0.312
-WING_Y_LATCH_M = 0.0655           # External detent pad (+1.5 mm clear of 61 mm funnel!)
-WING_LEN_M = 0.084                # +84 mm ahead of 296 mm mouth -> u_tip = 380 mm (+0.112 m ahead of pinch!)
+WING_U_REAR_M = 0.280
+WING_U_LATCH_M = 0.318
+WING_Y_LATCH_M = 0.0655           # Physical detent peg molded on funnel_tpu!
+WING_LEN_M = 0.084                # +84 mm ahead of 310 mm mouth -> u_tip = 394 mm
 WING_U_TIP_M = U_MOUTH_M + WING_LEN_M
 WING_Y_TIP_M = 0.110              # 220 mm total capture span (+-110 mm)
 WING_TIP_RADIUS_M = 0.003
@@ -69,8 +69,8 @@ REAR_CASTER_X_M = -0.100
 DRIVE_WHEEL_R_M = 0.0325          # 65 mm OD drive wheel
 BATT_V_NOM = 12.8                 # 4S LiFePO4 nominal
 BATT_R_INT_OHM = 0.10             # Ohm internal resistance (4x 26650 + wiring + XT60 + fuse)
-ROBOT_MASS_DRY_KG = 2.40          # exact STL-volume-derived dry mass (PETG@70%, TPU@65%, 2x 68g steel sleeves, PCBs, 4S, truss)
-ROBOT_MASS_LOADED_KG = 2.79       # dry + 0.21 kg phone + 0.174 kg 3 balls
+ROBOT_MASS_DRY_KG = 2.57          # exact Rev 6.2 live STL signed-volume dry mass (20 STLs, parallel 132mm GT2, 2x MG90S, 8x 608, 4mm PC)
+ROBOT_MASS_LOADED_KG = 2.96       # dry + 0.21 kg phone + 0.174 kg 3 balls
 ROBOT_CG_X_LOADED_M = 0.049       # verified by CAD mass budget (~51 mm behind axle!)
 ROBOT_CG_Z_LOADED_M = 0.080       # flat loaded CG_Z (~0.108 m at +26 deg launch)
 
@@ -354,7 +354,7 @@ def simulate_pickup_si(
     wing_len_mm: float = WING_LEN_M * 1000.0,
     rpm_in: float = 1150.0,
     flap_n: float = 0.55,
-    sled_n: float = 1.60,
+    sled_n: float = 3.50,
     closed_loop_pickup: bool = True,
     record_trace: bool = False,
     trace_stride: int = 110,
@@ -656,5 +656,5 @@ if __name__ == "__main__":
     print("Drivetrain wet (12.8V):", drivetrain_limits(12.8, MU_TIRE_WET))
     print("Drivetrain limp (11.1V):", drivetrain_limits(11.1, MU_TIRE_DRY))
     print("Toss (+26°, 6500 RPM):", {k: v for k, v in simulate_toss_si(6500, 26).items() if k != "trace"})
-    print("Svc  (+26°, 4200 RPM):", {k: v for k, v in simulate_toss_si(4200, 26).items() if k != "trace"})
+    print("Svc  (+26°, 4000 RPM):", {k: v for k, v in simulate_toss_si(4000, 26).items() if k != "trace"})
     print("Roll (0°, 1800 RPM):  ", {k: v for k, v in simulate_toss_si(1800, 0).items() if k != "trace"})

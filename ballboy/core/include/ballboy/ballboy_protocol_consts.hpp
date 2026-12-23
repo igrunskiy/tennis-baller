@@ -35,7 +35,7 @@ constexpr uint8_t kLaunchStatusDriveMutex = 32;
 // Hardware & launcher invariants
 constexpr uint8_t kMagazineCapacity = 3;
 constexpr float kLaunchTiltDeg = 26.0f;
-constexpr uint16_t kTrackWidthMm = 180;
+constexpr uint16_t kTrackWidthMm = 194;
 constexpr uint16_t kMastHeightMm = 269;
 
 constexpr uint16_t kFlywheelMaxRpm = 7800;

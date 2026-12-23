@@ -18,8 +18,9 @@ struct LaunchCmd {
 struct LaunchOut {
   uint16_t flywheel_rpm_cmd = 0;  // 0 = OFF; >0 = outward toss/roll (or intake pull when intake_pull_cmd=true)
   bool intake_pull_cmd = false;   // true = inward slow pickup @ 1150 RPM
+  bool gate_open_for_pickup = false;  // true = BOTH independent MG90S gates open (1000 us) for -8 deg pickup
   bool tilt_up_cmd = false;       // true = +26 deg nose-up launch; false = 0 deg park/roll (-8 deg when intake_pull_cmd=true)
-  bool gate_fire_pulse = false;   // 1-tick edge trigger for MG90S dual-prong escapement
+  bool gate_fire_pulse = false;   // 1-tick trigger for sequenced out-of-phase dual MG90S fire (130 ms pre-pinch!)
   bool fan_on = false;
   bool roll_mode = false;
 };
@@ -99,16 +100,18 @@ class LauncherSafetyController {
 
   void step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask, uint16_t measured_rpm,
             bool exit_ir_blocked, tennisbot::MotorOut* drive_out, LaunchOut* launch_out,
-            bool intake_stall_fault = false, bool intake_ir_blocked = false) {
+            bool intake_stall_fault = false, bool intake_ir_blocked = false, bool tilt_settled = true) {
     // Strip kSwThroatIr so debris on BallBoy intake IR never triggers TennisBot's 550ms auto_unjam drive freeze!
     const tennisbot::MotorOut d_out = safety_.step(now_ms, vbat_mv, static_cast<uint8_t>(switch_mask & ~tennisbot::kSwThroatIr));
     if (drive_out) *drive_out = d_out;
     if (intake_stall_fault) jam_latched_ = true;
 
-    // Count real BallBoy ball pickups directly on debounced rising edge (180 ms), capped at magazine capacity = 3
+    // Count BallBoy pickups ONLY when actively pulling inward & NOT launching (kills phantom net/leaf/launch counts!)
+    const bool intake_active_before = last_intake_pull_ && !jam_latched_ && !limp_11v1_latched_
+                                      && (safety_.ball_count() < proto::kMagazineCapacity);
     const bool intake_rising = intake_ir_blocked && !prev_intake_ir_;
     prev_intake_ir_ = intake_ir_blocked;
-    if (intake_rising && (now_ms - last_intake_count_ms_) >= 180u) {
+    if (intake_rising && intake_active_before && !awaiting_exit_ && (now_ms - last_intake_count_ms_) >= 180u) {
       const uint8_t cur_bc = safety_.ball_count();
       if (cur_bc < proto::kMagazineCapacity) {
         safety_.set_ball_count(static_cast<uint8_t>(cur_bc + 1u));
@@ -185,17 +188,21 @@ class LauncherSafetyController {
     const bool req_roll = (last_launch_.mode_flags & proto::kLaunchFlagRollMode) != 0;
     const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
 
-    // Intake pull mode tilts to -8 deg at 1150 RPM; strictly blocked if limp-home 11.1V or jam latched!
+    // Intake pull mode tilts to -8 deg at 1150 RPM w/ escapement OPEN; stops cleanly at 3 balls!
     if (req_intake && !req_arm) {
       armed_active_ = false;
       tilted_up_ = false;
-      if (!limp_11v1_latched_ && !jam_latched_) {
+      const bool can_pull_more = (safety_.ball_count() < proto::kMagazineCapacity);
+      if (!limp_11v1_latched_ && !jam_latched_ && can_pull_more) {
         out.intake_pull_cmd = true;
+        out.gate_open_for_pickup = true;
         out.flywheel_rpm_cmd = proto::kFlywheelIntakeRpm;
       }
+      last_intake_pull_ = out.intake_pull_cmd;
       if (launch_out) *launch_out = out;
       return;
     }
+    last_intake_pull_ = false;
 
     // Toss / Roll mode: strictly blocked if moving, limp-home 11.1V, or jam latched.
     if (!req_arm || moving || limp_11v1_latched_ || jam_latched_) {
@@ -227,7 +234,7 @@ class LauncherSafetyController {
     const bool wheel_spun_up =
         (out.flywheel_rpm_cmd > 0) &&
         (measured_rpm >= static_cast<uint16_t>((static_cast<uint32_t>(out.flywheel_rpm_cmd) * 92u) / 100u));
-    if (arm_ready && cooldown_ok && new_seq && wheel_spun_up && last_ball_count_ > 0) {
+    if (arm_ready && cooldown_ok && new_seq && wheel_spun_up && tilt_settled && last_ball_count_ > 0) {
       out.gate_fire_pulse = true;
       last_feed_seq_ack_ = last_launch_.feed_seq;
       last_shot_ms_ = now_ms;
@@ -292,6 +299,7 @@ class LauncherSafetyController {
   uint32_t last_intake_count_ms_ = 0;
   bool exit_ok_ = false;
   bool jam_latched_ = false;
+  bool last_intake_pull_ = false;
 
   bool limp_sag_active_ = false;
   uint32_t limp_sag_start_ms_ = 0;

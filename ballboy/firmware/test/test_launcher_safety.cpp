@@ -245,21 +245,32 @@ static void test_stale_drive_watchdog_unlock_and_stationary_wheel_block() {
 static void test_intake_ir_pickup_counting_without_auto_unjam() {
   ballboy::LauncherSafetyController ctrl;
   uint8_t drive_pkt[4];
+  uint8_t pick_pkt[4];
   make_drive_pkt(drive_pkt, 50, 50, 0, 0);
+  pick_pkt[0] = 0; pick_pkt[1] = 0; pick_pkt[2] = ballboy::proto::kLaunchFlagIntakePull;
+  pick_pkt[3] = static_cast<uint8_t>((pick_pkt[0] ^ pick_pkt[1] ^ pick_pkt[2] ^ ballboy::proto::kLaunchCmdChecksumXor) & 0xFFu);
   tennisbot::MotorOut drive{};
   ballboy::LaunchOut launch{};
 
-  // Pickup 4 rising edges spaced >= 250 ms apart -> increments 0->1->2->3 and caps at 3!
-  uint32_t t = 100;
+  // Parked debris rising edge MUST NOT add phantom ammo!
+  ctrl.step(50, 12800, 0, 0, false, &drive, &launch, false, true);
+  assert(ctrl.build_launch_telem().ball_count == 0);
+  ctrl.step(100, 12800, 0, 0, false, &drive, &launch, false, false);
+
+  // Active pickup: 4 rising edges spaced >= 250 ms apart -> increments 0->1->2->3 and stops intake_pull at 3!
+  uint32_t t = 150;
   for (int i = 0; i < 4; ++i) {
+    assert(ctrl.on_launch_cmd(pick_pkt, t));
     ctrl.on_drive_cmd(drive_pkt, t);
     ctrl.step(t, 12800, 0, 0, false, &drive, &launch, false, false);
     t += 50;
+    assert(ctrl.on_launch_cmd(pick_pkt, t));
     ctrl.on_drive_cmd(drive_pkt, t);
     ctrl.step(t, 12800, 0, 0, false, &drive, &launch, false, true);
     t += 220;
   }
   assert(ctrl.build_launch_telem().ball_count == 3);
+  assert(!launch.intake_pull_cmd);  // stops over-stuffing 4th ball!
   // Sustained blockage for 2500 ms (leaf debris) MUST NOT freeze drive motors via TennisBot auto_unjam!
   for (int k = 0; k < 25; ++k) {
     t += 100;
