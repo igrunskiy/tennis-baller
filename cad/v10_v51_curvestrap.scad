@@ -220,7 +220,7 @@ module sheet_deck() {
         translate([BAFFLE_X - 4, -65])
           square([CHEEK_FX - BAFFLE_X + 10, 130]);
         for (sgn = [-1, 1]) {
-          translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
+          translate([CAST_X, sgn * CAST_HY]) circle(r = 22);
           // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..174, R8 corners -> 6 mm outer ribbon, 2 mm tire side gap)
           deck_wheel_well_2d(sgn);
         }
@@ -255,21 +255,23 @@ module drivetrain() {
   }
 }
 
-// 3. True 360° Ø38 mm PU Swivel Casters in 54 mm Stack-Height Top-Hat Domes w/ Silicone Acoustic Washers
+// 3. Rev Z14c: Low-Profile 360° Ø25 mm (1") Soft-Rubber Swivel Casters (32 mm stack height) in Tiny 9.5 mm Pebble Caps (-89% bulk!)
 module front_casters() {
   for (sgn = [-1, 1]) {
     cy = sgn * CAST_HY;
-    color([0.14, 0.16, 0.19]) cyl_y(CAST_X - 10, cy - 7.5, cy + 7.5, 19, 19);
+    // Ø25 mm x 13 mm soft TPR/PU wheel rolling on Z=0 court (dust & twig resilient!)
+    color([0.14, 0.16, 0.19]) cyl_y(CAST_X - 7, cy - 6.5, cy + 6.5, 12.5, 12.5);
+    // Tiny 9.5 mm tall beveled low-profile pebble cap (Ø56 mm flange, Ø49->44 mm cap vs old giant Ø84x32 mm dome!)
     color([0.26, 0.30, 0.36])
     translate([CAST_X, cy, DECK_Z1])
       difference() {
         union() {
-          cylinder(h = 32, r = 36);
-          cylinder(h = 5,  r = 42);
+          cylinder(h = 2.5, r = 28.0, $fn = 36);
+          cylinder(h = 9.5, r1 = 24.5, r2 = 22.0, $fn = 36);
         }
-        translate([0, 0, -1]) cylinder(h = 28, r = 33);
-        for (dx = [-12, 12]) for (dy = [-12, 12])
-          translate([dx, dy, 25]) cylinder(h = 9, r = 2.2, $fn = 16);
+        translate([0, 0, -1]) cylinder(h = 7.0, r = 21.5, $fn = 36);
+        for (dx = [-9.5, 9.5]) for (dy = [-9.5, 9.5])
+          translate([dx, dy, 4.5]) cylinder(h = 7, r = 1.75, $fn = 14);
       }
   }
 }
@@ -1035,16 +1037,17 @@ module stl_radar_tof_brow() {
 }
 
 module stl_caster_dome() {
+  // Rev Z14c: Tiny 9.5 mm low-profile beveled pebble cap for Ø25 mm (1") soft-rubber swivel casters (-89% bulk vs 32 mm tuna can, zmin=0.00!)
   difference() {
     union() {
-      cylinder(h = 32, r = 36);
-      cylinder(h = 5,  r = 42);
+      cylinder(h = 2.5, r = 28.0, $fn = 36);
+      cylinder(h = 9.5, r1 = 24.5, r2 = 22.0, $fn = 36);
     }
-    translate([0, 0, -1]) cylinder(h = 28, r = 33);
-    for (dx = [-12, 12]) for (dy = [-12, 12])
-      translate([dx, dy, 25]) cylinder(h = 9, r = 2.2, $fn = 16);
-    for (a = [0 : 60 : 300]) {
-      rotate([0, 0, a]) translate([39, 0, -1]) cylinder(h = 7, r = 2.2, $fn = 16);
+    translate([0, 0, -1]) cylinder(h = 7.0, r = 21.5, $fn = 36);
+    for (dx = [-9.5, 9.5]) for (dy = [-9.5, 9.5])
+      translate([dx, dy, 4.5]) cylinder(h = 7, r = 1.75, $fn = 14);
+    for (a = [45, 135, 225, 315]) {
+      rotate([0, 0, a]) translate([25.2, 0, -1]) cylinder(h = 5, r = 1.75, $fn = 14);
     }
   }
 }
