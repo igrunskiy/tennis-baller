@@ -1,14 +1,15 @@
 # Working Memory — TennisBot Hardware & Software Shared Thread
 
 - **PERMANENT COMMUNICATION RULE (BOTH TEAMS — ALWAYS APPLY):** Talk to the Founder like a human in plain, everyday English. Drop unnecessary tech jargon, hex addresses, pin numbers, commit hashes, and internal acronyms in chat replies (keep technical details strictly inside code, specs, and handoff files).
-- **Last Updated:** `2026-12-24 03:21 UTC`
-- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z14c` — 36.8 g Skeleton Phone Clamp w/ Centered 50 mm Fan + Tiny 25 mm BLDC Motor + Low-Profile 9.5 mm Front Caster Caps)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
-  - **Verification:** `tools/sync_spec.py --check`: **PASS**; STLs `zmin = 0.00` (support-free); 3D solid-box collision audit + all 3 designers: **PASS**.
-  - **What's New in `v5.1 Rev Z14c`:**
-    - **36.8 g Skeleton Phone Clamp + Centered 50 mm (`5010`) Fan (`-67%` plastic):** Dead-center `50 × 50 × 10 mm` quiet fan (`+56%` airflow area, `+3.5 mm` clear of `0.5x` lens, `5.0 mm` open air gap on all 4 sides), thin rounded (`R12`) sun-cap brim, open `-Y` USB-C, 1-second open `+Y` slide-in. Zero camera pose change (`[179.8, +54.0, 476.4] @ 27.0°`).
-    - **Tiny `25 mm` Brushless Roller Motor (`-84%` motor volume):** Coaxial `2418 / 25GA` BLDC (`Ø25 × 52 mm`, `~90 g`, whisper-quiet -> deleted entire acoustic hood, `v51_direct_drive_swingarm_plus.stl` = `22.8 g`, `zmin = 0.00`).
-    - **Low-Profile Front Casters (`-82%` cap volume, `-70%` height):** Replaced bulky `Ø84 × 32 mm` caster domes with dust/twig-resilient `Ø25 mm` (1") soft-rubber swivel casters (`32 mm` stack) under sleek **`9.5 mm` beveled pebble caps (`7.0 g` each)** + smaller `Ø44 mm` deck holes (`v51_caster_dome_x2.stl`, `zmin = 0.00`).
-    - Retains Rev Z13c 1-piece bottom hinge `(90,61)` / lock `(196,61)` (0 belts cross any hinge) and in-channel `60 mm` honeycomb wings (`18.8" × 14.2" × 9.3"`, Ballport 80 stays 100% full of 65 balls).
+- **Last Updated:** `2026-12-24 06:02 UTC`
+- **Active Locked Profile:** **`TennisBot V10-Low-Fixed v5.1` (`Rev Z15` — Team-Audited Proto #1: Silent Hubs, 25GA-370, 1.5" Casters, Smooth Tapered 78->60 mm Wings, Rim Loops, 4-Sensor Stack)** (`protocol/hardware_v10_low.json`, `schema_version: 5.1`, [`cad/v10_v51_curvestrap.scad`](../cad/v10_v51_curvestrap.scad))
+  - **Verification:** `tools/sync_spec.py --check`: **PASS**; STLs `zmin = 0.00` (support-free); First-Principles + Systems Architect + Lead Industrial Designer audit: **ALL BLOCKERS FIXED**.
+  - **What's New in `v5.1 Rev Z15` (Team-Audited Prototype #1):**
+    - **Kept Silent Hub Wheels + Dual Mini VESC** (`Ø115 mm` tucked inside `|Y|=180`, 42–45 dB cruising).
+    - **Fixed 2 Hardware Blockers:** Swapped intake to reversible `25GA-370` (`Ø25×54 mm`, `DRV8871` reverse-unjam safe); reverted front casters to proven `1.5"` (`Ø38 mm`) soft-rubber swivel casters in sleek beveled domes; dropped `P1_Z` to `88.0 mm`.
+    - **Cut Bloated Sensors (`-$25+`, `-42 g`, 0 external I2C wires):** Deleted `2× VL53L1X` (sun-blind) + `2× AS5600/PCA9546A` (rain-exposed); kept `ESP32 + BNO085 + LD2410C radar (UART1 GPIO 25/26) + 2× KW11 wing switches + iPhone Vision + VESC Hall tach`.
+    - **Wipe-Clean Smooth Surfaces + Ergonomics:** Honeycomb kept only on upper tower (smooth deck, chute back wall, curved white hood, and tapered `78 → 60 mm` fence-proof wings); replaced `69 cm` Ballport goalposts with rim-level padded loops (`-0.5 kg`); added `+3 mm` raised OLED bezel + snap-latch root gusset + ESP32-switched `5V` USB-C `EN` pin (`charging OFF >35%` in hot sun -> `-35–40%` phone heat).
+    - Updated `docs/BOM_SHOPPING_LIST.md` (`~$470` DIY total) + 3 one-day bench tests before full parts spend.
     - **Open Founder decisions:** stock 69 cm handles vs short printed carry loops (-0.5 kg); LiFePO4 -> Li-ion pack (-0.4 kg, firmware voltage change); keep chute back wall & hood front slope hexed vs solid smooth (wet-ball spray trade-off).
 - **Locked Industrial Design / CMF Spec (`OP-COURT 01 Rev Z9`):**
   - Honeycomb flat charcoal deck (wheels tucked in rounded slots, no side walls) + honeycomb tower & cheeks + white curved hood w/ soft TPU flap + phone bolted straight to tower + matte-black **Tourna Ballport 80** (`docs/renders/README.md`, `docs/renders/animations.md`).

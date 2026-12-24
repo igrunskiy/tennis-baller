@@ -40,7 +40,7 @@ CHEEK_Z1   = 136.0;
 
 ARM_PIV_X  = 115.0;
 P1_X       = 190.0;
-P1_Z       = 92.0;
+P1_Z       = 88.0;
 MOT_ECC_X  = P1_X - 7.0;
 FLAP_R     = 51.0;
 
@@ -220,13 +220,13 @@ module sheet_deck() {
         translate([BAFFLE_X - 4, -65])
           square([CHEEK_FX - BAFFLE_X + 10, 130]);
         for (sgn = [-1, 1]) {
-          translate([CAST_X, sgn * CAST_HY]) circle(r = 22);
+          translate([CAST_X, sgn * CAST_HY]) circle(r = 34);
           // Internal rear wheel-well cutouts (X=-216..-84, |Y|=144..174, R8 corners -> 6 mm outer ribbon, 2 mm tire side gap)
           deck_wheel_well_2d(sgn);
         }
-        // Rev Z9: honeycomb (22 mm cells / 6 mm webs) everywhere behind X=80 except the solid rim, rim beams,
-        // wheel-well rings, axle-clamp pads and electronics-box pad (replaces the Z8 single window + 2 ribs)
-        deck_honeycomb_cells_2d();
+        // Rev Z15: Clean smooth wipe-clean center weight bays (no clay-trapping tiny hex cutouts on the floor deck!)
+        for (bx = [-190, -85, 20])
+          translate([bx, 0]) offset(r = 10) offset(delta = -10) square([82, 120], center = true);
       }
 
   // Slim Ballport 80 Corner Locator Stops (|Y|=118 mm, 16 mm tall -> basket lifts STRAIGHT UP out of them)
@@ -255,23 +255,22 @@ module drivetrain() {
   }
 }
 
-// 3. Rev Z14c: Low-Profile 360° Ø25 mm (1") Soft-Rubber Swivel Casters (32 mm stack height) in Tiny 9.5 mm Pebble Caps (-89% bulk!)
+// 3. Rev Z15: Proven 1.5" (Ø38 mm) Soft-Rubber Swivel Casters (climbs 8-10 mm cracks & twigs!) in Sleek Beveled Domes
 module front_casters() {
   for (sgn = [-1, 1]) {
     cy = sgn * CAST_HY;
-    // Ø25 mm x 13 mm soft TPR/PU wheel rolling on Z=0 court (dust & twig resilient!)
-    color([0.14, 0.16, 0.19]) cyl_y(CAST_X - 7, cy - 6.5, cy + 6.5, 12.5, 12.5);
-    // Tiny 9.5 mm tall beveled low-profile pebble cap (Ø56 mm flange, Ø49->44 mm cap vs old giant Ø84x32 mm dome!)
+    color([0.14, 0.16, 0.19]) cyl_y(CAST_X - 10, cy - 7.5, cy + 7.5, 19, 19);
     color([0.26, 0.30, 0.36])
     translate([CAST_X, cy, DECK_Z1])
       difference() {
         union() {
-          cylinder(h = 2.5, r = 28.0, $fn = 36);
-          cylinder(h = 9.5, r1 = 24.5, r2 = 22.0, $fn = 36);
+          cylinder(h = 4,  r = 41, $fn = 36);
+          cylinder(h = 26, r1 = 36.5, r2 = 35.0, $fn = 36);
+          translate([0, 0, 26]) cylinder(h = 6, r1 = 35.0, r2 = 27.0, $fn = 36); // Sleek beveled crown!
         }
-        translate([0, 0, -1]) cylinder(h = 7.0, r = 21.5, $fn = 36);
-        for (dx = [-9.5, 9.5]) for (dy = [-9.5, 9.5])
-          translate([dx, dy, 4.5]) cylinder(h = 7, r = 1.75, $fn = 14);
+        translate([0, 0, -1]) cylinder(h = 28, r = 33, $fn = 36);
+        for (dx = [-12, 12]) for (dy = [-12, 12])
+          translate([dx, dy, 25]) cylinder(h = 9, r = 2.2, $fn = 16);
       }
   }
 }
@@ -340,9 +339,7 @@ module hood_fixed() {
     // 2x M4 horizontal cross-bolt holes through the side bolt tabs into the elevator plates
     for (sgn = [-1, 1])
       cyl_y(116, sgn > 0 ? 44 : -58, sgn > 0 ? 58 : -44, 409, 2.2);
-    // Rev Z9 honeycomb perpendicular to the sloped front roof skin (leaves perimeter + M3 + M4 pads solid)
-    translate([156.5, 0, 388]) rotate([0, 52.56, 0])
-      translate([0, 0, -25]) linear_extrude(height = 50) hood_roof_hex_2d();
+    // Rev Z15: Smooth solid white ASA hood roof (zero wet-ball spray or grit holes!)
   }
 }
 // Flat 68x102x3 mm 95A TPU flap in its own frame (bend line at x=0): 56 mm free lip + 12 mm clamp tab w/ 3x M3
@@ -363,13 +360,9 @@ TOWER_FOLD = 0; // Rev Z13: 0 = upright court mode, 90 = ENTIRE front unit folds
 
 // 5a. Rev Z13: ONE Solid Rigid Pickup + Soft-Foam Pinch Belt Tower (ZERO mid-tower split, ZERO belt crossing a hinge, ONE motor!)
 module top_drop_elevator() {
-  // Single full-height chute back wall (X=90..94, Z=26..339) + honeycombed side plates (X=90..186, Z=136..~417)
+  // Rev Z15: Smooth solid full-height chute back wall (X=90..94, Z=26..339 -> zero wet-ball spray or grit snag!) + honeycombed upper tower side plates
   color([0.22, 0.25, 0.30]) {
-    difference() {
-      translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
-      translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
-        baffle_hex_2d();
-    }
+    translate([90, -CHUTE_HY, DECK_Z1]) cube([4, CHUTE_HY*2, 313]);
     for (sgn = [-1, 1]) {
       y0 = sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5;
       translate([0, y0 + 5, 0]) rotate([90, 0, 0]) linear_extrude(height = 5)
@@ -479,11 +472,19 @@ module ballport_u_handle_wire() {
   color([0.20, 0.20, 0.22]) cyl_y(0, -60, 60, zt_loc, 6.5);
 }
 
-// Handles locked UP (on robot — straight vertical, zero interference with chute or rear edge)
+// Rev Z15: Rim-level fold-flat padded carry loops (kills the 69 cm sky-high net-snag goalposts & saves ~0.5 kg!)
 module ballport_handles_up() {
-  zp = DECK_Z1 + BP_PIVOT_DZ;
-  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5])
-    translate([ex, 0, zp]) ballport_u_handle_wire();
+  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5]) {
+    color([0.14, 0.15, 0.18]) {
+      for (sgn = [-1, 1]) {
+        rod([ex, sgn * 82, BASK_Z1 - 24], [ex, sgn * 82, BASK_Z1 + 12], 3.0);
+        rod([ex, sgn * 82, BASK_Z1 + 12], [ex, sgn * 64, BASK_Z1 + 18], 3.0);
+      }
+      rod([ex, -64, BASK_Z1 + 18], [ex, 64, BASK_Z1 + 18], 3.0);
+    }
+    // Padded burnt-orange silicone grip sleeve right at rim height
+    color([0.92, 0.38, 0.12]) cyl_y(ex, -46, 46, BASK_Z1 + 18, 5.5);
+  }
 }
 
 // Exact same U-wire pieces rotated 180 deg DOWN and splayed 8 deg outward into standing feeding hopper legs!
@@ -601,14 +602,14 @@ module intake_static() {
       translate([-ramp_L, 0, -1.5])
         cube([ramp_L, CHUTE_HY * 2, 1.5]);
 
-  // Rev Z14: +Y Compact Direct-Drive Swingarm synced to stl_direct_drive_swingarm_plus()
-  // Tiny 2418 / 25GA 25 mm Brushless Gearmotor (Ø25 x 52 mm, ~90 g, coaxial on P1_X, -84% volume vs shrouded JGB37-520, whisper-quiet -> no bulky hood!)
+  // Rev Z15: +Y Compact Direct-Drive Swingarm synced to stl_direct_drive_swingarm_plus()
+  // Compact Reversible 25GA-370 12V 380 RPM Brushed Gearmotor (Ø25 x 54 mm, ~95 g, coaxial on P1_X -> 100% DRV8871 H-bridge reverse-unjam safe!)
   color([0.26, 0.30, 0.36]) {
     hull() {
       cyl_y(ARM_PIV_X, 67, 79, P1_Z, 12);
       cyl_y(P1_X,      67, 79, P1_Z, 16.5);
     }
-    // Slim 8 mm neck collar cradling the 25 mm brushless gearbox face (Y=79..87)
+    // Slim 8 mm neck collar cradling the Ø25 mm gearbox face (Y=79..87)
     difference() {
       cyl_y(P1_X, 79, 87, P1_Z, 15.0);
       cyl_y(P1_X, 78, 88, P1_Z, 12.7);
@@ -618,23 +619,19 @@ module intake_static() {
       cyl_y(P1_X,      -79, -67, P1_Z, 16.5);
     }
   }
-  // Tiny 2418 / 25GA Brushless Gearmotor body: Ø25 mm x 52 mm (Y=79..131) + slim dark rear cap
-  color([0.46, 0.52, 0.58]) cyl_y(P1_X, 79, 123, P1_Z, 12.5);
-  color([0.16, 0.19, 0.24]) cyl_y(P1_X, 123, 131, P1_Z, 12.3);
+  // Compact 25GA-370 Reversible Gearmotor body: Ø25 mm x 54 mm (Y=79..133) + slim dark rear cap
+  color([0.46, 0.52, 0.58]) cyl_y(P1_X, 79, 125, P1_Z, 12.5);
+  color([0.16, 0.19, 0.24]) cyl_y(P1_X, 125, 133, P1_Z, 12.3);
   color([0.74, 0.78, 0.84]) {
     cyl_y(ARM_PIV_X,  47,  82, P1_Z, 4.0);
     cyl_y(ARM_PIV_X, -82, -47, P1_Z, 4.0);
   }
 
-  // High-clearance sloped net-deflector radar brow + flush front VL53L1X ToF pods (shifted +9 mm to X=190..208 -> +3 mm clear of X=186 elevator!)
+  // Rev Z15: Clean sloped net-deflector radar brow (LD2410C 24 GHz sun-proof radar inside; 2x sun-blind VL53L1X laser pods DELETED!)
   color([0.16, 0.28, 0.36])
   hull() {
     translate([199, 0, 181]) cube([18, 128, 22], center = true);
     translate([242, 0, 180]) rotate([-90, 0, 0]) cylinder(h = 74, r = 10, center = true);
-  }
-  color([0.10, 0.12, 0.16])
-  for (sgn = [-1, 1]) {
-    translate([253, sgn * 24, 180]) cube([6, 14, 10], center = true);
   }
   color([0.22, 0.25, 0.30])
   for (sgn = [-1, 1]) {
@@ -700,25 +697,16 @@ module roller_at_origin() {
 WING_FOLD = 0; // 0.0 = matte chalk-white flexible HDPE wings (|Y|=212.5), 1.0 = nested cleanly inside empty gearless bay!
 MAST_FOLD = 0; // 0.0 = upright 27-deg carbon mast (Z_lens=454.4), 1.0 = folded -90 deg flat at Z=207 mm!
 
-// 7. Rev Z13c: Slim 14.2" (|Y|=179 mm) 60 mm Tall Honeycomb-Meshed Flexible HDPE Wings (stows 100% INSIDE 66 mm side channels!)
-module meshed_wing_strip(bow_pts) {
+// 7. Rev Z15: Smooth Wipe-Clean Tapered 78 -> 60 mm Flexible HDPE Wings
+// Front fence-contact nose (X >= 258) is 78 mm tall (> 71.8 mm chain-link diamond & > 67 mm ball!), tapering smoothly to 60 mm along the tail
+// so both wings still drop straight into the folded side channels with 0 mm added trunk size (zero clay-trapping hexes)!
+module smooth_tapered_wing_strip(bow_pts, heights) {
   for (i = [0 : len(bow_pts) - 2]) {
     p0 = bow_pts[i]; p1 = bow_pts[i+1];
-    dx = p1[0] - p0[0]; dy = p1[1] - p0[1];
-    seg_l = sqrt(dx*dx + dy*dy);
-    ang = atan2(dy, dx);
-    difference() {
-      hull() {
-        translate([p0[0], p0[1], 8]) cylinder(h = 60, r = 1.2, $fn = 12);
-        translate([p1[0], p1[1], 8]) cylinder(h = 60, r = 1.2, $fn = 12);
-      }
-      // Crisp hex cutouts through segments >= 22 mm (solid 12 mm bottom glide skirt Z=8..20 + 8 mm top rim Z=60..68!)
-      if (seg_l >= 22)
-        translate([p0[0], p0[1], 0]) rotate([0, 0, ang])
-          translate([seg_l / 2, 0, 40]) rotate([90, 0, 0])
-            linear_extrude(height = 8, center = true)
-              honeycomb_2d([-(seg_l/2 - 4), -20, (seg_l/2 - 4), 20], 13, 4.5, 1.2)
-                square([seg_l - 8, 38], center = true);
+    h0 = heights[i]; h1 = heights[i+1];
+    hull() {
+      translate([p0[0], p0[1], 8]) cylinder(h = h0, r = 1.4, $fn = 12);
+      translate([p1[0], p1[1], 8]) cylinder(h = h1, r = 1.4, $fn = 12);
     }
   }
 }
@@ -736,23 +724,25 @@ module wing_one_court_geom(sgn = 1) {
     [184.0, sgn * 179.0],
     [105.0, sgn * 179.0]
   ];
-  color([0.93, 0.94, 0.96]) meshed_wing_strip(bow_pts);
+  // 78 mm tall at front fence-contact nose (points 0..6), tapering cleanly to 60 mm along the straight tail (points 7..9)!
+  heights = [78, 78, 78, 78, 78, 78, 74, 60, 60, 60];
+  color([0.93, 0.94, 0.96]) smooth_tapered_wing_strip(bow_pts, heights);
   color([0.85, 0.28, 0.10])
   difference() {
     hull() {
-      translate([334.0, sgn * 166.0, 8]) cylinder(h = 60, r = 6.5, $fn = 20);
-      translate([356.0, sgn * 179.0, 8]) cylinder(h = 60, r = 5.0, $fn = 20);
+      translate([334.0, sgn * 166.0, 8]) cylinder(h = 78, r = 6.5, $fn = 20);
+      translate([356.0, sgn * 179.0, 8]) cylinder(h = 78, r = 5.0, $fn = 20);
     }
     hull() {
-      translate([334.0, sgn * 166.0, 7]) cylinder(h = 62, r = 5.0, $fn = 20);
-      translate([356.0, sgn * 179.0, 7]) cylinder(h = 62, r = 3.5, $fn = 20);
+      translate([334.0, sgn * 166.0, 7]) cylinder(h = 80, r = 5.0, $fn = 20);
+      translate([356.0, sgn * 179.0, 7]) cylinder(h = 80, r = 3.5, $fn = 20);
     }
   }
 }
 
 module stowed_wings_in_channels() {
-  // Rev Z13c: Reversed & flipped on-edge INSIDE the empty 66 mm side channels flanking the folded tower!
-  // Exact verified bbox: X=[-254..+3], |Y|=[54..114], Z=[28..154] -> ZERO collisions (+3.1 mm tower, +2.5 mm batt, +5.0 mm E-box, >20 mm arch)!
+  // Rev Z15: Reversed & flipped on-edge INSIDE the empty side channels flanking the folded tower!
+  // 78 mm nose stows above the rear axle clamp (+24 mm clear), 60 mm tail nests cleanly between tower & side boxes (0 mm added trunk size!).
   translate([107, -46, 212]) rotate([90, 0, 0]) rotate([0, 0, 180]) wing_one_court_geom(1);
   mirror([0, 1, 0]) translate([107, -46, 212]) rotate([90, 0, 0]) rotate([0, 0, 180]) wing_one_court_geom(1);
 }
@@ -765,14 +755,14 @@ module curved_amortized_straps() {
       if (sgn > 0) stowed_wings_in_channels();
     }
 
-    // Rain-sealed AS5600 hinge pod w/ snap-on cap @ (226, ±59.5, Z=6..128)
+    // Rev Z15: Clean captive quick-pin wing pivot post (rain-exposed AS5600 magnetic encoder pod DELETED; KW11 switch sits safely inboard!)
     color([0.15, 0.17, 0.21]) {
-      translate([218, sgn * 59.5,   6.0]) rounded_box(24, 15, 6.0, 2);
-      translate([226, sgn * 59.5,  12.5]) cylinder(h = 102.0, r = 5.0, $fn = 24);
-      translate([226, sgn * 59.5, 116.0]) rounded_box(31, 31, 12.0, 2);
+      translate([218, sgn * 59.5,  6.0]) rounded_box(24, 15, 6.0, 2);
+      translate([226, sgn * 59.5, 12.5]) cylinder(h = 76.0, r = 5.0, $fn = 24);
     }
-    color([0.85, 0.28, 0.10])
-      translate([226, sgn * 59.5, 112.0]) cylinder(h = 2.5, r = 3.0, $fn = 20);
+    // Captive burnt-orange spring-pin pull ring on top of pivot post (zero loose pins to drop in grass!)
+    color([0.92, 0.38, 0.12])
+      translate([226, sgn * 59.5, 90.0]) cylinder(h = 5.0, r = 7.0, $fn = 20);
   }
 }
 
@@ -809,52 +799,56 @@ module tower_phone_mount_geom() {
 // Rev Z14: Ultra-Light (~35-42 g) Rounded Skeleton Phone Clamp + Featherweight R12 Sun Brim + Bare 44x44 mm Skeleton Fan Ring
 // 100% open air on all 4 sides of the 5.0 mm SoC air gap, 1-second +Y slide-in, zero heavy walls, 3 flat-on-bed support-free ASA parts!
 module phone_z14_mount_spacer() {
-  // 4.5 mm flush spacer mating X=-11.0..-6.5 against tower_phone_mount_geom() (2x M3 @ ±18 mm)
+  // 3.0 mm flush spacer mating X=-11.0..-8.0 against tower_phone_mount_geom() (2x M3 @ ±18 mm)
   difference() {
-    translate([-11.0, 0, -35]) rotate([0, 90, 0]) rounded_box(14, 56, 4.5, 3);
+    translate([-11.0, 0, -35]) rotate([0, 90, 0]) rounded_box(14, 56, 3.0, 3);
     for (sgn = [-1, 1])
-      translate([-8.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+      translate([-9.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
   }
 }
 
 module phone_z14_skeleton_frame() {
   difference() {
     union() {
-      // Slim rounded bottom rail (X=-6.5..+10.4, Y=±79.5, Z=-42..-39.2 -> 2.8 mm) + front catch lip
-      translate([2.0, 0, -40.6]) cube([16.8, 159, 2.8], center = true);
+      // Slim rounded bottom rail (X=-8.0..+10.4, Y=±79.5, Z=-42..-39.2 -> 2.8 mm) + front catch lip
+      translate([1.2, 0, -40.6]) cube([18.4, 159, 2.8], center = true);
       translate([9.3, 0, -38.8]) cube([2.2, 159, 6.4], center = true);
-      // Slim open-viewport -X perimeter ribs (all flush on X=-6.5 back plane -> 100% flat-on-bed support-free print!)
-      translate([-5.3, 0, -35.5]) cube([2.4, 159, 13.0], center = true);   // Bottom rear spine (carries 2x M3 bolts)
-      translate([-5.3, 0,  39.8]) cube([2.4, 159, 7.2], center = true);    // Top rear rib
-      translate([-5.3, -75.8, 1.0]) cube([2.4, 7.4, 85.0], center = true); // -Y slim corner pillar
-      translate([-5.3,  75.8, 1.0]) cube([2.4, 7.4, 85.0], center = true); // +Y slim corner pillar
+      // Rev Z15: +3 mm raised protective screen bezel (X=-8.0..-4.1 -> keeps OLED glass 3 mm off concrete in a flip, 100% flat on X=-8.0!)
+      translate([-6.05, 0, -35.5]) cube([3.9, 159, 13.0], center = true);   // Bottom rear spine (carries 2x M3 bolts)
+      translate([-6.05, 0,  39.8]) cube([3.9, 159, 7.2], center = true);    // Top rear protective bezel
+      translate([-6.05, -75.8, 1.0]) cube([3.9, 7.4, 85.0], center = true); // -Y protective corner pillar
+      translate([-6.05,  75.8, 1.0]) cube([3.9, 7.4, 85.0], center = true); // +Y protective corner pillar
       // -Y slim rounded corner C-clips (center Z=-22..+22 is 100% OPEN for right-angle USB-C & cross-airflow!)
-      translate([2.0, -78.3, -32.0]) cube([16.8, 2.4, 20.0], center = true);
-      translate([2.0, -78.3,  33.0]) cube([16.8, 2.4, 20.5], center = true);
+      translate([1.2, -78.3, -32.0]) cube([18.4, 2.4, 20.0], center = true);
+      translate([1.2, -78.3,  33.0]) cube([18.4, 2.4, 20.5], center = true);
       // +Y 1-second open slide-in + SPRINGY SNAP-LATCH LOCK (locks phone in all 6 directions — 100% flip-proof!)
-      translate([2.0,  78.3, -37.5]) cube([16.8, 2.4, 9.0], center = true); // Bottom-right stop
-      // 34 mm living-flex ASA cantilever arm along +Y (X=-6.5..+6.5, Y=77.5..79.7, Z=-35..-1 -> ~4.5 N thumb force, 0 supports!)
-      translate([0.0,  78.6, -18.0]) cube([13.0, 2.2, 34.0], center = true);
+      translate([1.2,  78.3, -37.5]) cube([18.4, 2.4, 9.0], center = true); // Bottom-right stop + R3 root gusset
+      hull() {
+        translate([-1.0, 78.5, -35.0]) cube([14.0, 3.6, 4.0], center = true);
+        translate([-1.0, 78.6, -29.0]) cube([14.0, 2.2, 4.0], center = true);
+      }
+      // 34 mm living-flex ASA cantilever arm along +Y (X=-8.0..+6.5, Y=77.5..79.7, Z=-35..-1 -> ~4.5 N thumb force, 0 supports!)
+      translate([-0.75, 78.6, -18.0]) cube([14.5, 2.2, 34.0], center = true);
       // Inward beveled snap-catch nose (Z=-16..-6, BELOW camera plateau Z=+1..+35 -> catches phone's solid right edge!)
       hull() {
-        translate([2.0, 77.6, -11.0]) cube([15.0, 2.0, 10.0], center = true);
+        translate([1.2, 77.6, -11.0]) cube([16.5, 2.0, 10.0], center = true);
         translate([4.5, 74.8, -11.0]) cube([10.0, 1.8,  6.0], center = true);
       }
       // Ergonomic outward thumb-pull ear at tip of flex arm (Z=-3..+5 -> pull 3 mm w/ 1 finger to release!)
       hull() {
-        translate([0.5, 78.6,  0.0]) cube([14.0, 2.2, 7.0], center = true);
+        translate([0.0, 78.6,  0.0]) cube([15.5, 2.2, 7.0], center = true);
         translate([2.5, 84.5,  3.5]) cube([10.0, 2.4, 5.5], center = true);
       }
       // Top-right mini corner lip (Z=+36..+43.4, clears camera plateau cleanly)
-      translate([-0.5, 78.3,  39.7]) cube([12.0, 2.4, 7.4], center = true);
+      translate([-1.2, 78.3,  39.7]) cube([13.6, 2.4, 7.4], center = true);
       // Top center retention clip + front catch (holds phone snug without blocking cameras or screen)
       translate([2.0, 0, 41.4]) cube([16.8, 36, 4.0], center = true);
       translate([9.3, 0, 39.2]) cube([2.2, 36, 5.4], center = true);
     }
     // 2x M3 countersunk bolt holes matching tower_phone_mount_geom() @ [-8, ±18, -35]
     for (sgn = [-1, 1]) {
-      translate([-5.3, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
-      translate([-4.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 2.2, r = 3.8, center = true, $fn = 16);
+      translate([-6.0, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+      translate([-4.8, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 2.4, r = 3.8, center = true, $fn = 16);
     }
   }
 }
@@ -1051,17 +1045,18 @@ module stl_radar_tof_brow() {
 }
 
 module stl_caster_dome() {
-  // Rev Z14c: Tiny 9.5 mm low-profile beveled pebble cap for Ø25 mm (1") soft-rubber swivel casters (-89% bulk vs 32 mm tuna can, zmin=0.00!)
+  // Rev Z15: Sleek beveled 1.5" (Ø38 mm) soft-rubber swivel caster dome (climbs 8-10 mm cracks/twigs, zmin=0.00!)
   difference() {
     union() {
-      cylinder(h = 2.5, r = 28.0, $fn = 36);
-      cylinder(h = 9.5, r1 = 24.5, r2 = 22.0, $fn = 36);
+      cylinder(h = 4,  r = 41, $fn = 36);
+      cylinder(h = 26, r1 = 36.5, r2 = 35.0, $fn = 36);
+      translate([0, 0, 26]) cylinder(h = 6, r1 = 35.0, r2 = 27.0, $fn = 36);
     }
-    translate([0, 0, -1]) cylinder(h = 7.0, r = 21.5, $fn = 36);
-    for (dx = [-9.5, 9.5]) for (dy = [-9.5, 9.5])
-      translate([dx, dy, 4.5]) cylinder(h = 7, r = 1.75, $fn = 14);
-    for (a = [45, 135, 225, 315]) {
-      rotate([0, 0, a]) translate([25.2, 0, -1]) cylinder(h = 5, r = 1.75, $fn = 14);
+    translate([0, 0, -1]) cylinder(h = 28, r = 33, $fn = 36);
+    for (dx = [-12, 12]) for (dy = [-12, 12])
+      translate([dx, dy, 25]) cylinder(h = 9, r = 2.2, $fn = 16);
+    for (a = [0 : 60 : 300]) {
+      rotate([0, 0, a]) translate([38.5, 0, -1]) cylinder(h = 6, r = 2.2, $fn = 16);
     }
   }
 }
@@ -1293,8 +1288,8 @@ module stl_rev_z_mast_top_bridge() {
 
 module stl_phone_cradle_canopy_white_asa() {
   // Rev Z14: ULTRA-LIGHT (~35-42 g) 100% SUPPORT-FREE WHITE ASA SKELETON PHONE CLAMP (all 4 parts flat on Z_stl=0.00!)
-  // 1. Skeleton Phone Frame (back -X plane X=-6.5 flat on Z_stl=0.00!)
-  translate([0, 0, 6.5])
+  // 1. Skeleton Phone Frame w/ +3 mm protective screen bezel (back -X plane X=-8.0 flat on Z_stl=0.00!)
+  translate([0, 0, 8.0])
     rotate([0, -90, 0])
       phone_z14_skeleton_frame();
   // 2. Featherweight 2.0 mm Rounded (R12) Sun-Cap Brim (flat on Z_stl=0.00!)
@@ -1519,33 +1514,33 @@ module stl_rev_r_tpu_corner_tip() {
   // Part 1: Closed-loop 1.5 mm 95A TPU teardrop wiper (print upright in 95A TPU, zmin=0.00)
   difference() {
     union() {
-      // Exact curved R=30 mm root saddle centered at (11, -23) -> full walls from x=0 to x=22!
+      // Exact curved R=30 mm root saddle centered at (11, -23) -> full walls from x=0 to x=22! (Rev Z15: 78 mm fence-proof nose!)
       intersection() {
         translate([11, -23, 0]) difference() {
-          cylinder(h = 60, r = 33.2, $fn = 72);
-          translate([0, 0, -1]) cylinder(h = 62, r = 26.8, $fn = 72);
+          cylinder(h = 78, r = 33.2, $fn = 72);
+          translate([0, 0, -1]) cylinder(h = 80, r = 26.8, $fn = 72);
         }
-        cube([22, 13, 60]);
+        cube([22, 13, 78]);
       }
       // Hollow closed-loop 1.5 mm thin flexible teardrop extending exact +38 mm (x=20..58, R=5 mm smooth nose)
       difference() {
         hull() {
-          translate([20, 6.0, 0]) cylinder(h = 60, r = 6.5, $fn = 24);
-          translate([58, 6.0, 0]) cylinder(h = 60, r = 5.0, $fn = 24);
+          translate([20, 6.0, 0]) cylinder(h = 78, r = 6.5, $fn = 24);
+          translate([58, 6.0, 0]) cylinder(h = 78, r = 5.0, $fn = 24);
         }
         hull() {
-          translate([20, 6.0, -1]) cylinder(h = 62, r = 5.0, $fn = 24);
-          translate([58, 6.0, -1]) cylinder(h = 62, r = 3.5, $fn = 24);
+          translate([20, 6.0, -1]) cylinder(h = 80, r = 5.0, $fn = 24);
+          translate([58, 6.0, -1]) cylinder(h = 80, r = 3.5, $fn = 24);
         }
       }
     }
     // Exact curved R=30 mm x 2.2 mm slot centered at (11, -23) (0.0 mm chord mismatch, stops cleanly at x=21!)
     intersection() {
       translate([11, -23, -1]) difference() {
-        cylinder(h = 62, r = 31.1, $fn = 72);
-        cylinder(h = 62, r = 28.9, $fn = 72);
+        cylinder(h = 80, r = 31.1, $fn = 72);
+        cylinder(h = 80, r = 28.9, $fn = 72);
       }
-      translate([-1, 0, -1]) cube([22, 13, 62]);
+      translate([-1, 0, -1]) cube([22, 13, 80]);
     }
     // 2x M3 through-holes at x=11 (arc center -> dead-center through both 2.1 mm walls & slot!)
     translate([11, 7.0, 14]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.7, center = true, $fn = 16);

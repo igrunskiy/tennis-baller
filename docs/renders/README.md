@@ -1,17 +1,17 @@
-# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z14d` · Flip-Proof Snap-Latch Phone Clamp + Centered 50 mm Fan + 9.5 mm Caster Caps)
+# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z15` · Team-Audited Prototype #1)
 
-Ultra-compact **TennisBot `v5.1 Rev Z14d`** — entire front pickup + roller + **tiny `25 mm` brushless gearmotor (`-84%` motor volume, whisper-quiet, no bulky hood)** + **rigid 2-stage GT2 belt** + orange foam pinch belt + elevator tower + net arch fold backward as **ONE solid piece** from bolted bottom deck hinges (`Z = 61 mm`) — **zero belts cross any hinge, zero second motor!** Both `60 mm` curved honeycomb wings flip on-edge and drop **100% inside the empty side channels** flanking the folded tower (`18.8" × 14.2" × 9.3"`), front 1" soft-rubber casters sit under **tiny `9.5 mm` beveled caps (`-82%` bulk)**, and the top phone holder is a **featherweight `~38 g` open-skeleton white ASA clamp** with a thin rounded (`R12`) sun-cap brim, **centered `50 mm` (`5010`) cooling-fan ring (`+56%` airflow area, `5 mm` open air gap on all 4 sides)**, a **1-second springy right-side snap-latch lock (locks in all 6 directions — flip-proof!)**, and built-in USB-C fast charging.
+Ultra-compact **TennisBot `v5.1 Rev Z15`** (`~$470` DIY — see [`docs/BOM_SHOPPING_LIST.md`](../BOM_SHOPPING_LIST.md)): **whisper-quiet tucked hub wheels + Dual Mini VESC**, **reversible `25GA-370` roller gearmotor** (`DRV8871` reverse-unjam safe), **proven `1.5"` soft-rubber front casters** in sleek beveled domes, **smooth wipe-clean deck, chute, hood & tapered `78 → 60 mm` fence-proof wings** (honeycomb kept only on the upper tower), **rim-level padded Ballport carry loops** (no 69 cm goalposts!), **lean 4-sensor stack** (zero sun-blind lasers or rain-exposed wing pods), and a **`~41 g` flip-proof phone clamp** with a `+3 mm` raised OLED screen rim, **centered `50 mm` quiet fan**, 1-second right-side snap-latch, and auto-smart USB-C charging (`OFF >35%` in hot sun).
 
 👉 **[View All Live Animations (1-Piece Fold + Basket Lift-Out + How Balls Fill + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
-## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z14d`)
+## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z15`)
 
-### Court-Ready Open Mode (Low-Profile 9.5 mm Front Casters + Centered 50 mm Fan + Tiny 25 mm Brushless Motor!)
-The deck ends right behind the Tourna Ballport 80 — no awkward rear tail, no bulky motor housing, no tall caster domes, no heavy phone box, no side walls.
+### Court-Ready Open Mode (Smooth Tapered 78→60 mm Wings + Rim-Level Carry Loops + Centered 50 mm Fan!)
+The deck ends right behind the Tourna Ballport 80 — no awkward rear tail, no sky-high wire handles, no side walls.
 
-![OP-COURT 01 Rev Z14d Open](images/op_court_01_rev_z_open.jpg)
+![OP-COURT 01 Rev Z15 Open](images/op_court_01_rev_z_open.jpg)
 
 ### Rear View (Stubby Clean Back + Open Touchscreen)
 Moving the battery and electronics to the sides leaves the rear completely clean, while the rounded white sun brim shades the tilted OLED touchscreen from overhead sun.
