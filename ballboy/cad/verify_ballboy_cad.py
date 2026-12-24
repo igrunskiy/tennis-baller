@@ -103,9 +103,12 @@ def verify() -> dict:
     # 2. All 19 zero-mirror STLs present, newer than SCAD, exact signed-volume mass budget
     stls = sorted(STL_DIR.glob("pocket_rev6_*.stl"))
     assert len(stls) == 19, f"Expected 19 STLs (escapement_rocker deleted!), found {len(stls)}"
-    scad_mtime = SCAD_PATH.stat().st_mtime
-    for p in stls:
-        assert p.stat().st_mtime >= scad_mtime - 2.0, f"Stale STL older than SCAD: {p.name}"
+    import hashlib
+    scad_sha = hashlib.sha256(SCAD_PATH.read_bytes()).hexdigest()
+    stamp_path = STL_DIR / ".scad_sha256"
+    assert stamp_path.exists() and stamp_path.read_text(encoding="utf-8").strip() == scad_sha, (
+        "Stale STLs: ballboy_pocket_3ball.scad changed since last export_ballboy_stls.sh run!"
+    )
     stl_cache = {p.stem.replace("pocket_rev6_", ""): load_tris(p) for p in stls}
     petg_keys = [
         ("barrel_front", 1), ("barrel_rear", 1), ("base_pod", 1), ("pod_lid_u", 1), ("trunnion_cap", 2),
