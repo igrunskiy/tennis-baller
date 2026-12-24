@@ -33,9 +33,9 @@ class BallBoyProto {
   static const int minArmMs = 700;
   static const int shotCooldownMs = 1200;
   static const int warmHoldMs = 5000;
-  static const int tossLimpMv = 11100;
-  static const int driveCutoffMv = 10800;
-  static const int driveRecoverMv = 11400;
+  static const int tossLimpMv = 10200;
+  static const int driveCutoffMv = 9900;
+  static const int driveRecoverMv = 10500;
 
   static const int watchVisionHz = 3;
   static const int activeVisionHz = 15;
