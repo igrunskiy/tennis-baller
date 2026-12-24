@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
+
+import 'ios_platform_bridge.dart';
 
 enum RobotProfile { picker, ballboy }
 
@@ -16,13 +20,22 @@ enum BallBoyDockedScreenMode { coolDimmed, sunlightBeacon }
 /// Manages OP-COURT POCKET Rev 6.4 (BallBoy) session state inside the unified Flutter app:
 /// - Picker vs. BallBoy mode toggle
 /// - Match-Safe (wrist-band/watch only) vs. Practice-Auto (acoustic silence auto-dart)
-/// - 2-button non-dominant wrist remote grammar (BALL / CLEAR-or-Cancel / Hold FREEZE)
+/// - 2-button non-dominant wrist remote + Apple Watch grammar (BALL / CLEAR-or-Cancel / Hold FREEZE)
 /// - Cool Dimmed (LED bar) vs. optional Sunlight Beacon docked screen mode
 /// - Adaptive 3 Hz parked watch / 15 Hz active vision cadence
 class BallBoySessionController extends ChangeNotifier {
   final void Function(LaunchCmd cmd)? onSendLaunchCmd;
+  WatchBridgeClient? _watchBridge;
+  StreamSubscription<WatchBridgeEvent>? _watchSub;
 
-  BallBoySessionController({this.onSendLaunchCmd});
+  BallBoySessionController({
+    this.onSendLaunchCmd,
+    WatchBridgeClient? watchBridge,
+  }) {
+    if (watchBridge != null) {
+      attachWatchBridge(watchBridge);
+    }
+  }
 
   RobotProfile _robotProfile = RobotProfile.ballboy;
   BallBoyPlayMode _playMode = BallBoyPlayMode.matchSafe;
@@ -40,6 +53,10 @@ class BallBoySessionController extends ChangeNotifier {
   bool _paused = false;
   bool _dockedLocked = false;
   double _targetReturnDistM = 12.5;
+  int _lastVbatMv = 0;
+  int _hapticSeq = 0;
+  String _lastHaptic = '';
+  WatchLinkStatus _watchStatus = const WatchLinkStatus();
   LaunchCmd? _lastLaunchCmd;
   String _statusMessage = 'Parked by net • wrist band ready';
 
@@ -58,8 +75,93 @@ class BallBoySessionController extends ChangeNotifier {
   bool get isPaused => _paused;
   bool get dockedLocked => _dockedLocked;
   double get targetReturnDistM => _targetReturnDistM;
+  WatchLinkStatus get watchStatus => _watchStatus;
+  bool get watchReachable => _watchStatus.reachable;
+  bool get watchPaired => _watchStatus.paired;
   LaunchCmd? get lastLaunchCmd => _lastLaunchCmd;
   String get statusMessage => _statusMessage;
+
+  /// Attaches an Apple Watch WatchConnectivity bridge to receive commands and push state.
+  void attachWatchBridge(WatchBridgeClient bridge) {
+    _watchSub?.cancel();
+    _watchBridge = bridge;
+    _watchSub = bridge.events().listen(
+      _onWatchEvent,
+      onError: (_) {},
+    );
+    bridge.getStatus().then((status) {
+      _watchStatus = status;
+      _pushWatchState();
+      notifyListeners();
+    }).catchError((_) {});
+  }
+
+  void updateBatteryMv(int vbatMv) {
+    if (vbatMv == _lastVbatMv) return;
+    _lastVbatMv = vbatMv;
+    _pushWatchState();
+  }
+
+  void _onWatchEvent(WatchBridgeEvent event) {
+    if (event.type == 'status' && event.status != null) {
+      _watchStatus = event.status!;
+      if (_watchStatus.reachable) {
+        _pushWatchState();
+      }
+      notifyListeners();
+      return;
+    }
+    if (event.type == 'cmd') {
+      switch (event.cmd) {
+        case 'ball':
+          handleRemoteCmd(BallBoyRemoteCmd.ball);
+        case 'clear_or_cancel':
+          handleRemoteCmd(BallBoyRemoteCmd.clearOrCancel);
+        case 'freeze_toggle':
+          handleRemoteCmd(BallBoyRemoteCmd.freezeToggle);
+      }
+    }
+  }
+
+  void _pushWatchState({String? haptic}) {
+    final bridge = _watchBridge;
+    if (bridge == null) return;
+    if (haptic != null && haptic.isNotEmpty) {
+      _hapticSeq += 1;
+      _lastHaptic = haptic;
+    }
+    String label;
+    if (_jamLatched) {
+      label = 'JAM';
+    } else if (_paused) {
+      label = 'FROZEN';
+    } else if (_dartActive) {
+      label = 'SCOOPING';
+    } else if (_limp11v1) {
+      label = 'LOW BATT';
+    } else {
+      label = _ballCount > 0 ? 'READY' : 'EMPTY';
+    }
+    bridge.pushState({
+      'ballCount': _ballCount,
+      'magazineCapacity': BallBoyProto.magazineCapacity,
+      'dartActive': _dartActive,
+      'paused': _paused,
+      'jamLatched': _jamLatched,
+      'limp11v1': _limp11v1,
+      'playMode': _playMode == BallBoyPlayMode.matchSafe ? 'MATCH' : 'PRACTICE',
+      'statusLabel': label,
+      'vbatMv': _lastVbatMv,
+      'haptic': _lastHaptic,
+      'hapticSeq': _hapticSeq,
+    });
+  }
+
+  @override
+  void dispose() {
+    _watchSub?.cancel();
+    super.dispose();
+  }
 
   void setRobotProfile(RobotProfile profile) {
     _robotProfile = profile;
@@ -71,6 +173,7 @@ class BallBoySessionController extends ChangeNotifier {
     _statusMessage = mode == BallBoyPlayMode.matchSafe
         ? 'Match-Safe: waits for wrist band'
         : 'Practice-Auto: scoops after 4.5 s silence';
+    _pushWatchState();
     notifyListeners();
   }
 
@@ -86,11 +189,13 @@ class BallBoySessionController extends ChangeNotifier {
             ? 'Docked • screen dimmed (LED bar + chirp active)'
             : 'Docked • Sunlight Beacon active')
         : 'Unlocked • setup mode';
+    _pushWatchState();
     notifyListeners();
   }
 
   void setBallCount(int count) {
     _ballCount = count.clamp(0, BallBoyProto.magazineCapacity);
+    _pushWatchState();
     notifyListeners();
   }
 
@@ -122,6 +227,7 @@ class BallBoySessionController extends ChangeNotifier {
     _paused = false;
     _requestedVisionHz = BallBoyProto.watchVisionHz;
     _statusMessage = 'Parked by net • low-power 3 Hz watch';
+    _pushWatchState();
     notifyListeners();
   }
 
@@ -129,6 +235,7 @@ class BallBoySessionController extends ChangeNotifier {
     _jamLatched = false;
     _paused = false;
     _statusMessage = 'Jam cleared • ready';
+    _pushWatchState(haptic: 'success');
     notifyListeners();
   }
 
@@ -140,6 +247,7 @@ class BallBoySessionController extends ChangeNotifier {
     _lastLaunchCmd = stopCmd;
     onSendLaunchCmd?.call(stopCmd);
     _statusMessage = 'STOPPED • launcher disarmed';
+    _pushWatchState(haptic: 'stop');
     notifyListeners();
   }
 
@@ -152,15 +260,18 @@ class BallBoySessionController extends ChangeNotifier {
     if (cmd == BallBoyRemoteCmd.freezeToggle) {
       if (_paused) {
         setParkedWatch();
+        _pushWatchState(haptic: 'success');
         return null;
       }
       emergencyStop();
       _statusMessage = 'FROZEN (Wrist E-STOP) • hold CLEAR to resume';
+      _pushWatchState(haptic: 'stop');
       notifyListeners();
       return _lastLaunchCmd;
     }
     if (_paused) {
       _statusMessage = 'Paused • hold CLEAR to resume';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
@@ -175,6 +286,7 @@ class BallBoySessionController extends ChangeNotifier {
         return requestIntakeDart();
       }
       _statusMessage = 'Empty (0/3) • no net ball visible';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
@@ -187,6 +299,7 @@ class BallBoySessionController extends ChangeNotifier {
         _lastLaunchCmd = cancelCmd;
         onSendLaunchCmd?.call(cancelCmd);
         _statusMessage = 'Cancelled • returning to park';
+        _pushWatchState(haptic: 'stop');
         notifyListeners();
         return cancelCmd;
       }
@@ -210,11 +323,13 @@ class BallBoySessionController extends ChangeNotifier {
   LaunchCmd? requestIntakeDart({bool? fanOn}) {
     if (_jamLatched) {
       _statusMessage = 'Blocked: clear jam first';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
     if (_ballCount >= BallBoyProto.magazineCapacity) {
       _statusMessage = 'Magazine full (3/3) — return balls first';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
@@ -230,6 +345,7 @@ class BallBoySessionController extends ChangeNotifier {
     _lastLaunchCmd = cmd;
     onSendLaunchCmd?.call(cmd);
     _statusMessage = 'Darting to net • intake spinning (${cmd.targetRpm} RPM)';
+    _pushWatchState(haptic: 'scoop');
     notifyListeners();
     return cmd;
   }
@@ -241,21 +357,25 @@ class BallBoySessionController extends ChangeNotifier {
   }) {
     if (_jamLatched) {
       _statusMessage = 'Blocked: jam latched';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
     if (_ballCount <= 0) {
       _statusMessage = 'Magazine empty (0/3)';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
     if (!playerFacingRobot) {
       _statusMessage = 'Safety block: player turned away';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
     if (_limp11v1) {
       _statusMessage = 'Blocked: low battery (< 11.1 V limp mode)';
+      _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
     }
@@ -288,20 +408,27 @@ class BallBoySessionController extends ChangeNotifier {
     _statusMessage = roll
         ? 'Shot #$_feedSeq • gentle 0° roll ($rpm RPM)'
         : 'Shot #$_feedSeq • +26° 1-bounce toss ($rpm RPM)';
+    _pushWatchState(haptic: 'toss');
     notifyListeners();
     return cmd;
   }
 
   void onLaunchTelem(LaunchTelem telem) {
+    final prevCount = _ballCount;
     _ballCount = telem.ballCount.clamp(0, BallBoyProto.magazineCapacity);
     _limp11v1 = telem.limp11v1;
     _jamLatched = telem.jam;
+    String? haptic;
     if (telem.jam) {
       _dartActive = false;
-      _statusMessage = 'Jam detected — tap Clear Jam after inspecting';
+      _statusMessage = 'Jam detected — press rear button or Clear Jam';
+      haptic = 'jam';
     } else if (telem.limp11v1) {
       _statusMessage = 'Low battery (< 11.1 V) — toss paused, drive home';
+    } else if (_ballCount > prevCount) {
+      haptic = 'catch';
     }
+    _pushWatchState(haptic: haptic);
     notifyListeners();
   }
 }

@@ -85,6 +85,17 @@ class BallBoyControlTab extends StatelessWidget {
                             : Colors.white54,
                       ),
                     ),
+                    _Pill(
+                      icon: Icons.watch,
+                      label: session.watchReachable
+                          ? 'APPLE WATCH OK'
+                          : (session.watchPaired
+                              ? 'WATCH PAIRED'
+                              : 'WATCH STANDBY'),
+                      color: session.watchReachable
+                          ? _opticYellow
+                          : Colors.white54,
+                    ),
                   ],
                 ),
 

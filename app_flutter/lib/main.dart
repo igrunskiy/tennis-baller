@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
@@ -8,6 +9,7 @@ import 'screens/ballboy_control_tab.dart';
 import 'screens/court_vision_test_tab.dart';
 import 'services/ballboy_session.dart';
 import 'services/bot_controller.dart';
+import 'services/ios_platform_bridge.dart';
 import 'services/settings_store.dart';
 import 'widgets/court_map_view.dart';
 
@@ -46,7 +48,13 @@ class _TennisBotAppState extends State<TennisBotApp> {
     _ctrl = widget.controller ??
         BotController(settingsStore: SettingsStore.defaultSandbox());
     _ownsBallBoySession = widget.ballBoySession == null;
-    _ballBoySession = widget.ballBoySession ?? BallBoySessionController();
+    _ballBoySession = widget.ballBoySession ??
+        BallBoySessionController(
+          watchBridge:
+              defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
+                  ? IosWatchBridge()
+                  : null,
+        );
   }
 
   @override

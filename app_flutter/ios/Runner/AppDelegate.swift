@@ -5,6 +5,7 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let bleManager = TennisBotBleManager()
   private let visionManager = TennisBotVisionManager()
+  private let watchManager = TennisBotWatchManager()
 
   override func application(
     _ application: UIApplication,
@@ -20,6 +21,7 @@ import UIKit
     let messenger = registrar.messenger()
     bleManager.register(with: messenger)
     visionManager.register(with: messenger)
+    watchManager.register(with: messenger)
     registrar.register(visionManager.previewFactory(), withId: "com.tennisbot/camera_preview")
   }
 }

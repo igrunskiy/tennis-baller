@@ -1,6 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tennisbot_core/tennisbot_core.dart';
 import 'package:tennisbot_app/services/ballboy_session.dart';
+import 'package:tennisbot_app/services/ios_platform_bridge.dart';
+
+class _MockWatchBridge implements WatchBridgeClient {
+  final ctrl = StreamController<WatchBridgeEvent>.broadcast();
+  final pushed = <Map<String, dynamic>>[];
+  WatchLinkStatus status = const WatchLinkStatus(
+    supported: true,
+    paired: true,
+    watchAppInstalled: true,
+    reachable: true,
+  );
+
+  @override
+  Stream<WatchBridgeEvent> events() => ctrl.stream;
+
+  @override
+  Future<WatchLinkStatus> getStatus() async => status;
+
+  @override
+  Future<bool> pushState(Map<String, dynamic> state) async {
+    pushed.add(Map<String, dynamic>.from(state));
+    return true;
+  }
+
+  void dispose() => ctrl.close();
+}
 
 void main() {
   test('BallBoySessionController defaults to Match mode and 3 Hz parked watch', () {
@@ -68,5 +96,43 @@ void main() {
     final toss = s.handleRemoteCmd(BallBoyRemoteCmd.ball);
     expect(toss, isNotNull);
     expect(toss!.armed, isTrue);
+  });
+
+  test('Apple Watch WatchConnectivity bridge relays commands and pushes haptics', () async {
+    final sent = <LaunchCmd>[];
+    final watch = _MockWatchBridge();
+    final s = BallBoySessionController(
+      onSendLaunchCmd: sent.add,
+      watchBridge: watch,
+    );
+    addTearDown(() {
+      s.dispose();
+      watch.dispose();
+    });
+
+    await Future<void>.delayed(Duration.zero);
+    expect(s.watchReachable, isTrue);
+    expect(s.watchPaired, isTrue);
+
+    // Watch BALL tap when empty -> smart auto-scoop + scoop haptic
+    watch.ctrl.add(WatchBridgeEvent.tryParse({'type': 'cmd', 'cmd': 'ball', 'tsMs': 100})!);
+    await Future<void>.delayed(Duration.zero);
+    expect(sent, hasLength(1));
+    expect(sent.last.intakePull, isTrue);
+    expect(watch.pushed.last['haptic'], 'scoop');
+    expect(watch.pushed.last['statusLabel'], 'SCOOPING');
+
+    // Watch CLEAR tap while darting -> cancels back to park + stop haptic
+    watch.ctrl.add(WatchBridgeEvent.tryParse({'type': 'cmd', 'cmd': 'clear_or_cancel', 'tsMs': 200})!);
+    await Future<void>.delayed(Duration.zero);
+    expect(sent, hasLength(2));
+    expect(sent.last.targetRpm, 0);
+    expect(watch.pushed.last['haptic'], 'stop');
+
+    // Watch FREEZE hold -> pauses robot
+    watch.ctrl.add(WatchBridgeEvent.tryParse({'type': 'cmd', 'cmd': 'freeze_toggle', 'tsMs': 300})!);
+    await Future<void>.delayed(Duration.zero);
+    expect(s.isPaused, isTrue);
+    expect(watch.pushed.last['statusLabel'], 'FROZEN');
   });
 }

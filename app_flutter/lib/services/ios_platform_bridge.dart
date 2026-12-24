@@ -281,3 +281,101 @@ class IosVisionBridge {
       .where((e) => e != null)
       .cast<NativeVisionEvent>();
 }
+
+/// Reachability & installation status of a paired Apple Watch.
+class WatchLinkStatus {
+  final bool supported;
+  final bool paired;
+  final bool watchAppInstalled;
+  final bool reachable;
+
+  const WatchLinkStatus({
+    this.supported = false,
+    this.paired = false,
+    this.watchAppInstalled = false,
+    this.reachable = false,
+  });
+
+  static WatchLinkStatus tryParse(dynamic raw) {
+    if (raw is! Map) return const WatchLinkStatus();
+    return WatchLinkStatus(
+      supported: raw['supported'] == true,
+      paired: raw['paired'] == true,
+      watchAppInstalled: raw['watchAppInstalled'] == true,
+      reachable: raw['reachable'] == true,
+    );
+  }
+}
+
+/// Inbound event emitted by `TennisBotWatchManager.swift` (`com.tennisbot/watch/events`).
+class WatchBridgeEvent {
+  final String type; // 'cmd' or 'status'
+  final String? cmd; // 'ball' | 'clear_or_cancel' | 'freeze_toggle'
+  final int? tsMs;
+  final WatchLinkStatus? status;
+
+  const WatchBridgeEvent({
+    required this.type,
+    this.cmd,
+    this.tsMs,
+    this.status,
+  });
+
+  static WatchBridgeEvent? tryParse(dynamic raw) {
+    if (raw is! Map) return null;
+    final type = raw['type'] is String ? raw['type'] as String : null;
+    if (type == 'cmd') {
+      final cmd = raw['cmd'] is String ? raw['cmd'] as String : null;
+      if (cmd == null) return null;
+      final ts = raw['tsMs'] is num ? (raw['tsMs'] as num).toInt() : null;
+      return WatchBridgeEvent(type: 'cmd', cmd: cmd, tsMs: ts);
+    }
+    if (type == 'status') {
+      return WatchBridgeEvent(
+        type: 'status',
+        status: WatchLinkStatus.tryParse(raw),
+      );
+    }
+    return null;
+  }
+}
+
+/// Abstract WatchConnectivity bridge interface (injectable for unit tests).
+abstract class WatchBridgeClient {
+  Stream<WatchBridgeEvent> events();
+  Future<WatchLinkStatus> getStatus();
+  Future<bool> pushState(Map<String, dynamic> state);
+}
+
+/// Native iOS WatchConnectivity client backed by `TennisBotWatchManager.swift`.
+class IosWatchBridge implements WatchBridgeClient {
+  static const MethodChannel _method = MethodChannel('com.tennisbot/watch');
+  static const EventChannel _events =
+      EventChannel('com.tennisbot/watch/events');
+
+  @override
+  Stream<WatchBridgeEvent> events() => _events
+      .receiveBroadcastStream()
+      .map(WatchBridgeEvent.tryParse)
+      .where((e) => e != null)
+      .cast<WatchBridgeEvent>();
+
+  @override
+  Future<WatchLinkStatus> getStatus() async {
+    try {
+      final raw = await _method.invokeMethod<Map<dynamic, dynamic>>('getStatus');
+      return WatchLinkStatus.tryParse(raw);
+    } on MissingPluginException {
+      return const WatchLinkStatus();
+    }
+  }
+
+  @override
+  Future<bool> pushState(Map<String, dynamic> state) async {
+    try {
+      return (await _method.invokeMethod<bool>('pushState', state)) ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+}
