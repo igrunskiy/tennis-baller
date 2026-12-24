@@ -35,6 +35,7 @@ for p in "${PARTS[@]}"; do
   echo "Exporting $p -> $dst ..."
   openscad -o "$dst" -D "PART=\"$p\"" "$SCAD"
 done
+sha256sum "$SCAD" | awk '{print $1}' > "$OUT/.scad_sha256"
 
 python3 - "$OUT" <<'PY'
 import pathlib, struct, sys
