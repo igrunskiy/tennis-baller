@@ -382,7 +382,8 @@ class BallBoySessionController extends ChangeNotifier {
       return null;
     }
     if (_limp11v1) {
-      _statusMessage = 'Blocked: low battery (< 10.2 V limp mode)';
+      final limpV = (BallBoyProto.tossLimpMv / 1000.0).toStringAsFixed(1);
+      _statusMessage = 'Blocked: low battery (< $limpV V limp mode)';
       _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
@@ -435,7 +436,8 @@ class BallBoySessionController extends ChangeNotifier {
       _statusMessage = 'Jam detected — press rear button or Clear Jam';
       haptic = 'jam';
     } else if (telem.limp11v1) {
-      _statusMessage = 'Low battery (< 10.2 V) — toss paused, drive home';
+      final limpV = (BallBoyProto.tossLimpMv / 1000.0).toStringAsFixed(1);
+      _statusMessage = 'Low battery (< $limpV V) — toss paused, drive home';
     } else if (_ballCount > prevCount) {
       haptic = 'catch';
     }

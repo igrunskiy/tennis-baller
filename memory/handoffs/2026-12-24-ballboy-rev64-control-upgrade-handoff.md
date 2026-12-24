@@ -29,14 +29,14 @@ Design Lead + Tennis Expert audit caught 4 court-breaking control traps in Rev 6
 ---
 
 ## 3. Locked ESP32 Pinout (Already Wired in `ballboy/firmware/src/main.cpp`)
-Verified zero conflict with existing Rev 6.4 GPIOs (`4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34`):
+Verified zero conflict with existing Rev 7 GPIOs (`4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35`):
 - **`GPIO 5`** (`kPinStatusLed`, OUTPUT) → 3-LED status bar (`Ready` / `TossWarn` / `Scooping` / `Paused` / `Jam`)
 - **`GPIO 15`** (`kPinPiezoBuzzer`, OUTPUT) → 5 V 85 dB active piezo chirp (short non-blocking launch/stop/jam alerts)
-- **`GPIO 35`** (`kPinChassisBtn`, INPUT, active-LOW w/ external `10 kΩ` pull-up to `3.3 V`) → Physical `PAUSE / CLEAR JAM` button (clears `jam_latched` or toggles safe pause)
+- **`GPIO 36` (`VP`)** (`kPinChassisBtn`, INPUT, active-LOW w/ external `10 kΩ` pull-up to `3.3 V`) → Physical `PAUSE / CLEAR JAM` button (clears `jam_latched` or toggles safe pause; avoids `GPIO 35` `KW11` sled home limit switch!)
 
 ---
 
 ## 4. Hardware Action Requested
-1. Add a `12 mm` mounting hole on rear `pod_lid_u` for the physical `PAUSE / CLEAR JAM` button (`GPIO 35`).
-2. Add a small snap/clip ledge on the top lip of `phone_shield_frame_rev6` for the 3-LED status bar (`GPIO 5`) + wire channel for piezo (`GPIO 15`).
+1. Add a `12 mm` mounting hole on rear `pod_lid_u` for the physical `PAUSE / CLEAR JAM` button (`GPIO 36` / `VP`).
+2. Add a small snap/clip ledge on the top lip of the phone holder for the 3-LED status bar (`GPIO 5`) + wire channel for piezo (`GPIO 15`).
 3. Update `ballboy/docs/BOM_SHOPPING_LIST.md` (`-$7` pocket shutter → `+$17.50` wrist band + LED bar + piezo + chassis button = `+$10.50` net).

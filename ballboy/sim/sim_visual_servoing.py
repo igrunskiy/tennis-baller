@@ -72,11 +72,11 @@ def _mat3_inv(m: List[List[float]]) -> List[List[float]]:
 
 @dataclass(frozen=True)
 class Rev4CameraModel:
-    """Exact pinhole camera mounted on the Rev 5 carbon A-frame (alias kept for compatibility)."""
+    """Exact pinhole camera mounted on the Rev 7 Z14 open-skeleton frame (alias kept for compatibility)."""
 
-    x_m: float = 0.068          # +68 mm forward of robot origin
-    y_m: float = 0.0            # centered
-    z_m: float = 0.269          # 269 mm above court surface (Rev 5!)
+    x_m: float = 0.0772         # +77.2 mm in pod midpoint frame (-22.8 mm behind +100 mm drive axle)
+    y_m: float = 0.0540         # +54.0 mm lateral lens offset on Z14 skeleton mount (Rev 7!)
+    z_m: float = 0.2930         # 293.0 mm above court surface (Rev 7!)
     pitch_down_deg: float = 31.0
     width_px: int = 640
     height_px: int = 480
@@ -232,7 +232,7 @@ class Rev4CameraModel:
 class Rev4Chassis:
     drive_axle_x_m: float = 0.100
     rear_caster_x_m: float = -0.100
-    track_width_m: float = 0.180
+    track_width_m: float = 0.211
     wheel_diameter_m: float = 0.065
     wing_span_m: float = 0.220
     funnel_width_m: float = 0.122

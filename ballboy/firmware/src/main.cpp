@@ -36,7 +36,7 @@ constexpr int kPinExitIr = 19;
 constexpr int kPinTach = 21;        // 2 PPR optical/Hall tach on left pinch wheel
 constexpr int kPinVbatAdc = 34;     // 56k / 10k divider -> Vbat = Vadc * 6.6 (14.6V -> 2.21V linear!)
 
-// Rev 6.4 12m LED beacon, active piezo chirp & external PAUSE / CLEAR JAM chassis button (free GPIOs!)
+// Rev 6.4/Rev 7 12m LED beacon, active piezo chirp & external PAUSE / CLEAR JAM chassis button (free GPIOs!)
 constexpr int kPinStatusLed   = 5;   // 3-LED status bar driver (active HIGH)
 constexpr int kPinPiezoBuzzer = 15;  // Active piezo chirp buzzer (active HIGH)
 constexpr int kPinChassisBtn  = 36;  // External PAUSE / CLEAR JAM button (VP input-only, ext 10k pull-up, active LOW; avoids GPIO 35 sled home switch!)
