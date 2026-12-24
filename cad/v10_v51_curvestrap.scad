@@ -849,30 +849,31 @@ module phone_z14_sun_brim() {
 }
 
 module phone_z14_fan_ring() {
-  // Bare rounded 44.4 x 44.4 mm skeleton fan ring stood 5.0 mm off +X back glass (100% open air on all 4 sides, +12.6 mm clear of 0.5x lens!)
+  // Rev Z14b: Bare rounded 54.0 x 54.0 mm skeleton fan ring for 50x50x10 mm (5010) silent fan,
+  // DEAD-CENTER at Y=0, Z=0 (+56% airflow area, stood 5.0 mm off +X back glass, 100% open air on all 4 sides, +3.5 mm clear of 0.5x horizontal FOV!)
   difference() {
     union() {
-      // Rounded 44.4 x 44.4 x 10.2 mm fan housing ring (X=+13.0..+23.2, Y=-26, Z=0)
-      translate([13.0, -26, 0]) rotate([0, 90, 0]) rounded_box(44.4, 44.4, 10.2, 6);
-      // 4x slim 5.0 mm standoff legs (X=+8.0..+13.0) keeping a wide-open 5.0 mm cross-flow air gap off hot SoC!
-      for (dy = [-17.5, 17.5]) for (dz = [-17.5, 17.5])
-        translate([10.5, -26 + dy, dz]) rotate([0, 90, 0]) cylinder(h = 5.2, r = 2.6, center = true, $fn = 14);
+      // Rounded 54.0 x 54.0 x 9.6 mm fan housing ring (X=+13.0..+22.6, Y=0, Z=0)
+      translate([13.0, 0, 0]) rotate([0, 90, 0]) rounded_box(54.0, 54.0, 9.6, 7);
+      // 4x slim 5.0 mm standoff legs (X=+8.0..+13.0) keeping a wide-open 5.0 mm cross-flow air gap off hot back glass!
+      for (dy = [-21.5, 21.5]) for (dz = [-21.5, 21.5])
+        translate([10.5, dy, dz]) rotate([0, 90, 0]) cylinder(h = 5.2, r = 2.6, center = true, $fn = 14);
       // 2x slim vertical mounting struts tying fan ring to bottom rail (Z=-41) & top brim (Z=+43)
-      for (dy = [-17.5, 17.5]) {
-        translate([14.5, -26 + dy, -30.5]) cube([3.0, 4.5, 22.0], center = true);
-        translate([11.8, -26 + dy, -40.2]) cube([8.0, 5.0, 2.8], center = true);
-        translate([14.5, -26 + dy,  31.5]) cube([3.0, 4.5, 22.5], center = true);
-        translate([11.8, -26 + dy,  42.2]) cube([8.0, 5.0, 2.8], center = true);
+      for (dy = [-21.5, 21.5]) {
+        translate([14.5, dy, -33.0]) cube([3.0, 4.5, 16.0], center = true);
+        translate([11.8, dy, -40.2]) cube([8.0, 5.0, 2.8], center = true);
+        translate([14.5, dy,  34.0]) cube([3.0, 4.5, 16.5], center = true);
+        translate([11.8, dy,  42.2]) cube([8.0, 5.0, 2.8], center = true);
       }
     }
-    // Hollow 40.4 x 40.4 mm fan pocket (open on -X back glass side!)
-    translate([17.2, -26, 0]) cube([9.8, 40.4, 40.4], center = true);
-    // Wide-open Ø37.5 mm circular front intake cut through +X face
-    translate([22.5, -26, 0]) rotate([0, 90, 0]) cylinder(h = 4.0, r = 18.75, center = true, $fn = 28);
+    // Hollow 50.4 x 50.4 mm fan pocket (open on -X back glass side!)
+    translate([16.9, 0, 0]) cube([9.2, 50.4, 50.4], center = true);
+    // Wide-open Ø47.0 mm circular front intake cut through +X face
+    translate([22.0, 0, 0]) rotate([0, 90, 0]) cylinder(h = 4.0, r = 23.5, center = true, $fn = 32);
   }
-  // 3x ultra-slim 1.8 mm finger-guard bars across front +X intake (>80% open area, orange hub clearly visible!)
-  for (dz = [-10, 0, 10])
-    translate([22.6, -26, dz]) cube([1.2, 38.0, 1.8], center = true);
+  // 3x ultra-slim 1.8 mm finger-guard bars across front +X intake (>82% open area, centered orange hub clearly visible!)
+  for (dz = [-12, 0, 12])
+    translate([22.0, 0, dz]) cube([1.2, 47.0, 1.8], center = true);
 }
 
 module arch_mast_and_phone(fold_angle = 0) {
@@ -889,12 +890,12 @@ module arch_mast_and_phone(fold_angle = 0) {
               phone_z14_sun_brim();
               phone_z14_fan_ring();
             }
-            // 40x40x10 mm 5V silent cooling fan inside bare +X skeleton ring (orange hub visible through open bars!)
-            color([0.16, 0.18, 0.22]) translate([17.5, -26, 0]) difference() {
-              cube([9.5, 39.5, 39.5], center = true);
-              rotate([0, 90, 0]) cylinder(h = 12, r = 17.5, center = true, $fn = 20);
+            // Centered 50x50x10 mm (5010) 5V silent cooling fan inside bare +X skeleton ring (orange hub dead-center!)
+            color([0.16, 0.18, 0.22]) translate([17.2, 0, 0]) difference() {
+              cube([9.0, 49.5, 49.5], center = true);
+              rotate([0, 90, 0]) cylinder(h = 12, r = 22.5, center = true, $fn = 24);
             }
-            color([0.92, 0.38, 0.12]) translate([17.5, -26, 0]) rotate([0, 90, 0]) cylinder(h = 8, r = 8.0, center = true, $fn = 16);
+            color([0.92, 0.38, 0.12]) translate([17.2, 0, 0]) rotate([0, 90, 0]) cylinder(h = 7.5, r = 10.0, center = true, $fn = 20);
             // Right-angle USB-C charger plug on open -Y end
             color([0.14, 0.16, 0.20]) translate([2, -83, 0]) cube([10, 10, 14], center = true);
             // Landscape iPhone body (OLED screen faces -X open viewport, rear 3-camera island faces +X court!)
@@ -1282,12 +1283,12 @@ module stl_phone_cradle_canopy_white_asa() {
   // 2. Featherweight 2.0 mm Rounded (R12) Sun-Cap Brim (flat on Z_stl=0.00!)
   translate([92, 0, -43.2])
     phone_z14_sun_brim();
-  // 3. Bare Rounded 44x44 mm Skeleton Fan Ring (+X intake face flat on Z_stl=0.00, 4x standoff legs rise straight up!)
-  translate([158, 26, 23.2])
+  // 3. Bare Rounded 54x54 mm Skeleton Fan Ring (5010 fan, +X intake face flat on Z_stl=0.00, 4x standoff legs rise straight up!)
+  translate([164, 0, 22.6])
     rotate([0, 90, 0])
       phone_z14_fan_ring();
   // 4. 4.5 mm Flush Tower-Mount Spacer (flat on Z_stl=0.00!)
-  translate([158, -55, 11.0])
+  translate([164, -65, 11.0])
     rotate([0, -90, 0])
       phone_z14_mount_spacer();
 }

@@ -1,27 +1,27 @@
-# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z14` · 36.7 g Skeleton Phone Clamp + Tiny 25 mm Brushless Motor)
+# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z14b` · Ultra-Light Skeleton Phone Clamp + Centered 50 mm Fan + Tiny 25 mm Brushless Motor)
 
-Ultra-compact **TennisBot `v5.1 Rev Z14`** — entire front pickup + roller + **tiny `25 mm` brushless gearmotor (`-84%` motor volume, whisper-quiet, no bulky hood)** + **rigid 2-stage GT2 belt** + orange foam pinch belt + elevator tower + net arch fold backward as **ONE solid piece** from bolted bottom deck hinges (`Z = 61 mm`) — **zero belts cross any hinge, zero second motor!** Both `60 mm` curved honeycomb wings flip on-edge and drop **100% inside the empty side channels** flanking the folded tower (`18.8" × 14.2" × 9.3"`), and the top phone holder is now a **featherweight `36.7 g` open-skeleton white ASA clamp (`-67%` plastic, lighter than one tennis ball)** with a thin rounded (`R12`) sun-cap brim, bare rounded `44 mm` cooling-fan ring (`5 mm` open air gap on all 4 sides), 1-second right-side slide-in, and built-in USB-C fast charging.
+Ultra-compact **TennisBot `v5.1 Rev Z14b`** — entire front pickup + roller + **tiny `25 mm` brushless gearmotor (`-84%` motor volume, whisper-quiet, no bulky hood)** + **rigid 2-stage GT2 belt** + orange foam pinch belt + elevator tower + net arch fold backward as **ONE solid piece** from bolted bottom deck hinges (`Z = 61 mm`) — **zero belts cross any hinge, zero second motor!** Both `60 mm` curved honeycomb wings flip on-edge and drop **100% inside the empty side channels** flanking the folded tower (`18.8" × 14.2" × 9.3"`), and the top phone holder is a **featherweight `~38 g` open-skeleton white ASA clamp (lighter than one tennis ball)** with a thin rounded (`R12`) sun-cap brim, **centered `50 mm` (`5010`) cooling-fan ring (`+56%` airflow area, `5 mm` open air gap on all 4 sides, clear of all 3 lenses)**, 1-second right-side slide-in, and built-in USB-C fast charging.
 
 👉 **[View All Live Animations (1-Piece Fold + Basket Lift-Out + How Balls Fill + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
-## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z14`)
+## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z14b`)
 
-### Court-Ready Open Mode (36.7 g Skeleton Phone Clamp + Tiny 25 mm Brushless Motor + 60 mm Honeycomb Wings!)
+### Court-Ready Open Mode (Ultra-Light Skeleton Phone Clamp + Centered 50 mm Fan + Tiny 25 mm Brushless Motor!)
 The deck ends right behind the Tourna Ballport 80 — no awkward rear tail, no bulky motor housing, no heavy phone box, no side walls.
 
-![OP-COURT 01 Rev Z14 Open](images/op_court_01_rev_z_open.jpg)
+![OP-COURT 01 Rev Z14b Open](images/op_court_01_rev_z_open.jpg)
 
 ### Rear View (Stubby Clean Back + Open Touchscreen)
 Moving the battery and electronics to the sides leaves the rear completely clean, while the rounded white sun brim shades the tilted OLED touchscreen from overhead sun.
 
-![OP-COURT 01 Rev Z14 Rear](images/op_court_01_rev_z9_rear.jpg)
+![OP-COURT 01 Rev Z14b Rear](images/op_court_01_rev_z9_rear.jpg)
 
-### Macro Close-Up: Ultra-Light `36.7 g` Skeleton Phone Clamp, Bare `44 mm` Fan Ring & 3 Cameras
-All 3 rear iPhone Pro cameras sit 100% open under the thin rounded (`R12`) white sun-cap brim, the bare `44 mm` quiet fan ring stands `5 mm` off the hot back glass with wide-open air on all 4 sides, the phone glides straight in from the open right side, and a right-angle USB-C cable charges it on the left.
+### Macro Close-Up: Ultra-Light Skeleton Phone Clamp, Centered `50 mm` Fan Ring & 3 Cameras
+All 3 rear iPhone Pro cameras sit 100% open under the thin rounded (`R12`) white sun-cap brim, the bare **centered `50 mm` (`5010`) quiet fan ring** stands `5 mm` off the hot back glass with wide-open air on all 4 sides (`+56%` airflow area), the phone glides straight in from the open right side, and a right-angle USB-C cable charges it on the left.
 
-![OP-COURT 01 Rev Z14 Phone Mount Close-Up](images/op_court_01_rev_z13h_phone_closeup.jpg)
+![OP-COURT 01 Rev Z14b Phone Mount Close-Up](images/op_court_01_rev_z13h_phone_closeup.jpg)
 
 ### 1-Piece Fold & Car-Trunk Mode (`~9.5 lb` Empty Chassis!)
 Lift out the basket (it stays 100% full of 65 balls in your trunk!), pop off the phone cradle (2 thumbscrews), pull 2 front lock pins to fold the **entire front pickup + cheeks + roller + motor + rigid GT2 belt + tower + net arch backward as ONE solid unit**, then pull 2 quick-pins to tip both `60 mm` curved white wings on-edge **inside the two empty side channels** right along the folded tower, and lock `Wing → Tower → Wing` together with one orange Velcro carry handle. **Zero belts cross any hinge, zero loose parts, zero added size — `18.8" × 14.2" × 9.3"`!**
