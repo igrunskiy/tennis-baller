@@ -151,10 +151,10 @@ static void test_idempotent_feed_dwell_cooldown_and_exit_ir() {
   assert(launch.gate_fire_pulse);
   assert(ctrl.build_launch_telem().last_feed_seq_ack == 2);
 
-  // Missing exit IR for > 600 ms (2800 ms) -> latches Jam flag!
-  ctrl.on_drive_cmd(drive_pkt, 2800);
-  ctrl.on_launch_cmd(launch_pkt, 2800);
-  ctrl.step(2800, 12800, 0, 6450, false, &drive, &launch);
+  // Missing exit IR for > 1900 ms (4100 ms) -> latches Jam flag!
+  ctrl.on_drive_cmd(drive_pkt, 4100);
+  ctrl.on_launch_cmd(launch_pkt, 4100);
+  ctrl.step(4100, 12800, 0, 6450, false, &drive, &launch);
   assert((ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusJam) != 0);
   std::printf("PASS: test_idempotent_feed_dwell_cooldown_and_exit_ir\n");
 }

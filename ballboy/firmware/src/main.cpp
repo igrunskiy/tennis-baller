@@ -1,8 +1,8 @@
-// OP-COURT POCKET Rev 6.2 ESP32-WROOM-32 NimBLE Firmware (Arduino-ESP32 core 2.x, pinned @6.9.0)
+// OP-COURT POCKET Rev 6.5 ESP32-WROOM-32 NimBLE Firmware (Arduino-ESP32 core 2.x, pinned @6.9.0)
 //   - Drive: Cytron MDD3A (3A/ch IN1/IN2) for 2x JGA25-370 12V 1000 RPM gearmotors
 //   - Pinch/Toss: Cytron MDD10A (10A/ch Sign-Magnitude PWM + DIR!) for 2x RS-390 (9500-10500 RPM, R>=1.4 Ω)
 //   - Tilt: DS3235 180 deg 35kg (bounded 4-bar 5.01x @ -8 deg -> 843/1186/2158 us, 450 ms slew!)
-//   - Escapement: 2x dedicated MG90S single-finger gates (F=GPIO 18 u=238, R=GPIO 4 u=180.7, 9.98 mm window!)
+//   - Sled Feed: DRV8871 H-bridge (GPIO 18/4) + JGA25-370 12V 300 RPM + 20T GT2 508 mm belt + KW11 home (GPIO 35)!
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
@@ -23,11 +23,12 @@ constexpr int kPinPinchLDir = 16;
 constexpr int kPinPinchRPwm = 32;
 constexpr int kPinPinchRDir = 33;
 
-// Servos (50 Hz 16-bit low-speed LEDC ch 8..10) & Fan MOSFET
-constexpr int kPinTiltServo     = 17;  // DS3235 180 deg 35kg (843 / 1186 / 2158 us)
-constexpr int kPinGateServo     = 18;  // Front MG90S gate (u = 238.0 mm, LEDC ch 9)
-constexpr int kPinGateRearServo = 4;   // Rear  MG90S gate (u = 180.7 mm, LEDC ch 10)
-constexpr int kPinFanMosfet     = 23;  // 4010 phone cooling fan MOSFET
+// Tilt Servo (50 Hz LS LEDC ch 8), Motorized Sled DRV8871 (20 kHz HS LEDC ch 6..7) & Fan MOSFET
+constexpr int kPinTiltServo   = 17;  // DS3235 180 deg 35kg (843 / 1186 / 2158 us)
+constexpr int kPinSledIn1     = 18;  // DRV8871 IN1 (fwd = HIGH, PWM)
+constexpr int kPinSledIn2     = 4;   // DRV8871 IN2 (rev = HIGH, PWM; IN1=IN2=HIGH active brake!)
+constexpr int kPinSledHomeSw  = 35;  // KW11 home limit switch (LOW = homed @ u=19 mm, ext 10k pullup)
+constexpr int kPinFanMosfet   = 23;  // 4010 phone cooling fan MOSFET
 
 // Sensors
 constexpr int kPinIntakeIr = 22;
@@ -175,16 +176,17 @@ void setup() {
     ledcAttachPin(pinch_pwm_pins[i], 4 + i);
     ledcWrite(4 + i, 0);
   }
-  // Servos: LS LEDC ch 8..10 (1186 us park, Front=1500 closed, Rear=1000 open)
+  // Tilt servo: LS LEDC ch 8 | Motorized GT2 sled DRV8871: HS LEDC ch 6..7 | Home limit switch
   ledcSetup(8, kServoPwmHz, kServoPwmBits);
   ledcAttachPin(kPinTiltServo, 8);
   write_servo_us(8, kTiltParkUs);
-  ledcSetup(9, kServoPwmHz, kServoPwmBits);
-  ledcAttachPin(kPinGateServo, 9);
-  write_servo_us(9, 1500);
-  ledcSetup(10, kServoPwmHz, kServoPwmBits);
-  ledcAttachPin(kPinGateRearServo, 10);
-  write_servo_us(10, 1000);
+  ledcSetup(6, kMotorPwmHz, kMotorPwmBits);
+  ledcAttachPin(kPinSledIn1, 6);
+  ledcWrite(6, 0);
+  ledcSetup(7, kMotorPwmHz, kMotorPwmBits);
+  ledcAttachPin(kPinSledIn2, 7);
+  ledcWrite(7, 0);
+  pinMode(kPinSledHomeSw, INPUT);
 
   g_ctrl.configure_boot_voltage(read_vbat_mv());
 
@@ -268,9 +270,10 @@ void loop() {
   const uint32_t dt_ms = (last_pinch_step_ms == 0) ? 10 : (now - last_pinch_step_ms);
   last_pinch_step_ms = now;
   const float vbat_scale = 12000.0f / static_cast<float>(vbat < 9500 ? 9500 : vbat);
+  const bool sled_homed = (digitalRead(kPinSledHomeSw) == LOW);
   int8_t req_dir = 0;
   float target_pct = 0.0f;
-  if (launch_out.intake_pull_cmd) {
+  if (launch_out.intake_pull_cmd && sled_homed) {
     req_dir = -1;
     const float err = static_cast<float>(ballboy::proto::kFlywheelIntakeRpm) - static_cast<float>(rpm_est);
     const float pre_cmd = 18.0f * vbat_scale + err * 0.045f + pi_int;
@@ -278,7 +281,7 @@ void loop() {
       pi_int = constrain(pi_int + err * (dt_ms * 0.001f) * 0.06f, -15.0f, 30.0f);
     }
     target_pct = -constrain(18.0f * vbat_scale + err * 0.045f + pi_int, 12.0f, 85.0f);
-  } else if (launch_out.flywheel_rpm_cmd > 0) {
+  } else if (launch_out.flywheel_rpm_cmd > 0 && !launch_out.intake_pull_cmd) {
     req_dir = +1;
     const float ff = ((static_cast<float>(launch_out.flywheel_rpm_cmd) * 100.0f) / 9500.0f) * vbat_scale;
     const float err = static_cast<float>(launch_out.flywheel_rpm_cmd) - static_cast<float>(rpm_est);
@@ -327,21 +330,43 @@ void loop() {
   else tilt_us_now = tilt_tgt;
   write_servo_us(8, tilt_us_now);
 
-  // 4. Sequenced out-of-phase dual MG90S gates (ZERO simultaneous open window even under 3.5 N load!):
-  //    PICKUP=(1000,1000) | HOLD=(1500,1000) | FIRE: 0..130ms R=1500 -> 130..370ms F=1000 -> 370..450ms F=1500
-  static uint32_t fire_start_ms = 0;
-  if (launch_out.gate_fire_pulse) fire_start_ms = now;
-  uint16_t gate_f_us = 1500, gate_r_us = 1000;
-  if (fire_start_ms != 0 && (now - fire_start_ms) < 450) {
-    const uint32_t dt_f = now - fire_start_ms;
-    gate_r_us = 1500;
-    gate_f_us = (dt_f >= 130 && dt_f < 370) ? 1000 : 1500;
-  } else {
-    fire_start_ms = 0;
-    if (launch_out.gate_open_for_pickup) { gate_f_us = 1000; gate_r_us = 1000; }
+  // 4. Motorized GT2 Indexed Pusher Sled (DRV8871, R_ILIM=120k -> ~0.53 A / ~32 N cap):
+  //    Immediate E-STOP / disconnect / jam / limp cutoff! Pickup RS-390 intake gated on sled_homed!
+  enum SledState { SLED_IDLE, SLED_ADVANCE, SLED_BRAKE, SLED_BACKOFF, SLED_HOMING };
+  static SledState sled_st = SLED_IDLE;
+  static uint32_t sled_t0 = 0;
+  const bool sled_permitted = (launch_out.flywheel_rpm_cmd > 0) || launch_out.gate_open_for_pickup;
+  if (!sled_permitted) {
+    sled_st = SLED_IDLE;
+  } else if (launch_out.gate_fire_pulse && sled_st == SLED_IDLE) {
+    sled_st = SLED_ADVANCE;
+    sled_t0 = now;
+  } else if (launch_out.gate_open_for_pickup && !sled_homed && sled_st == SLED_IDLE) {
+    sled_st = SLED_HOMING;
+    sled_t0 = now;
   }
-  write_servo_us(9, gate_f_us);
-  write_servo_us(10, gate_r_us);
+  uint8_t in1 = 0, in2 = 0;
+  if (sled_st == SLED_ADVANCE) {
+    in1 = 204; in2 = 0;  // 80% fwd (~0.160 m/s on 20T GT2 pulley, 1900 ms max stroke!)
+    if (exit_blocked) { sled_st = SLED_BRAKE; sled_t0 = now; }
+    else if ((now - sled_t0) >= 1900) { sled_st = SLED_IDLE; }  // SafetyController latches JAM at 1900 ms!
+  } else if (sled_st == SLED_BRAKE) {
+    in1 = 255; in2 = 255;  // Active dynamic brake (20 ms)
+    if ((now - sled_t0) >= 20) { sled_st = SLED_BACKOFF; sled_t0 = now; }
+  } else if (sled_st == SLED_BACKOFF) {
+    in1 = 0; in2 = 102;  // 40% reverse (~75 ms = 6 mm anti-rattle backoff!)
+    if (sled_homed || (now - sled_t0) >= 75) { sled_st = SLED_IDLE; }
+  } else if (sled_st == SLED_HOMING) {
+    in1 = 0; in2 = 160;
+    if (sled_homed || (now - sled_t0) >= 1800) { sled_st = SLED_IDLE; }
+  }
+  ledcWrite(6, in1);
+  ledcWrite(7, in2);
+  // Gate RS-390 intake pull on sled_homed so balls never slam into retracting sled!
+  if (launch_out.intake_pull_cmd && !sled_homed) {
+    ledcWrite(4, 0);
+    ledcWrite(5, 0);
+  }
   digitalWrite(kPinFanMosfet, launch_out.fan_on ? HIGH : LOW);
 
   // 4. Notify BOTH base TELEM (6 bytes) and LAUNCH_TELEM (6 bytes) strictly at TX time (250 ms)

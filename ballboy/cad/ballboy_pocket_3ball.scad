@@ -1,12 +1,12 @@
-// OP-COURT POCKET Rev 6.4 (Production CAD — Rock-Solid Lowered Mast, Dual-Point Cradle Lock, Bolted Fan, 56 mm Anti-Bind Sled)
-//   - Lowered 222 mm mast (-47 mm!), 70% full-span X-brace (f=0.30..1.0) + arched portal (clear across 0..100% fold!)
-//   - Dual-point cradle lock-stays (58 mm vert sep -> zero clipboard wobble!), M3-bolted side_fan_duct_4010!
-//   - Exposed Ø6.0 carbon spine @ lx=-47.5 + 56 mm dorsal sled carriage (anti-bind 0.064 cord / 0.509 ball @ mu=0.30!)
-//   - Folded 380 x 245 x 187 mm | 20 watertight zero-mirror X1C STLs (<= 240 mm)
+// OP-COURT POCKET Rev 6.5 (Production CAD — Motorized GT2 Indexed Pusher Sled, Zero Gates, Zero Spring Drum!)
+//   - Offset 20T GT2 belt/pulleys @ Y=-10.0 (u=10..254, 528 mm belt -> ZERO spine/carriage interference!)
+//   - Transverse JGA25-370 12V 300 RPM (body Y=+13..+63 flush against Y=+7..+13 faceplate, open tail bore!)
+//   - Lowered 222 mm mast, 70% X-brace + arched portal, 102.9 mm lock-stays, Y=-97.25 bolted fan, 56 mm sled!
+//   - Folded 380 x 245 x 188 mm | 19 zero-mirror watertight X1C STLs (<= 240 mm)
 
 $fn = 48;
 
-// --- Canonical Rev 6.4 Constants ---
+// --- Canonical Rev 6.5 Constants ---
 MAGAZINE_CAPACITY  = 3;
 BARREL_ID_MM       = 72.0;
 BARREL_WALL_MM     = 3.0;
@@ -20,9 +20,12 @@ PIVOT_U_MM         = 50.0;
 PICKUP_TILT_DEG    = -8.0;
 LAUNCH_TILT_DEG    = 26.0;
 
-// Dual independent MG90S escapement gates (9.98 mm global zero-double-feed window!)
-ESC_U_FRONT        = 238.0;   // r_f = 22.0 mm
-ESC_U_REAR         = 180.7;   // r_r = 26.0 mm
+// Motorized GT2 Indexed Sled Constants (offset laterally to Y=-10.0 -> clears spine rod & Ø11 carriage!)
+SLED_PULLEY_U_MM   = 254.0;   // 20T GT2 drive pulley @ (u=254, lx=-48.5, Y=-10.0 -> +2.6 mm clear of carriage!)
+SLED_IDLER_U_MM    = 10.0;    // 20T GT2 rear idler   @ (u=10,  lx=-48.5, Y=-10.0 -> +2.6 mm clear of homed sled!)
+SLED_BELT_Y_MM     = -10.0;   // Lateral offset outside |Y|<=5.5 carriage (zero rod interference!)
+SLED_MOTOR_Y_FACE  = -20.0;   // JGA25-370 body Y=-70..-20 on SAME -Y side as pulley (native 12 mm shaft reaches Y=-8.0 -> ZERO Y=0 crossing!)
+SLED_HOME_SW_U_MM  = 18.0;    // KW11 home limit switch pocket @ Y=-7.5 (touches sled side flag!)
 
 // Chassis (240 x 172 x 82 mm -> +6.5 mm headroom for DS3235 tabs & MDD10A!)
 POD_BASE_Z_MM      = 12.0;
@@ -91,7 +94,7 @@ YOKE_FRONT_Y_MM    = 78.0;
 MAST_TOP_Y_MM      = 60.0;
 MAST_HEIGHT_MM     = 222.0;
 TRUSS_FOLD_DEG     = 20.0;
-SPINE_LX_MM        = -47.5;   // Exposed Ø6.0 mm carbon spine rod axis (11.2 mm clear of 28 deg MG90S!)
+SPINE_LX_MM        = -47.5;   // Exposed Ø6.0 mm carbon spine rod axis (11.2 mm clear of brackets!)
 SLED_GUIDE_LEN_MM  = 56.0;    // 56 mm anti-bind dorsal carriage (2*0.30*47.5/56 = 0.509 < 0.65!)
 L_REAR_STRUT       = sqrt(pow(YOKE_FRONT_X_MM - YOKE_REAR_X_MM, 2) + pow(MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM, 2));
 TH_REAR_OPEN       = atan2(MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM, YOKE_FRONT_X_MM - YOKE_REAR_X_MM);
@@ -174,12 +177,11 @@ module drive_wheel_print() {
   }
 }
 
-// --- 3. Barrel Halves (ID=72, Side Open Spring Drum Pod, 2x Dedicated MG90S Gate Cradles!) ---
+// --- 3. Barrel Halves (Motorized GT2 Sled Bracket, Rear Idler Fork @ Y=-10, Hollow KW11 Pocket) ---
 module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
   difference() {
     union() {
       cylinder(h = len_mm, d = BARREL_OD_MM);
-      // Exposed Ø6.0 carbon spine end-anchor bosses ONLY (u=0..10 rear & u=298..310 mouth -> 288 mm clear carriage stroke!)
       if (!is_front) {
         hull() {
           translate([SPINE_LX_MM, 0, 0]) cylinder(h = 10.0, d = 13.0);
@@ -191,9 +193,7 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
           translate([-BARREL_OD_MM / 2 + 2.0, 0, len_mm - 12.0]) cylinder(h = 12.0, d = 10.0);
         }
       }
-      // Raised flat dorsal guide rim along barrel top (frames the 5.2 mm cord/web slot cleanly!)
       translate([-BARREL_OD_MM / 2 - 2.0, -5.5, 0]) cube([6.0, 11.0, len_mm]);
-      // 45 deg-supported seam M3 bolt ears (NO floating horizontal bottoms!)
       for (ang = [55, 125, -55, -125]) {
         rotate([0, 0, ang]) {
           z_ear = is_front ? 0 : len_mm - 14;
@@ -205,31 +205,52 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
       }
       if (!is_front) {
         cylinder(h = 5.0, d = BARREL_OD_MM);
+        // Rear 20T GT2 idler fork offset to Y=-10.0 (straddles Y=-15.5..-4.5 -> clears Ø6 spine!)
+        for (y_ear = [-15.5, -4.5]) {
+          hull() {
+            translate([SPINE_LX_MM - 1.0, y_ear, SLED_IDLER_U_MM]) rotate([90, 0, 0]) cylinder(h = 3.5, d = 10.0, center = true);
+            translate([-BARREL_OD_MM / 2 + 2.0, y_ear, 5.0]) cube([8.0, 3.5, 10.0], center = true);
+          }
+        }
+        // Grounded KW11 home limit-switch cradle @ u=18, Y=-8.0 (9.6 mm wide -> 1.7 mm side walls!)
+        hull() {
+          translate([-BARREL_OD_MM / 2 - 3.5, -8.0, SLED_HOME_SW_U_MM]) cube([9.0, 9.6, 16.0], center = true);
+          translate([-BARREL_OD_MM / 2 + 1.0, -8.0, 5.0]) cube([8.0, 9.6, 10.0], center = true);
+        }
         for (sy = [-1, 1]) {
           translate([0, sy * (BARREL_OD_MM / 2 - 1.5), PIVOT_U_MM])
             rotate([sy * -90, 0, 0]) cylinder(h = 9.5, d = 16.0);
         }
-        // Gusseted crank lever ear at EXACT Y=+23.5 mm (u=22, lx=34 -> 5.01x torque ratio!)
         hull() {
           translate([LEVER_LX_MM, SERVO_Y_PLANE, LEVER_U_MM])
             rotate([90, 0, 0]) cylinder(h = 6.0, d = 12.0, center = true);
           translate([26.0, SERVO_Y_PLANE, 22.0]) cube([10.0, 6.0, 14.0], center = true);
         }
       } else {
-        // OPEN side-mounted constant-force spring drum pod (Y=+18, lx=-42, u=248 -> 100% clear of dorsal carriage!)
-        translate([-42.0, 16.0, 93.0])
-          rotate([90, 0, 0]) cylinder(h = 12.0, d = 28.0, center = true);
-        // 2x enclosed 35 mm MG90S cradles @ 28 deg (clears base_pod @ -8 deg, 5.8 mm solid end walls!)
-        for (uz_loc = [ESC_U_REAR - BARREL_HALF_LEN_MM, ESC_U_FRONT - BARREL_HALF_LEN_MM]) {
-          rotate([0, 0, 28]) hull() {
-            translate([-BARREL_OD_MM / 2 - 11.0, 0, uz_loc]) cube([20.0, 26.0, 35.0], center = true);
-            translate([-BARREL_OD_MM / 2 + 1.0,  0, uz_loc]) cube([6.0,  22.0, 36.0], center = true);
-          }
+        // Transverse JGA25-370 faceplate on -Y side @ Y=-20..-14 (motor body Y=-70..-20 -> native 12 mm shaft drives Y=-10 pulley!)
+        hull() {
+          translate([SPINE_LX_MM - 1.0, SLED_MOTOR_Y_FACE + 3.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
+            rotate([90, 0, 0]) cylinder(h = 6.0, d = 30.0, center = true);
+          translate([-30.0, SLED_MOTOR_Y_FACE + 3.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
+            cube([14.0, 6.0, 26.0], center = true);
+        }
+        // Solidly welded tail cradle ring @ Y=-48 (bridges onto Y=-24..-39 barrel cheek!)
+        hull() {
+          translate([SPINE_LX_MM - 1.0, -48.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
+            rotate([90, 0, 0]) cylinder(h = 5.0, d = 29.0, center = true);
+          translate([-20.0, -32.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
+            cube([14.0, 5.0, 22.0], center = true);
+        }
+        // 45 deg-gusseted tie spine joining faceplate (Y=-17) & tail ring (Y=-48)
+        hull() {
+          translate([SPINE_LX_MM - 1.0, -32.5, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM - 13.5])
+            cube([12.0, 34.0, 5.0], center = true);
+          translate([-33.0, -32.5, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM - 10.0])
+            cube([4.0, 34.0, 4.0], center = true);
         }
       }
     }
     translate([0, 0, is_front ? -1 : 5.0]) cylinder(h = len_mm + 3, d = BARREL_ID_MM);
-    // Exposed Ø6.2 carbon rod bore in end bosses + centered 5.2 mm dorsal web/cord slot!
     translate([SPINE_LX_MM, 0, -1]) cylinder(h = len_mm + 2, d = 6.2, $fn = 20);
     translate([-BARREL_OD_MM / 2 - 3.0, -2.6, is_front ? -1 : 9.8]) cube([16.0, 5.2, is_front ? len_mm - 10.8 : len_mm - 8.8], center = false);
     for (ang = [55, 125, -55, -125]) rotate([0, 0, ang]) {
@@ -241,6 +262,13 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
       }
     }
     if (!is_front) {
+      // Rear 20T idler Ø4.2 mm axle bore (centered on Y=-10.0 fork!)
+      translate([SPINE_LX_MM - 1.0, SLED_BELT_Y_MM, SLED_IDLER_U_MM]) rotate([90, 0, 0]) cylinder(h = 18.0, d = 4.2, $fn = 16, center = true);
+      // Hollow KW11 switch pocket (13.0 x 6.2 x 7.0 mm) + 2x M2 mount bores!
+      translate([-BARREL_OD_MM / 2 - 5.0, -8.0, SLED_HOME_SW_U_MM]) cube([7.0, 6.2, 13.0], center = true);
+      for (sz_sw = [-3.2, 3.2]) {
+        translate([-BARREL_OD_MM / 2 - 3.5, -8.0, SLED_HOME_SW_U_MM + sz_sw]) rotate([90, 0, 0]) cylinder(h = 12.0, d = 2.2, $fn = 12, center = true);
+      }
       translate([0, BARREL_OD_MM / 2 + 1, PIVOT_U_MM])
         rotate([90, 0, 0]) cylinder(h = 18, d = 10.0, $fn = 20, center = true);
       translate([LEVER_LX_MM, SERVO_Y_PLANE, LEVER_U_MM])
@@ -252,8 +280,7 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
         for (k = [-3 : 3]) {
           ang = k * 30 + ((row % 2) * 15);
           trun_z = (!is_front && abs(z_base - PIVOT_U_MM) < 22 && abs(ang) > 55);
-          esc_z = (is_front && (155 + z_base) >= 166 && (155 + z_base) <= 258 && ang > 8 && ang < 72);
-          if (abs(ang) >= 26 && abs(ang) <= 95 && !trun_z && !esc_z) {
+          if (abs(ang) >= 26 && abs(ang) <= 95 && !trun_z) {
             rotate([0, 0, ang])
               translate([-BARREL_OD_MM / 2, 0, z_base])
                 rotate([0, 90, 0]) cylinder(h = 20, d = 13.0, $fn = 6, center = true);
@@ -262,27 +289,22 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
       }
     }
     if (is_front) {
-      // OPEN +Y face of spring drum pocket (drop-in 3.5 N 301SS coil + M3 axle pin!)
-      translate([-42.0, 18.0, 93.0]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 22.0, center = true);
-      translate([-42.0, 16.0, 93.0]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 3.2, $fn = 16, center = true);
-      // Tangent Dyneema cord exit slot into spine channel
-      translate([-37.0, 6.0, 93.0]) cube([6.0, 16.0, 4.0], center = true);
-      // Open-bottom 44 mm U-slot at mouth
+      // JGA25-370 faceplate pilot (eccentric Ø8.8 mm @ Y=-20..-14) + 2x M3 + FULL OPEN Ø25.4 tail bore (Y=-62..-34!)
+      translate([SPINE_LX_MM - 1.0, SLED_MOTOR_Y_FACE + 3.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
+        rotate([90, 0, 0]) cylinder(h = 12.0, d = 8.8, $fn = 20, center = true);
+      for (sz_m = [-8.5, 8.5]) {
+        translate([SPINE_LX_MM - 1.0, SLED_MOTOR_Y_FACE + 3.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM + sz_m])
+          rotate([90, 0, 0]) cylinder(h = 12.0, d = 3.2, $fn = 16, center = true);
+      }
+      translate([SPINE_LX_MM - 1.0, -48.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
+        rotate([90, 0, 0]) cylinder(h = 28.0, d = 25.4, $fn = 28, center = true);
       translate([BARREL_OD_MM / 2 - 10, 0, len_mm - 21]) cube([34, 44, 46], center = true);
-      // Widened wheel cutouts (u=248..300 -> +4.6 mm clear of Ø60 wheel chord!)
       for (sy = [-1, 1]) {
         translate([0, sy * (BARREL_OD_MM / 2), PINCH_U_MM - BARREL_HALF_LEN_MM])
           hull() {
             cube([34, 16, 48], center = true);
             translate([0, 0, 26]) cube([10, 16, 2], center = true);
           }
-      }
-      // 2x dedicated MG90S escapement pockets @ 28 deg (REAL 23.4 x 12.6 x 29.0 mm body!) + radial finger slots
-      for (uz_loc = [ESC_U_REAR - BARREL_HALF_LEN_MM, ESC_U_FRONT - BARREL_HALF_LEN_MM]) {
-        rotate([0, 0, 28]) {
-          translate([-BARREL_OD_MM / 2 - 14.0, 0, uz_loc]) cube([29.0, 12.6, 23.4], center = true);
-          translate([-BARREL_OD_MM / 2, 0, uz_loc]) cube([22.0, 5.2, 12.0], center = true);
-        }
       }
       for (u_ir = [248.0, 298.0]) {
         translate([0, 0, u_ir - BARREL_HALF_LEN_MM])
@@ -292,8 +314,7 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
   }
 }
 
-// --- 4. Jam-Proof Guided Pusher Sled (56 mm External Dorsal Carriage on Exposed Ø6.0 Carbon Spine!) ---
-// Flat Z=0 bed print, ZERO internal 3-ball stack lost, anti-bind 0.064 (cord) / 0.509 (ball center) @ mu=0.30!
+// --- 4. Jam-Proof Guided Pusher Sled (56 mm Dorsal Carriage + Side GT2 Clamp @ Y=-10.0!) ---
 module pusher_sled() {
   difference() {
     union() {
@@ -301,30 +322,15 @@ module pusher_sled() {
         cylinder(h = 18, d = 70);
         translate([0, 0, 42.5]) sphere(d = 69);
       }
-      // Slim 3.8 mm connecting web gliding cleanly inside 5.2 mm barrel dorsal slot (u=0..56 mm!)
       translate([-44.5, -1.9, 0]) cube([14.5, 3.8, SLED_GUIDE_LEN_MM]);
-      // 56.0 mm-long external dorsal guide carriage wrapping exposed Ø6.0 carbon rod (OD 11.0 mm, Y=±5.5!)
       translate([SPINE_LX_MM, 0, 0]) cylinder(h = SLED_GUIDE_LEN_MM, d = 11.0, $fn = 24);
-      // Dyneema cord anchor lug flush at lx=-41.5 (e_cord = ONLY 6.0 mm from guide rod axis!)
-      translate([-42.0, -2.2, SLED_GUIDE_LEN_MM - 8.0]) cube([6.0, 4.4, 8.0]);
+      // Side clamp tab reaching Y=-10.0 (lower GT2 belt strand lx=-42.14, ZERO overlap w/ Ø11 carriage!)
+      translate([-44.5, SLED_BELT_Y_MM - 2.5, SLED_GUIDE_LEN_MM - 10.0]) cube([6.0, 12.5, 10.0]);
     }
-    // Slip-fit Ø6.3 mm carbon rod / PTFE sleeve bore straight through 56 mm carriage!
     translate([SPINE_LX_MM, 0, -1.0]) cylinder(h = SLED_GUIDE_LEN_MM + 2.0, d = 6.3, $fn = 24);
-    // Cord tie hole at top front lug
-    translate([-39.0, 0, SLED_GUIDE_LEN_MM - 4.0]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 2.4, $fn = 12, center = true);
-  }
-}
-
-// --- 5. Dedicated Single-Finger Escapement Gate w/ MG90S Horn Spline Bore ---
-module gate_finger() {
-  difference() {
-    linear_extrude(height = 4.0) {
-      hull() { circle(d = 9.0); translate([20.0, 0]) circle(d = 5.5); }
-      hull() { translate([0, 0]) circle(d = 9.0); translate([0, 6.0]) circle(d = 6.0); }
+    for (uz_c = [SLED_GUIDE_LEN_MM - 7.0, SLED_GUIDE_LEN_MM - 3.0]) {
+      translate([-41.5, SLED_BELT_Y_MM, uz_c]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 2.4, $fn = 12, center = true);
     }
-    // MG90S spline recess (Ø4.8 x 2.0 mm) + M2 horn screw thru-bore (Ø2.2 mm)
-    translate([0, 0, -0.5]) cylinder(h = 2.6, d = 4.8, $fn = 16);
-    translate([0, 0, -1.0]) cylinder(h = 6.0, d = 2.2, $fn = 12);
   }
 }
 
@@ -751,17 +757,18 @@ module assembly_rev6(fold_param = 0.0) {
       intake_cowl_upper_side(-1);
     }
     color([0.10, 0.10, 0.12]) translate([SPINE_LX_MM, 0, 2]) cylinder(h = BARREL_LEN_MM - 4, d = 6);
-    // Open side-mounted orange 3.5 N spring drum + Dyneema cord!
-    color([0.96, 0.42, 0.10]) {
-      translate([-42.0, 18.0, 248.0]) rotate([90, 0, 0]) cylinder(h = 9, d = 20, center = true);
-      translate([-39.0, 0, 150.0]) cylinder(h = 196, d = 1.6, center = true);
+    // Motorized JGA25-370 on SAME -Y side (Y=-70..-20, native 12 mm shaft reaches Y=-8.0 -> ZERO Y=0 crossing!)
+    color([0.22, 0.25, 0.30]) {
+      translate([SPINE_LX_MM - 1.0, SLED_MOTOR_Y_FACE - 25.0, SLED_PULLEY_U_MM])
+        rotate([90, 0, 0]) cylinder(h = 50.0, d = 25.0, center = true);
+      translate([SPINE_LX_MM - 1.0, SLED_MOTOR_Y_FACE + 6.0, SLED_PULLEY_U_MM])
+        rotate([90, 0, 0]) cylinder(h = 12.0, d = 4.0, center = true);
     }
-    // 2x dedicated MG90S single-finger gates @ 28 deg (clears base_pod @ -8 deg!)
-    for (u_g = [ESC_U_REAR, ESC_U_FRONT]) {
-      rotate([0, 0, 28]) {
-        color([0.18, 0.20, 0.23]) translate([-BARREL_OD_MM / 2 - 14, 0, u_g]) cube([14, 12.2, 22.8], center = true);
-        color([0.96, 0.42, 0.10]) translate([-BARREL_OD_MM / 2 - 3, -2, u_g]) rotate([-90, 0, 0]) gate_finger();
-      }
+    color([0.96, 0.42, 0.10]) {
+      translate([SPINE_LX_MM - 1.0, SLED_BELT_Y_MM, SLED_PULLEY_U_MM]) rotate([90, 0, 0]) cylinder(h = 7.0, d = 12.7, center = true);
+      translate([SPINE_LX_MM - 1.0, SLED_BELT_Y_MM, SLED_IDLER_U_MM])  rotate([90, 0, 0]) cylinder(h = 7.0, d = 12.7, center = true);
+      translate([-42.14, SLED_BELT_Y_MM, (SLED_PULLEY_U_MM + SLED_IDLER_U_MM) / 2]) cube([1.6, 6.0, SLED_PULLEY_U_MM - SLED_IDLER_U_MM], center = true);
+      translate([-54.86, SLED_BELT_Y_MM, (SLED_PULLEY_U_MM + SLED_IDLER_U_MM) / 2]) cube([1.6, 6.0, SLED_PULLEY_U_MM - SLED_IDLER_U_MM], center = true);
     }
     color([0.30, 0.34, 0.40]) translate([0, 0, 19]) pusher_sled();
     for (sy = [-1, 1]) {
@@ -812,7 +819,6 @@ if (PART == "funnel_tpu")               funnel_lip_tpu();
 if (PART == "wing_link1_tpu")           wing_link_blade(WING_L1, WING_H_MM);
 if (PART == "wing_link2_tpu")           wing_link_blade(WING_L2, WING_H_MM);
 if (PART == "pusher_sled")              pusher_sled();
-if (PART == "escapement_rocker")        gate_finger();
 if (PART == "phone_cradle_rev6")        translate([0, 0, 98.0]) rotate([180, 0, 0]) phone_cradle_rev6();
 if (PART == "phone_shield_frame_rev6")  translate([0, 92.0, 6.0]) rotate([180, 0, 0]) phone_shield_frame_rev6();
 if (PART == "side_fan_duct_4010")       side_fan_duct_4010();

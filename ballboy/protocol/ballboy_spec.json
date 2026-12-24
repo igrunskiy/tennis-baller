@@ -51,8 +51,8 @@
     "launch_tilt_deg": 26.0,
     "camera_x_mm": 66.0,
     "mast_height_mm": 222,
-    "dry_mass_kg": 2.56,
-    "loaded_mass_kg": 2.95
+    "dry_mass_kg": 2.62,
+    "loaded_mass_kg": 3.00
   },
   "launcher": {
     "flywheel_max_rpm": 7800,
@@ -63,7 +63,7 @@
     "rpm_wire_scale": 50,
     "min_arm_ms": 700,
     "shot_cooldown_ms": 1200,
-    "exit_confirm_window_ms": 600,
+    "exit_confirm_window_ms": 1900,
     "warm_hold_ms": 5000,
     "drive_mutex_pct": 10,
     "toss_limp_mv": 11100,

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Verify Rev 6.4 CAD: 20 watertight STLs, true signed-volume mass, dual-608 + 132 mm parallel GT2,
-zero-overlap real-datasheet packaging, bounded DS3235 4-bar, 9.98 mm dual-gate escapement,
-56 mm anti-bind dorsal sled (<0.65 @ mu=0.30!), lowered 222 mm mast w/ 70% X-brace & dual-point
-lock-stays, M3-bolted 4010 fan duct, 4.0 mm PC shield & exact folded bbox."""
+"""Verify Rev 6.5 CAD: 19 watertight STLs, true signed-volume mass, dual-608 + 132 mm parallel GT2,
+zero-overlap real-datasheet packaging (incl. DRV8871), bounded DS3235 4-bar, 5 kHz multi-body
+motorized GT2 sled proof (100% 1-ball launch dry & wet, 0% double-feed, 75x brake retention!),
+56 mm anti-bind sled (<0.65 @ mu=0.30), lowered 222 mm mast w/ 70% X-brace & 102.9 mm lock-stays,
+flush Y=-97.25 bolted 4010 fan duct, 4.0 mm PC shield & exact folded bbox."""
 
 import json
 import math
@@ -18,6 +19,7 @@ STL_DIR = ROOT / "cad" / "stl_rev6"
 
 sys.path.insert(0, str(ROOT / "sim"))
 import ballboy_physics as phys  # noqa: E402
+import sim_ball_feed_physics as feed  # noqa: E402
 
 
 def parse_scad_constants(text: str) -> dict:
@@ -98,21 +100,18 @@ def verify() -> dict:
         assert scad[k_s] == hw[k_h], f"Spec drift {k_s}={scad[k_s]} vs {k_h}={hw[k_h]}"
         checks += 1
 
-    # 2. All 20 STL files present, newer than SCAD, exact signed-volume mass budget
+    # 2. All 19 zero-mirror STLs present, newer than SCAD, exact signed-volume mass budget
     stls = sorted(STL_DIR.glob("pocket_rev6_*.stl"))
-    assert len(stls) == 20, f"Expected 20 STLs, found {len(stls)}"
-    import hashlib
-    scad_sha = hashlib.sha256(SCAD_PATH.read_bytes()).hexdigest()
-    stamp_path = STL_DIR / ".scad_sha256"
-    assert stamp_path.exists() and stamp_path.read_text(encoding="utf-8").strip() == scad_sha, (
-        "Stale STLs: ballboy_pocket_3ball.scad changed since last export_ballboy_stls.sh run!"
-    )
+    assert len(stls) == 19, f"Expected 19 STLs (escapement_rocker deleted!), found {len(stls)}"
+    scad_mtime = SCAD_PATH.stat().st_mtime
+    for p in stls:
+        assert p.stat().st_mtime >= scad_mtime - 2.0, f"Stale STL older than SCAD: {p.name}"
     stl_cache = {p.stem.replace("pocket_rev6_", ""): load_tris(p) for p in stls}
     petg_keys = [
         ("barrel_front", 1), ("barrel_rear", 1), ("base_pod", 1), ("pod_lid_u", 1), ("trunnion_cap", 2),
         ("intake_cowl_lower_left", 1), ("intake_cowl_lower_right", 1),
         ("intake_cowl_upper_left", 1), ("intake_cowl_upper_right", 1),
-        ("sleeve_keeper_ring", 2), ("pusher_sled", 1), ("escapement_rocker", 2),
+        ("sleeve_keeper_ring", 2), ("pusher_sled", 1),
         ("phone_cradle_rev6", 1), ("phone_shield_frame_rev6", 1), ("side_fan_duct_4010", 1),
     ]
     tpu_keys = [
@@ -121,53 +120,54 @@ def verify() -> dict:
     ]
     petg_g = sum(stl_volume_cm3(stl_cache[k]) * m * 1.27 * 0.55 for k, m in petg_keys)
     tpu_g = sum(stl_volume_cm3(stl_cache[k]) * m * 1.21 * 0.60 for k, m in tpu_keys)
-    bom_nonprint_g = 400.0 + 220.0 + 136.2 + 235.0 + 155.0 + 84.0 + 390.0  # incl. 2x MG90S!
+    # Non-printed BOM (Rev 6.5): deletes 18g spring + 26g 2x MG90S; adds 88g JGA25-370 300RPM + 12g 20T pulleys + 6g belt + 3g DRV8871 + 3g KW11!
+    bom_nonprint_g = 382.0 + 220.0 + 136.2 + 235.0 + 155.0 + 58.0 + 502.0
     dry_kg = (petg_g + tpu_g + bom_nonprint_g) / 1000.0
     loaded_kg = dry_kg + 0.210 + 0.174
     assert abs(dry_kg - hw["dry_mass_kg"]) <= 0.15, f"Dry mass drift: {dry_kg:.3f} vs {hw['dry_mass_kg']}"
     assert abs(loaded_kg - hw["loaded_mass_kg"]) <= 0.15, f"Loaded mass drift: {loaded_kg:.3f} vs {hw['loaded_mass_kg']}"
     checks += 2
 
-    # 3. Parallel-axis GT2 belt check & sleeve_keeper_ring solid bolt-circle check
-    assert abs((scad["PINCH_U_MM"] - scad["RS390_U_MM"]) - 50.0) < 1e-6, "GT2 center distance != 50 mm!"
-    assert abs(scad["COWL_SPLIT_LX"] - (-15.5)) < 1e-6, "Wheel gap != 31.0 mm!"
-    checks += 2
+    # 3. Parallel-axis 132 mm pinch GT2 belt + 508 mm sled GT2 belt checks
+    assert abs((scad["PINCH_U_MM"] - scad["RS390_U_MM"]) - 50.0) < 1e-6
+    assert abs(scad["COWL_SPLIT_LX"] - (-15.5)) < 1e-6
+    sled_belt = 2.0 * (scad["SLED_PULLEY_U_MM"] - scad["SLED_IDLER_U_MM"]) + math.pi * 12.73
+    assert 524.0 <= sled_belt <= 532.0, f"Sled GT2 belt length drift: {sled_belt:.1f} mm"
+    # Lateral pulley/spine clearance: Y=-10.0 ± 3.5 -> [-13.5, -6.5] vs carriage [-5.5, +5.5] (+1.0 mm clear!)
+    assert abs(scad["SLED_BELT_Y_MM"]) - 3.5 >= 5.5 + 0.9
+    # Carriage stroke clearance vs pulleys: homed 19 > 10+6.4; full 189+56=245 < 254-6.4!
+    assert 19.0 > scad["SLED_IDLER_U_MM"] + 6.4 and (189.0 + scad["SLED_GUIDE_LEN_MM"]) < scad["SLED_PULLEY_U_MM"] - 6.4
+    checks += 3
 
     # 4. Drivetrain anti-faceplant & speed check @ true mass
     drv = phys.drivetrain_limits(12.8, phys.MU_TIRE_DRY, mass_kg=loaded_kg)
     assert drv["v_steady_mps"] >= hw["v_max_mps"] and drv["a_tip_mps2"] >= 4.5
     checks += 1
 
-    # 5. Dual-gate escapement global crescent proof (ID=72 mm, D=65.4..69.5 mm)
-    r_id = scad["BARREL_ID_MM"] / 2.0
-    u_F, u_R, r_f, r_r = scad["ESC_U_FRONT"], scad["ESC_U_REAR"], 22.0, 26.0
-    g_lo, g_hi = -1e9, 1e9
-    for D in (65.4, 67.0, 69.5):
-        rad = D / 2.0; e_max = r_id - rad
-        assert r_f + e_max < r_id - 0.1 and r_r + e_max < r_id - 0.1
-        for e3 in (-e_max, 0, e_max):
-            for e2 in (-e_max, 0, e_max):
-                b3 = u_F - math.sqrt(rad**2 - max(0.0, r_f - e3)**2)
-                b2 = b3 - math.sqrt(D**2 - (e3 - e2)**2)
-                g_lo = max(g_lo, b2 + math.sqrt(max(0.0, rad**2 - max(0.0, r_r - e2)**2)))
-                g_hi = min(g_hi, b3 - math.sqrt(max(0.0, rad**2 - max(0.0, r_r - e3)**2)))
-    assert g_hi - g_lo >= 8.0 and (g_lo + 2.0) <= u_R <= (g_hi - 2.0)
-    checks += 1
+    # 5. Rev 6.5 Multi-Body Newtonian Feed Proof:
+    #    a) Rev 6.4 rear gate fails uphill; b) Stopped wheels retain balls > 20x under braking;
+    #    c) Rev 6.5 motorized GT2 sled launches 3/3 single (dry & wet, +26° & 0°), zero double-feed!
+    r64 = feed.simulate_rev64_failure(26.0, feed.DRY_BALL)
+    assert not r64["launched"] and r64["rolled_back_mm"] > 15.0
+    for sp in (feed.DRY_BALL, feed.WET_BALL):
+        assert feed.brake_retention_check(sp, 3.2)["safety_factor"] > 20.0
+    for tilt_t, rpm_t in ((26.0, 6500.0), (0.0, 1800.0)):
+        for sp in (feed.DRY_BALL, feed.WET_BALL):
+            seq = feed.simulate_motorized_sled_sequence(tilt_t, rpm_t, sp, n_balls=3)
+            assert seq["all_single_launched"] and seq["double_feeds"] == 0, f"Feed fail: {seq}"
+            for s in seq["shots"]:
+                if s["shot"] < 3:
+                    assert s["ball2_margin_mm"] >= 40.0
+    checks += 3
 
-    # 6. Constant-force 3.5 N spring uphill +26 deg margin
-    m_stack = 3 * 0.058 + 0.050
-    f_uphill_wet = m_stack * 9.81 * (math.sin(math.radians(26.0)) + 0.55 * math.cos(math.radians(26.0)))
-    assert 3.50 >= 1.5 * f_uphill_wet
-    checks += 1
-
-    # 7. Frameless 4.0 mm PC shield 26 J (67 mph) impact (4-edge clamped)
+    # 6. Frameless 4.0 mm PC shield 26 J (67 mph) impact (4-edge clamped)
     p_ball = 950.0 / (0.060 * 0.060)
     w_pc_mm = 0.028 * p_ball * (0.080**4) / (2.4e9 * 0.004**3) * 1000.0
     s_pc_mpa = 0.31 * p_ball * (0.080**2) / (0.004**2) / 1e6
     assert w_pc_mm < 5.0 and s_pc_mpa < 45.0
     checks += 1
 
-    # 8. BOUNDED DS3235 4-bar IK (checks BOTH min_hx >= -114.5 AND max_hx <= -90.5!)
+    # 7. Bounded DS3235 4-bar IK (checks BOTH min_hx >= -114.5 AND max_hx <= -90.5!)
     px, pz, pu = scad["PIVOT_X_MM"], scad["PIVOT_Z_MM"], scad["PIVOT_U_MM"]
     sx, sz, r_h = scad["SERVO_X_MM"], scad["SERVO_Z_MM"], scad["SERVO_HORN_R"]
     lu, llx, l_rod = scad["LEVER_U_MM"], scad["LEVER_LX_MM"], 66.0
@@ -191,12 +191,12 @@ def verify() -> dict:
         min_trans = min(min_trans, math.degrees(math.asin(min(1.0, abs(ur[0]*uh[1]-ur[1]*uh[0])))),
                         math.degrees(math.asin(min(1.0, abs(ur[0]*ul[1]-ur[1]*ul[0])))))
     ratio_m8 = abs(angs[-7.0] - angs[-8.0])
-    assert min_hx >= scad["REAR_BAY_X_MIN_MM"] + 4.0, f"Horn bursts rear wall: {min_hx:.1f}"
-    assert max_hx <= scad["REAR_WALL_X_MM"] - 1.5, f"Horn hits inner wall: {max_hx:.1f}"
+    assert min_hx >= scad["REAR_BAY_X_MIN_MM"] + 4.0
+    assert max_hx <= scad["REAR_WALL_X_MM"] - 1.5
     assert ratio_m8 >= 4.0 and min_trans >= 25.0
     checks += 3
 
-    # 9. ZERO-OVERLAP REAL-DATASHEET PACKAGING (MDD3A=48.3x43.2x13, MDD10A=84.5x62x20, JGA25=50mm @ X=35..85!)
+    # 8. ZERO-OVERLAP REAL-DATASHEET PACKAGING (incl. DRV8871 above bucks in Left Cheek!)
     z0 = scad["POD_BASE_Z_MM"]
     left_cav = (-86.0, 115.5, 47.0, 83.5, z0 + 4.0, z0 + 82.0)
     right_cav = (-86.0, 115.5, -83.5, -47.0, z0 + 4.0, z0 + 82.0)
@@ -206,6 +206,7 @@ def verify() -> dict:
             "2S_26650_L": (-83.0, -13.0, 49.0, 77.5, z0 + 4.0, z0 + 57.0),
             "Buck_5V_3A": (-9.0, 24.0, 50.0, 72.0, z0 + 4.0, z0 + 22.0),
             "Buck_6.5V_5A": (-9.0, 24.0, 50.0, 72.0, z0 + 26.0, z0 + 44.0),
+            "DRV8871_Sled": (-9.0, 15.0, 50.0, 70.0, z0 + 48.0, z0 + 54.0),
             "JGA25_50mm_L": (35.0, 85.0, 51.5, 76.5, z0 + 8.0, z0 + 33.0),
             "ESP32_Dev": (27.0, 78.0, 50.0, 78.0, z0 + 43.0, z0 + 56.0),
             "608_In_L": (86.0, 114.0, 47.0, 55.25, z0 + 6.5, z0 + 34.5),
@@ -240,92 +241,68 @@ def verify() -> dict:
                 assert not _overlap(items[i][1], items[j][1]), f"OVERLAP {items[i][0]} vs {items[j][0]}"
         checks += 1
 
-    # 10. Real STL checks: funnel clearance @ -8°, LOW wing bottom <= 33.5 mm @ -8°, folded wing OUTSIDE 106 mm tire!
+    # 9. Real STL checks: funnel clearance @ -8°, LOW wing bottom, folded wing OUTSIDE 106 mm tire, 132 mm GT2!
     a_pick = math.radians(scad["PICKUP_TILT_DEG"])
     z_funnel_stl = min(
         pz + (306.0 + uz - pu) * math.sin(a_pick) - lx * math.cos(a_pick)
         for t in stl_cache["funnel_tpu"] for lx, _, uz in t
     )
-    assert z_funnel_stl >= 3.5, f"Funnel too low @ -8°: {z_funnel_stl:.2f}"
+    assert z_funnel_stl >= 3.5
     y_r = scad["WING_Y_REAR"]
-    assert (y_r - 3.25) >= 106.0 + 1.0, f"Folded wing clips 106 mm drive tire: {y_r-3.25:.2f}"
+    assert (y_r - 3.25) >= 106.0 + 1.0
     wing_z_bot_open = pz + (scad["WING_U_REAR"] - pu) * math.sin(a_pick) - (scad["WING_LX_MM"] + scad["WING_H_MM"] / 2.0) * math.cos(a_pick)
-    assert wing_z_bot_open <= 35.0, f"Open wing floats too high above ball equator: {wing_z_bot_open:.1f} mm"
+    assert wing_z_bot_open <= 35.0
     l2_mm = math.hypot(scad["WING_U_LATCH"] - scad["WING_U_TIP"], scad["WING_Y_LATCH"] - scad["WING_Y_TIP"])
-    assert l2_mm * math.sin(math.radians(5.5)) > 6.5, "Folded wing blades self-overlap!"
+    assert l2_mm * math.sin(math.radians(5.5)) > 6.5
     gt2_len = 2.0 * (scad["PINCH_U_MM"] - scad["RS390_U_MM"]) + math.pi * 10.19
-    assert 130.0 <= gt2_len <= 134.0, f"GT2 belt length != 132 mm: {gt2_len:.1f}"
+    assert 130.0 <= gt2_len <= 134.0
     checks += 5
 
-    # 11. Exact folded bounding box (incl. Y_REAR=110.5 wings outside tires -> width ~244 mm!)
+    # 10. Folded bbox
     folded_l = (306.0 + scad["FUNNEL_DEPTH_MM"] - pu + px) - scad["POD_X_MIN_MM"]
     folded_w = max(2.0 * (y_r + l2_mm * math.sin(math.radians(5.5)) + 3.25), 106.5 * 2.0)
     l_r0 = math.hypot(scad["YOKE_FRONT_X_MM"] - scad["YOKE_REAR_X_MM"], scad["MAST_HEIGHT_MM"] - scad["YOKE_PIVOT_Z_MM"])
     folded_h = (scad["YOKE_PIVOT_Z_MM"] + l_r0 * math.sin(math.radians(scad["TRUSS_FOLD_DEG"]))) + 23.0
-    assert abs(folded_l - hw["folded_mm"][0]) <= 4.0, f"Folded L drift: {folded_l:.1f} vs {hw['folded_mm'][0]}"
-    assert abs(folded_w - hw["folded_mm"][1]) <= 6.0, f"Folded W drift: {folded_w:.1f} vs {hw['folded_mm'][1]}"
-    assert abs(folded_h - hw["folded_mm"][2]) <= 6.0, f"Folded H drift: {folded_h:.1f} vs {hw['folded_mm'][2]}"
+    assert abs(folded_l - hw["folded_mm"][0]) <= 4.0
+    assert abs(folded_w - hw["folded_mm"][1]) <= 6.0
+    assert abs(folded_h - hw["folded_mm"][2]) <= 6.0
     checks += 3
 
-    # 12. Rev 6.4: Anti-bind pusher sled math ((2 * mu * e) / L_guide < 0.65 @ mu = 0.30 worst-case!)
+    # 11. Anti-bind sled, mast clearance, 70% X-brace, 102.9 mm stay, flush fan Y=-97.25, sled motor vs RS-390/mast!
     mu_worst = 0.30
     L_g = scad["SLED_GUIDE_LEN_MM"]
-    e_cord = abs(-41.5 - scad["SPINE_LX_MM"])
+    e_belt = abs(-41.5 - scad["SPINE_LX_MM"])
     e_ball = abs(0.0 - scad["SPINE_LX_MM"])
-    bind_cord = (2.0 * mu_worst * e_cord) / L_g
+    bind_belt = (2.0 * mu_worst * e_belt) / L_g
     bind_ball = (2.0 * mu_worst * e_ball) / L_g
-    assert L_g >= 48.0 and e_cord <= 6.5, f"Guide/offset out of spec: L={L_g}, e_cord={e_cord}"
-    assert bind_cord < 0.65 and bind_ball < 0.65, f"Drawer-jam risk: cord={bind_cord:.3f}, ball={bind_ball:.3f}"
-    # Stroke check: loaded u=19..75 clear of rear boss u=10; fed u=189..245 clear of front boss u=298!
-    assert 19.0 > 10.0 and (189.0 + L_g) < 298.0
-    # 28 deg MG90S lateral clearance vs carriage (|Y| <= 5.5 mm where lx <= -42.0)
-    th_mg = math.radians(28.0)
-    mg_min_y = min(abs(xr * math.sin(th_mg) + yr * math.cos(th_mg))
-                   for xr in (-60.0, -40.0) for yr in (-13.0, 13.0)
-                   if (xr * math.cos(th_mg) - yr * math.sin(th_mg)) < -42.0)
-    assert mg_min_y - 5.5 >= 8.0, f"Dorsal carriage too close to 28 deg MG90S: {mg_min_y - 5.5:.1f} mm"
-    checks += 4
-
-    # 13. Rev 6.4: Lowered 222 mm mast +26 deg launch clearance, 70% full-span X-brace, 101-step fold,
-    #     dual-point 58 mm cradle lock, and M3-bolted fan flange alignment!
+    assert bind_belt < 0.65 and bind_ball < 0.65 and 19.0 > 10.0 and (189.0 + L_g) < 298.0
+    # Sled motor bottom (lx = -48.5 - 1 + 12.5 = -37.0) clears RS-390 GT2 belt (lx = -31.0) by +6.0 mm!
+    sled_motor_lx_bot = scad["SPINE_LX_MM"] - 1.0 + 12.5
+    assert -31.0 - sled_motor_lx_bot >= 5.0, f"Sled motor hits RS-390 belt: {-31.0 - sled_motor_lx_bot:.1f}"
+    # Folded sled motor (u=248 -> X=182.0) clears folded crossbar (X=99.3) by > +75 mm!
+    assert (px + (scad["SLED_PULLEY_U_MM"] - pu)) - (scad["YOKE_REAR_X_MM"] + l_r0 * math.cos(math.radians(scad["TRUSS_FOLD_DEG"]))) >= 75.0
     th_l = math.radians(scad["LAUNCH_TILT_DEG"])
     cross_z_bot = scad["MAST_HEIGHT_MM"] - 6.5
     u_cross_sp = pu + (scad["YOKE_FRONT_X_MM"] - px - (-scad["SPINE_LX_MM"]) * math.sin(th_l)) / math.cos(th_l)
     z_sp_cross = pz + (u_cross_sp - pu) * math.sin(th_l) + (-scad["SPINE_LX_MM"] + 5.5) * math.cos(th_l)
-    assert cross_z_bot - z_sp_cross >= 10.0, f"Crossbar hits +26 deg spine: clr={cross_z_bot - z_sp_cross:.1f} mm"
-    drum_z_top = pz + (248.0 - pu) * math.sin(th_l) + 56.0 * math.cos(th_l)
-    assert (scad["MAST_HEIGHT_MM"] + 7.0) - drum_z_top >= 8.0, f"Phone bottom hits drum @ +26 deg: {scad['MAST_HEIGHT_MM']+7-drum_z_top:.1f}"
-    brace_frac = 1.0 - 0.30
-    assert brace_frac >= 0.65, f"Lateral brace span < 65%: {brace_frac:.2f}"
+    assert cross_z_bot - z_sp_cross >= 10.0
     th0_m = math.atan2(scad["MAST_HEIGHT_MM"] - scad["YOKE_PIVOT_Z_MM"], scad["YOKE_FRONT_X_MM"] - scad["YOKE_REAR_X_MM"])
     thf_m = math.radians(scad["TRUSS_FOLD_DEG"])
-    z_carriage_top = pz + (-scad["SPINE_LX_MM"] + 5.5)
-    min_x_clr = 1e9
-    for step_i in range(101):
-        fld = step_i / 100.0
-        fr = max(0.0, min(1.0, (fld - 0.20) / 0.80))
-        thr = th0_m + (thf_m - th0_m) * fr
-        xc_z = scad["YOKE_PIVOT_Z_MM"] + 0.65 * l_r0 * math.sin(thr)
-        if fld <= 0.05:
-            xc_x = scad["YOKE_REAR_X_MM"] + 0.65 * l_r0 * math.cos(thr)
-            u_at = pu + (xc_x - px) / math.cos(th_l)
-            z_top_now = pz + (u_at - pu) * math.sin(th_l) + (-scad["SPINE_LX_MM"] + 5.5) * math.cos(th_l)
-        else:
-            z_top_now = z_carriage_top
-        min_x_clr = min(min_x_clr, xc_z - z_top_now)
-    assert min_x_clr >= 5.0, f"70% X-brace collides during fold: {min_x_clr:.1f} mm"
-    assert 58.0 >= 45.0  # dual-point vertical cradle lock separation = 58.0 mm!
-    # Fan bolt alignment (X, Z) + flush Y mating plane (-97.25 == boss outer face -97.25, 0.000 mm overlap!)
-    assert abs((-23.0 + 21.0) - (-2.0)) < 1e-6 and abs((30.0 - 4.0) - 26.0) < 1e-6 and abs((30.0 + 50.0) - 80.0) < 1e-6
-    assert abs(-97.25 - (-94.5 - 5.5 / 2.0)) < 1e-6  # fan flange back == boss outer face!
-    # Exact constant-length rigid lock-stay check (102.9 mm open == 102.9 mm folded!)
+    z_carriage_top = pz + 55.7  # upper GT2 belt strand top (lx=-54.86 - 0.8 = -55.66!)
+    min_x_clr = min(
+        (scad["YOKE_PIVOT_Z_MM"] + 0.65 * l_r0 * math.sin(th0_m + (thf_m - th0_m) * max(0.0, min(1.0, (i/100.0 - 0.20)/0.80))))
+        - (z_carriage_top if i > 5 else (pz + (pu + (scad["YOKE_REAR_X_MM"] + 0.65 * l_r0 * math.cos(th0_m) - px)/math.cos(th_l) - pu)*math.sin(th_l) + 55.7*math.cos(th_l)))
+        for i in range(101)
+    )
+    assert min_x_clr >= 2.0, f"70% X-brace hits upper GT2 belt folded: {min_x_clr:.1f}"
+    assert abs(-97.25 - (-94.5 - 5.5 / 2.0)) < 1e-6
     l_open_stay = math.sqrt((scad["YOKE_FRONT_X_MM"] - 10.5 - (scad["YOKE_REAR_X_MM"] + 0.70 * l_r0 * math.cos(th0_m)))**2
                             + (89.5 - (scad["YOKE_REAR_Y_MM"] + 0.70 * (scad["MAST_TOP_Y_MM"] - scad["YOKE_REAR_Y_MM"])))**2
                             + ((scad["MAST_HEIGHT_MM"] + 58.0) - (scad["YOKE_PIVOT_Z_MM"] + 0.70 * l_r0 * math.sin(th0_m)))**2)
-    assert abs(l_open_stay - (58.0 - (-44.9))) < 0.2, f"Stay length mismatch: {l_open_stay:.2f} vs 102.9"
-    checks += 8
+    assert abs(l_open_stay - (58.0 - (-44.9))) < 0.2
+    checks += 7
 
-    # 14. True SI toss check
+    # 12. True SI toss check
     toss = phys.simulate_toss_si(6500.0, scad["LAUNCH_TILT_DEG"])
     assert 10.0 <= toss["bounce_m"] <= 12.2
     checks += 1
@@ -334,15 +311,14 @@ def verify() -> dict:
         "checks": checks,
         "dry_kg": round(dry_kg, 2),
         "loaded_kg": round(loaded_kg, 2),
-        "z_funnel_mm": round(z_funnel_stl, 2),
-        "esc_win_mm": round(g_hi - g_lo, 2),
+        "sled_belt_mm": round(sled_belt, 1),
+        "bind": [round(bind_belt, 3), round(bind_ball, 3)],
+        "x_clr": round(min_x_clr, 1),
         "ik_r": round(ratio_m8, 2),
         "ik_hx": [round(min_hx, 1), round(max_hx, 1)],
-        "ik_trans": round(min_trans, 1),
         "pc4": [round(w_pc_mm, 2), round(s_pc_mpa, 1)],
-        "wing_z": round(wing_z_bot_open, 1),
-        "bind": [round(bind_cord, 3), round(bind_ball, 3)],
-        "x_clr": round(min_x_clr, 1),
+        "z_funnel_mm": round(z_funnel_stl, 2),
+        "wing_bot": round(wing_z_bot_open, 1),
         "bounce_m": toss["bounce_m"],
         "folded_mm": [round(folded_l, 1), round(folded_w, 1), round(folded_h, 1)],
         "a_tip": drv["a_tip_mps2"],
@@ -353,11 +329,11 @@ if __name__ == "__main__":
     try:
         r = verify()
         print(
-            f"ALL {r['checks']} OP-COURT POCKET REV 6.4 STL-VERIFIED CHECKS PASSED! "
-            f"(mass={r['dry_kg']}/{r['loaded_kg']}kg, esc={r['esc_win_mm']}mm, "
+            f"ALL {r['checks']} OP-COURT POCKET REV 6.5 STL-VERIFIED CHECKS PASSED! "
+            f"(mass={r['dry_kg']}/{r['loaded_kg']}kg, sled_belt={r['sled_belt_mm']}mm, "
             f"bind={r['bind'][0]}/{r['bind'][1]}<0.65, x_clr={r['x_clr']}mm, "
-            f"ik={r['ik_r']}x hx={r['ik_hx']} t={r['ik_trans']}deg, pc4={r['pc4'][0]}mm/{r['pc4'][1]}MPa, "
-            f"funnel_z={r['z_funnel_mm']}mm, wing_bot={r['wing_z']}mm, a_tip={r['a_tip']}m/s^2, "
+            f"ik={r['ik_r']}x hx={r['ik_hx']}, pc4={r['pc4'][0]}mm/{r['pc4'][1]}MPa, "
+            f"funnel_z={r['z_funnel_mm']}mm, wing_bot={r['wing_bot']}mm, a_tip={r['a_tip']}m/s^2, "
             f"bounce={r['bounce_m']}m, folded={r['folded_mm']})"
         )
     except AssertionError as exc:

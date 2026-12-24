@@ -45,7 +45,6 @@ CAD_PARTS = [
     ("wing_link1", "wing_link1_tpu"),
     ("wing_link2", "wing_link2_tpu"),
     ("pusher_sled", "pusher_sled"),
-    ("esc_rocker", "escapement_rocker"),
 ]
 
 
@@ -909,6 +908,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       drawBoxBounds(M_rob, -83, -13, -83.0, -75.5, POD_BASE_Z+10, POD_BASE_Z+46, COL.orange);
       drawBoxBounds(M_rob,  -9,  24,  50.0,  72.0, POD_BASE_Z+4, POD_BASE_Z+22, COL.steel);
       drawBoxBounds(M_rob,  -9,  24,  50.0,  72.0, POD_BASE_Z+26, POD_BASE_Z+44, COL.orange);
+      drawBoxBounds(M_rob,  -9,  15,  50.0,  70.0, POD_BASE_Z+48, POD_BASE_Z+54, COL.drv); // DRV8871 sled H-bridge!
       drawBoxBounds(M_rob,  27,  78,  50.0,  78.0, POD_BASE_Z+43, POD_BASE_Z+56, COL.pcb);
       drawBoxBounds(M_rob,  35,  85,  51.5,  76.5, POD_BASE_Z+8, POD_BASE_Z+33, COL.steel);
       drawBoxBounds(M_rob,  35,  85, -76.5, -51.5, POD_BASE_Z+8, POD_BASE_Z+33, COL.steel);
@@ -987,14 +987,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     drawMesh(M.barrel_rear, M_barrel, COL.white, 0.18, 20, xray, !xray);
     drawMesh(M.barrel_front, mMul(M_barrel, mTrans(0, 0, BARREL_HALF)), COL.white, 0.18, 20, xray, !xray);
     drawMesh(M.cyl, mMul(M_barrel, mMul(mTrans(SPINE_LX, 0, 2), mScale(6, 6, BARREL_LEN - 4))), COL.carbon, 0.30, 36, false, true);
-    drawMesh(M.cyl, mMul(M_barrel, mMul(mMul(mTrans(-42, 18, 248), mRotX(Math.PI/2)), mMul(mTrans(0,0,-4.5), mScale(20, 20, 9)))), COL.orange, 0.25, 24, false, true);
-    drawMesh(M.cyl, mMul(M_barrel, mMul(mTrans(-39, 0, 52), mScale(1.8, 1.8, 196))), COL.orange, 0.25, 24, false, false);
-    drawMesh(M.pusher_sled, mMul(M_barrel, mTrans(0, 0, sled_u)), COL.sled, 0.22, 24, false, false);
-    for (const u_g of [180.7, 238.0]) {
-      const mGate = mMul(M_barrel, mMul(mRotZ(28*Math.PI/180), mTrans(-BARREL_OD/2 - 3, -2, u_g)));
-      drawMesh(M.box, mMul(mGate, mMul(mTrans(-11, 2, 0), mScale(14, 12.2, 22.8))), COL.charcoal, 0.20, 24, false, false);
-      drawMesh(M.esc_rocker, mMul(mGate, mMul(mRotX(-Math.PI/2), mRotZ(gate_deg*Math.PI/180 * 0.45))), COL.orange, 0.25, 24, false, false);
-    }
+    // Motorized JGA25-370 on SAME -Y side (Y=-70..-20, native 12 mm shaft Y=-20..-8 -> ZERO Y=0 crossing!)
+    drawMesh(M.cyl, mMul(M_barrel, mMul(mMul(mTrans(SPINE_LX - 1, -70, 254), mRotX(-Math.PI/2)), mScale(25, 25, 50))), COL.lid, 0.30, 32, false, true);
+    drawMesh(M.cyl, mMul(M_barrel, mMul(mMul(mTrans(SPINE_LX - 1, -20, 254), mRotX(-Math.PI/2)), mScale(4, 4, 12))), COL.steel, 0.55, 48, false, false);
+    drawMesh(M.cyl, mMul(M_barrel, mMul(mMul(mTrans(SPINE_LX - 1, -13.5, 254), mRotX(-Math.PI/2)), mScale(12.7, 12.7, 7))), COL.orange, 0.28, 28, false, false);
+    drawMesh(M.cyl, mMul(M_barrel, mMul(mMul(mTrans(SPINE_LX - 1, -13.5, 10),  mRotX(-Math.PI/2)), mScale(12.7, 12.7, 7))), COL.orange, 0.28, 28, false, false);
+    drawMesh(M.box, mMul(M_barrel, mMul(mTrans(-42.14, -10.0, 132), mScale(1.6, 6.0, 244))), COL.orange, 0.25, 24, false, false);
+    drawMesh(M.box, mMul(M_barrel, mMul(mTrans(-54.86, -10.0, 132), mScale(1.6, 6.0, 244))), COL.orange, 0.25, 24, false, false);
+    drawMesh(M.pusher_sled, mMul(M_barrel, mTrans(0, 0, Math.max(19.0, sled_u))), COL.sled, 0.22, 24, false, false);
 
     const leverLocal = [34, SERVO_Y, 22];
     const leverWorld = [
@@ -1080,20 +1080,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     if (mode === 'pickup') {
       const tag = scen === 'center' ? 'Center' : scen === 'wing65' ? '+65mm Wing Funnel' : 'At Net (soft tip flex)';
-      hudTop.textContent = `Rev 6.4 Pickup (-8°) · ${tag} · Lock-Stays + 56mm Sled`;
+      hudTop.textContent = `Rev 6.5 Pickup (-8°) · ${tag} · GT2 Sled Homed`;
       const flexTxt = scen === 'net' ? ` · Tip flex ${wingFlexNow.toFixed(0)} mm` : '';
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Grip ${fnNow.toFixed(1)} N${flexTxt}`;
     } else if (mode === 'toss') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.4 Toss (+26°) · 6,500 RPM · Dual MG90S Gates`;
+      hudTop.textContent = `Rev 6.5 Toss (+26°) · 6,500 RPM · Motorized GT2 Sled`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(1)} m/s · Out ${cur[6].toFixed(1)} m · High ${cur[7].toFixed(2)} m`;
     } else if (mode === 'roll') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.4 Roll (0°) · 1,800 RPM · Gentle Handoff`;
+      hudTop.textContent = `Rev 6.5 Roll (0°) · 1,800 RPM · Motorized GT2 Sled`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Out ${cur[6].toFixed(2)} m`;
     } else {
-      hudTop.textContent = `Rev 6.4 Fold ${Math.round(curFold*100)}% · 380×245×188 mm · 20 STLs`;
-      hudBot.textContent = xray ? `Inside: 2×2S 26650+BMS · Dual Bucks · Dual 608+Bevels · DS3235` : `Drag to spin 360° · Tap X-Ray to inspect`;
+      hudTop.textContent = `Rev 6.5 Fold ${Math.round(curFold*100)}% · 380×245×188 mm · 19 STLs`;
+      hudBot.textContent = xray ? `Inside: 2×2S 26650+BMS · Dual Bucks · DRV8871 · Bevels · DS3235` : `Drag to spin 360° · Tap X-Ray to inspect`;
     }
 
     requestAnimationFrame(frame);

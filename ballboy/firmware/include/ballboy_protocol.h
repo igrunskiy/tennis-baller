@@ -47,7 +47,7 @@ constexpr uint16_t kRpmWireScale = 50;
 
 constexpr uint32_t kMinArmMs = 700;
 constexpr uint32_t kShotCooldownMs = 1200;
-constexpr uint32_t kExitConfirmWindowMs = 600;
+constexpr uint32_t kExitConfirmWindowMs = 1900;
 constexpr uint32_t kWarmHoldMs = 5000;
 constexpr int8_t kDriveMutexPct = 10;
 

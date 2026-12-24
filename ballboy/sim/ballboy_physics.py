@@ -69,8 +69,8 @@ REAR_CASTER_X_M = -0.100
 DRIVE_WHEEL_R_M = 0.0325          # 65 mm OD drive wheel
 BATT_V_NOM = 12.8                 # 4S LiFePO4 nominal
 BATT_R_INT_OHM = 0.10             # Ohm internal resistance (4x 26650 + wiring + XT60 + fuse)
-ROBOT_MASS_DRY_KG = 2.56          # exact Rev 6.2 live STL signed-volume dry mass (20 STLs, parallel 132mm GT2, 2x MG90S, 8x 608, 4mm PC)
-ROBOT_MASS_LOADED_KG = 2.95       # dry + 0.21 kg phone + 0.174 kg 3 balls
+ROBOT_MASS_DRY_KG = 2.62          # exact Rev 6.5 live STL signed-volume dry mass (19 STLs, motorized GT2 sled, DRV8871)
+ROBOT_MASS_LOADED_KG = 3.00       # dry + 0.21 kg phone + 0.174 kg 3 balls
 ROBOT_CG_X_LOADED_M = 0.049       # verified by CAD mass budget (~51 mm behind axle!)
 ROBOT_CG_Z_LOADED_M = 0.080       # flat loaded CG_Z (~0.108 m at +26 deg launch)
 

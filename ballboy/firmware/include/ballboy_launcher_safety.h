@@ -18,9 +18,9 @@ struct LaunchCmd {
 struct LaunchOut {
   uint16_t flywheel_rpm_cmd = 0;  // 0 = OFF; >0 = outward toss/roll (or intake pull when intake_pull_cmd=true)
   bool intake_pull_cmd = false;   // true = inward slow pickup @ 1150 RPM
-  bool gate_open_for_pickup = false;  // true = BOTH independent MG90S gates open (1000 us) for -8 deg pickup
+  bool gate_open_for_pickup = false;  // true = DRV8871 homes motorized GT2 sled to rear KW11 switch (u=19 mm) for -8 deg pickup
   bool tilt_up_cmd = false;       // true = +26 deg nose-up launch; false = 0 deg park/roll (-8 deg when intake_pull_cmd=true)
-  bool gate_fire_pulse = false;   // 1-tick trigger for sequenced out-of-phase dual MG90S fire (130 ms pre-pinch!)
+  bool gate_fire_pulse = false;   // 1-tick trigger for motorized GT2 sled advance -> Exit IR active brake -> 6 mm backoff!
   bool fan_on = false;
   bool roll_mode = false;
 };
