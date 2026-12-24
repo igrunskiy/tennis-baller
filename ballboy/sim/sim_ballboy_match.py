@@ -242,13 +242,13 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
         # Full 2-hour (7200 s) subsystem energy budget on 4S 12.8V 3Ah LiFePO4 (32.6 Wh usable)
         scale_2h = 7200.0 / max(t, 1.0)
         wh_esp_2h = (1.6 / 0.85) * 2.0                  # ESP32 + sensors through 85% 5V buck
-        wh_drive_2h = (12.8 * 1.45) * (drive_s * scale_2h / 3600.0)  # avg cruise+accel w/ BEMF
-        wh_intake_2h = (12.8 * 2.4) * (max(balls_picked, 1) * 1.2 * scale_2h / 3600.0)  # closed-loop 1150 RPM
-        wh_toss_2h = (12.8 * 5.2) * (max(toss_spin_s, balls_tossed * 1.4) * scale_2h / 3600.0)  # spin-up + warm
+        wh_drive_2h = (11.1 * 1.45) * (drive_s * scale_2h / 3600.0)  # avg cruise+accel w/ BEMF (3S 18650!)
+        wh_intake_2h = (11.1 * 2.4) * (max(balls_picked, 1) * 1.2 * scale_2h / 3600.0)  # closed-loop 1150 RPM
+        wh_toss_2h = (11.1 * 5.2) * (max(toss_spin_s, balls_tossed * 1.4) * scale_2h / 3600.0)  # spin-up + warm
         wh_servos_2h = (5.0 * 0.45 / 0.85) * (max(balls_picked + balls_tossed, 1) * 0.8 * scale_2h / 3600.0)
         wh_fan_2h = 1.3
         wh_tot_2h = wh_esp_2h + wh_drive_2h + wh_intake_2h + wh_toss_2h + wh_servos_2h + wh_fan_2h
-        usable_wh = 32.6
+        usable_wh = 28.3  # 3S 18650 (33.3 Wh * 85% usable down to 9.9 V cutoff!)
         est_hours = usable_wh / (wh_tot_2h / 2.0)
 
         return {

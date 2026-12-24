@@ -61,14 +61,14 @@ RS390_Y_MM         = 60.0;
 // Funnel & LOW Ground-Skimming Closed Ski-Tip Wings (Y_REAR=114.5 clears 111.5 mm direct-drive tire folded!)
 FUNNEL_WIDTH_MM    = 122.0;
 FUNNEL_DEPTH_MM    = 18.0;
-WING_SPAN_MM       = 220.0;
+WING_SPAN_MM       = 248.0;
 WING_LEN_MM        = 84.0;
 WING_H_MM          = 32.0;
 WING_LX_MM         = 0.0;
 WING_U_REAR        = 280.0;
 WING_Y_REAR        = 118.0;   // Inner face 114.75 -> +1.25 mm clear outside 113.5 mm tire folded!
 WING_U_TIP         = 394.0;
-WING_Y_TIP         = 116.0;
+WING_Y_TIP         = 124.0;   // +6.0 mm positive outward flare beyond WING_Y_REAR (zero toe-in!)
 WING_U_LATCH       = 318.0;
 WING_Y_LATCH       = 65.5;
 WING_L1            = sqrt(pow(WING_U_TIP - WING_U_REAR, 2) + pow(WING_Y_TIP - WING_Y_REAR, 2));
@@ -475,12 +475,9 @@ module base_pod_rev6() {
         translate([REAR_BAY_X_MIN_MM, -90.0, 7.0])
           cube([REAR_WALL_X_MM - REAR_BAY_X_MIN_MM, 180.0, POD_HEIGHT_MM]);
         translate([-88.5, SERVO_Y_PLANE, 46.0]) cube([8, 12, 48], center = true);
-        // Molded snap-flex Ø16 mm chrome steel ball caster socket w/ 6 radial 1.4 mm relief slits & entry chamfer!
-        translate([REAR_CASTER_X_MM, 0, -4.0]) sphere(d = 16.6, $fn = 24);
-        translate([REAR_CASTER_X_MM, 0, -2.0]) cylinder(h = 4.0, d1 = 15.8, d2 = 14.8, $fn = 24);
-        for (ang_s = [0 : 60 : 300]) {
-          translate([REAR_CASTER_X_MM, 0, 1.5]) rotate([0, 0, ang_s]) translate([7.5, 0, 0]) cube([7.0, 1.4, 8.0], center = true);
-        }
+        // Restored sealed steel CY-16A ball-transfer pocket (Ø24.4 x 4.0 mm, 38 mm M3 thru-bolts — zero grit drag!)
+        translate([REAR_CASTER_X_MM, 0, -1]) cylinder(h = 5.0, d = 24.4);
+        for (sy = [-1, 1]) translate([REAR_CASTER_X_MM, sy * 19.0, -1]) cylinder(h = 10.0, d = 3.4, $fn = 16);
         for (iz = [58 : 6 : 74]) {
           translate([-124.0, -28, iz]) rotate([0, -35, 0]) cube([12, 56, 2.5]);
         }
@@ -867,5 +864,20 @@ if (PART == "phone_z14_mast_adapter")   translate([0, 0, 11.0]) rotate([0, -90, 
 if (PART == "phone_z14_skeleton_frame") translate([0, 0,  6.5]) rotate([0, -90, 0]) phone_z14_skeleton_frame();
 if (PART == "phone_z14_sun_brim")       translate([0, 0, -42.2]) phone_z14_sun_brim();
 if (PART == "phone_z14_fan_ring")       translate([0, 0, 22.6]) rotate([0,  90, 0]) phone_z14_fan_ring();
+// Optional 1-pc snap-on clear 3 mm PC front/camera guard (prints flat on Z=0, shells=1, 0 supports!)
+module phone_z14_pc_guard() {
+  difference() {
+    union() {
+      cube([166.0, 86.0, 4.6]);
+      // Side clip rails wrapping Z14d sun brim & bottom rail edges for tool-free snap-on during live rallies
+      translate([25.0, 0.0, 4.5]) cube([116.0, 4.5, 3.0]);
+      translate([25.0, 81.5, 4.5]) cube([116.0, 4.5, 3.0]);
+    }
+    translate([8.0, 8.0, -1.0]) cube([150.0, 70.0, 7.0]);   // wide-open optical viewport (zero camera block!)
+    translate([4.0, 4.0, 1.2]) cube([158.0, 78.0, 3.8]);    // recessed 3.0 mm PC sheet pocket (158 x 78 mm!)
+  }
+}
+
 if (PART == "x_brace_printed")          printed_brace_strut(179.0, 7.5, 4.5, 4.2);
 if (PART == "lock_stay_printed")        printed_brace_strut(99.15, 7.5, 5.0, 4.2);
+if (PART == "phone_z14_pc_guard")       phone_z14_pc_guard();

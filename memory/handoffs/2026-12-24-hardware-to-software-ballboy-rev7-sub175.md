@@ -18,3 +18,12 @@
 - **Camera Optical Lens Pose (Unchanged from Rev 6.6!):**
   - Pod midpoint frame (`drive axle = +100.0 mm`, `rear caster = -100.0 mm`): **`(X_pod = +77.2, Y = +54.0, Z = +293.0 mm)`** (**`X_from_drive_axle = -22.8 mm`**!).
 - **CAD & Viewer:** `22` zero-mirror watertight STLs in `ballboy/cad/stl_rev7/` (`.scad_sha256`!), `ballboy/docs/ballboy_rev7_3d_viewer.html` (zero WebGL).
+
+## Rev 7.1 Pre-Print Safety & Reliability Patch
+- **Welded `3S 18650` `XT60` Pack (`~$174–178` ALL-IN incl. optional `$3` PC guard & `$6` charger):** Deletes coil-spring holder (`50–150 mΩ/cell` brownout/fire risk).
+- **Bidirectional `600 ms` Stall Guard (`main.cpp:306`):** Now cuts BOTH intake (`slew < -40`) AND forward toss/roll (`slew > +40`) when `rpm_est < 200` (`8/8` FW safety tests!).
+- **Restored Sealed Steel `CY-16A` Caster (`$3`):** Deletes bare PETG `3.47 N` grit drag.
+- **Outward Wing Flare (`wing_span_mm: 248.0`, `WING_Y_TIP = 124.0`):** Fixes `2 mm` toe-in.
+- **Live-Play Phone Protection:** Recommend **Net-Post Safe Park** (`30 cm` behind net post during live rallies) + optional **`phone_z14_pc_guard.stl`** (`$3` `158 × 78 × 3 mm` clear PC!).
+- **Flutter `Wind / Damp Trim` Slider (`-12% .. +12%`):** Live in `ballboy_control_tab.dart` & `ballboy_session.dart` (`tossTrimPct` scales `targetRpm`, clamped to `flywheelMaxRpm`).
+- **Fixed `sim_ballboy_match.py`:** Updated `12.8 → 11.1 V` & `32.6 → 28.3 Wh` usable (`33.3 Wh × 0.85`).

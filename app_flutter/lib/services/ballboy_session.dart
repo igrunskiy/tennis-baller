@@ -53,6 +53,7 @@ class BallBoySessionController extends ChangeNotifier {
   bool _paused = false;
   bool _dockedLocked = false;
   double _targetReturnDistM = 12.5;
+  double _tossTrimPct = 0.0;
   int _lastVbatMv = 0;
   int _hapticSeq = 0;
   String _lastHaptic = '';
@@ -75,6 +76,7 @@ class BallBoySessionController extends ChangeNotifier {
   bool get isPaused => _paused;
   bool get dockedLocked => _dockedLocked;
   double get targetReturnDistM => _targetReturnDistM;
+  double get tossTrimPct => _tossTrimPct;
   WatchLinkStatus get watchStatus => _watchStatus;
   bool get watchReachable => _watchStatus.reachable;
   bool get watchPaired => _watchStatus.paired;
@@ -219,6 +221,12 @@ class BallBoySessionController extends ChangeNotifier {
 
   void setTargetReturnDistM(double distM) {
     _targetReturnDistM = distM.clamp(2.5, 14.0);
+    notifyListeners();
+  }
+
+  /// Wind / damp-ball RPM trim (-12% .. +12%), clamped to flywheelMaxRpm on launch.
+  void setTossTrimPct(double pct) {
+    _tossTrimPct = pct.clamp(-12.0, 12.0);
     notifyListeners();
   }
 
@@ -374,7 +382,7 @@ class BallBoySessionController extends ChangeNotifier {
       return null;
     }
     if (_limp11v1) {
-      _statusMessage = 'Blocked: low battery (< 11.1 V limp mode)';
+      _statusMessage = 'Blocked: low battery (< 10.2 V limp mode)';
       _pushWatchState(haptic: 'blocked');
       notifyListeners();
       return null;
@@ -397,6 +405,9 @@ class BallBoySessionController extends ChangeNotifier {
               u * (BallBoyProto.flywheelBaselineRpm - BallBoyProto.flywheelServiceRpm))
           .round();
     }
+    rpm = (rpm * (1.0 + _tossTrimPct / 100.0))
+        .round()
+        .clamp(0, BallBoyProto.flywheelMaxRpm);
 
     int flags = BallBoyProto.launchFlagArm |
         (roll ? BallBoyProto.launchFlagRollMode : BallBoyProto.launchFlagTiltUp);
@@ -424,7 +435,7 @@ class BallBoySessionController extends ChangeNotifier {
       _statusMessage = 'Jam detected — press rear button or Clear Jam';
       haptic = 'jam';
     } else if (telem.limp11v1) {
-      _statusMessage = 'Low battery (< 11.1 V) — toss paused, drive home';
+      _statusMessage = 'Low battery (< 10.2 V) — toss paused, drive home';
     } else if (_ballCount > prevCount) {
       haptic = 'catch';
     }

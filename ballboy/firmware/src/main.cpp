@@ -301,9 +301,9 @@ void loop() {
   const bool exit_blocked = (digitalRead(kPinExitIr) == LOW);
   const uint16_t vbat = read_vbat_mv();
 
-  // Intake stall guard: > 600 ms with |slew_pct| > 40% and rpm < 200 -> latch jam & cut!
+  // Bidirectional stall guard: > 600 ms with |slew_pct| > 40% (intake OR forward toss/roll!) and rpm < 200 -> latch jam & cut!
   bool intake_stall_fault = false;
-  if (slew_pct < -40.0f && rpm_est < 200) {
+  if (fabsf(slew_pct) > 40.0f && rpm_est < 200) {
     if (stall_start_ms == 0) stall_start_ms = now;
     else if ((now - stall_start_ms) >= 600) {
       intake_stall_fault = true;

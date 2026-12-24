@@ -281,6 +281,26 @@ static void test_intake_ir_pickup_counting_without_auto_unjam() {
   std::printf("PASS: test_intake_ir_pickup_counting_without_auto_unjam\n");
 }
 
+static void test_forward_toss_stall_cutoff() {
+  ballboy::LauncherSafetyController ctrl;
+  ctrl.configure_boot_voltage(11100);
+  ctrl.set_ball_count(2);
+
+  uint8_t drive_pkt[4], launch_pkt[4];
+  make_drive_pkt(drive_pkt, 0, 0, 0, 0);
+  make_launch_pkt(launch_pkt, 6500, 0,
+                  ballboy::proto::kLaunchFlagArm | ballboy::proto::kLaunchFlagTiltUp);
+  tennisbot::MotorOut drive{};
+  ballboy::LaunchOut launch{};
+  ctrl.on_drive_cmd(drive_pkt, 100);
+  ctrl.on_launch_cmd(launch_pkt, 100);
+  // Forward stall fault (stuck wet ball during toss -> slew_pct > 40, rpm < 200 for >= 600 ms) latches JAM & cuts power!
+  ctrl.step(100, 11100, 0, 0, false, &drive, &launch, /*intake_stall_fault=*/true, false, true);
+  assert((ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusJam) != 0);
+  assert(launch.flywheel_rpm_cmd == 0);
+  std::printf("PASS: test_forward_toss_stall_cutoff\n");
+}
+
 int main() {
   test_checksum_rejection();
   test_watchdog_and_rpm_cap();
@@ -289,6 +309,7 @@ int main() {
   test_lifepo4_mid_session_boot_sag_and_limp_home();
   test_stale_drive_watchdog_unlock_and_stationary_wheel_block();
   test_intake_ir_pickup_counting_without_auto_unjam();
-  std::printf("ALL 7 BALLBOY LAUNCHER SAFETY TESTS PASSED!\n");
+  test_forward_toss_stall_cutoff();
+  std::printf("ALL 8 BALLBOY LAUNCHER SAFETY TESTS PASSED!\n");
   return 0;
 }

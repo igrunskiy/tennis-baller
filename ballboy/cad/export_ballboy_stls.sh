@@ -30,6 +30,7 @@ PARTS=(
   "phone_z14_fan_ring"
   "x_brace_printed"
   "lock_stay_printed"
+  "phone_z14_pc_guard"
 )
 
 for p in "${PARTS[@]}"; do
@@ -44,7 +45,7 @@ import pathlib, struct, sys
 
 out_dir = pathlib.Path(sys.argv[1])
 stls = sorted(out_dir.glob("pocket_rev7_*.stl"))
-assert len(stls) == 22, f"Expected 22 STLs, found {len(stls)}"
+assert len(stls) == 23, f"Expected 23 STLs, found {len(stls)}"
 
 def load_tris(p: pathlib.Path):
     data = p.read_bytes()
@@ -123,5 +124,5 @@ for p in stls:
     )
     print(f"OK  {p.name:40s} | {len(tris):5d}t | sh={shells} nm={bad_edges} bed={bed_area:7.0f}mm2 | {dx:5.1f}x{dy:5.1f}x{dz:5.1f}")
 
-print("ALL 22 BAMBU X1C REV 7 STLS VERIFIED (1-SHELL, 0 NON-MANIFOLD, Z=0, BED CONTACT, <=245mm)!")
+print("ALL 23 BAMBU X1C REV 7.1 STLS VERIFIED (1-SHELL, 0 NON-MANIFOLD, Z=0, BED CONTACT, <=245mm)!")
 PY

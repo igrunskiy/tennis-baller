@@ -105,9 +105,9 @@ def verify() -> dict:
         assert scad[k_s] == hw[k_h], f"Spec drift {k_s}={scad[k_s]} vs {k_h}={hw[k_h]}"
         checks += 1
 
-    # 2. All 22 zero-mirror STLs in stl_rev7/ + deterministic SHA-256 freshness + live signed-volume mass!
+    # 2. All 23 zero-mirror STLs in stl_rev7/ + deterministic SHA-256 freshness + live signed-volume mass!
     stls = sorted(STL_DIR.glob("pocket_rev7_*.stl"))
-    assert len(stls) == 22, f"Expected 22 Rev 7 STLs, found {len(stls)}"
+    assert len(stls) == 23, f"Expected 23 Rev 7.1 STLs, found {len(stls)}"
     scad_sha = hashlib.sha256(SCAD_PATH.read_bytes()).hexdigest()
     stamp_path = STL_DIR / ".scad_sha256"
     assert stamp_path.exists() and stamp_path.read_text(encoding="utf-8").strip() == scad_sha, (
@@ -132,8 +132,8 @@ def verify() -> dict:
     # Non-printed BOM (Rev 7 Sub-$175!):
     #   3S 18650 (156 g) + 2x JGA25 drive (176 g) + 2x RS-390 (220 g) + JGA25 300RPM sled (88 g)
     #   + 36x M8 nuts (187.2 g) + DS3218 (60 g) + XY-160D/3x DRV8871/bucks/ESP32 (110 g)
-    #   + 4x 608 (48 g) + Ø16 ball (17 g) + single Ø6 fiberglass rod (50 g) + belts/pulleys/hw/5010 (165 g)
-    bom_nonprint_g = 156.0 + 176.0 + 220.0 + 88.0 + 187.2 + 60.0 + 110.0 + 48.0 + 17.0 + 50.0 + 165.0
+    #   + 4x 608 (48 g) + sealed CY-16A steel caster (29 g) + single Ø6 fiberglass rod (50 g) + belts/pulleys/hw/5010 (165 g)
+    bom_nonprint_g = 156.0 + 176.0 + 220.0 + 88.0 + 187.2 + 60.0 + 110.0 + 48.0 + 29.0 + 50.0 + 165.0
     dry_kg = (petg_g + tpu_g + bom_nonprint_g) / 1000.0
     loaded_kg = dry_kg + 0.210 + 0.174
     assert abs(dry_kg - hw["dry_mass_kg"]) <= 0.15, f"Dry mass drift: {dry_kg:.3f} vs {hw['dry_mass_kg']}"
@@ -256,6 +256,7 @@ def verify() -> dict:
     tire_outer = scad["TRACK_WIDTH_MM"] / 2.0 + scad["DRIVE_WHEEL_W_MM"] / 2.0
     assert tire_inner >= scad["CHEEK_OUTER_Y_MM"] + 1.0, f"Wheel hits cheek wall: {tire_inner} vs {scad['CHEEK_OUTER_Y_MM']}"
     assert (y_r - 3.25) >= tire_outer + 1.0, f"Wing hits tire: {y_r - 3.25} vs {tire_outer}"
+    assert scad["WING_Y_TIP"] > y_r, f"Open wing toes inward: tip={scad['WING_Y_TIP']} <= rear={y_r}"
     wing_z_bot_open = pz + (scad["WING_U_REAR"] - pu) * math.sin(a_pick) - (scad["WING_LX_MM"] + scad["WING_H_MM"] / 2.0) * math.cos(a_pick)
     assert wing_z_bot_open <= 35.0
     l2_mm = math.hypot(scad["WING_U_LATCH"] - scad["WING_U_TIP"], scad["WING_Y_LATCH"] - scad["WING_Y_TIP"])

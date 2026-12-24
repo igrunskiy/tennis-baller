@@ -1,6 +1,6 @@
-# OP-COURT POCKET Rev 7 (`ballboy/`) — Sub-$175 Full-Featured!
+# OP-COURT POCKET Rev 7.1 (`ballboy/`) — Sub-$180 Pre-Print Safe Full-Featured!
 
-**Option A — Smartphone-Brain 3-Ball Autonomous Net Ball Boy** (**`~$164–168` ALL-IN *including* `$6` charger & `$20–24` filament!** — over **50% cheaper** than Rev 6.5 with **zero feature loss!**, Bambu Lab X1 Carbon printable, tennis-bag portable, **1-bounce `11.4 m` baseline toss + `4.8 m` service toss + `3.6 m` close roll**).
+**Option A — Smartphone-Brain 3-Ball Autonomous Net Ball Boy** (**`~$174–178` ALL-IN *including* `$6` charger & `$20–24` filament!** — over **50% cheaper** than Rev 6.5 with **zero feature loss!**, Bambu Lab X1 Carbon printable, tennis-bag portable, **1-bounce `11.4 m` baseline toss + `4.8 m` service toss + `3.6 m` close roll**).
 
 | Pickup (`-8°`) — Direct-Drive, Rev Z14d & GT2 Sled | Return Toss (`+26°`) — `11.4 m` Bounce |
 | :---: | :---: |
@@ -15,11 +15,11 @@ Full shopping list: [`docs/BOM_SHOPPING_LIST.md`](docs/BOM_SHOPPING_LIST.md) · 
 
 ---
 
-## Verified Rev 7 Cost-Breakthrough Specs (22 Zero-Mirror STLs · Zero Feature Loss!)
-- **Price & Weight Breakthrough:** **`~$164–168` ALL-IN (incl. `$6` charger & `$20–24` filament!)**, **`2.25 kg` dry / `2.63 kg` loaded**, folded **`380 × 260 × 190 mm`** (`15.0 × 10.2 × 7.5 in`)!
-- **Direct-Drive Transverse Front Wheels (`-$18`, ZERO Bevels!):** `2× JGA25-370 12V 1000 RPM` mounted transversely inside `240 × 192 × 82 mm` `base_pod` driving `Ø65 × 16 mm` tires directly (`227 mm` outer width, `0` bevels, `0` extra drive bearings, `>= 2.80 m/s` @ `11.1 V`, `<= 10 N`/wheel radial load!). Molded PETG snap-socket holds `$1` `Ø16 mm` chrome steel ball caster (`$4 CY-16A` deleted!).
-- **`3S 18650` High-Drain Battery (`~$23` incl. `$6` Charger, `-224 g`!):** `3× 3000 mAh` Molicel `P28A` / Samsung `30Q` in snap-in holder + `3S 20 A BMS` (`33.3 Wh`, `~4.2 h` runtime, `9.9 V` cutoff / `10.2 V` limp / `10.5 V` recover — zero spot-welding!).
+## Verified Rev 7 Cost-Breakthrough Specs (23 Zero-Mirror STLs · Zero Feature Loss!)
+- **Price & Weight Breakthrough:** **`~$174–178` ALL-IN (incl. `$6` charger & `$20–24` filament!)**, **`2.25 kg` dry / `2.63 kg` loaded**, folded **`380 × 260 × 190 mm`** (`15.0 × 10.2 × 7.5 in`)!
+- **Direct-Drive Transverse Front Wheels (`-$18`, ZERO Bevels!):** `2× JGA25-370 12V 1000 RPM` mounted transversely inside `240 × 192 × 82 mm` `base_pod` driving `Ø65 × 16 mm` tires directly (`227 mm` outer width, `0` bevels, `0` extra drive bearings, `>= 2.80 m/s` @ `11.1 V`, `<= 10 N`/wheel radial load!). Restored sealed steel **`CY-16A` ball-transfer caster** (`$3`, zero PETG grit drag!).
+- **`3S 18650` High-Drain Battery (`~$23` incl. `$6` Charger, `-224 g`!):** `3× 3000 mAh` Molicel `P28A` / Samsung `30Q` **spot-welded `XT60` pack + `3S 20 A BMS`** (`~60 mΩ`, `33.3 Wh`, `~4.2 h` runtime — zero spring bounce!), `9.9 V` cutoff / `10.2 V` limp / `10.5 V` recover — zero spot-welding!).
 - **Smart Drivers (`$14.50` vs `$43`) + Right-Sized `DS3218 20 kg` (`$10`):** `1× XY-160D` dual `7 A / 15 A` MOSFET H-bridge (`RS-390` launchers) + **`3× DRV8871`** (`2×` drive @ `2.2 A`, `1×` sled @ `0.53 A / ~32 N`) + **`DS3218 20 kg`** (`5.01×` = **`100 kg·cm`**, `5.5×` margin!) + `Ø2 mm` music-wire Z-bend pushrod!
-- **Hardware-Store `18× M8` Hex-Nut Flywheels (`$2` vs `$10`!):** `3` stacked `M8` zinc nuts in each of `6` hex pockets @ `R = 20.5 mm` (**`93.6 g` steel/wheel, `I_single = 7.00e-5 kg·m²` — `+7%` MORE inertia than steel sleeves!**), locked captive by `sleeve_keeper_ring` → **`11.40 m` 1-bounce baseline toss @ `6,500 RPM`!**
-- **Single `Ø6 mm × 1.2 m` Fiberglass Rod (`$4` vs `$14`) + Printed Braces:** `918 mm` total rod cuts + flat-on-bed printed `x_brace_printed` (×2) & `lock_stay_printed` (×2) + shared older-brother **`Rev Z14d` open-skeleton phone holder** (`34 mm` living-flex `+Y` snap-latch, trimmed `43 mm` sun brim, dead-center **`5010`** silent fan)!
+- **Hardware-Store `18× M8` Hex-Nut Flywheels (`$2` vs `$10`!):** `3` stacked `M8` zinc nuts in each of `6` hex pockets @ `R = 20.5 mm` (**`93.6 g` steel/wheel, `I_single = 7.00e-5 kg·m²` — `+7%` MORE inertia than steel sleeves!**), epoxy-potted & static-balanced (`< 0.1 g`, zero `130 Hz` camera jello!) + `sleeve_keeper_ring` → **`11.40 m` 1-bounce baseline toss @ `6,500 RPM`!**
+- **Single `Ø6 mm × 1.2 m` Fiberglass Rod (`$4` vs `$14`) + Printed Braces:** `918 mm` total rod cuts + flat-on-bed printed `x_brace_printed` (×2) & `lock_stay_printed` (×2) + shared **`Rev Z14d` phone holder** + **Net-Post Safe Park** + optional snap-on **`phone_z14_pc_guard`** (`$3` `3 mm` PC!) (`34 mm` living-flex `+Y` snap-latch, trimmed `43 mm` sun brim, dead-center **`5010`** silent fan)!
 - **Motorized `GT2` Indexed Pusher Sled (5 kHz Proven):** `-Y` `JGA25-370 300 RPM` + offset `Y = -10.0 mm` `528 mm` `GT2` belt + `KW11` home switch (`GPIO 35`) → **100% 1-ball launch (`3/3` dry & wet, `+26°` & `0°`, `0%` double-feed, `75–91×` brake retention!)**.

@@ -57,6 +57,18 @@ void main() {
     expect(sent.last.tiltUp, isTrue);
     expect(sent.last.rollMode, isFalse);
 
+    // Adjust Wind/Damp Toss Trim to +10% -> scales sent RPM cleanly (clamped to max!)
+    session.setTossTrimPct(10.0);
+    await tester.pump();
+    expect(find.text('+10%'), findsOneWidget);
+    await tester.ensureVisible(tossBtn);
+    await tester.tap(tossBtn);
+    await tester.pump();
+    expect(sent.last.targetRpm,
+        (BallBoyProto.flywheelBaselineRpm * 1.10).round());
+    session.setTossTrimPct(0.0);
+    await tester.pump();
+
     // Select Close Roll (3.5m) -> button switches to ROLL 1 BALL and sends 1800 RPM 0 deg
     final closeChip = find.text('Close Roll (3.5m)');
     await tester.ensureVisible(closeChip);
@@ -67,7 +79,7 @@ void main() {
     await tester.ensureVisible(tossBtn);
     await tester.tap(tossBtn);
     await tester.pump();
-    expect(sent, hasLength(3));
+    expect(sent, hasLength(4));
     expect(sent.last.targetRpm, BallBoyProto.flywheelRollRpm);
     expect(sent.last.rollMode, isTrue);
     expect(sent.last.tiltUp, isFalse);
@@ -80,7 +92,7 @@ void main() {
     await tester.ensureVisible(tossBtn);
     await tester.tap(tossBtn);
     await tester.pump();
-    expect(sent, hasLength(3));
+    expect(sent, hasLength(4));
     expect(find.textContaining('Safety block'), findsOneWidget);
   });
 

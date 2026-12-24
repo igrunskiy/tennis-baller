@@ -449,7 +449,38 @@ class BallBoyControlTab extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Text(
+                              'Wind / Damp Trim',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white70,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '${session.tossTrimPct >= 0 ? '+' : ''}${session.tossTrimPct.round()}%',
+                              key: const Key('ballboy_toss_trim_label'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _opticYellow,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          key: const Key('ballboy_toss_trim_slider'),
+                          value: session.tossTrimPct,
+                          min: -12.0,
+                          max: 12.0,
+                          divisions: 24,
+                          activeColor: _opticYellow,
+                          onChanged: session.setTossTrimPct,
+                        ),
+                        const SizedBox(height: 4),
                         SwitchListTile.adaptive(
                           key: const Key('ballboy_facing_switch'),
                           contentPadding: EdgeInsets.zero,
