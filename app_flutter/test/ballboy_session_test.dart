@@ -38,4 +38,35 @@ void main() {
     expect(cmdClose.tiltUp, isFalse);
     expect(cmdClose.targetRpm, BallBoyProto.flywheelRollRpm);
   });
+
+  test('2-button wrist remote handles smart auto-scoop, cancel, freeze, and cool docked default', () {
+    final sent = <LaunchCmd>[];
+    final s = BallBoySessionController(onSendLaunchCmd: sent.add);
+    expect(s.dockedScreenMode, BallBoyDockedScreenMode.coolDimmed);
+
+    // BALL when empty -> smart auto-scoop dart
+    final autoScoop = s.handleRemoteCmd(BallBoyRemoteCmd.ball);
+    expect(autoScoop, isNotNull);
+    expect(autoScoop!.intakePull, isTrue);
+    expect(s.dartActive, isTrue);
+
+    // CLEAR while darting -> cancels cleanly back to park (0 RPM)
+    final cancel = s.handleRemoteCmd(BallBoyRemoteCmd.clearOrCancel);
+    expect(cancel, isNotNull);
+    expect(cancel!.targetRpm, 0);
+    expect(s.dartActive, isFalse);
+
+    // FREEZE toggle halts & blocks further BALL taps until resumed
+    s.setBallCount(2);
+    s.handleRemoteCmd(BallBoyRemoteCmd.freezeToggle);
+    expect(s.isPaused, isTrue);
+    expect(s.handleRemoteCmd(BallBoyRemoteCmd.ball), isNull);
+
+    // Hold CLEAR again resumes -> BALL now tosses
+    s.handleRemoteCmd(BallBoyRemoteCmd.freezeToggle);
+    expect(s.isPaused, isFalse);
+    final toss = s.handleRemoteCmd(BallBoyRemoteCmd.ball);
+    expect(toss, isNotNull);
+    expect(toss!.armed, isTrue);
+  });
 }

@@ -36,6 +36,11 @@ constexpr int kPinExitIr = 19;
 constexpr int kPinTach = 21;        // 2 PPR optical/Hall tach on left pinch wheel
 constexpr int kPinVbatAdc = 34;     // 56k / 10k divider -> Vbat = Vadc * 6.6 (14.6V -> 2.21V linear!)
 
+// Rev 6.4 12m LED beacon, active piezo chirp & external PAUSE / CLEAR JAM chassis button (free GPIOs!)
+constexpr int kPinStatusLed   = 5;   // 3-LED status bar driver (active HIGH)
+constexpr int kPinPiezoBuzzer = 15;  // Active piezo chirp buzzer (active HIGH)
+constexpr int kPinChassisBtn  = 35;  // External PAUSE / CLEAR JAM button (input-only, ext 10k pull-up, active LOW)
+
 constexpr uint32_t kTachPpr = 2;
 constexpr uint32_t kTachTimeoutUs = 100000UL;
 constexpr int kMotorPwmHz = 20000;
@@ -61,6 +66,47 @@ NimBLECharacteristic* g_telem_char = nullptr;
 NimBLECharacteristic* g_launch_telem_char = nullptr;
 volatile uint32_t g_last_tach_us = 0;
 volatile uint32_t g_tach_period_us = 0;
+
+// Rev 6.4 local physical feedback & chassis pause state
+enum class FwBeacon : uint8_t { Ready = 0, TossWarn = 1, Intake = 2, Paused = 3, Jam = 4 };
+bool g_chassis_paused = false;
+uint32_t g_chirp_until_ms = 0;
+
+void update_status_led(uint32_t now_ms, FwBeacon st) {
+  bool on = false;
+  switch (st) {
+    case FwBeacon::Jam:      on = ((now_ms / 120UL) % 2UL) == 0; break;  // Fast strobe
+    case FwBeacon::TossWarn: on = ((now_ms / 180UL) % 2UL) == 0; break;  // Pre-toss blink
+    case FwBeacon::Paused:   on = ((now_ms / 500UL) % 2UL) == 0; break;  // Slow heartbeat
+    case FwBeacon::Intake:   on = ((now_ms / 300UL) % 2UL) == 0; break;
+    case FwBeacon::Ready:    on = true; break;
+  }
+  digitalWrite(kPinStatusLed, on ? HIGH : LOW);
+}
+
+void trigger_chirp(uint32_t now_ms, uint16_t dur_ms) {
+  g_chirp_until_ms = now_ms + dur_ms;
+}
+
+void update_piezo_chirp(uint32_t now_ms) {
+  digitalWrite(kPinPiezoBuzzer, (now_ms < g_chirp_until_ms) ? HIGH : LOW);
+}
+
+bool poll_chassis_button_press(uint32_t now_ms) {
+  static bool last_raw = true;
+  static bool stable_pressed = false;
+  static uint32_t last_change_ms = 0;
+  const bool raw_pressed = (digitalRead(kPinChassisBtn) == LOW);
+  if (raw_pressed != last_raw) {
+    last_raw = raw_pressed;
+    last_change_ms = now_ms;
+  }
+  if ((now_ms - last_change_ms) >= 35UL && raw_pressed != stable_pressed) {
+    stable_pressed = raw_pressed;
+    if (stable_pressed) return true;  // Short press edge
+  }
+  return false;
+}
 
 void IRAM_ATTR on_tach_edge() {
   const uint32_t now_us = micros();
@@ -155,6 +201,11 @@ void setup() {
   pinMode(kPinTach, INPUT_PULLUP);
   pinMode(kPinFanMosfet, OUTPUT);
   digitalWrite(kPinFanMosfet, LOW);
+  pinMode(kPinStatusLed, OUTPUT);
+  digitalWrite(kPinStatusLed, LOW);
+  pinMode(kPinPiezoBuzzer, OUTPUT);
+  digitalWrite(kPinPiezoBuzzer, LOW);
+  pinMode(kPinChassisBtn, INPUT);  // GPIO 35 has no internal pull-up; use external 10k to 3.3V
   pinMode(kPinPinchLDir, OUTPUT);
   pinMode(kPinPinchRDir, OUTPUT);
   digitalWrite(kPinPinchLDir, LOW);
@@ -256,11 +307,53 @@ void loop() {
   static uint16_t tilt_us_now = kTiltParkUs;
   static uint16_t last_tilt_tgt = kTiltParkUs;
   const bool tilt_settled_in = (abs(static_cast<int>(tilt_us_now) - static_cast<int>(last_tilt_tgt)) <= 40);
+  // Physical chassis button: short press clears jam_latched if active, else toggles safe pause
+  if (poll_chassis_button_press(now)) {
+    portENTER_CRITICAL(&g_ctrl_mux);
+    const bool jam_now = (g_ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusJam) != 0;
+    if (jam_now) {
+      const uint8_t clr[4] = {0, 0, 0, tennisbot::kCmdFlagEstopClear};
+      g_ctrl.on_drive_cmd(clr, now);
+      g_chassis_paused = false;
+    } else {
+      g_chassis_paused = !g_chassis_paused;
+    }
+    portEXIT_CRITICAL(&g_ctrl_mux);
+    trigger_chirp(now, jam_now ? 80 : 140);
+  }
+
   tennisbot::MotorOut drive_out{};
   ballboy::LaunchOut launch_out{};
+  uint8_t launch_status = 0;
   portENTER_CRITICAL(&g_ctrl_mux);
   g_ctrl.step(now, vbat, 0, rpm_est, exit_blocked, &drive_out, &launch_out, intake_stall_fault, intake_blocked, tilt_settled_in);
+  launch_status = g_ctrl.build_launch_telem().status_flags;
   portEXIT_CRITICAL(&g_ctrl_mux);
+
+  if (g_chassis_paused) {
+    drive_out.left_pct = 0;
+    drive_out.right_pct = 0;
+    launch_out.flywheel_rpm_cmd = 0;
+    launch_out.intake_pull_cmd = false;
+    launch_out.tilt_up_cmd = false;
+    launch_out.gate_fire_pulse = false;
+  }
+
+  // Rev 6.4 12m LED status bar & non-blocking piezo chirp feedback
+  static FwBeacon prev_beacon = FwBeacon::Ready;
+  FwBeacon beacon = FwBeacon::Ready;
+  if ((launch_status & ballboy::proto::kLaunchStatusJam) != 0) beacon = FwBeacon::Jam;
+  else if (g_chassis_paused) beacon = FwBeacon::Paused;
+  else if (launch_out.tilt_up_cmd || launch_out.flywheel_rpm_cmd > ballboy::proto::kFlywheelIntakeRpm) beacon = FwBeacon::TossWarn;
+  else if (launch_out.intake_pull_cmd) beacon = FwBeacon::Intake;
+  if (beacon != prev_beacon) {
+    if (beacon == FwBeacon::Jam) trigger_chirp(now, 220);
+    else if (beacon == FwBeacon::TossWarn) trigger_chirp(now, 90);
+    else if (beacon == FwBeacon::Intake) trigger_chirp(now, 60);
+    prev_beacon = beacon;
+  }
+  update_status_led(now, beacon);
+  update_piezo_chirp(now);
 
   // 1. Drive motors (MDD3A IN1/IN2, 20 kHz silent PWM)
   write_mdd3a(0, 1, drive_out.left_pct);

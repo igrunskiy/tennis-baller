@@ -34,6 +34,14 @@ class BallBoyControlTab extends StatelessWidget {
         final bool isCloseRoll =
             session.targetReturnDistM < BallBoyProto.tossMinDistM;
 
+        if (session.dockedLocked) {
+          return _DockedCourtView(
+            session: session,
+            vbatStr: vbatStr,
+            onUnlock: () => session.setDockedLocked(false),
+          );
+        }
+
         return SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -67,11 +75,11 @@ class BallBoyControlTab extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                       child: _Pill(
                         icon: session.clickerPaired
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off,
+                            ? Icons.watch_outlined
+                            : Icons.watch_off_outlined,
                         label: session.clickerPaired
-                            ? 'CLICKER READY'
-                            : 'CLICKER OFF',
+                            ? 'WRIST BAND READY'
+                            : 'WRIST BAND OFF',
                         color: session.clickerPaired
                             ? _opticYellow
                             : Colors.white54,
@@ -96,7 +104,7 @@ class BallBoyControlTab extends StatelessWidget {
                     color: const Color(0xFFFF3B30),
                     icon: Icons.warning_amber_rounded,
                     title: 'INTAKE / LAUNCHER JAM LATCHED',
-                    subtitle: 'Check barrel mouth, then tap Clear Jam to resume.',
+                    subtitle: 'Check barrel mouth, then press rear chassis button or Clear Jam.',
                     trailing: TextButton(
                       onPressed: session.clearJam,
                       child: const Text(
@@ -243,7 +251,7 @@ class BallBoyControlTab extends StatelessWidget {
                             child: _ModeButton(
                               key: const Key('ballboy_mode_match'),
                               title: 'MATCH-SAFE',
-                              subtitle: 'Clicker only',
+                              subtitle: 'Wrist band / Watch',
                               selected:
                                   session.playMode == BallBoyPlayMode.matchSafe,
                               onTap: () =>
@@ -263,6 +271,119 @@ class BallBoyControlTab extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // 2-Button Wrist Band & Docked Screen Mode Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'WRIST BAND & DOCKED MODE',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                          color: Colors.white60,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('ballboy_remote_ball'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _opticYellow,
+                                side: BorderSide(
+                                  color: _opticYellow.withValues(alpha: 0.6),
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () => session
+                                  .handleRemoteCmd(BallBoyRemoteCmd.ball),
+                              icon: const Icon(Icons.circle, size: 12),
+                              label: const Text('BALL (Tap)'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('ballboy_remote_clear'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _safetyOrange,
+                                side: BorderSide(
+                                  color: _safetyOrange.withValues(alpha: 0.6),
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () => session.handleRemoteCmd(
+                                BallBoyRemoteCmd.clearOrCancel,
+                              ),
+                              onLongPress: () => session.handleRemoteCmd(
+                                BallBoyRemoteCmd.freezeToggle,
+                              ),
+                              icon: const Icon(Icons.horizontal_rule, size: 16),
+                              label: const Text('CLEAR (Hold=Stop)'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('ballboy_screen_cool'),
+                            label: const Text('Cool Dimmed (LED Bar)'),
+                            selected: session.dockedScreenMode ==
+                                BallBoyDockedScreenMode.coolDimmed,
+                            onSelected: (_) => session.setDockedScreenMode(
+                              BallBoyDockedScreenMode.coolDimmed,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const Key('ballboy_screen_beacon'),
+                            label: const Text('Sunlight Beacon'),
+                            selected: session.dockedScreenMode ==
+                                BallBoyDockedScreenMode.sunlightBeacon,
+                            onSelected: (_) => session.setDockedScreenMode(
+                              BallBoyDockedScreenMode.sunlightBeacon,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ElevatedButton.icon(
+                        key: const Key('ballboy_lock_docked'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1F2937),
+                          foregroundColor: _opticYellow,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => session.setDockedLocked(true),
+                        icon: const Icon(Icons.lock_outline, size: 18),
+                        label: const Text(
+                          'LOCK INTO DOCKED MODE',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ],
                   ),
@@ -600,6 +721,136 @@ class _ModeButton extends StatelessWidget {
               style: const TextStyle(fontSize: 11, color: Colors.white60),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DockedCourtView extends StatelessWidget {
+  final BallBoySessionController session;
+  final String vbatStr;
+  final VoidCallback onUnlock;
+
+  const _DockedCourtView({
+    required this.session,
+    required this.vbatStr,
+    required this.onUnlock,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isBeacon =
+        session.dockedScreenMode == BallBoyDockedScreenMode.sunlightBeacon;
+
+    Color bg;
+    Color fg;
+    String headline;
+    if (session.jamLatched) {
+      bg = isBeacon ? const Color(0xFFFF3B30) : const Color(0xFF0A0202);
+      fg = isBeacon ? Colors.white : const Color(0xFFFF6B6B);
+      headline = 'JAM — PRESS REAR BTN';
+    } else if (session.isPaused) {
+      bg = isBeacon ? const Color(0xFFFF3B30) : const Color(0xFF080202);
+      fg = isBeacon ? Colors.white : const Color(0xFFFF6B6B);
+      headline = 'FROZEN';
+    } else if (session.dartActive) {
+      bg = isBeacon ? const Color(0xFF0EA5E9) : const Color(0xFF02060A);
+      fg = isBeacon ? Colors.white : const Color(0xFF7DD3FC);
+      headline = 'SCOOPING';
+    } else if (session.limp11v1) {
+      bg = isBeacon ? const Color(0xFFFF6B1A) : const Color(0xFF0A0502);
+      fg = isBeacon ? Colors.black : const Color(0xFFFF9F43);
+      headline = 'LOW BATTERY';
+    } else {
+      bg = isBeacon ? const Color(0xFFCCFF00) : const Color(0xFF030406);
+      fg = isBeacon ? Colors.black : Colors.white54;
+      headline = session.ballCount > 0 ? 'READY' : 'EMPTY';
+    }
+
+    return Container(
+      key: const Key('ballboy_docked_view'),
+      color: bg,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isBeacon
+                      ? 'SUNLIGHT BEACON'
+                      : 'COOL DIMMED • LED BAR + CHIRP ACTIVE',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    color: fg.withValues(alpha: 0.75),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  headline,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w900,
+                    color: fg,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (int i = 0; i < BallBoyProto.magazineCapacity; i++)
+                      Container(
+                        width: isBeacon ? 56 : 36,
+                        height: isBeacon ? 56 : 36,
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i < session.ballCount
+                              ? (isBeacon
+                                  ? Colors.black
+                                  : const Color(0xFF5A6E00))
+                              : Colors.transparent,
+                          border: Border.all(
+                            color: fg.withValues(alpha: 0.55),
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '${session.ballCount} / ${BallBoyProto.magazineCapacity} BALLS • $vbatStr',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: fg.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  key: const Key('ballboy_unlock_docked'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: fg,
+                    side: BorderSide(color: fg.withValues(alpha: 0.6)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                  ),
+                  onPressed: onUnlock,
+                  icon: const Icon(Icons.lock_open_outlined, size: 18),
+                  label: const Text('UNLOCK SETUP'),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

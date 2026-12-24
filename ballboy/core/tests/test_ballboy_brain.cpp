@@ -231,6 +231,7 @@ static void test_review_safety_fixes() {
   ballboy::BallBoyBrain brain;
   ballboy::BallBoyConfig cfg{};
   ballboy::default_config(&cfg);
+  cfg.allow_visual_wave = true;  // Rev 6.4: visual wave is opt-in Practice-only
   brain.reset(cfg);
   brain.set_park_pose(1.8f, 5.8f, -0.5f);
 
@@ -238,6 +239,7 @@ static void test_review_safety_fixes() {
   ballboy::BallBoyInput in{};
   in.t = 1.0f;
   in.dt = 0.1f;
+  in.mode = ballboy::kModePracticeAuto;
   in.ball_count = 3;
   in.players = &waver;
   in.n_players = 1;
@@ -643,6 +645,164 @@ static void test_net_rebound_rejects_fast_and_deep_balls() {
   std::printf("PASS: test_net_rebound_rejects_fast_and_deep_balls\n");
 }
 
+static void test_rev64_match_mode_ignores_hand_wave() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  cfg.allow_visual_wave = true;  // Even if enabled, Match Mode MUST strictly ignore hand waves!
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+
+  ballboy::PlayerObs waver{12.5f, 0.0f, 0.0f, 12.5f, 1, /*hand_raised=*/1, 1};
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 3;
+  in.players = &waver;
+  in.n_players = 1;
+
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0);
+  assert(out.feed_seq == 0);
+  std::printf("PASS: test_rev64_match_mode_ignores_hand_wave\n");
+}
+
+static void test_rev64_remote_ball_toss_and_smart_auto_scoop() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+
+  // 1. ball_count > 0 -> tosses 1 ball + TossWarn beacon/chirp
+  ballboy::PlayerObs server{12.5f, 0.0f, 0.0f, 12.5f, 1, 0, 1};
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 2;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.players = &server;
+  in.n_players = 1;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.beacon_state == ballboy::kBeaconTossWarn);
+  assert(out.chirp_event == ballboy::kChirpTossWarn);
+  assert(out.feed_seq == 1);
+
+  // 2. ball_count == 0 + settled net ball visible -> smart auto-scoop (kBbDartOut)
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+  ballboy::BallObs net_ball{0.8f, 2.0f, 3.9f};
+  in = ballboy::BallBoyInput{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 0;
+  in.balls = &net_ball;
+  in.n_balls = 1;
+  for (int i = 0; i <= 16; ++i) {
+    in.t = i * 0.1f;
+    brain.step(in);
+  }
+  in.t = 1.7f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+  assert(out.beacon_state == ballboy::kBeaconScooping);
+  assert(out.chirp_event == ballboy::kChirpDartStart);
+  std::printf("PASS: test_rev64_remote_ball_toss_and_smart_auto_scoop\n");
+}
+
+static void test_rev64_remote_clear_or_cancel() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+
+  ballboy::BallObs net_ball{0.8f, 2.0f, 3.9f};
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 0;
+  in.balls = &net_ball;
+  in.n_balls = 1;
+  for (int i = 0; i <= 16; ++i) {
+    in.t = i * 0.1f;
+    brain.step(in);
+  }
+  // Parked -> darts out
+  in.t = 1.7f;
+  in.remote_cmd = ballboy::kRemoteClearOrCancel;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+
+  // Mid-dart -> instant cancel back to kBbReturnPark, 0 RPM, Stop chirp
+  in.t = 1.8f;
+  in.remote_cmd = ballboy::kRemoteClearOrCancel;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  assert(out.target_rpm == 0);
+  assert(out.intake_pull == 0);
+  assert(out.chirp_event == ballboy::kChirpStop);
+
+  // Mid-spinup -> instant cancel back to kBbReturnPark, 0 RPM
+  brain.phase = ballboy::kBbSpinupToss;
+  brain.active_toss_rpm = 6500;
+  in.t = 2.0f;
+  in.remote_cmd = ballboy::kRemoteClearOrCancel;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  assert(out.target_rpm == 0);
+  assert(out.tilt_up == 0);
+  assert(out.chirp_event == ballboy::kChirpStop);
+  std::printf("PASS: test_rev64_remote_clear_or_cancel\n");
+}
+
+static void test_rev64_remote_freeze_and_jam_beacon() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 2;
+  in.remote_cmd = ballboy::kRemoteFreezeToggle;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbPaused);
+  assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f);
+  assert(out.target_rpm == 0 && out.tilt_up == 0);
+  assert(out.beacon_state == ballboy::kBeaconPaused);
+  assert(out.chirp_event == ballboy::kChirpStop);
+
+  // kRemoteBall while paused MUST be safely ignored
+  in.t = 1.1f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbPaused);
+  assert(out.target_rpm == 0);
+
+  // Unfreeze and assert Jam beacon when jam_latched == 1
+  in.t = 1.2f;
+  in.remote_cmd = ballboy::kRemoteFreezeToggle;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+
+  in.t = 1.3f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.jam_latched = 1;
+  out = brain.step(in);
+  assert(out.beacon_state == ballboy::kBeaconJam);
+  assert(out.chirp_event == ballboy::kChirpBlocked);
+  std::printf("PASS: test_rev64_remote_freeze_and_jam_beacon\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_first_serve_net_fault_and_modes();
@@ -657,6 +817,10 @@ int main() {
   test_live_rally_12mps_false_trigger_rejection();
   test_net_rebound_moving_intercept_and_decel_lead();
   test_net_rebound_rejects_fast_and_deep_balls();
-  std::printf("ALL 13 BALLBOY BRAIN TESTS PASSED!\n");
+  test_rev64_match_mode_ignores_hand_wave();
+  test_rev64_remote_ball_toss_and_smart_auto_scoop();
+  test_rev64_remote_clear_or_cancel();
+  test_rev64_remote_freeze_and_jam_beacon();
+  std::printf("ALL 17 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }

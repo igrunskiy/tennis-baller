@@ -5,11 +5,20 @@ enum RobotProfile { picker, ballboy }
 
 enum BallBoyPlayMode { matchSafe, practiceAuto }
 
-/// Manages OP-COURT POCKET Rev 5 (BallBoy) session state inside the unified Flutter app:
+/// Semantic 2-button wrist-remote / smartwatch command grammar (zero double-taps).
+enum BallBoyRemoteCmd { none, ball, clearOrCancel, freezeToggle }
+
+/// Screen mode while the phone is bolted into the robot cradle.
+/// Defaults to [coolDimmed] so the phone stays cool in direct summer sun while
+/// the 3-LED top bar + piezo buzzer provide 12 m feedback.
+enum BallBoyDockedScreenMode { coolDimmed, sunlightBeacon }
+
+/// Manages OP-COURT POCKET Rev 6.4 (BallBoy) session state inside the unified Flutter app:
 /// - Picker vs. BallBoy mode toggle
-/// - Match-Safe (clicker-only dart) vs. Practice-Auto (acoustic silence auto-dart)
+/// - Match-Safe (wrist-band/watch only) vs. Practice-Auto (acoustic silence auto-dart)
+/// - 2-button non-dominant wrist remote grammar (BALL / CLEAR-or-Cancel / Hold FREEZE)
+/// - Cool Dimmed (LED bar) vs. optional Sunlight Beacon docked screen mode
 /// - Adaptive 3 Hz parked watch / 15 Hz active vision cadence
-/// - Baseline-facing doubles safety gate, close-roll fallback, and 4010 cooling fan flag
 class BallBoySessionController extends ChangeNotifier {
   final void Function(LaunchCmd cmd)? onSendLaunchCmd;
 
@@ -17,6 +26,8 @@ class BallBoySessionController extends ChangeNotifier {
 
   RobotProfile _robotProfile = RobotProfile.ballboy;
   BallBoyPlayMode _playMode = BallBoyPlayMode.matchSafe;
+  BallBoyDockedScreenMode _dockedScreenMode =
+      BallBoyDockedScreenMode.coolDimmed;
   int _ballCount = 0;
   int _feedSeq = 0;
   int _requestedVisionHz = BallBoyProto.watchVisionHz;
@@ -26,12 +37,15 @@ class BallBoySessionController extends ChangeNotifier {
   bool _fanEnabled = true;
   bool _playerFacingRobot = true;
   bool _dartActive = false;
+  bool _paused = false;
+  bool _dockedLocked = false;
   double _targetReturnDistM = 12.5;
   LaunchCmd? _lastLaunchCmd;
-  String _statusMessage = 'Parked by net • waiting for clicker';
+  String _statusMessage = 'Parked by net • wrist band ready';
 
   RobotProfile get robotProfile => _robotProfile;
   BallBoyPlayMode get playMode => _playMode;
+  BallBoyDockedScreenMode get dockedScreenMode => _dockedScreenMode;
   int get ballCount => _ballCount;
   int get feedSeq => _feedSeq;
   int get requestedVisionHz => _requestedVisionHz;
@@ -41,6 +55,8 @@ class BallBoySessionController extends ChangeNotifier {
   bool get fanEnabled => _fanEnabled;
   bool get playerFacingRobot => _playerFacingRobot;
   bool get dartActive => _dartActive;
+  bool get isPaused => _paused;
+  bool get dockedLocked => _dockedLocked;
   double get targetReturnDistM => _targetReturnDistM;
   LaunchCmd? get lastLaunchCmd => _lastLaunchCmd;
   String get statusMessage => _statusMessage;
@@ -53,8 +69,23 @@ class BallBoySessionController extends ChangeNotifier {
   void setPlayMode(BallBoyPlayMode mode) {
     _playMode = mode;
     _statusMessage = mode == BallBoyPlayMode.matchSafe
-        ? 'Match-Safe: waits for pocket clicker'
+        ? 'Match-Safe: waits for wrist band'
         : 'Practice-Auto: scoops after 4.5 s silence';
+    notifyListeners();
+  }
+
+  void setDockedScreenMode(BallBoyDockedScreenMode mode) {
+    _dockedScreenMode = mode;
+    notifyListeners();
+  }
+
+  void setDockedLocked(bool locked) {
+    _dockedLocked = locked;
+    _statusMessage = locked
+        ? (_dockedScreenMode == BallBoyDockedScreenMode.coolDimmed
+            ? 'Docked • screen dimmed (LED bar + chirp active)'
+            : 'Docked • Sunlight Beacon active')
+        : 'Unlocked • setup mode';
     notifyListeners();
   }
 
@@ -66,8 +97,8 @@ class BallBoySessionController extends ChangeNotifier {
   void setClickerPaired(bool paired) {
     _clickerPaired = paired;
     _statusMessage = paired
-        ? 'Pocket clicker ready'
-        : 'Pocket clicker disconnected';
+        ? 'Wrist band ready'
+        : 'Wrist band disconnected';
     notifyListeners();
   }
 
@@ -88,6 +119,7 @@ class BallBoySessionController extends ChangeNotifier {
 
   void setParkedWatch() {
     _dartActive = false;
+    _paused = false;
     _requestedVisionHz = BallBoyProto.watchVisionHz;
     _statusMessage = 'Parked by net • low-power 3 Hz watch';
     notifyListeners();
@@ -95,18 +127,72 @@ class BallBoySessionController extends ChangeNotifier {
 
   void clearJam() {
     _jamLatched = false;
+    _paused = false;
     _statusMessage = 'Jam cleared • ready';
     notifyListeners();
   }
 
   void emergencyStop() {
     _dartActive = false;
+    _paused = true;
     _requestedVisionHz = BallBoyProto.watchVisionHz;
     final stopCmd = LaunchCmd(targetRpm: 0, feedSeq: _feedSeq, modeFlags: 0);
     _lastLaunchCmd = stopCmd;
     onSendLaunchCmd?.call(stopCmd);
     _statusMessage = 'STOPPED • launcher disarmed';
     notifyListeners();
+  }
+
+  /// Processes a semantic 2-button wrist-remote / smartwatch event.
+  LaunchCmd? handleRemoteCmd(
+    BallBoyRemoteCmd cmd, {
+    bool netBallVisible = true,
+  }) {
+    if (cmd == BallBoyRemoteCmd.none) return null;
+    if (cmd == BallBoyRemoteCmd.freezeToggle) {
+      if (_paused) {
+        setParkedWatch();
+        return null;
+      }
+      emergencyStop();
+      _statusMessage = 'FROZEN (Wrist E-STOP) • hold CLEAR to resume';
+      notifyListeners();
+      return _lastLaunchCmd;
+    }
+    if (_paused) {
+      _statusMessage = 'Paused • hold CLEAR to resume';
+      notifyListeners();
+      return null;
+    }
+    if (cmd == BallBoyRemoteCmd.ball) {
+      if (_ballCount > 0) {
+        return requestToss(
+          playerDistM: _targetReturnDistM,
+          playerFacingRobot: _playerFacingRobot,
+        );
+      }
+      if (netBallVisible) {
+        return requestIntakeDart();
+      }
+      _statusMessage = 'Empty (0/3) • no net ball visible';
+      notifyListeners();
+      return null;
+    }
+    if (cmd == BallBoyRemoteCmd.clearOrCancel) {
+      if (_dartActive) {
+        _dartActive = false;
+        _requestedVisionHz = BallBoyProto.watchVisionHz;
+        final cancelCmd =
+            LaunchCmd(targetRpm: 0, feedSeq: _feedSeq, modeFlags: 0);
+        _lastLaunchCmd = cancelCmd;
+        onSendLaunchCmd?.call(cancelCmd);
+        _statusMessage = 'Cancelled • returning to park';
+        notifyListeners();
+        return cancelCmd;
+      }
+      return requestIntakeDart();
+    }
+    return null;
   }
 
   bool canAutoDart({

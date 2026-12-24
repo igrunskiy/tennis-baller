@@ -30,6 +30,31 @@ enum BallBoyPhase : uint8_t {
   kBbFault = 8,
 };
 
+enum RemoteCmd : uint8_t {
+  kRemoteNone = 0,
+  kRemoteBall = 1,           // Toss 1 ball if ball_count > 0; smart auto-scoop if 0 & net ball visible
+  kRemoteClearOrCancel = 2,  // Dart & scoop if parked; instant cancel -> kBbReturnPark if active
+  kRemoteFreezeToggle = 3,   // Instant safe freeze toggle into/out of kBbPaused
+};
+
+enum BeaconState : uint8_t {
+  kBeaconReady = 0,
+  kBeaconTossWarn = 1,
+  kBeaconScooping = 2,
+  kBeaconBlocked = 3,
+  kBeaconPaused = 4,
+  kBeaconJam = 5,
+};
+
+enum ChirpEvent : uint8_t {
+  kChirpNone = 0,
+  kChirpFeedCatch = 1,
+  kChirpTossWarn = 2,
+  kChirpDartStart = 3,
+  kChirpBlocked = 4,
+  kChirpStop = 5,
+};
+
 struct PlayerObs {
   float wx;
   float wy;
@@ -48,6 +73,7 @@ struct BallBoyConfig {
   float approach_v_mps;
   float max_w_radps;
   uint8_t magazine_capacity;
+  bool allow_visual_wave;  // Fits trailing padding byte (keeps sizeof(BallBoyConfig) == 28)
 };
 
 struct BallBoyInput {
@@ -57,7 +83,8 @@ struct BallBoyInput {
   float dth;                   // Gyro/wheel yaw delta (rad)
   uint8_t ball_count;          // 0..3
   uint8_t mode;                // BallBoyMode
-  uint8_t clicker_event;       // 0=none, 1=single_toss, 2=double_dart, 3=long_pause
+  uint8_t clicker_event;       // Legacy: 0=none, 1=single_toss, 2=double_dart, 3=long_pause
+  uint8_t remote_cmd;          // Rev 6.4 2-button RemoteCmd (fits padding byte at offset 19)
   float secs_since_racket_hit; // Phone microphone acoustic silence (s)
   uint16_t actual_rpm;
   uint8_t exit_confirmed;      // 1 when LAUNCH_TELEM confirms ball exited
@@ -80,6 +107,8 @@ struct BallBoyOutput {
   uint8_t feed_seq;            // Increments by 1 per commanded shot
   uint8_t requested_vision_hz; // 3 Hz parked watch -> 15 Hz active
   uint8_t phase;               // BallBoyPhase
+  uint8_t beacon_state;        // BeaconState (fits trailing padding byte)
+  uint8_t chirp_event;         // ChirpEvent (fits trailing padding byte)
 };
 
 struct BallBoyStateSnapshot {
@@ -101,6 +130,7 @@ inline void default_config(BallBoyConfig* cfg) {
   cfg->approach_v_mps = 0.45f;
   cfg->max_w_radps = 2.40f;
   cfg->magazine_capacity = proto::kMagazineCapacity;
+  cfg->allow_visual_wave = false;
 }
 
 inline float wrap_pi(float a) {
@@ -197,19 +227,32 @@ class BallBoyBrain {
     }
     tracker.update(in.t, in.balls, in.n_balls);
 
-    // 2. Clicker long-press toggles Pause immediately
-    if (in.clicker_event == 3) {
-      phase = (phase == kBbPaused) ? kBbParkedWatch : kBbPaused;
+    // 2. Remote Freeze Toggle (or legacy clicker long-press) toggles Pause immediately
+    const uint8_t effective_cmd =
+        (in.remote_cmd != kRemoteNone) ? in.remote_cmd : in.clicker_event;
+    const bool freeze_toggle = (effective_cmd == kRemoteFreezeToggle);
+    bool just_paused = false;
+    if (freeze_toggle) {
+      if (phase == kBbPaused) {
+        phase = kBbParkedWatch;
+      } else {
+        phase = kBbPaused;
+        just_paused = true;
+      }
     }
 
     BallBoyOutput out{};
     out.feed_seq = feed_seq;
     out.requested_vision_hz = proto::kActiveVisionHz;
+    out.beacon_state = kBeaconReady;
+    out.chirp_event = kChirpNone;
 
     if (phase == kBbPaused) {
       parked_catch_active = false;
       out.phase = phase;
       out.requested_vision_hz = proto::kWatchVisionHz;
+      out.beacon_state = kBeaconPaused;
+      out.chirp_event = just_paused ? kChirpStop : kChirpNone;
       last_vision_hz = out.requested_vision_hz;
       return out;
     }
@@ -257,18 +300,36 @@ class BallBoyBrain {
     if (!any_hand_raised) {
       wave_rearm_required = false;
     }
+    // Visual wave is strictly DISABLED in Match Mode (only PracticeAuto + cfg.allow_visual_wave).
     const bool wave_call =
+        (in.mode == kModePracticeAuto) && cfg.allow_visual_wave &&
         (!wave_rearm_required) && (best_toss_target != nullptr && best_toss_target->hand_raised != 0);
-    const bool click_toss = (in.clicker_event == 1);
-    const bool click_dart = (in.clicker_event == 2);
+    const bool click_toss = (effective_cmd == kRemoteBall);
+    const bool click_dart = (effective_cmd == kRemoteClearOrCancel);
+    const bool cancel_active = (in.remote_cmd == kRemoteClearOrCancel) &&
+                               (phase == kBbDartOut || phase == kBbScoopNet ||
+                                phase == kBbAimPlayer || phase == kBbSpinupToss);
     const float tol_rad = proto::kAimToleranceDeg * 3.14159265f / 180.0f;
+
+    if (cancel_active) {
+      parked_catch_active = false;
+      phase = kBbReturnPark;
+      out.target_rpm = 0;
+      out.tilt_up = 0;
+      out.intake_pull = 0;
+      out.phase = phase;
+      out.beacon_state = kBeaconReady;
+      out.chirp_event = kChirpStop;
+      last_vision_hz = out.requested_vision_hz;
+      return out;
+    }
 
     // 4. Main state machine
     switch (phase) {
       case kBbParkedWatch: {
         out.requested_vision_hz = proto::kWatchVisionHz;
 
-        // Priority A: Player summon (clicker or fresh visual wave) when balls > 0 & valid facing target
+        // Priority A: Player summon (kRemoteBall / legacy clicker / Practice-only wave) when balls > 0 & valid facing target
         if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
             best_toss_target != nullptr) {
           parked_catch_active = false;
@@ -284,9 +345,11 @@ class BallBoyBrain {
             out.target_rpm = active_toss_rpm;
             out.roll_mode = active_roll_mode;
             out.tilt_up = active_roll_mode ? 0 : 1;
+            out.chirp_event = kChirpTossWarn;
           } else {
             phase = kBbAimPlayer;
           }
+          out.beacon_state = kBeaconTossWarn;
           out.requested_vision_hz = proto::kActiveVisionHz;
           break;
         }
@@ -310,6 +373,7 @@ class BallBoyBrain {
             out.target_rpm = proto::kFlywheelIntakeRpm;
             out.tilt_up = 0;
             out.requested_vision_hz = proto::kActiveVisionHz;
+            out.beacon_state = kBeaconScooping;
             break;
           }
         } else if (catch_safety_ok) {
@@ -325,21 +389,27 @@ class BallBoyBrain {
             out.target_rpm = proto::kFlywheelIntakeRpm;
             out.tilt_up = 0;
             out.requested_vision_hz = proto::kActiveVisionHz;
+            out.beacon_state = kBeaconScooping;
+            out.chirp_event = kChirpFeedCatch;
             break;
           }
         }
 
-        // Priority B: Net ball dart (Match Mode = clicker double-tap only; Practice Mode = acoustic silence gate)
+        // Priority B: Net ball dart (Match Mode = explicit remote cmd; Practice Mode = acoustic silence gate)
+        // Smart auto-scoop: kRemoteBall with ball_count == 0 & visible net ball darts out automatically!
         // Accepts settled net balls OR slow rolling net-rebound balls (<=2.2 m/s, x_stop <= 3.2 m).
         const NetBallTrack* settled = tracker.best_settled_net_ball(in.t);
         const NetBallTrack* target_ball = settled ? settled : tracker.best_net_rebound_ball(in.t);
+        const bool smart_auto_scoop = (in.remote_cmd == kRemoteBall) && (in.ball_count == 0) &&
+                                      (in.jam_latched == 0);
         const bool practice_ready =
             (in.mode == kModePracticeAuto) &&
             (in.secs_since_racket_hit >= proto::kRacketSilenceMinSec) &&
             !tracker.saw_fast_rally_ball(in.t, 2.5f) &&
             !person_near_net;
 
-        if (can_hold_more && target_ball != nullptr && (click_dart || practice_ready)) {
+        if (can_hold_more && target_ball != nullptr &&
+            (click_dart || smart_auto_scoop || practice_ready)) {
           parked_catch_active = false;
           predict_decel_intercept(*target_ball, ekf.x, ekf.y, cfg.cruise_v_mps,
                                   &target_wx, &target_wy);
@@ -347,7 +417,15 @@ class BallBoyBrain {
           dart_start_t = in.t;
           phase = kBbDartOut;
           out.requested_vision_hz = proto::kActiveVisionHz;
+          out.beacon_state = kBeaconScooping;
+          out.chirp_event = kChirpDartStart;
           drive_toward(target_wx, target_wy, cfg.cruise_v_mps, &out.v_cmd, &out.w_cmd);
+        } else if (in.jam_latched != 0) {
+          out.beacon_state = kBeaconJam;
+          if (click_toss || click_dart) out.chirp_event = kChirpBlocked;
+        } else if (click_toss || click_dart) {
+          out.beacon_state = kBeaconBlocked;
+          out.chirp_event = kChirpBlocked;
         }
         break;
       }
@@ -498,6 +576,18 @@ class BallBoyBrain {
     }
 
     out.phase = phase;
+    if (in.jam_latched != 0) {
+      out.beacon_state = kBeaconJam;
+    } else if (phase == kBbPaused) {
+      out.beacon_state = kBeaconPaused;
+    } else if (phase == kBbSpinupToss || phase == kBbAimPlayer || phase == kBbWarmHold) {
+      out.beacon_state = kBeaconTossWarn;
+      if (phase == kBbSpinupToss && out.chirp_event == kChirpNone) {
+        out.chirp_event = kChirpTossWarn;
+      }
+    } else if (phase == kBbDartOut || phase == kBbScoopNet) {
+      out.beacon_state = kBeaconScooping;
+    }
     last_vision_hz = out.requested_vision_hz;
     return out;
   }

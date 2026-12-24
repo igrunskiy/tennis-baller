@@ -151,4 +151,41 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('BallBoy tab locks into Cool Dimmed and Sunlight Beacon docked modes cleanly',
+      (WidgetTester tester) async {
+    final sent = <LaunchCmd>[];
+    final ctrl = BotController(transport: MockBotTransport());
+    final session = BallBoySessionController(onSendLaunchCmd: sent.add)
+      ..setBallCount(2);
+    addTearDown(ctrl.dispose);
+    addTearDown(session.dispose);
+
+    await tester.pumpWidget(TennisBotApp(
+      controller: ctrl,
+      ballBoySession: session,
+      initialTabIndex: 3,
+    ));
+
+    // Lock into default Cool Dimmed docked view
+    final lockBtn = find.byKey(const Key('ballboy_lock_docked'));
+    await tester.ensureVisible(lockBtn);
+    await tester.tap(lockBtn);
+    await tester.pump();
+    expect(find.byKey(const Key('ballboy_docked_view')), findsOneWidget);
+    expect(find.textContaining('COOL DIMMED'), findsOneWidget);
+
+    // Unlock and switch to optional Sunlight Beacon
+    await tester.tap(find.byKey(const Key('ballboy_unlock_docked')));
+    await tester.pump();
+    final beaconChip = find.byKey(const Key('ballboy_screen_beacon'));
+    await tester.ensureVisible(beaconChip);
+    await tester.tap(beaconChip);
+    await tester.pump();
+    await tester.ensureVisible(lockBtn);
+    await tester.tap(lockBtn);
+    await tester.pump();
+    expect(find.text('SUNLIGHT BEACON'), findsOneWidget);
+    expect(find.text('READY'), findsOneWidget);
+  });
 }
