@@ -105,7 +105,7 @@ class BallBoyControlTab extends StatelessWidget {
                   const _AlertBanner(
                     color: _safetyOrange,
                     icon: Icons.battery_alert,
-                    title: 'LOW BATTERY LIMP MODE (< 11.1 V)',
+                    title: 'LOW BATTERY LIMP MODE (< 10.2 V)',
                     subtitle: 'Tossing paused to protect battery. Drive home to recharge.',
                   ),
                 ],

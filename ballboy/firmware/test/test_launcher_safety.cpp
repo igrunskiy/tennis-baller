@@ -161,10 +161,10 @@ static void test_idempotent_feed_dwell_cooldown_and_exit_ir() {
 
 static void test_lifepo4_mid_session_boot_sag_and_limp_home() {
   ballboy::LauncherSafetyController ctrl;
-  // Mid-session reboot at 12.5 V MUST keep 10.8 V LiFePO4 cutoff (NOT 9.9 V 3S LiPo!)
-  ctrl.configure_boot_voltage(12500);
-  assert(ctrl.safety().is_lifepo4_pack());
-  assert(ctrl.safety().batt_cutoff_mv() == 10800);
+  // Rev 7 3S 18650 Li-ion profile (11.1 V nominal -> 9.9 V cutoff / 10.2 V limp / 10.5 V recover!)
+  ctrl.configure_boot_voltage(11100);
+  assert(!ctrl.safety().is_lifepo4_pack());
+  assert(ctrl.safety().batt_cutoff_mv() == 9900);
 
   uint8_t drive_pkt[4], launch_pkt[4];
   make_drive_pkt(drive_pkt, 0, 0, 0, 0);
@@ -173,33 +173,33 @@ static void test_lifepo4_mid_session_boot_sag_and_limp_home() {
 
   tennisbot::MotorOut drive{};
   ballboy::LaunchOut launch{};
-  // Brief 500 ms sag to 10.9 V during spin-up -> MUST NOT trip limp or drive cutoff
+  // Brief 500 ms sag to 10.0 V during spin-up -> MUST NOT trip limp or drive cutoff
   ctrl.on_drive_cmd(drive_pkt, 100);
   ctrl.on_launch_cmd(launch_pkt, 100);
-  ctrl.step(100, 10900, 0, 3000, false, &drive, &launch);
+  ctrl.step(100, 10000, 0, 3000, false, &drive, &launch);
   ctrl.on_drive_cmd(drive_pkt, 600);
   ctrl.on_launch_cmd(launch_pkt, 600);
-  ctrl.step(600, 10900, 0, 5000, false, &drive, &launch);
+  ctrl.step(600, 10000, 0, 5000, false, &drive, &launch);
   assert((ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusLimp11v1) == 0);
   assert(launch.flywheel_rpm_cmd == 6500);
 
-  // Sustained >= 1000 ms at 11.0 V -> trips 11.1 V limp-home (flywheel = 0, drive STILL LIVE to park!)
+  // Sustained >= 1000 ms at 10.1 V -> trips 10.2 V limp-home (flywheel = 0, drive STILL LIVE to park!)
   make_drive_pkt(drive_pkt, 40, 40, 0, 0);
   ctrl.on_drive_cmd(drive_pkt, 1200);
   ctrl.on_launch_cmd(launch_pkt, 1200);
-  ctrl.step(1200, 11000, 0, 0, false, &drive, &launch);
+  ctrl.step(1200, 10100, 0, 0, false, &drive, &launch);
   assert((ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusLimp11v1) != 0);
   assert(launch.flywheel_rpm_cmd == 0);
   assert(drive.left_pct > 0);  // Drive stays alive to park!
 
-  // Sustained >= 1000 ms at 10.7 V -> full drive cutoff latches!
+  // Sustained >= 1000 ms at 9.8 V -> full 3S drive cutoff latches!
   ctrl.on_drive_cmd(drive_pkt, 1300);
-  ctrl.step(1300, 10700, 0, 0, false, &drive, &launch);
+  ctrl.step(1300, 9800, 0, 0, false, &drive, &launch);
   ctrl.on_drive_cmd(drive_pkt, 2400);
-  ctrl.step(2400, 10700, 0, 0, false, &drive, &launch);
+  ctrl.step(2400, 9800, 0, 0, false, &drive, &launch);
   assert(drive.left_pct == 0 && drive.right_pct == 0);
   assert((ctrl.safety().build_telemetry().status_flags & tennisbot::kStatusLowBattLatched) != 0);
-  std::printf("PASS: test_lifepo4_mid_session_boot_sag_and_limp_home\n");
+  std::printf("PASS: test_3s_18650_boot_sag_and_limp_home\n");
 }
 
 static void test_stale_drive_watchdog_unlock_and_stationary_wheel_block() {

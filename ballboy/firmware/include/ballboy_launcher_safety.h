@@ -37,12 +37,12 @@ class LauncherSafetyController {
  public:
   explicit LauncherSafetyController(bool usb_bench_mode = false)
       : safety_(usb_bench_mode, proto::kMagazineCapacity), usb_bench_mode_(usb_bench_mode) {
-    // Explicit 4S 12.8V LiFePO4 profile (10.8V cutoff / 11.4V recover) even on mid-session 12.5V boot.
-    safety_.configure_battery_pack(12800, /*prefer_lifepo4_12v=*/true);
+    // Explicit 3S 18650 Li-ion profile (9.9 V cutoff / 10.2 V limp / 10.5 V recover — 3.30 V/cell safe cutoff!).
+    safety_.configure_battery_pack(11100, /*prefer_lifepo4_12v=*/false);
   }
 
   void configure_boot_voltage(uint16_t boot_vbat_mv) {
-    safety_.configure_battery_pack(boot_vbat_mv, /*prefer_lifepo4_12v=*/true);
+    safety_.configure_battery_pack(boot_vbat_mv, /*prefer_lifepo4_12v=*/false);
   }
 
   void set_ball_count(uint8_t count) {

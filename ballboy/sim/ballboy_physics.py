@@ -67,10 +67,10 @@ WING_TIP_RADIUS_M = 0.003
 DRIVE_AXLE_X_M = 0.100
 REAR_CASTER_X_M = -0.100
 DRIVE_WHEEL_R_M = 0.0325          # 65 mm OD drive wheel
-BATT_V_NOM = 12.8                 # 4S LiFePO4 nominal
-BATT_R_INT_OHM = 0.10             # Ohm internal resistance (4x 26650 + wiring + XT60 + fuse)
-ROBOT_MASS_DRY_KG = 2.55          # exact Rev 6.6 live STL signed-volume dry mass (20 STLs, Rev Z14d phone holder + 5010 fan!)
-ROBOT_MASS_LOADED_KG = 2.93       # dry + 0.21 kg phone + 0.174 kg 3 balls
+BATT_V_NOM = 11.1                 # 3S 18650 high-drain nominal (Molicel P28A / Samsung 30Q, 33.3 Wh)
+BATT_R_INT_OHM = 0.06             # Ohm internal resistance (3x P28A + holder + 20A BMS + XT60)
+ROBOT_MASS_DRY_KG = 2.25          # exact Rev 7 live STL signed-volume dry mass (3S 18650, direct-drive, 18x M8 nuts!)
+ROBOT_MASS_LOADED_KG = 2.63       # dry + 0.21 kg phone + 0.174 kg 3 balls
 ROBOT_CG_X_LOADED_M = 0.049       # verified by CAD mass budget (~51 mm behind axle!)
 ROBOT_CG_Z_LOADED_M = 0.080       # flat loaded CG_Z (~0.108 m at +26 deg launch)
 
@@ -99,27 +99,27 @@ MOTOR_RS390_12V = DcMotorSpec(
     rotor_inertia_kgm2=1.2e-6,
 )
 
-# JGA25-370 12V 1000 RPM gearmotor (kt=0.080 is output-shaft torque constant; gear_eff=0.90 is 1:1 steel bevel ONLY!)
+# JGA25-370 12V 1000 RPM gearmotor (DIRECT-DRIVE transverse — ZERO bevel gears, gear_eff=1.00!)
 MOTOR_JGA25_370_1000 = DcMotorSpec(
-    name="JGA25-370 12V 1000RPM + 1:1 bevel",
+    name="JGA25-370 12V 1000RPM direct-drive",
     v_nom=12.0,
     rpm_no_load=1000.0,
     r_ohm=5.45,
     kt_nm_per_a=0.080,
-    gear_eff=0.90,           # external 1:1 bevel gear efficiency ONLY (no double-counting gearbox!)
-    i_limit_a=2.2,           # motor stall / safely under MDD3A 3A continuous / 5A peak!
+    gear_eff=1.00,           # Rev 7 direct-drive transverse shaft -> zero bevel loss!
+    i_limit_a=2.2,           # hardware-limited via DRV8871 R_ILIM=29 kOhm!
     rotor_inertia_kgm2=4.5e-5,
 )
 
 
 def compute_pinch_wheel_inertia_single() -> Tuple[float, float]:
-    """Derive exact mass (kg) and I_zz (kg*m^2) from spoked_airless_wheel_print() CAD geometry:
-      - Press-fit steel rim sleeve: OD=52.0 mm, ID=40.0 mm, H=10.0 mm (rho=7850 kg/m^3 -> 68.1 g!)
+    """Derive exact mass (kg) and I_zz (kg*m^2) from Rev 7 spoked_wheel_tpu:
+      - 18x M8 steel hex nuts (3 stacked per 6 hex pockets @ R=20.5 mm, 5.2 g ea -> 93.6 g steel/wheel!)
       - TPU 90A body (rho_eff=950 kg/m^3, 4 walls + 60% infill): base annulus + outer rim + inner hub
-      - RS-390 rotor + brass coupler inertia (~2.7e-6 kg*m^2)
+      - RS-390 rotor + pulley inertia (~2.7e-6 kg*m^2)
     """
-    m_ring = math.pi * (0.026 ** 2 - 0.020 ** 2) * 0.010 * 7850.0  # 0.0681 kg
-    i_ring = 0.5 * m_ring * (0.026 ** 2 + 0.020 ** 2)             # 3.664e-5 kg*m^2
+    m_ring = 18.0 * 0.0052  # 0.0936 kg (18x M8 steel hex nuts!)
+    i_ring = m_ring * (0.0205 ** 2 + 0.5 * 0.0065 ** 2)  # 4.131e-5 kg*m^2 (+13% vs steel sleeve!)
 
     rho_tpu = 950.0
     m_base = math.pi * (0.030 ** 2 - 0.004 ** 2) * 0.016 * rho_tpu

@@ -14,7 +14,7 @@ class TestSimBallBoy(unittest.TestCase):
 
         res = sim.simulate_toss(rpm_pre=6500.0, launch_deg=26.0)
         self.assertGreaterEqual(res["bounce_m"], 9.0)
-        self.assertLessEqual(res["bounce_m"], 11.2)
+        self.assertLessEqual(res["bounce_m"], 11.6)
         self.assertIsNotNone(res["height_at_13_1m"])
         self.assertGreaterEqual(res["height_at_13_1m"], 0.50)
         self.assertLessEqual(res["height_at_13_1m"], 1.15)

@@ -3,9 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCAD="$ROOT/cad/ballboy_pocket_3ball.scad"
-OUT="$ROOT/cad/stl_rev6"
+OUT="$ROOT/cad/stl_rev7"
 mkdir -p "$OUT"
-rm -f "$OUT"/pocket_rev6_*.stl
+rm -f "$OUT"/pocket_rev7_*.stl
 
 PARTS=(
   "barrel_front"
@@ -28,10 +28,12 @@ PARTS=(
   "phone_z14_skeleton_frame"
   "phone_z14_sun_brim"
   "phone_z14_fan_ring"
+  "x_brace_printed"
+  "lock_stay_printed"
 )
 
 for p in "${PARTS[@]}"; do
-  dst="$OUT/pocket_rev6_${p}.stl"
+  dst="$OUT/pocket_rev7_${p}.stl"
   echo "Exporting $p -> $dst ..."
   openscad -o "$dst" -D "PART=\"$p\"" "$SCAD"
 done
@@ -41,8 +43,8 @@ python3 - "$OUT" <<'PY'
 import pathlib, struct, sys
 
 out_dir = pathlib.Path(sys.argv[1])
-stls = sorted(out_dir.glob("pocket_rev6_*.stl"))
-assert len(stls) == 20, f"Expected 20 STLs, found {len(stls)}"
+stls = sorted(out_dir.glob("pocket_rev7_*.stl"))
+assert len(stls) == 22, f"Expected 22 STLs, found {len(stls)}"
 
 def load_tris(p: pathlib.Path):
     data = p.read_bytes()
@@ -121,5 +123,5 @@ for p in stls:
     )
     print(f"OK  {p.name:40s} | {len(tris):5d}t | sh={shells} nm={bad_edges} bed={bed_area:7.0f}mm2 | {dx:5.1f}x{dy:5.1f}x{dz:5.1f}")
 
-print("ALL 20 BAMBU X1C REV 6.6 STLS VERIFIED (1-SHELL, 0 NON-MANIFOLD, Z=0, BED CONTACT, <=245mm)!")
+print("ALL 22 BAMBU X1C REV 7 STLS VERIFIED (1-SHELL, 0 NON-MANIFOLD, Z=0, BED CONTACT, <=245mm)!")
 PY

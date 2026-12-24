@@ -20,7 +20,7 @@ import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCAD = ROOT / "cad" / "ballboy_pocket_3ball.scad"
-OUT_REPO = ROOT / "docs" / "ballboy_rev6_3d_viewer.html"
+OUT_REPO = ROOT / "docs" / "ballboy_rev7_3d_viewer.html"
 
 sys.path.insert(0, str(ROOT / "sim"))
 import ballboy_physics as phys  # noqa: E402
@@ -46,6 +46,8 @@ CAD_PARTS = [
     ("wing_link1", "wing_link1_tpu"),
     ("wing_link2", "wing_link2_tpu"),
     ("pusher_sled", "pusher_sled"),
+    ("x_brace", "x_brace_printed"),
+    ("lock_stay", "lock_stay_printed"),
 ]
 
 
@@ -241,7 +243,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span class="text-[var(--muted-foreground)] whitespace-nowrap">Fold</span>
         <input id="foldSlider" type="range" min="0" max="100" value="100" class="flex-1 min-w-[100px] accent-[var(--primary)]" />
         <span id="foldPct" class="font-mono tabular-nums w-9 text-right">100%</span>
-        <span class="font-mono text-[var(--muted-foreground)] hidden sm:inline whitespace-nowrap">380×245×190 mm</span>
+        <span class="font-mono text-[var(--muted-foreground)] hidden sm:inline whitespace-nowrap">380×260×190 mm</span>
       </div>
     </div>
 
@@ -280,10 +282,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   const SERVO_X = -101.0, SERVO_Y = 23.5, SERVO_Z = 64.0, HORN_R = 14.0;
   const L_ROD = 66.0;
 
-  const DRIVE_X = 100, TRACK_HALF = 97, DRIVE_DIA = 65, DRIVE_W = 18;
+  const DRIVE_X = 100, TRACK_HALF = 105.5, DRIVE_DIA = 65, DRIVE_W = 16;
   const CASTER_X = -100;
   const PINCH_U = 274, RS390_U = 224, PINCH_Y = 60, RS390_Y = 60;
-  const WING_LX = 0, WING_H = 32, WING_U_REAR = 280, WING_Y_REAR = 110.5;
+  const WING_LX = 0, WING_H = 32, WING_U_REAR = 280, WING_Y_REAR = 118.0;
   const WING_U_TIP = 394, WING_Y_TIP = 116, WING_U_LATCH = 318, WING_Y_LATCH = 65.5;
   const WING_L1 = Math.hypot(WING_U_TIP - WING_U_REAR, WING_Y_TIP - WING_Y_REAR);
   const WING_ANG1_0 = Math.atan2(WING_Y_TIP - WING_Y_REAR, WING_U_TIP - WING_U_REAR);
@@ -904,24 +906,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (!xray) {
       drawMesh(M.pod_lid_u, mMul(M_rob, mTrans(0, 0, POD_BASE_Z + POD_HEIGHT)), COL.lid, 0.18, 22, false, true);
     } else {
-      drawBoxBounds(M_rob, -83, -13,  49.0,  77.5, POD_BASE_Z+4, POD_BASE_Z+57, COL.batt);
-      drawBoxBounds(M_rob, -83, -13, -75.0, -48.5, POD_BASE_Z+4, POD_BASE_Z+57, COL.batt);
-      drawBoxBounds(M_rob, -83, -13, -83.0, -75.5, POD_BASE_Z+10, POD_BASE_Z+46, COL.orange);
-      drawBoxBounds(M_rob,  -9,  24,  50.0,  72.0, POD_BASE_Z+4, POD_BASE_Z+22, COL.steel);
-      drawBoxBounds(M_rob,  -9,  24,  50.0,  72.0, POD_BASE_Z+26, POD_BASE_Z+44, COL.orange);
-      drawBoxBounds(M_rob,  -9,  15,  50.0,  70.0, POD_BASE_Z+48, POD_BASE_Z+54, COL.drv); // DRV8871 sled H-bridge!
-      drawBoxBounds(M_rob,  27,  78,  50.0,  78.0, POD_BASE_Z+43, POD_BASE_Z+56, COL.pcb);
-      drawBoxBounds(M_rob,  35,  85,  51.5,  76.5, POD_BASE_Z+8, POD_BASE_Z+33, COL.steel);
-      drawBoxBounds(M_rob,  35,  85, -76.5, -51.5, POD_BASE_Z+8, POD_BASE_Z+33, COL.steel);
-      drawBoxBounds(M_rob,  89, 108.5, 56.0, 73.5, POD_BASE_Z+12, POD_BASE_Z+29, COL.orange);
-      drawBoxBounds(M_rob,  89, 108.5,-73.5,-56.0, POD_BASE_Z+12, POD_BASE_Z+29, COL.orange);
-      drawBoxBounds(M_rob, -10,  33.2, -71.0, -58.0, POD_BASE_Z+4, POD_BASE_Z+52.3, COL.drv);
-      drawBoxBounds(M_rob, -110, -90, -76.0, 8.5, POD_BASE_Z+7, POD_BASE_Z+69, COL.drv);
-      drawBoxBounds(M_rob, -111, -91,  28.5, 68.5, POD_BASE_Z+32, POD_BASE_Z+72, COL.servo);
+      // Exact Rev 7 Sub-$175 zero-overlap 240x192x82 X-ray internals!
+      drawBoxBounds(M_rob, -83,  -5,  46.0,  68.0, POD_BASE_Z+4, POD_BASE_Z+64, COL.batt);   // 3S 18650 holder!
+      drawBoxBounds(M_rob, -55,   1, -78.0, -74.0, POD_BASE_Z+10, POD_BASE_Z+28, COL.orange);// 3S 20A BMS
+      drawBoxBounds(M_rob, -83, -59,  74.0,  80.0, POD_BASE_Z+4, POD_BASE_Z+24, COL.drv);    // DRV8871 Drive-L
+      drawBoxBounds(M_rob, -55, -31,  74.0,  80.0, POD_BASE_Z+4, POD_BASE_Z+24, COL.drv);    // DRV8871 Sled
+      drawBoxBounds(M_rob, -83, -59, -72.0, -66.0, POD_BASE_Z+4, POD_BASE_Z+24, COL.drv);    // DRV8871 Drive-R
+      drawBoxBounds(M_rob,  -1,  32,  48.0,  70.0, POD_BASE_Z+4, POD_BASE_Z+22, COL.orange); // 6V 5A buck
+      drawBoxBounds(M_rob,  -1,  21,  48.0,  65.0, POD_BASE_Z+26, POD_BASE_Z+31, COL.steel); // 5V 3A mini buck
+      drawBoxBounds(M_rob,  34,  85,  48.0,  76.0, POD_BASE_Z+4, POD_BASE_Z+17, COL.pcb);    // ESP32
+      drawBoxBounds(M_rob,  87.5, 112.5,  44.0,  93.5, POD_BASE_Z+8, POD_BASE_Z+33, COL.steel);  // Transverse JGA25 L
+      drawBoxBounds(M_rob,  87.5, 112.5, -93.5, -44.0, POD_BASE_Z+8, POD_BASE_Z+33, COL.steel);  // Transverse JGA25 R
+      drawBoxBounds(M_rob, -108, -92, -62.0,  -7.0, POD_BASE_Z+7, POD_BASE_Z+62, COL.drv);   // XY-160D dual MOSFET!
+      drawBoxBounds(M_rob, -111, -91,  28.5,  68.5, POD_BASE_Z+32, POD_BASE_Z+72, COL.servo);// DS3218 20kg
       drawMesh(M.pod_lid_u, mMul(M_rob, mTrans(0, 0, POD_BASE_Z + POD_HEIGHT)), COL.lid, 0.18, 22, true, false);
     }
     for (const sy of [-1, 1]) {
-      drawMesh(M.trunnion_cap, mMul(M_rob, mMul(mTrans(PIVOT_X, sy*49.0, PIVOT_Z + 11.0), mMul(mRotX(Math.PI), mMul(mRotX(-Math.PI/2), mTrans(0, 0, -5.0))))), COL.lid, 0.22, 24, false, true);
+      drawMesh(M.trunnion_cap, mMul(M_rob, mMul(mTrans(PIVOT_X, sy*46.5, PIVOT_Z + 11.0), mMul(mRotX(Math.PI), mMul(mRotX(-Math.PI/2), mTrans(0, 0, -5.0))))), COL.lid, 0.22, 24, false, true);
       drawMesh(M.cyl, mMul(M_rob, mMul(mMul(mTrans(YOKE_REAR_X, sy*YOKE_REAR_Y - 7.5, YOKE_Z), mRotX(-Math.PI/2)), mScale(9, 9, 15))), COL.orange, 0.25, 24, false, false);
       drawMesh(M.cyl, mMul(M_rob, mMul(mMul(mTrans(YOKE_FRONT_X, sy*YOKE_FRONT_Y - 6.5, YOKE_Z), mRotX(-Math.PI/2)), mScale(9, 9, 13))), COL.orange, 0.25, 24, false, false);
     }
@@ -1066,7 +1067,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     ctx.drawImage(offCv, 0, 0, dw, dh);
 
     if (showBox) {
-      let bx0 = rx + POD_X_MIN, bx1 = rx + 258, by0 = -124.0, by1 = 124.0, bz0 = 0, bz1 = 190.0;
+      let bx0 = rx + POD_X_MIN, bx1 = rx + 258, by0 = -126.5, by1 = 126.5, bz0 = 0, bz1 = 190.0;
       if (mode === 'pickup') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 324; }
       else if (mode === 'toss') { bx1 = rx + 298; by0 = -119; by1 = 119; bz1 = 324; }
       else if (mode === 'roll') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 324; }
@@ -1092,20 +1093,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     if (mode === 'pickup') {
       const tag = scen === 'center' ? 'Center' : scen === 'wing65' ? '+65mm Wing Funnel' : 'At Net (soft tip flex)';
-      hudTop.textContent = `Rev 6.6 Pickup (-8°) · ${tag} · Z14d + GT2 Sled`;
+      hudTop.textContent = `Rev 7 Sub-$175 Pickup (-8°) · ${tag} · 3S 18650`;
       const flexTxt = scen === 'net' ? ` · Tip flex ${wingFlexNow.toFixed(0)} mm` : '';
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Grip ${fnNow.toFixed(1)} N${flexTxt}`;
     } else if (mode === 'toss') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.6 Toss (+26°) · 6,500 RPM · GT2 Sled + Z14d`;
+      hudTop.textContent = `Rev 7 Sub-$175 Toss (+26°) · 18×M8 Nuts · GT2 Sled`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(1)} m/s · Out ${cur[6].toFixed(1)} m · High ${cur[7].toFixed(2)} m`;
     } else if (mode === 'roll') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.6 Roll (0°) · 1,800 RPM · GT2 Sled + Z14d`;
+      hudTop.textContent = `Rev 7 Sub-$175 Roll (0°) · 1,800 RPM · GT2 Sled`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Out ${cur[6].toFixed(2)} m`;
     } else {
-      hudTop.textContent = `Rev 6.6 Fold ${Math.round(curFold*100)}% · 380×245×190 mm · 20 STLs`;
-      hudBot.textContent = xray ? `Inside: 2×2S 26650+BMS · Dual Bucks · DRV8871 · Bevels · DS3235` : `Drag to spin 360° · Tap X-Ray to inspect`;
+      hudTop.textContent = `Rev 7 Fold ${Math.round(curFold*100)}% · 380×260×190 mm · 22 STLs`;
+      hudBot.textContent = xray ? `Inside: 3S 18650 · XY-160D · 3×DRV8871 · Direct-Drive · DS3218` : `Drag to spin 360° · Tap X-Ray to inspect`;
     }
 
     requestAnimationFrame(frame);

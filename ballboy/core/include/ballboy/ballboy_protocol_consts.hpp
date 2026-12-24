@@ -35,7 +35,7 @@ constexpr uint8_t kLaunchStatusDriveMutex = 32;
 // Hardware & launcher invariants
 constexpr uint8_t kMagazineCapacity = 3;
 constexpr float kLaunchTiltDeg = 26.0f;
-constexpr uint16_t kTrackWidthMm = 194;
+constexpr uint16_t kTrackWidthMm = 211;
 constexpr uint16_t kMastHeightMm = 222;
 
 constexpr uint16_t kFlywheelMaxRpm = 7800;
@@ -51,9 +51,9 @@ constexpr uint32_t kExitConfirmWindowMs = 1900;
 constexpr uint32_t kWarmHoldMs = 5000;
 constexpr int8_t kDriveMutexPct = 10;
 
-constexpr uint16_t kTossLimpMv = 11100;
-constexpr uint16_t kDriveCutoffMv = 10800;
-constexpr uint16_t kDriveRecoverMv = 11400;
+constexpr uint16_t kTossLimpMv = 10200;
+constexpr uint16_t kDriveCutoffMv = 9900;
+constexpr uint16_t kDriveRecoverMv = 10500;
 constexpr uint32_t kSagDwellMs = 1000;
 
 // Vision & rally safety

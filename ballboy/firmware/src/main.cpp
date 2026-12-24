@@ -1,8 +1,8 @@
-// OP-COURT POCKET Rev 6.5 ESP32-WROOM-32 NimBLE Firmware (Arduino-ESP32 core 2.x, pinned @6.9.0)
-//   - Drive: Cytron MDD3A (3A/ch IN1/IN2) for 2x JGA25-370 12V 1000 RPM gearmotors
-//   - Pinch/Toss: Cytron MDD10A (10A/ch Sign-Magnitude PWM + DIR!) for 2x RS-390 (9500-10500 RPM, R>=1.4 Ω)
-//   - Tilt: DS3235 180 deg 35kg (bounded 4-bar 5.01x @ -8 deg -> 843/1186/2158 us, 450 ms slew!)
-//   - Sled Feed: DRV8871 H-bridge (GPIO 18/4) + JGA25-370 12V 300 RPM + 20T GT2 508 mm belt + KW11 home (GPIO 35)!
+// OP-COURT POCKET Rev 7 ESP32-WROOM-32 NimBLE Firmware (Sub-$175 Full-Featured, 3S 18650 11.1V!)
+//   - Drive: 2x DRV8871 (R_ILIM=29k -> 2.2A) for transverse direct-drive JGA25-370 12V 1000 RPM (0 bevels!)
+//   - Pinch/Toss: 1x XY-160D dual 7A/15A MOSFET (ENA/ENB PWM + IN1/IN2 phase!) for 2x RS-390 (R>=1.4 Ω)
+//   - Tilt: DS3218 180 deg 20kg (bounded 4-bar 5.01x -> 100 kg*cm, 843/1186/2158 us, 6V 5A buck!)
+//   - Sled Feed: 1x DRV8871 (R_ILIM=120k -> 0.53A/~32N) + JGA25-370 300 RPM + 528 mm GT2 + KW11 (GPIO 35)!
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
@@ -11,24 +11,24 @@
 
 namespace {
 
-// Drive MDD3A pins (IN1/IN2, 3A/ch, 20 kHz high-speed LEDC ch 0..3)
+// Drive 2x DRV8871 pins (IN1/IN2, 2.2A limit, 20 kHz high-speed LEDC ch 0..3)
 constexpr int kPinDriveLA = 25;
 constexpr int kPinDriveLB = 26;
 constexpr int kPinDriveRA = 27;
 constexpr int kPinDriveRB = 14;
 
-// Twin RS-390 MDD10A pins (Sign-Magnitude: PWM + DIR! 10A/ch, 1 motor/ch, HS LEDC ch 4..5)
-constexpr int kPinPinchLPwm = 13;
-constexpr int kPinPinchLDir = 16;
-constexpr int kPinPinchRPwm = 32;
-constexpr int kPinPinchRDir = 33;
+// Twin RS-390 XY-160D dual 7A/15A MOSFET pins (ENA/ENB PWM ch 4..5 + IN1/IN2 phase; motor B leads reversed!)
+constexpr int kPinPinchLPwm = 13;  // XY-160D ENA
+constexpr int kPinPinchLDir = 16;  // XY-160D IN1/IN3
+constexpr int kPinPinchRPwm = 32;  // XY-160D ENB
+constexpr int kPinPinchRDir = 33;  // XY-160D IN2/IN4 (complement of IN1/IN3!)
 
-// Tilt Servo (50 Hz LS LEDC ch 8), Motorized Sled DRV8871 (20 kHz HS LEDC ch 6..7) & Fan MOSFET
-constexpr int kPinTiltServo   = 17;  // DS3235 180 deg 35kg (843 / 1186 / 2158 us)
+// Tilt Servo (50 Hz LS LEDC ch 8), Motorized Sled DRV8871 (20 kHz HS LEDC ch 6..7) & 5010 Fan MOSFET
+constexpr int kPinTiltServo   = 17;  // DS3218 180 deg 20kg (843 / 1186 / 2158 us)
 constexpr int kPinSledIn1     = 18;  // DRV8871 IN1 (fwd = HIGH, PWM)
 constexpr int kPinSledIn2     = 4;   // DRV8871 IN2 (rev = HIGH, PWM; IN1=IN2=HIGH active brake!)
 constexpr int kPinSledHomeSw  = 35;  // KW11 home limit switch (LOW = homed @ u=19 mm, ext 10k pullup)
-constexpr int kPinFanMosfet   = 23;  // 4010 phone cooling fan MOSFET
+constexpr int kPinFanMosfet   = 23;  // 5010 silent phone cooling fan MOSFET
 
 // Sensors
 constexpr int kPinIntakeIr = 22;
@@ -133,7 +133,7 @@ uint16_t read_vbat_mv() {
   return static_cast<uint16_t>(vbat_ema + 0.5f);
 }
 
-void write_mdd3a(int ch_a, int ch_b, int8_t pct) {
+void write_drv8871(int ch_a, int ch_b, int8_t pct) {
   const int mag = (pct < 0) ? -pct : pct;
   const uint32_t duty = static_cast<uint32_t>((mag * 255) / 100);
   if (pct > 0) {
@@ -148,12 +148,21 @@ void write_mdd3a(int ch_a, int ch_b, int8_t pct) {
   }
 }
 
-void write_mdd10a(int pwm_ch, int dir_pin, int8_t pct) {
-  // Cytron MDD10A Sign-Magnitude mode: DIR digital HIGH/LOW + 20 kHz PWM magnitude!
+void write_xy160d_pair(int8_t pct) {
+  // XY-160D dual 7A/15A MOSFET H-bridge: write complementary IN1/IN2 phase ONCE for BOTH channels!
+  // Wire Motor B leads physically reversed on XY-160D so both wheels counter-rotate outward for toss/roll!
   const int mag = (pct < 0) ? -pct : pct;
   const uint32_t duty = static_cast<uint32_t>((mag * 255) / 100);
-  digitalWrite(dir_pin, (pct < 0) ? HIGH : LOW);
-  ledcWrite(pwm_ch, duty);
+  const bool rev = (pct < 0);
+  if (mag == 0) {
+    digitalWrite(kPinPinchLDir, LOW);
+    digitalWrite(kPinPinchRDir, LOW);
+  } else {
+    digitalWrite(kPinPinchLDir, rev ? HIGH : LOW);
+    digitalWrite(kPinPinchRDir, rev ? LOW : HIGH);
+  }
+  ledcWrite(4, duty);  // ENA (Left RS-390)
+  ledcWrite(5, duty);  // ENB (Right RS-390, leads reversed)
 }
 
 void write_servo_us(int ch, uint16_t pulse_us) {
@@ -339,7 +348,7 @@ void loop() {
     launch_out.gate_fire_pulse = false;
   }
 
-  // Rev 6.4 12m LED status bar & non-blocking piezo chirp feedback
+  // Rev 6.4+ 12m LED status bar & non-blocking piezo chirp feedback
   static FwBeacon prev_beacon = FwBeacon::Ready;
   FwBeacon beacon = FwBeacon::Ready;
   if ((launch_status & ballboy::proto::kLaunchStatusJam) != 0) beacon = FwBeacon::Jam;
@@ -355,11 +364,11 @@ void loop() {
   update_status_led(now, beacon);
   update_piezo_chirp(now);
 
-  // 1. Drive motors (MDD3A IN1/IN2, 20 kHz silent PWM)
-  write_mdd3a(0, 1, drive_out.left_pct);
-  write_mdd3a(2, 3, drive_out.right_pct);
+  // 1. Drive motors (2x DRV8871 IN1/IN2, 2.2 A limit, 20 kHz silent PWM)
+  write_drv8871(0, 1, drive_out.left_pct);
+  write_drv8871(2, 3, drive_out.right_pct);
 
-  // 2. Twin RS-390 pinch/toss motors on MDD10A (Sign-Magnitude PWM + DIR, 1 motor/ch!)
+  // 2. Twin RS-390 pinch/toss motors on XY-160D dual 7A/15A MOSFET (single phase write, motor B leads reversed!)
   const uint32_t dt_ms = (last_pinch_step_ms == 0) ? 10 : (now - last_pinch_step_ms);
   last_pinch_step_ms = now;
   const float vbat_scale = 12000.0f / static_cast<float>(vbat < 9500 ? 9500 : vbat);
@@ -409,10 +418,9 @@ void loop() {
     last_spin_active_ms = now;
   }
   const int8_t pinch_pct = static_cast<int8_t>(slew_pct);
-  write_mdd10a(4, kPinPinchLDir, pinch_pct);
-  write_mdd10a(5, kPinPinchRDir, static_cast<int8_t>(-pinch_pct));  // counter-rotating right wheel
+  write_xy160d_pair(pinch_pct);
 
-  // 3. Smooth DS3235 4-bar tilt slew (450 ms, zero boot jump, exact 843 / 1186 / 2158 us!)
+  // 3. Smooth DS3218 20kg 4-bar tilt slew (450 ms, zero boot jump, exact 843 / 1186 / 2158 us!)
   uint16_t tilt_tgt = kTiltParkUs;
   if (launch_out.intake_pull_cmd) tilt_tgt = kTiltPickupUs;
   else if (launch_out.tilt_up_cmd) tilt_tgt = kTiltLaunchUs;

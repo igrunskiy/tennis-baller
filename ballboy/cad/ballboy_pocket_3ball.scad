@@ -1,12 +1,12 @@
-// OP-COURT POCKET Rev 6.6 (Production CAD — Shared Older-Brother Rev Z14d Skeleton Phone Holder + 5010 Fan!)
-//   - Replaces 3-piece PC shield/cradle/4010 fan w/ ultra-light white ASA Rev Z14d open-skeleton holder (-125 g, -$11!)
-//   - 1-second +Y slide-in w/ 34 mm living-flex snap-latch, 43 mm trimmed sun brim (+8.9 mm folded!), dead-center 5010 fan!
-//   - Retains Rev 6.5 offset Y=-10 528 mm motorized GT2 sled, lowered 222 mm mast, 70% X-brace & 99.15 mm lock-stays!
-//   - Folded 380 x 245 x 188 mm | 20 zero-mirror watertight X1C STLs (<= 240 mm)
+// OP-COURT POCKET Rev 7.1 (Sub-$175 Full-Featured — Zero Feature Loss, 3S 18650, Direct-Drive, 18x M8 Nuts!)
+//   - Transverse direct-drive JGA25-370 (50.5 mm bay, +1.5 mm wheel-to-wall, +1.25 mm wing-to-tire!)
+//   - 18x M8 nuts (20.5 mm deep -> fits DIN 934 & ISO 4032!) + 6-slit snap-flex Ø16 steel ball caster!
+//   - ONE Ø6 mm x 1.2 m fiberglass rod + printed snap-in X-brace & 99.15 mm lock-stays + shared Rev Z14d holder!
+//   - Folded 380 x 260 x 190 mm | 22 zero-mirror watertight X1C STLs (<= 240 mm)
 
 $fn = 48;
 
-// --- Canonical Rev 6.5 Constants ---
+// --- Canonical Rev 7.1 Constants ---
 MAGAZINE_CAPACITY  = 3;
 BARREL_ID_MM       = 72.0;
 BARREL_WALL_MM     = 3.0;
@@ -27,7 +27,7 @@ SLED_BELT_Y_MM     = -10.0;   // Lateral offset outside |Y|<=5.5 carriage (zero 
 SLED_MOTOR_Y_FACE  = -20.0;   // JGA25-370 body Y=-70..-20 on SAME -Y side as pulley (native 12 mm shaft reaches Y=-8.0 -> ZERO Y=0 crossing!)
 SLED_HOME_SW_U_MM  = 18.0;    // KW11 home limit switch pocket @ Y=-7.5 (touches sled side flag!)
 
-// Chassis (240 x 172 x 82 mm -> +6.5 mm headroom for DS3235 tabs & MDD10A!)
+// Chassis (Rev 7: 240 x 192 x 82 mm -> transverse 50 mm direct-drive JGA25-370, 0 bevels, fits X1C w/ 64 mm spare!)
 POD_BASE_Z_MM      = 12.0;
 POD_HEIGHT_MM      = 82.0;    // Top of base_pod = world Z 94.0 mm (lid 94..97 mm)
 POD_LID_THICK_MM   = 3.0;
@@ -35,17 +35,17 @@ POD_X_MIN_MM       = -122.0;
 POD_X_MAX_MM       = 118.0;   // 240.0 mm length exact
 REAR_BAY_X_MIN_MM  = -119.0;
 REAR_WALL_X_MM     = -88.5;
-CHEEK_INNER_Y_MM   = 44.5;
-CHEEK_CAV_IN_Y     = 47.0;
-CHEEK_CAV_OUT_Y    = 83.5;
-CHEEK_OUTER_Y_MM   = 86.0;    // 172.0 mm width
+CHEEK_INNER_Y_MM   = 40.5;    // 1.5 mm clear of Ø78 barrel!
+CHEEK_CAV_IN_Y     = 43.0;    // 50.5 mm clear pocket (43.0..93.5) fits 50.0 mm JGA25-370 can!
+CHEEK_CAV_OUT_Y    = 93.5;
+CHEEK_OUTER_Y_MM   = 96.0;    // 192.0 mm width (64 mm X1C margin!)
 
-// Anti-Faceplant Dual-Bearing Drive Train
+// Direct-Drive Transverse Front Wheels (+1.5 mm clear of 96.0 mm outer cheek walls!)
 DRIVE_AXLE_X_MM    = 100.0;
 REAR_CASTER_X_MM   = -100.0;
 DRIVE_WHEEL_DIA_MM = 65.0;
-DRIVE_WHEEL_W_MM   = 18.0;
-TRACK_WIDTH_MM     = 194.0;   // Y=±97 mm -> tire outer Y=±106 mm
+DRIVE_WHEEL_W_MM   = 16.0;
+TRACK_WIDTH_MM     = 211.0;   // Y=±105.5 mm -> wheel Y=±97.5..113.5 (+1.5 mm clear of pod wall!)
 DRIVE_MOTOR_RPM    = 1000.0;
 
 // Pinch / Launch Wheels + PARALLEL-AXIS GT2 6 mm Belt RS-390 Drive (50.0 mm CD!)
@@ -58,22 +58,22 @@ COWL_SPLIT_LX      = -15.5;   // 31.0 mm wheel well (-15.5..+15.5) -> fits 26 wh
 RS390_U_MM         = 224.0;   // Parallel lx axis, 50.0 mm behind PINCH_U=274 (16T->16T GT2 132 mm belt!)
 RS390_Y_MM         = 60.0;
 
-// Funnel & LOW Ground-Skimming Closed Ski-Tip Wings (Z_bottom=19..33 mm @ -8 deg, Y=110.5 clear outside drive wheels!)
+// Funnel & LOW Ground-Skimming Closed Ski-Tip Wings (Y_REAR=114.5 clears 111.5 mm direct-drive tire folded!)
 FUNNEL_WIDTH_MM    = 122.0;
 FUNNEL_DEPTH_MM    = 18.0;
 WING_SPAN_MM       = 220.0;
 WING_LEN_MM        = 84.0;
-WING_H_MM          = 32.0;    // Centered at lx=0 -> bottom sits Z=19..33 mm @ -8 deg (below 33.5 mm ball equator!)
+WING_H_MM          = 32.0;
 WING_LX_MM         = 0.0;
 WING_U_REAR        = 280.0;
-WING_Y_REAR        = 110.5;   // +1.25 mm outside 106 mm drive tire outer face when folded!
+WING_Y_REAR        = 118.0;   // Inner face 114.75 -> +1.25 mm clear outside 113.5 mm tire folded!
 WING_U_TIP         = 394.0;
 WING_Y_TIP         = 116.0;
 WING_U_LATCH       = 318.0;
 WING_Y_LATCH       = 65.5;
 WING_L1            = sqrt(pow(WING_U_TIP - WING_U_REAR, 2) + pow(WING_Y_TIP - WING_Y_REAR, 2));
 WING_L2            = sqrt(pow(WING_U_LATCH - WING_U_TIP, 2) + pow(WING_Y_LATCH - WING_Y_TIP, 2));
-WING_ANG1_OPEN     = atan2(WING_Y_TIP - WING_Y_REAR, WING_U_TIP - WING_U_REAR);
+WING_ANG1_OPEN     = atan2(WING_Y_TIP - WING_U_REAR * 0 - WING_Y_REAR, WING_U_TIP - WING_U_REAR);
 WING_ANG2_OPEN     = atan2(WING_Y_LATCH - WING_Y_TIP, WING_U_LATCH - WING_U_TIP);
 
 // Exact Bounded DS3235 4-Bar Linkage (horn X in [-114.1, -90.5], 5.01x ratio @ -8 deg!)
@@ -126,50 +126,43 @@ module rbox(sz, r = 8) {
   }
 }
 
-// --- 1. Weighted Steel-Rim Pinch Wheel (D-Flat Bore + Solid R=16 mm Keeper Bolt Circle!) ---
+// --- 1. Hardware-Store 18x M8 Hex-Nut Pinch Wheel (93.6 g steel/wheel, I=7.00e-5 kg*m^2!) ---
 module spoked_wheel_tpu() {
   difference() {
     cylinder(h = 26, d = PINCH_WHEEL_DIA_MM);
-    // True D-flat Ø8.1 mm shaft bore (zero slip!)
     intersection() {
       translate([0, 0, -1]) cylinder(h = 28, d = 8.1, $fn = 24);
       translate([-4.5, -4.5, -1]) cube([7.5, 9.0, 28]);
     }
-    translate([0, 0, 15.5]) difference() {
-      cylinder(h = 11.5, d = 51.8);
-      translate([0, 0, -1]) cylinder(h = 13.5, d = 40.2);
-    }
+    // 6 symmetric hex pockets @ R=20.5 mm (13.25 mm AF, 20.5 mm deep -> fits BOTH 3x DIN 934 & ISO 4032 M8 nuts flush!)
     for (i = [0 : 5]) rotate([0, 0, i * 60]) {
-      translate([10.5, 0, -1]) cylinder(h = 28, d = 4.2, $fn = 6);
+      translate([20.5, 0, 5.5]) cylinder(h = 21.5, d = 15.3, $fn = 6);
     }
-    // 3x M3 heat-set bores strictly in SOLID hub plastic at R=16.0 mm (inboard of R=20.1..25.9 sleeve pocket!)
+    // 3x M3 keeper bores at solid hub R=10.5 mm (strictly inside R=12.9 inner corner of M8 hex pockets!)
     for (i = [0 : 2]) rotate([0, 0, i * 120 + 30]) {
-      translate([16.0, 0, 17.5]) cylinder(h = 10, d = 4.0, $fn = 16);
+      translate([10.5, 0, 17.5]) cylinder(h = 10, d = 4.0, $fn = 16);
     }
   }
 }
 
 module sleeve_keeper_ring() {
-  // Captive 3.0 mm clamp ring stepping cleanly over steel sleeve (OD56/ID25) w/ bolts at solid R=16.0 mm!
+  // Captive 3.0 mm clamp ring covering all 6 M8 nut pockets (OD56/ID16.5) w/ 3x M3 bolts @ R=10.5 mm!
   difference() {
     cylinder(h = 3.0, d = 56.0);
-    translate([0, 0, -1]) cylinder(h = 5.0, d = 25.0);
+    translate([0, 0, -1]) cylinder(h = 5.0, d = 16.5);
     for (i = [0 : 2]) rotate([0, 0, i * 120 + 30]) {
-      translate([16.0, 0, -1]) cylinder(h = 5.0, d = 3.2, $fn = 16);
+      translate([10.5, 0, -1]) cylinder(h = 5.0, d = 3.2, $fn = 16);
     }
   }
 }
 
-// --- 2. Drive Wheel w/ D-Flat Lock Hub ---
+// --- 2. Direct-Drive Transverse Wheel (Ø4.1 mm D-flat native JGA25-370 shaft, ZERO bevels!) ---
 module drive_wheel_print() {
   difference() {
     cylinder(h = DRIVE_WHEEL_W_MM, d = DRIVE_WHEEL_DIA_MM);
     intersection() {
-      translate([0, 0, -1]) cylinder(h = DRIVE_WHEEL_W_MM + 2, d = 8.1, $fn = 24);
-      translate([-4.5, -4.5, -1]) cube([7.5, 9.0, DRIVE_WHEEL_W_MM + 2]);
-    }
-    for (a = [0 : 90 : 270]) rotate([0, 0, a]) {
-      translate([10.5, 0, -1]) cylinder(h = DRIVE_WHEEL_W_MM + 2, d = 3.2, $fn = 16);
+      translate([0, 0, -1]) cylinder(h = DRIVE_WHEEL_W_MM + 2, d = 4.2, $fn = 20);
+      translate([-2.5, -2.5, -1]) cube([4.0, 5.0, DRIVE_WHEEL_W_MM + 2]);
     }
     for (i = [0 : 5]) rotate([0, 0, i * 60 + 30]) {
       translate([20.5, 0, -1]) cylinder(h = DRIVE_WHEEL_W_MM + 2, d = 9.0, $fn = 6);
@@ -461,7 +454,7 @@ module wing_assembly_2link(side = 1, fold = 0.0) {
     }
 }
 
-// --- 8. Grit-Sealed Base Pod (CLOSED Front Wall, Stepped Trunnion Pocket, True MDD3A/MDD10A/DS3235!) ---
+// --- 8. Rev 7 Grit-Sealed Base Pod (240 x 192 mm, Direct-Drive Transverse JGA25-370, Molded Ø16 Ball Caster!) ---
 module base_pod_rev6() {
   pod_len = POD_X_MAX_MM - POD_X_MIN_MM; // 240.0 mm
   difference() {
@@ -472,79 +465,72 @@ module base_pod_rev6() {
         translate([REAR_WALL_X_MM + 2.5, -CHEEK_INNER_Y_MM, -1])
           cube([208, 2 * CHEEK_INNER_Y_MM, POD_HEIGHT_MM + 4]);
         for (sy = [-1, 1]) {
-          // CLOSED 2.5 mm front cheek wall (X=-86.0..+115.5 -> 201.5 mm length, ZERO grit blowout!)
           translate([REAR_WALL_X_MM + 2.5, sy > 0 ? CHEEK_CAV_IN_Y : -CHEEK_CAV_OUT_Y, 4.0])
             cube([201.5, CHEEK_CAV_OUT_Y - CHEEK_CAV_IN_Y, POD_HEIGHT_MM]);
-          // Stepped zero-overlap pocket for trunnion_cap (Z_loc=70.5..83 -> flat cap seats cleanly at Z_loc=70.5!)
-          translate([-35.0, sy > 0 ? 44.0 : -55.0, 70.5]) cube([38.0, 11.0, 13.0]);
-          // Exact semicircular trunnion U-notch centered STRICTLY at Z_loc=70.5 mm!
+          translate([-35.0, sy > 0 ? 41.0 : -52.0, 70.5]) cube([38.0, 11.0, 13.0]);
           translate([PIVOT_X_MM, sy * (CHEEK_INNER_Y_MM + 1.25), 70.5])
             rotate([90, 0, 0]) cylinder(h = 6, d = 16.4, center = true);
-          translate([-87.5, sy * 64, 16]) rotate([0, 90, 0]) cylinder(h = 10, d = 16, $fn = 6, center = true);
+          translate([-87.5, sy * 68, 16]) rotate([0, 90, 0]) cylinder(h = 10, d = 16, $fn = 6, center = true);
         }
-        translate([REAR_BAY_X_MIN_MM, -82.0, 7.0])
-          cube([REAR_WALL_X_MM - REAR_BAY_X_MIN_MM, 164.0, POD_HEIGHT_MM]);
+        translate([REAR_BAY_X_MIN_MM, -90.0, 7.0])
+          cube([REAR_WALL_X_MM - REAR_BAY_X_MIN_MM, 180.0, POD_HEIGHT_MM]);
         translate([-88.5, SERVO_Y_PLANE, 46.0]) cube([8, 12, 48], center = true);
-        // CY-16A caster pocket (Ø24.4 x 4.0 mm) w/ FULL M3 through-bolts (38 mm pitch, nut access in rear bay!)
-        translate([REAR_CASTER_X_MM, 0, -1]) cylinder(h = 5.0, d = 24.4);
-        for (sy = [-1, 1]) translate([REAR_CASTER_X_MM, sy * 19.0, -1]) cylinder(h = 10.0, d = 3.4, $fn = 16);
-        // HIGH rear-facing OUTWARD-DRAINING rain-hood louvers (-35 deg slopes DOWN toward -X exterior!)
+        // Molded snap-flex Ø16 mm chrome steel ball caster socket w/ 6 radial 1.4 mm relief slits & entry chamfer!
+        translate([REAR_CASTER_X_MM, 0, -4.0]) sphere(d = 16.6, $fn = 24);
+        translate([REAR_CASTER_X_MM, 0, -2.0]) cylinder(h = 4.0, d1 = 15.8, d2 = 14.8, $fn = 24);
+        for (ang_s = [0 : 60 : 300]) {
+          translate([REAR_CASTER_X_MM, 0, 1.5]) rotate([0, 0, ang_s]) translate([7.5, 0, 0]) cube([7.0, 1.4, 8.0], center = true);
+        }
         for (iz = [58 : 6 : 74]) {
           translate([-124.0, -28, iz]) rotate([0, -35, 0]) cube([12, 56, 2.5]);
         }
         translate([-2, CHEEK_OUTER_Y_MM - 1, 56]) cube([14, 10, 10], center = true);
         translate([-2, CHEEK_OUTER_Y_MM - 1, 38]) cube([16, 10, 8], center = true);
       }
-      // DUAL STRADDLED 608 BEARING HOUSINGS (8.5 mm wide w/ 1.5 mm axial shoulders, 23.5 mm span!)
+      // Transverse direct-drive JGA25-370 tail-support rings @ |Y|=55 mm (motor spans |Y|=44..94 mm, ZERO bevels!)
       for (sy = [-1, 1]) {
-        hull() {
-          translate([DRIVE_AXLE_X_MM, sy * 51.0, 20.5]) rotate([90, 0, 0]) cylinder(h = 8.5, d = 28.0, center = true);
-          translate([DRIVE_AXLE_X_MM, sy * 51.0, 5.0])  cube([24, 8.5, 2.0], center = true);
-        }
-        hull() {
-          translate([DRIVE_AXLE_X_MM, sy * 79.5, 20.5]) rotate([90, 0, 0]) cylinder(h = 8.5, d = 28.0, center = true);
-          translate([DRIVE_AXLE_X_MM, sy * 79.5, 5.0])  cube([24, 8.5, 2.0], center = true);
-        }
-        // Real 50 mm JGA25-370 cradle at X=+60 mm (motor spans X=35..85 mm -> clear of MDD3A & 608!)
         difference() {
-          translate([60.0, sy * 64.0, 12.0]) cube([8, 37.5, 17], center = true);
-          translate([60.0, sy * 64.0, 20.5]) rotate([0, 90, 0]) cylinder(h = 12, d = 25.4, center = true);
+          hull() {
+            translate([DRIVE_AXLE_X_MM, sy * 55.0, 20.5]) rotate([90, 0, 0]) cylinder(h = 6.0, d = 31.0, center = true);
+            translate([DRIVE_AXLE_X_MM, sy * 55.0, 5.0])  cube([28.0, 6.0, 2.0], center = true);
+          }
+          translate([DRIVE_AXLE_X_MM, sy * 55.0, 20.5]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 25.4, center = true);
         }
-        // Stepped trunnion_cap M3 heat-set shoulders ending EXACTLY at Z_loc=70.5 mm!
+        // Stepped trunnion_cap M3 heat-set shoulders @ Z_loc=70.5 mm
         for (tx = [-29.0, -3.0]) {
           hull() {
-            translate([tx, sy * 49.0, 62.5]) cylinder(h = 8.0, d = 9.6, $fn = 20);
-            translate([tx, sy * 47.0, 56.0]) cylinder(h = 2.0, d = 4.0, $fn = 12);
+            translate([tx, sy * 46.5, 62.5]) cylinder(h = 8.0, d = 9.6, $fn = 20);
+            translate([tx, sy * 44.5, 56.0]) cylinder(h = 2.0, d = 4.0, $fn = 12);
           }
         }
-        // 6x Ø9.6 mm M3 heat-set lid bosses (2.8 mm wall, LidBoss_Rear_L shifted to Y=+76.5 clear of DS3235!)
+        // 6x Ø9.6 mm M3 heat-set lid bosses
         hull() {
-          translate([-115.5, sy > 0 ? 76.5 : -50.0, 72]) cylinder(h = 10, d = 9.6, $fn = 20);
-          translate([-118.5, sy > 0 ? 76.5 : -50.0, 62]) cylinder(h = 4, d = 4.0, $fn = 12);
+          translate([-115.5, sy > 0 ? 84.0 : -56.0, 72]) cylinder(h = 10, d = 9.6, $fn = 20);
+          translate([-118.5, sy > 0 ? 84.0 : -56.0, 62]) cylinder(h = 4, d = 4.0, $fn = 12);
         }
         for (mx = [18, 111]) {
           hull() {
-            translate([mx, sy * 78.5, 72]) cylinder(h = 10, d = 9.6, $fn = 20);
-            translate([mx, sy * 82.0, 62]) cylinder(h = 4, d = 4.0, $fn = 12);
+            translate([mx, sy * 88.5, 72]) cylinder(h = 10, d = 9.6, $fn = 20);
+            translate([mx, sy * 92.0, 62]) cylinder(h = 4, d = 4.0, $fn = 12);
           }
         }
-        // Tapered mast yoke bases grounded solidly to rear bulkhead & outer cheek walls (45 deg gussets!)
+        // Tapered mast yoke bases grounded solidly to rear bulkhead & outer cheek walls
         hull() {
           translate([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, 80.0]) cube([14, 14, 4], center = true);
           translate([-85.0, sy * YOKE_REAR_Y_MM, 72.0]) cube([6, 14, 2], center = true);
         }
         hull() {
           translate([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, 80.0]) cube([14, 14, 4], center = true);
-          translate([YOKE_REAR_X_MM, sy * 83.5, 76.0]) cube([14, 4, 4], center = true);
+          translate([YOKE_REAR_X_MM, sy * 93.5, 76.0]) cube([14, 4, 4], center = true);
         }
         hull() {
           translate([YOKE_FRONT_X_MM, sy * YOKE_FRONT_Y_MM, 80.0]) cube([14, 12, 4], center = true);
-          translate([YOKE_FRONT_X_MM, sy * 83.5, 74.0]) cube([14, 4, 4], center = true);
+          translate([YOKE_FRONT_X_MM, sy * 93.5, 74.0]) cube([14, 4, 4], center = true);
         }
         translate([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, 89.0]) cube([14, 14, 22], center = true);
         translate([YOKE_FRONT_X_MM, sy * YOKE_FRONT_Y_MM, 89.0]) cube([14, 12, 22], center = true);
       }
-      // DS3235 Y-facing mounting-tab flange bosses (Y outer face=40.0 exact, 49.5 mm pitch, 45 deg rear ribs!)
+      // DS3218 Y-facing mounting-tab flange bosses (exact same 49.5 mm pitch as DS3235!)
       for (sz_h = [27.25, 76.75]) {
         hull() {
           translate([-107.0, 35.5, sz_h]) cube([24.0, 9.0, 9.0], center = true);
@@ -553,20 +539,31 @@ module base_pod_rev6() {
       }
     }
     for (sy = [-1, 1]) {
-      translate([DRIVE_AXLE_X_MM, sy * 52.0, 20.5]) rotate([90, 0, 0]) cylinder(h = 7.4, d = 22.2, center = true);
-      translate([DRIVE_AXLE_X_MM, sy * 78.5, 20.5]) rotate([90, 0, 0]) cylinder(h = 7.4, d = 22.2, center = true);
-      translate([DRIVE_AXLE_X_MM, sy * 51.0, 20.5]) rotate([90, 0, 0]) cylinder(h = 12.0, d = 12.5, center = true);
-      translate([DRIVE_AXLE_X_MM, sy * 84.0, 20.5]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 12.5, center = true);
-      translate([-115.5, sy > 0 ? 76.5 : -50.0, 73.5]) cylinder(h = 10, d = 4.0, $fn = 16);
-      for (mx = [18, 111]) translate([mx, sy * 78.5, 73.5]) cylinder(h = 10, d = 4.0, $fn = 16);
-      for (tx = [-29.0, -3.0]) translate([tx, sy * 49.0, 62.0]) cylinder(h = 10, d = 4.0, $fn = 16);
+      // Transverse direct-drive JGA25-370 faceplate pilot (Ø8.5 mm) + 2x M3 (17 mm pitch) on outer cheek wall!
+      translate([DRIVE_AXLE_X_MM, sy * 94.5, 20.5]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 8.5, center = true);
+      for (sz_m = [-8.5, 8.5]) {
+        translate([DRIVE_AXLE_X_MM, sy * 94.5, 20.5 + sz_m]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 3.2, $fn = 16, center = true);
+      }
+      translate([-115.5, sy > 0 ? 84.0 : -56.0, 73.5]) cylinder(h = 10, d = 4.0, $fn = 16);
+      for (mx = [18, 111]) translate([mx, sy * 88.5, 73.5]) cylinder(h = 10, d = 4.0, $fn = 16);
+      for (tx = [-29.0, -3.0]) translate([tx, sy * 46.5, 62.0]) cylinder(h = 10, d = 4.0, $fn = 16);
       translate([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, 90.0]) rotate([90, 0, 0]) cylinder(h = 20, d = 4.2, $fn = 16, center = true);
       translate([YOKE_FRONT_X_MM, sy * YOKE_FRONT_Y_MM, 90.0]) rotate([90, 0, 0]) cylinder(h = 20, d = 4.2, $fn = 16, center = true);
     }
-    // 49.5 mm exact DS3235 tab bolt bores PARALLEL to Y shaft axis!
     for (sz_h = [27.25, 76.75]) {
       translate([-101.0, 35.5, sz_h]) rotate([90, 0, 0]) cylinder(h = 12, d = 3.2, $fn = 16, center = true);
     }
+  }
+}
+
+// --- 8b. Printed Snap-In X-Brace & Lock-Stay Struts (Deletes Ø4.5 & Ø5 Carbon Rods -> ONE Ø6 Fiberglass Rod!) ---
+module printed_brace_strut(len_mm, w_mm = 7.5, h_mm = 4.5, hole_d = 4.2) {
+  difference() {
+    linear_extrude(height = h_mm) {
+      hull() { circle(d = w_mm + 2.5); translate([len_mm, 0]) circle(d = w_mm + 2.5); }
+    }
+    translate([0, 0, -1]) cylinder(h = h_mm + 2, d = hole_d, $fn = 16);
+    translate([len_mm, 0, -1]) cylinder(h = h_mm + 2, d = hole_d, $fn = 16);
   }
 }
 
@@ -590,9 +587,9 @@ module pod_lid_u_printable() {
     for (sy = [-1, 1]) {
       translate([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, 1.5]) cube([16, 16, 6], center = true);
       translate([YOKE_FRONT_X_MM, sy * YOKE_FRONT_Y_MM, 1.5]) cube([16, 14, 6], center = true);
-      translate([PIVOT_X_MM, sy * 49.0, 1.5]) cube([38, 12, 6], center = true);
-      translate([-115.5, sy > 0 ? 76.5 : -50.0, -1]) cylinder(h = 6, d = 3.2, $fn = 16);
-      for (mx = [18, 111]) translate([mx, sy * 78.5, -1]) cylinder(h = 6, d = 3.2, $fn = 16);
+      translate([PIVOT_X_MM, sy * 46.5, 1.5]) cube([38, 12, 6], center = true);
+      translate([-115.5, sy > 0 ? 84.0 : -56.0, -1]) cylinder(h = 6, d = 3.2, $fn = 16);
+      for (mx = [18, 111]) translate([mx, sy * 88.5, -1]) cylinder(h = 6, d = 3.2, $fn = 16);
     }
   }
 }
@@ -781,7 +778,7 @@ module assembly_rev6(fold_param = 0.0) {
   color([0.22, 0.25, 0.30]) translate([0, 0, POD_BASE_Z_MM + POD_HEIGHT_MM]) pod_lid_u_printable();
   for (sy = [-1, 1]) {
     color([0.22, 0.25, 0.30])
-      translate([PIVOT_X_MM, sy * 49.0, PIVOT_Z_MM + 11.0]) rotate([180, 0, 0]) trunnion_cap_geom();
+      translate([PIVOT_X_MM, sy * 46.5, PIVOT_Z_MM + 11.0]) rotate([180, 0, 0]) trunnion_cap_geom();
     color([0.96, 0.42, 0.10]) {
       translate([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, YOKE_PIVOT_Z_MM]) rotate([90, 0, 0]) cylinder(h = 15, d = 9, center = true);
       translate([YOKE_FRONT_X_MM, sy * YOKE_FRONT_Y_MM, YOKE_PIVOT_Z_MM]) rotate([90, 0, 0]) cylinder(h = 13, d = 9, center = true);
@@ -847,7 +844,7 @@ module assembly_rev6(fold_param = 0.0) {
   }
 }
 
-// Standalone Zero-Mirror X1C Flat-on-Bed Export Targets (ALL 20 STLs, Z_min = 0.00 mm, <= 240 mm!)
+// Standalone Zero-Mirror X1C Flat-on-Bed Export Targets (ALL 22 REV 7 STLs, Z_min = 0.00 mm, <= 240 mm!)
 if (PART == "assembly_open")            assembly_rev6(FOLD_T);
 if (PART == "assembly_folded")          assembly_rev6(1.0);
 if (PART == "barrel_front")             barrel_half_rev6(BARREL_HALF_LEN_MM, true);
@@ -870,3 +867,5 @@ if (PART == "phone_z14_mast_adapter")   translate([0, 0, 11.0]) rotate([0, -90, 
 if (PART == "phone_z14_skeleton_frame") translate([0, 0,  6.5]) rotate([0, -90, 0]) phone_z14_skeleton_frame();
 if (PART == "phone_z14_sun_brim")       translate([0, 0, -42.2]) phone_z14_sun_brim();
 if (PART == "phone_z14_fan_ring")       translate([0, 0, 22.6]) rotate([0,  90, 0]) phone_z14_fan_ring();
+if (PART == "x_brace_printed")          printed_brace_strut(179.0, 7.5, 4.5, 4.2);
+if (PART == "lock_stay_printed")        printed_brace_strut(99.15, 7.5, 5.0, 4.2);

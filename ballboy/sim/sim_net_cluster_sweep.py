@@ -537,7 +537,7 @@ def run_sweep(spec: dict | None = None) -> dict:
 
     wind_lons = [-5.0, -2.5, 0.0, 2.5, 5.0]
     wind_crosses = [-5.0, 0.0, 5.0]
-    voltages = [12.8, 12.2, 11.6, 11.1, 10.8]
+    voltages = [12.6, 11.8, 11.1, 10.1, 9.8]
 
     targets = [
         (3.5, 0.0, solve_rpm_for_distance(3.5, 0.0, spec)),
