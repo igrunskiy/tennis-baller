@@ -1,10 +1,10 @@
-# OP-COURT POCKET Rev 6.3 — Parts & Shopping List (BOM)
+# OP-COURT POCKET Rev 6.4 — Parts & Shopping List (BOM)
 
-**Build Target:** Option A (`OP-COURT POCKET Rev 6.3`, 3-ball autonomous net ball boy — smartphone brain, 1-bounce baseline toss + close roll)  
-**Estimated Total:** **`~$312–316` parts** *(exact itemized sum across Sections 1–5; `+$18` charger; `+$35–55` typical ship/tax)*  
+**Build Target:** Option A (`OP-COURT POCKET Rev 6.4`, 3-ball autonomous net ball boy — smartphone brain, 1-bounce baseline toss + close roll)  
+**Estimated Total:** **`~$314–318` parts** *(exact itemized sum across Sections 1–5; `+$18` charger; `+$35–55` typical ship/tax)*  
 **Optional Stress-Free Phone Setup:** **`~$90`** used iPhone SE (2nd/3rd gen) or Pixel 6a (keeps your personal phone safe in your pocket)
 
-> Every dimension & rating below matches the **20 watertight zero-mirror STLs** in [`../cad/stl_rev6/`](../cad/stl_rev6/), the verified Rev 6.3 STL checker, and the hardened firmware in [`../firmware/src/main.cpp`](../firmware/src/main.cpp).
+> Every dimension & rating below matches the **20 watertight zero-mirror STLs** in [`../cad/stl_rev6/`](../cad/stl_rev6/), the **53-check** Rev 6.4 STL verifier, and the hardened firmware in [`../firmware/src/main.cpp`](../firmware/src/main.cpp).
 
 ---
 
@@ -38,7 +38,7 @@
 
 ---
 
-## 3. Mechanical Hardware, Spring Drum, Steel Sleeves, Belts & Carbon ($77)
+## 3. Mechanical Hardware, Spring Drum, Steel Sleeves, Belts & Carbon ($79)
 
 | Qty | Part | Exact Spec | Est. USD |
 |---:|---|---|---:|
@@ -48,7 +48,7 @@
 | 2 | **Drive Bevel Gear Pairs** | **`1:1` Module 1 (`M1`) `15T` steel bevel gears** (`PD 15 mm, OD 16.5 mm`, `Ø4 mm → Ø8 mm`, fits `20.0 mm` bevel chamber!) | $14 |
 | 8 | **Bearings** | **`608-2RS` bearings** (`Ø22 × Ø8 × 7 mm`) — **`4` dual-straddled** for front drive axles + `4` for pinch shafts (`31 mm` well)! | $8 |
 | 1 | **Rear Ball Caster** | **`CY-16A` `Ø16 mm` steel ball-transfer** (`Ø24 × 16 mm` body, `38 mm` bolt pitch, `Ø4.0 mm` heat-set bores!) | $4 |
-| 1 | **Carbon Fiber Rods** | **`Ø6 mm` pultruded rod** (`1× 306 mm` barrel spine + `2× 218 mm` rear + `2× 167 mm` front) + **`Ø4 mm` rod** (`1× 124 mm` high crossbar + `2× 128 mm` upper corner gussets!) | $12 |
+| 1 | **Carbon Fiber Rods** | **`Ø6 mm` pultruded rod** (`1× 306 mm` exposed spine + `2× 185 mm` rear + `2× 121 mm` front) + **`Ø4.5 mm` rod** (`2× 179 mm` `70%` X-brace + `~141 mm` arched portal) + **`Ø5 mm` rod** (`2× 103 mm` twin rear lock-stays!) | $14 |
 | 1 | **Tilt Pushrod** | `M3` threaded steel linkage + `2×` ball-joint clevis ends, set to **`66.0 mm`** exact center-to-center! | $4 |
 | 1 | **Fastener & Insert Kit** | **`M3×5×4.6 mm` brass heat-set inserts** (`~30 pcs`), `M3×10/12/18`, **`M3×42` wing locknut bolts + PTFE washers**, `M2.5×8` (`RS-390` mount + `2 mm` aluminum spacer plate), `Ø8 mm` E-clips, `Ø8 mm` D-flat steel stub axles | $10 |
 
@@ -59,7 +59,7 @@
 | Qty | Part | Exact Spec | Est. USD |
 |---:|---|---|---:|
 | 1 | **Clear Polycarbonate Sheet** | **`4.0 mm` (`~5/32"`) clear polycarbonate (Lexan)** cut to ONE **`174 × 88 mm`** rectangle — clamped all 4 sides in bolted `phone_shield_frame_rev6` (**ZERO center rib!**, `10 mm` air gap, `w_max = 1.97 mm`, `32.7 MPa` @ `67 mph`!) | $12 |
-| 1 | **Phone Cooling Fan** | **`4010` (`40 × 40 × 10 mm`) `5 V` fan** — clicks into flush `side_fan_duct_4010` outside right rail (`Y = -92.5..-106.5 mm`, **0% touchscreen or camera blockage!**) | $5 |
+| 1 | **Phone Cooling Fan** | **`4010` (`40 × 40 × 10 mm`) `5 V` fan** — bolts flush onto `phone_cradle_rev6` right-rail heat-set bosses (`Y = -97.25..-111.25 mm`, **0% touchscreen, camera, or airflow blockage!**) | $5 |
 
 ---
 

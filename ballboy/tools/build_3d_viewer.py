@@ -241,7 +241,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span class="text-[var(--muted-foreground)] whitespace-nowrap">Fold</span>
         <input id="foldSlider" type="range" min="0" max="100" value="100" class="flex-1 min-w-[100px] accent-[var(--primary)]" />
         <span id="foldPct" class="font-mono tabular-nums w-9 text-right">100%</span>
-        <span class="font-mono text-[var(--muted-foreground)] hidden sm:inline whitespace-nowrap">380×245×179 mm</span>
+        <span class="font-mono text-[var(--muted-foreground)] hidden sm:inline whitespace-nowrap">380×245×188 mm</span>
       </div>
     </div>
 
@@ -270,7 +270,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   const PIVOT_X = -16, PIVOT_Z = 82.5, PIVOT_U = 50;
   const POD_BASE_Z = 12, POD_HEIGHT = 82.0, POD_X_MIN = -122;
   const YOKE_REAR_X = -74, YOKE_FRONT_X = 66, YOKE_Z = 102.0;
-  const YOKE_REAR_Y = 66, YOKE_FRONT_Y = 78, MAST_TOP_Y = 60, MAST_H = 269, TRUSS_FOLD_DEG = 14.5;
+  const YOKE_REAR_Y = 66, YOKE_FRONT_Y = 78, MAST_TOP_Y = 60, MAST_H = 222, TRUSS_FOLD_DEG = 20.0;
+  const SPINE_LX = -47.5;
   const L_REAR = Math.hypot(YOKE_FRONT_X - YOKE_REAR_X, MAST_H - YOKE_Z);
   const TH_REAR_0 = Math.atan2(MAST_H - YOKE_Z, YOKE_FRONT_X - YOKE_REAR_X);
   const L_FRONT = MAST_H - YOKE_Z;
@@ -945,26 +946,49 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       drawMesh(M.cyl, mMul(M_rob, mStrut([YOKE_REAR_X, sy*YOKE_REAR_Y, YOKE_Z], [topX, sy*MAST_TOP_Y, topZ], 10)), COL.carbon, 0.28, 36, false, true);
       drawMesh(M.cyl, mMul(M_rob, mStrut([topX, sy*MAST_TOP_Y, topZ], [fxTip, sy*YOKE_FRONT_Y, fzTip], 10)), COL.carbon, 0.28, 36, false, true);
     }
-    const gX = YOKE_REAR_X + (L_REAR - 42) * Math.cos(th_r);
-    const gZ = YOKE_Z + (L_REAR - 42) * Math.sin(th_r);
-    drawMesh(M.cyl, mMul(M_rob, mStrut([gX, -62, gZ], [gX, 62, gZ], 6.0)), COL.carbon, 0.28, 36, false, true);
-    drawMesh(M.cyl, mMul(M_rob, mStrut([gX, -62, gZ], [topX, 60, topZ], 4.5)), COL.carbon, 0.28, 36, false, true);
-    drawMesh(M.cyl, mMul(M_rob, mStrut([gX,  62, gZ], [topX, -60, topZ], 4.5)), COL.carbon, 0.28, 36, false, true);
+    const fLo = 0.30;
+    const pLx = YOKE_REAR_X + (fLo * L_REAR) * Math.cos(th_r);
+    const pLz = YOKE_Z + (fLo * L_REAR) * Math.sin(th_r);
+    const pLy = YOKE_REAR_Y + fLo * (MAST_TOP_Y - YOKE_REAR_Y);
+    const lX  = YOKE_REAR_X + (0.70 * L_REAR) * Math.cos(th_r);
+    const lZ  = YOKE_Z + (0.70 * L_REAR) * Math.sin(th_r);
+    const lY  = YOKE_REAR_Y + 0.70 * (MAST_TOP_Y - YOKE_REAR_Y);
+    // Arched f=0.30 portal yoke (+24 mm arch peak -> clear of folded carriage!)
+    drawMesh(M.cyl, mMul(M_rob, mStrut([pLx, -pLy, pLz], [pLx, -22, pLz + 24], 5.0)), COL.carbon, 0.28, 36, false, true);
+    drawMesh(M.cyl, mMul(M_rob, mStrut([pLx, -22, pLz + 24], [pLx, 22, pLz + 24], 5.0)), COL.carbon, 0.28, 36, false, true);
+    drawMesh(M.cyl, mMul(M_rob, mStrut([pLx, 22, pLz + 24], [pLx, pLy, pLz], 5.0)), COL.carbon, 0.28, 36, false, true);
+    // Full-span 70% diagonal X-brace (f=0.30 <-> 1.00)
+    drawMesh(M.cyl, mMul(M_rob, mStrut([pLx, -pLy, pLz], [topX,  MAST_TOP_Y, topZ], 4.5)), COL.carbon, 0.28, 36, false, true);
+    drawMesh(M.cyl, mMul(M_rob, mStrut([pLx,  pLy, pLz], [topX, -MAST_TOP_Y, topZ], 4.5)), COL.carbon, 0.28, 36, false, true);
+    // Twin articulated Ø5 mm rear lock-stays (zero clipboard wobble!)
+    if (curFold < 0.15) {
+      for (const sy of [-1, 1]) {
+        drawMesh(M.cyl, mMul(M_rob, mStrut([topX - 10.5, sy*89.5, topZ + 58], [lX, sy*lY, lZ], 5.0)), COL.carbon, 0.28, 36, false, true);
+      }
+    }
+    for (const sy of [-1, 1]) {
+      drawMesh(M.cyl, mMul(M_rob, mMul(mMul(mTrans(lX, sy*lY - 7, lZ), mRotX(-Math.PI/2)), mScale(8, 8, 14))), COL.orange, 0.25, 24, false, false);
+    }
     drawMesh(M.cyl, mMul(M_rob, mStrut([topX, -94, topZ], [topX, 94, topZ], 13)), COL.carbon, 0.28, 36, false, true);
 
     const mClampPivot = mMul(M_rob, mMul(mTrans(topX, 0, topZ), mRotY(-Math.PI/2 * curFold)));
-    drawMesh(M.phone_cradle, mMul(mClampPivot, mMul(mRotY(Math.PI/2), mTrans(0, 0, -12))), COL.charcoal, 0.20, 24, false, true);
+    drawMesh(M.phone_cradle, mMul(mClampPivot, mMul(mTrans(0, 0, 98), mRotX(Math.PI))), COL.charcoal, 0.20, 24, false, true);
+    if (curFold >= 0.15) {
+      for (const sy of [-1, 1]) {
+        drawMesh(M.cyl, mMul(mClampPivot, mStrut([-10.5, sy*89.5, 58], [-10.5, sy*89.5, -44.9], 5.0)), COL.carbon, 0.28, 36, false, true);
+      }
+    }
     drawMesh(M.phone_shield, mMul(mClampPivot, mMul(mTrans(10, -94, 7), mMul(mRotZ(Math.PI/2), mMul(mRotX(Math.PI/2), mMul(mTrans(0, 92, 6), mRotX(Math.PI)))))), COL.white, 0.20, 24, false, true);
-    drawMesh(M.side_fan, mMul(mClampPivot, mMul(mTrans(-23, -92.5, 30), mRotX(Math.PI/2))), COL.lid, 0.22, 24, false, true);
+    drawMesh(M.side_fan, mMul(mClampPivot, mMul(mTrans(-23, -97.25, 30), mRotX(Math.PI/2))), COL.lid, 0.22, 24, false, true);
     drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(1, 0, 53), mScale(9, 163, 78))), COL.screen, 0.65, 96, false, true);
     drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(12, 0, 53), mScale(4, 174, 88))), [165, 224, 255], 0.45, 48, true, false);
 
     const M_barrel = mMul(M_rob, mMul(mMul(mMul(mTrans(PIVOT_X, 0, PIVOT_Z), mRotY(-tiltRad)), mTrans(-PIVOT_U, 0, 0)), mRotY(Math.PI/2)));
     drawMesh(M.barrel_rear, M_barrel, COL.white, 0.18, 20, xray, !xray);
     drawMesh(M.barrel_front, mMul(M_barrel, mTrans(0, 0, BARREL_HALF)), COL.white, 0.18, 20, xray, !xray);
-    drawMesh(M.cyl, mMul(M_barrel, mMul(mTrans(-BARREL_OD/2 - 3.5, 0, 2), mScale(6, 6, BARREL_LEN - 4))), COL.carbon, 0.30, 36, false, true);
+    drawMesh(M.cyl, mMul(M_barrel, mMul(mTrans(SPINE_LX, 0, 2), mScale(6, 6, BARREL_LEN - 4))), COL.carbon, 0.30, 36, false, true);
     drawMesh(M.cyl, mMul(M_barrel, mMul(mMul(mTrans(-42, 18, 248), mRotX(Math.PI/2)), mMul(mTrans(0,0,-4.5), mScale(20, 20, 9)))), COL.orange, 0.25, 24, false, true);
-    drawMesh(M.cyl, mMul(M_barrel, mMul(mTrans(-34, 0, 8), mScale(1.8, 1.8, 240))), COL.orange, 0.25, 24, false, false);
+    drawMesh(M.cyl, mMul(M_barrel, mMul(mTrans(-39, 0, 52), mScale(1.8, 1.8, 196))), COL.orange, 0.25, 24, false, false);
     drawMesh(M.pusher_sled, mMul(M_barrel, mTrans(0, 0, sled_u)), COL.sled, 0.22, 24, false, false);
     for (const u_g of [180.7, 238.0]) {
       const mGate = mMul(M_barrel, mMul(mRotZ(28*Math.PI/180), mTrans(-BARREL_OD/2 - 3, -2, u_g)));
@@ -1030,10 +1054,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     ctx.drawImage(offCv, 0, 0, dw, dh);
 
     if (showBox) {
-      let bx0 = rx + POD_X_MIN, bx1 = rx + 258, by0 = -124.0, by1 = 124.0, bz0 = 0, bz1 = 179.0;
-      if (mode === 'pickup') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 370; }
-      else if (mode === 'toss') { bx1 = rx + 298; by0 = -119; by1 = 119; bz1 = 370; }
-      else if (mode === 'roll') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 370; }
+      let bx0 = rx + POD_X_MIN, bx1 = rx + 258, by0 = -124.0, by1 = 124.0, bz0 = 0, bz1 = 188.0;
+      if (mode === 'pickup') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 324; }
+      else if (mode === 'toss') { bx1 = rx + 298; by0 = -119; by1 = 119; bz1 = 324; }
+      else if (mode === 'roll') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 324; }
       const pts = [
         [bx0,by0,bz0],[bx1,by0,bz0],[bx1,by1,bz0],[bx0,by1,bz0],
         [bx0,by0,bz1],[bx1,by0,bz1],[bx1,by1,bz1],[bx0,by1,bz1]
@@ -1056,19 +1080,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     if (mode === 'pickup') {
       const tag = scen === 'center' ? 'Center' : scen === 'wing65' ? '+65mm Wing Funnel' : 'At Net (soft tip flex)';
-      hudTop.textContent = `Rev 6.2 Pickup (-8°) · ${tag} · 132mm GT2`;
+      hudTop.textContent = `Rev 6.4 Pickup (-8°) · ${tag} · Lock-Stays + 56mm Sled`;
       const flexTxt = scen === 'net' ? ` · Tip flex ${wingFlexNow.toFixed(0)} mm` : '';
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Grip ${fnNow.toFixed(1)} N${flexTxt}`;
     } else if (mode === 'toss') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.2 Toss (+26°) · 6,500 RPM · Dual MG90S Gates`;
+      hudTop.textContent = `Rev 6.4 Toss (+26°) · 6,500 RPM · Dual MG90S Gates`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(1)} m/s · Out ${cur[6].toFixed(1)} m · High ${cur[7].toFixed(2)} m`;
     } else if (mode === 'roll') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.2 Roll (0°) · 1,800 RPM · Gentle Handoff`;
+      hudTop.textContent = `Rev 6.4 Roll (0°) · 1,800 RPM · Gentle Handoff`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Out ${cur[6].toFixed(2)} m`;
     } else {
-      hudTop.textContent = `Rev 6.2 Fold ${Math.round(curFold*100)}% · 380×245×179 mm · 20 STLs`;
+      hudTop.textContent = `Rev 6.4 Fold ${Math.round(curFold*100)}% · 380×245×188 mm · 20 STLs`;
       hudBot.textContent = xray ? `Inside: 2×2S 26650+BMS · Dual Bucks · Dual 608+Bevels · DS3235` : `Drag to spin 360° · Tap X-Ray to inspect`;
     }
 

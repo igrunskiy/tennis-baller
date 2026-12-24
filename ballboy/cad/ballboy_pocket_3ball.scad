@@ -1,12 +1,12 @@
-// OP-COURT POCKET Rev 6.3 (Production CAD — Post-Audit Zero-Clash, 132 mm Parallel GT2, Dual 28 deg MG90S Gates)
-//   - Folded 380 x 245 x 179 mm | 2.56 kg dry / 2.94 kg loaded | 20 watertight zero-mirror X1C STLs (<= 240 mm)
-//   - Inverted RS-390 (shaft UP into lx=-25..-31 132 mm GT2 belt above upper deck -> ZERO motor/belt clash!)
-//   - 2x enclosed 35 mm MG90S cradles @ 28 deg (GPIO 18 Front + GPIO 4 Rear, 130 ms pre-pinch -> 9.98 mm window!)
-//   - Bridged 4-edge 4.0 mm PC shield (188x92 frame, X-axis M3 ears >=2.4 mm wall, Z=0 flat lip print!)
+// OP-COURT POCKET Rev 6.4 (Production CAD — Rock-Solid Lowered Mast, Dual-Point Cradle Lock, Bolted Fan, 56 mm Anti-Bind Sled)
+//   - Lowered 222 mm mast (-47 mm!), 70% full-span X-brace (f=0.30..1.0) + arched portal (clear across 0..100% fold!)
+//   - Dual-point cradle lock-stays (58 mm vert sep -> zero clipboard wobble!), M3-bolted side_fan_duct_4010!
+//   - Exposed Ø6.0 carbon spine @ lx=-47.5 + 56 mm dorsal sled carriage (anti-bind 0.064 cord / 0.509 ball @ mu=0.30!)
+//   - Folded 380 x 245 x 187 mm | 20 watertight zero-mirror X1C STLs (<= 240 mm)
 
 $fn = 48;
 
-// --- Canonical Rev 6.1 Constants ---
+// --- Canonical Rev 6.4 Constants ---
 MAGAZINE_CAPACITY  = 3;
 BARREL_ID_MM       = 72.0;
 BARREL_WALL_MM     = 3.0;
@@ -82,15 +82,17 @@ LEVER_U_MM         = 22.0;
 LEVER_LX_MM        = 34.0;
 TILT_SERVO_KGCM    = 31.0;
 
-// Tapered YZ Wishbone Mast (upper corner gussets stay strictly clear of folded barrel!)
+// Lowered Rock-Solid Tapered YZ Wishbone Mast (222 mm, -47 mm lower, 70% X-brace, 20 deg fold!)
 YOKE_REAR_X_MM     = -74.0;
 YOKE_FRONT_X_MM    = 66.0;
 YOKE_PIVOT_Z_MM    = 102.0;
 YOKE_REAR_Y_MM     = 66.0;
 YOKE_FRONT_Y_MM    = 78.0;
 MAST_TOP_Y_MM      = 60.0;
-MAST_HEIGHT_MM     = 269.0;
-TRUSS_FOLD_DEG     = 14.5;
+MAST_HEIGHT_MM     = 222.0;
+TRUSS_FOLD_DEG     = 20.0;
+SPINE_LX_MM        = -47.5;   // Exposed Ø6.0 mm carbon spine rod axis (11.2 mm clear of 28 deg MG90S!)
+SLED_GUIDE_LEN_MM  = 56.0;    // 56 mm anti-bind dorsal carriage (2*0.30*47.5/56 = 0.509 < 0.65!)
 L_REAR_STRUT       = sqrt(pow(YOKE_FRONT_X_MM - YOKE_REAR_X_MM, 2) + pow(MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM, 2));
 TH_REAR_OPEN       = atan2(MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM, YOKE_FRONT_X_MM - YOKE_REAR_X_MM);
 L_FRONT_STRUT      = MAST_HEIGHT_MM - YOKE_PIVOT_Z_MM;
@@ -177,10 +179,20 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
   difference() {
     union() {
       cylinder(h = len_mm, d = BARREL_OD_MM);
-      hull() {
-        translate([-BARREL_OD_MM / 2 - 3.5, 0, 0]) cylinder(h = len_mm, d = 13.0);
-        translate([-BARREL_OD_MM / 2 + 1.5, 0, 0]) cylinder(h = len_mm, d = 10.0);
+      // Exposed Ø6.0 carbon spine end-anchor bosses ONLY (u=0..10 rear & u=298..310 mouth -> 288 mm clear carriage stroke!)
+      if (!is_front) {
+        hull() {
+          translate([SPINE_LX_MM, 0, 0]) cylinder(h = 10.0, d = 13.0);
+          translate([-BARREL_OD_MM / 2 + 2.0, 0, 0]) cylinder(h = 10.0, d = 10.0);
+        }
+      } else {
+        hull() {
+          translate([SPINE_LX_MM, 0, len_mm - 12.0]) cylinder(h = 12.0, d = 13.0);
+          translate([-BARREL_OD_MM / 2 + 2.0, 0, len_mm - 12.0]) cylinder(h = 12.0, d = 10.0);
+        }
       }
+      // Raised flat dorsal guide rim along barrel top (frames the 5.2 mm cord/web slot cleanly!)
+      translate([-BARREL_OD_MM / 2 - 2.0, -5.5, 0]) cube([6.0, 11.0, len_mm]);
       // 45 deg-supported seam M3 bolt ears (NO floating horizontal bottoms!)
       for (ang = [55, 125, -55, -125]) {
         rotate([0, 0, ang]) {
@@ -204,7 +216,7 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
           translate([26.0, SERVO_Y_PLANE, 22.0]) cube([10.0, 6.0, 14.0], center = true);
         }
       } else {
-        // OPEN side-mounted constant-force spring drum pod (Y=+18, lx=-42, u=248 -> 100% clear of Ø6.2 carbon rod!)
+        // OPEN side-mounted constant-force spring drum pod (Y=+18, lx=-42, u=248 -> 100% clear of dorsal carriage!)
         translate([-42.0, 16.0, 93.0])
           rotate([90, 0, 0]) cylinder(h = 12.0, d = 28.0, center = true);
         // 2x enclosed 35 mm MG90S cradles @ 28 deg (clears base_pod @ -8 deg, 5.8 mm solid end walls!)
@@ -217,9 +229,9 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
       }
     }
     translate([0, 0, is_front ? -1 : 5.0]) cylinder(h = len_mm + 3, d = BARREL_ID_MM);
-    // Ø6.2 carbon rod bore + centered 5 mm Dyneema cord slot (lx=-37.5..-27.5)
-    translate([-BARREL_OD_MM / 2 - 3.5, 0, -1]) cylinder(h = len_mm + 2, d = 6.2, $fn = 20);
-    translate([-BARREL_OD_MM / 2 + 1.5, -2.6, -1]) cube([10.0, 5.2, len_mm + 2], center = false);
+    // Exposed Ø6.2 carbon rod bore in end bosses + centered 5.2 mm dorsal web/cord slot!
+    translate([SPINE_LX_MM, 0, -1]) cylinder(h = len_mm + 2, d = 6.2, $fn = 20);
+    translate([-BARREL_OD_MM / 2 - 3.0, -2.6, is_front ? -1 : 9.8]) cube([16.0, 5.2, is_front ? len_mm - 10.8 : len_mm - 8.8], center = false);
     for (ang = [55, 125, -55, -125]) rotate([0, 0, ang]) {
       if (!is_front) {
         translate([42.5, 0, len_mm - 9]) cylinder(h = 10, d = 4.0, $fn = 16);
@@ -280,17 +292,26 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
   }
 }
 
-// --- 4. Constant-Force Guided Pusher Sled (Tab Strictly Inside [-37.0, -30.0]!) ---
+// --- 4. Jam-Proof Guided Pusher Sled (56 mm External Dorsal Carriage on Exposed Ø6.0 Carbon Spine!) ---
+// Flat Z=0 bed print, ZERO internal 3-ball stack lost, anti-bind 0.064 (cord) / 0.509 (ball center) @ mu=0.30!
 module pusher_sled() {
-  union() {
-    difference() {
-      cylinder(h = 18, d = 70);
-      translate([0, 0, 42.5]) sphere(d = 69);
+  difference() {
+    union() {
+      difference() {
+        cylinder(h = 18, d = 70);
+        translate([0, 0, 42.5]) sphere(d = 69);
+      }
+      // Slim 3.8 mm connecting web gliding cleanly inside 5.2 mm barrel dorsal slot (u=0..56 mm!)
+      translate([-44.5, -1.9, 0]) cube([14.5, 3.8, SLED_GUIDE_LEN_MM]);
+      // 56.0 mm-long external dorsal guide carriage wrapping exposed Ø6.0 carbon rod (OD 11.0 mm, Y=±5.5!)
+      translate([SPINE_LX_MM, 0, 0]) cylinder(h = SLED_GUIDE_LEN_MM, d = 11.0, $fn = 24);
+      // Dyneema cord anchor lug flush at lx=-41.5 (e_cord = ONLY 6.0 mm from guide rod axis!)
+      translate([-42.0, -2.2, SLED_GUIDE_LEN_MM - 8.0]) cube([6.0, 4.4, 8.0]);
     }
-    difference() {
-      translate([-37.0, -2.0, 2.0]) cube([7.0, 4.0, 14.0]);
-      translate([-33.5, 0, 9.0]) rotate([90, 0, 0]) cylinder(h = 8, d = 2.4, $fn = 12, center = true);
-    }
+    // Slip-fit Ø6.3 mm carbon rod / PTFE sleeve bore straight through 56 mm carriage!
+    translate([SPINE_LX_MM, 0, -1.0]) cylinder(h = SLED_GUIDE_LEN_MM + 2.0, d = 6.3, $fn = 24);
+    // Cord tie hole at top front lug
+    translate([-39.0, 0, SLED_GUIDE_LEN_MM - 4.0]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 2.4, $fn = 12, center = true);
   }
 }
 
@@ -570,17 +591,22 @@ module pod_lid_u_printable() {
   }
 }
 
-// --- 9. Integrated Phone Cradle + Flush-Bolted 4-Edge Frameless 4.0 mm PC Shield + Flush Side Fan Duct ---
+// --- 9. Integrated Phone Cradle w/ Dual-Point Lock Ears + Bolted Fan Bosses + 4-Edge 4.0 mm PC Shield ---
 module phone_cradle_rev6() {
-  // Rails step cleanly to X=+10.0 flush against PC shield frame (ZERO 3 mm overlap!) + M3 bolt bores @ Z=24, 72!
   difference() {
     union() {
       for (sy = [-1, 1]) {
         translate([0, sy * 89.5, 0]) rotate([90, 0, 0]) cylinder(h = 5, d = 16, center = true);
-        translate([1.0, sy * 89.5, 48.0]) cube([18.0, 5, 96.0], center = true); // Ends flush at X=+10.0!
+        translate([1.0, sy * 89.5, 48.0]) cube([18.0, 5, 96.0], center = true); // Flush at X=+10.0!
         // Rugged-case clearance (172 mm inner jaw: rails ±90.5, lips ±87.5!)
         translate([-6.5, sy * 87.5, 48.0]) cube([3.0, 3.0, 88.0], center = true);
         translate([7.5,  sy * 87.5, 48.0]) cube([3.0, 3.0, 88.0], center = true);
+        // Upper rear quick-pin stay lugs (Z_loc = +58.0 mm -> 58 mm vertical moment arm above crossbar!)
+        translate([-10.5, sy * 89.5, 58.0]) rotate([90, 0, 0]) cylinder(h = 5.0, d = 10.0, center = true);
+      }
+      // Structural M3 heat-set mounting bosses for side_fan_duct_4010 on right rail (Z=26 & 80 -> clear of Ø36 fan bore!)
+      for (sz_f = [26.0, 80.0]) {
+        translate([-2.0, -94.5, sz_f]) cube([10.0, 5.5, 10.0], center = true);
       }
       translate([-2, 0, 9.5]) cube([12, 184, 5], center = true);
       translate([1, 0, 96.5]) cube([26, 184, 3.0], center = true);
@@ -588,13 +614,16 @@ module phone_cradle_rev6() {
     rotate([90, 0, 0]) cylinder(h = 196, d = 13.2, center = true);
     for (sy = [-1, 1]) {
       for (sz = [24, 72]) translate([10.0, sy * 90.0, sz]) rotate([0, 90, 0]) cylinder(h = 12, d = 3.2, $fn = 16, center = true);
+      translate([-10.5, sy * 89.5, 58.0]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 4.2, $fn = 16, center = true);
+    }
+    // M3 heat-set bores (Ø4.0 mm) for bolted side_fan_duct_4010!
+    for (sz_f = [26.0, 80.0]) {
+      translate([-2.0, -95.0, sz_f]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 4.0, $fn = 16, center = true);
     }
   }
 }
 
 module phone_shield_frame_rev6() {
-  // 188x92x6 mm frame w/ >=2.4 mm outer bolt wall, matching X-axis M3 ears @ Z=24, 72!
-  // Export flipped 180 deg around X so the 1.8 mm lip rests flat on Z=0.00 (0.0 mm^2 ceiling!).
   difference() {
     cube([188.0, 92.0, 6.0]);
     translate([11.0, 6.0, -1.0]) cube([166.0, 80.0, 8.0]);
@@ -606,15 +635,22 @@ module phone_shield_frame_rev6() {
 }
 
 module side_fan_duct_4010() {
-  // Open-face UP flat XY print (0.0 mm^2 ceiling!), mounts in X-Z plane strictly at Y=-92.5..-106.5!
+  // Open-face UP flat XY print (0.0 mm^2 ceiling!) w/ external M3 ears outside Ø36 fan bore (Z_local=26 & 80!)
   difference() {
-    cube([46.0, 46.0, 14.0]);
+    union() {
+      cube([46.0, 46.0, 14.0]);
+      translate([16.0, -9.0, 0])  cube([10.0, 9.5, 3.0]);  // Bottom external M3 ear -> Z_local=26!
+      translate([16.0, 45.5, 0])  cube([10.0, 9.5, 3.0]);  // Top external M3 ear    -> Z_local=80!
+    }
     translate([2.8, 2.8, 2.5]) cube([40.4, 40.4, 14.0]);
     translate([23.0, 23.0, -1]) cylinder(h = 6, d = 36.0, $fn = 32);
+    for (sy_b = [-4.0, 50.0]) {
+      translate([21.0, sy_b, -1.0]) cylinder(h = 6.0, d = 3.2, $fn = 16);
+    }
   }
 }
 
-// --- 10. Tapered YZ Wishbone Mast w/ High Corner Gussets (ZERO Folded Barrel Collision!) ---
+// --- 10. Lowered 222 mm YZ Mast: 70% Full-Span X-Brace + Arched Portal + Dual-Point Cradle Lock-Stays! ---
 module leg_strut(p1, p2, d = 10) {
   v = p2 - p1; len = norm(v);
   translate(p1) rotate([0, acos(v[2] / len), atan2(v[1], v[0])]) cylinder(h = len, d = d, $fn = 24);
@@ -630,28 +666,56 @@ module mast_and_phone_rev6(fold = 0.0) {
   fx_tip = top_x + L_FRONT_STRUT * cos(th_f);
   fz_tip = top_z + L_FRONT_STRUT * sin(th_f);
 
+  // Full-span 70% upper X-brace bay (f=0.30 -> 1.00) — clears exposed spine/carriage by >= +6.5 mm folded!
+  f_lo = 0.30;
+  p_lx = YOKE_REAR_X_MM + (f_lo * L_REAR_STRUT) * cos(th_r);
+  p_lz = YOKE_PIVOT_Z_MM + (f_lo * L_REAR_STRUT) * sin(th_r);
+  p_ly = YOKE_REAR_Y_MM + f_lo * (MAST_TOP_Y_MM - YOKE_REAR_Y_MM);
+  // Secondary latch point at f=0.70 for twin dual-point cradle lock-stays!
+  l_x = YOKE_REAR_X_MM + (0.70 * L_REAR_STRUT) * cos(th_r);
+  l_z = YOKE_PIVOT_Z_MM + (0.70 * L_REAR_STRUT) * sin(th_r);
+  l_y = YOKE_REAR_Y_MM + 0.70 * (MAST_TOP_Y_MM - YOKE_REAR_Y_MM);
+
   color([0.12, 0.13, 0.15]) {
     for (sy = [-1, 1]) {
       leg_strut([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, YOKE_PIVOT_Z_MM], [top_x, sy * MAST_TOP_Y_MM, top_z], 10);
       leg_strut([top_x, sy * MAST_TOP_Y_MM, top_z], [fx_tip, sy * YOKE_FRONT_Y_MM, fz_tip], 10);
     }
-    g_x = YOKE_REAR_X_MM + (L_REAR_STRUT - 42) * cos(th_r);
-    g_z = YOKE_PIVOT_Z_MM + (L_REAR_STRUT - 42) * sin(th_r);
-    leg_strut([g_x, -62, g_z], [g_x, 62, g_z], 6.0);
-    leg_strut([g_x, -62, g_z], [top_x, 60, top_z], 4.5);
-    leg_strut([g_x,  62, g_z], [top_x, -60, top_z], 4.5);
+    // Arched portal yoke at f=0.30 (+24 mm arch peak -> clears 136.5 mm carriage folded by >= +10 mm!)
+    leg_strut([p_lx, -p_ly, p_lz], [p_lx, -22, p_lz + 24], 5.0);
+    leg_strut([p_lx, -22, p_lz + 24], [p_lx, 22, p_lz + 24], 5.0);
+    leg_strut([p_lx, 22, p_lz + 24], [p_lx, p_ly, p_lz], 5.0);
+    // FULL-SPAN 70% diagonal X-brace struts (f=0.30 <-> 1.00, crossing at f=0.65 -> Z_folded >= 143 mm!)
+    leg_strut([p_lx, -p_ly, p_lz], [top_x,  MAST_TOP_Y_MM, top_z], 4.5);
+    leg_strut([p_lx,  p_ly, p_lz], [top_x, -MAST_TOP_Y_MM, top_z], 4.5);
+    // Twin articulated Ø5 mm rear cradle lock-stays (lock cradle Z_loc=58 <-> rear leg f=0.70 -> ZERO wobble!)
+    if (fold < 0.15) {
+      for (sy = [-1, 1]) {
+        leg_strut([top_x - 10.5, sy * 89.5, top_z + 58.0], [l_x, sy * l_y, l_z], 5.0);
+      }
+    }
   }
   color([0.14, 0.15, 0.18])
     translate([top_x, 0, top_z]) rotate([90, 0, 0]) cylinder(h = 188, d = 13, center = true);
+  // Quick-pin detent lugs at f=0.70
+  color([0.96, 0.42, 0.10]) {
+    for (sy = [-1, 1]) translate([l_x, sy * l_y, l_z]) rotate([90, 0, 0]) cylinder(h = 14, d = 8, center = true);
+  }
 
   translate([top_x, 0, top_z]) rotate([0, -90.0 * fold, 0]) {
     color([0.16, 0.18, 0.22]) phone_cradle_rev6();
+    // Exact constant-length 102.9 mm stay folded straight along rail (58.0 -> -44.9 -> X=41.3..144.2, Z=154.6!)
+    if (fold >= 0.15) {
+      color([0.12, 0.13, 0.15]) {
+        for (sy = [-1, 1]) leg_strut([-10.5, sy * 89.5, 58.0], [-10.5, sy * 89.5, -44.9], 5.0);
+      }
+    }
     if (SHOW_SHIELD) {
       color([0.93, 0.93, 0.91])
         translate([10.0, -94.0, 7.0]) rotate([0, 0, 90]) rotate([90, 0, 0]) phone_shield_frame_rev6();
-      // Exact X-Z oriented 4010 fan duct strictly outside right rail (Y=-92.5..-106.5 -> ZERO crash!)
+      // Flush onto boss outer face Y=-97.25 (ears Y=-100.25..-97.25, 0.000 mm overlap!)
       color([0.20, 0.23, 0.28])
-        translate([-23.0, -92.5, 30.0]) rotate([90, 0, 0]) side_fan_duct_4010();
+        translate([-23.0, -97.25, 30.0]) rotate([90, 0, 0]) side_fan_duct_4010();
       color([0.65, 0.88, 1.00, 0.24]) translate([12.0, 0, 53.0]) cube([4.0, 174.0, 88.0], center = true);
     }
     color([0.07, 0.08, 0.10]) translate([1, 0, 53]) cube([9, 163, 78], center = true);
@@ -686,11 +750,11 @@ module assembly_rev6(fold_param = 0.0) {
       intake_cowl_upper_side(1);
       intake_cowl_upper_side(-1);
     }
-    color([0.10, 0.10, 0.12]) translate([-BARREL_OD_MM / 2 - 3.5, 0, 2]) cylinder(h = BARREL_LEN_MM - 4, d = 6);
+    color([0.10, 0.10, 0.12]) translate([SPINE_LX_MM, 0, 2]) cylinder(h = BARREL_LEN_MM - 4, d = 6);
     // Open side-mounted orange 3.5 N spring drum + Dyneema cord!
     color([0.96, 0.42, 0.10]) {
       translate([-42.0, 18.0, 248.0]) rotate([90, 0, 0]) cylinder(h = 9, d = 20, center = true);
-      translate([-34.0, 0, 128.0]) cylinder(h = 240, d = 1.6, center = true);
+      translate([-39.0, 0, 150.0]) cylinder(h = 196, d = 1.6, center = true);
     }
     // 2x dedicated MG90S single-finger gates @ 28 deg (clears base_pod @ -8 deg!)
     for (u_g = [ESC_U_REAR, ESC_U_FRONT]) {
@@ -699,7 +763,7 @@ module assembly_rev6(fold_param = 0.0) {
         color([0.96, 0.42, 0.10]) translate([-BARREL_OD_MM / 2 - 3, -2, u_g]) rotate([-90, 0, 0]) gate_finger();
       }
     }
-    color([0.30, 0.34, 0.40]) translate([0, 0, 6]) pusher_sled();
+    color([0.30, 0.34, 0.40]) translate([0, 0, 19]) pusher_sled();
     for (sy = [-1, 1]) {
       // INVERTED RS-390 seated in bottom recess (lx=-20.5..+26.0 -> shaft UP to -32.5 into 132 mm GT2 pulley! ZERO clash!)
       color([0.18, 0.20, 0.23]) translate([2.75, sy * RS390_Y_MM, RS390_U_MM]) rotate([0, 90, 0]) cylinder(h = 46.5, d = 27.7, center = true);
@@ -749,6 +813,6 @@ if (PART == "wing_link1_tpu")           wing_link_blade(WING_L1, WING_H_MM);
 if (PART == "wing_link2_tpu")           wing_link_blade(WING_L2, WING_H_MM);
 if (PART == "pusher_sled")              pusher_sled();
 if (PART == "escapement_rocker")        gate_finger();
-if (PART == "phone_cradle_rev6")        translate([0, 0, 12.0]) rotate([0, -90, 0]) phone_cradle_rev6();
+if (PART == "phone_cradle_rev6")        translate([0, 0, 98.0]) rotate([180, 0, 0]) phone_cradle_rev6();
 if (PART == "phone_shield_frame_rev6")  translate([0, 92.0, 6.0]) rotate([180, 0, 0]) phone_shield_frame_rev6();
 if (PART == "side_fan_duct_4010")       side_fan_duct_4010();
