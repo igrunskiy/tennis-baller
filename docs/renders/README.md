@@ -1,27 +1,32 @@
-# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z13c` · 1-Piece Bottom Fold + In-Channel Arms + Honeycomb)
+# TennisBot — Current Design Gallery (`OP-COURT 01` · `v5.1 Rev Z13h` · 1-Piece Fold + In-Channel Arms + Dual-Shade Fan Cradle)
 
-Ultra-compact **TennisBot `v5.1 Rev Z13c`** — entire front pickup + roller + motor + **rigid 2-stage GT2 belt** + orange foam pinch belt + elevator tower + net arch fold backward as **ONE solid piece** from bolted bottom deck hinges (`Z = 61 mm`) — **zero belts cross any hinge, zero second motor!** Both `60 mm` curved honeycomb wings flip on-edge and drop **100% inside the empty side channels** flanking the folded tower (`0.0 mm` added size, locked together by the single orange carry strap — **`18.8" × 14.2" × 9.3"`**, **11.2" shorter than a tennis bag!**).
+Ultra-compact **TennisBot `v5.1 Rev Z13h`** — entire front pickup + roller + motor + **rigid 2-stage GT2 belt** + orange foam pinch belt + elevator tower + net arch fold backward as **ONE solid piece** from bolted bottom deck hinges (`Z = 61 mm`) — **zero belts cross any hinge, zero second motor!** Both `60 mm` curved honeycomb wings flip on-edge and drop **100% inside the empty side channels** flanking the folded tower (`18.8" × 14.2" × 9.3"`), and the top phone cradle adds a **72 mm dual-sided sun hood with honeycomb airflow walls, a `40 mm` Braun-slatted cooling fan (`5 mm` open air gap), 1-second right-side phone slide-in, and built-in USB-C fast charging**.
 
 👉 **[View All Live Animations (1-Piece Fold + Basket Lift-Out + How Balls Fill + Net-Glide Arch + Wings)](animations.md)**
 
 ---
 
-## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z13c`)
+## 1. Photorealistic Court Photos (`OP-COURT 01 Rev Z13h`)
 
-### Court-Ready Open Mode (Side Battery + Zero Rear Tail!)
-The deck ends right behind the Tourna Ballport 80 — no awkward rear tail, no separate mast poles, no side walls. The battery rides neatly along the right side inside the deck edge with a thin rubber rub strip.
+### Court-Ready Open Mode (Side Battery + Dual-Shade Fan Cradle + 60 mm Honeycomb Wings!)
+The deck ends right behind the Tourna Ballport 80 — no awkward rear tail, no separate mast poles, no side walls.
 
-![OP-COURT 01 Rev Z13c Open](images/op_court_01_rev_z_open.jpg)
+![OP-COURT 01 Rev Z13h Open](images/op_court_01_rev_z_open.jpg)
 
-### Rear View (Stubby Clean Back + Direct Tower Phone Bracket)
-Moving the battery and electronics to the sides leaves the rear completely clean and centers the weight between all 4 wheels.
+### Rear View (Stubby Clean Back + Shaded Touchscreen Hood)
+Moving the battery and electronics to the sides leaves the rear completely clean, while the `32 mm` rear sun hood with honeycomb side walls shades the black OLED touchscreen from overhead sun.
 
-![OP-COURT 01 Rev Z13c Rear](images/op_court_01_rev_z9_rear.jpg)
+![OP-COURT 01 Rev Z13h Rear](images/op_court_01_rev_z9_rear.jpg)
+
+### Macro Close-Up: Phone Mount, 3 Cameras, Cooling Fan & Slide-In Slot
+All 3 rear iPhone Pro cameras look cleanly forward under the `40 mm` white sun visor, the `40 mm` quiet fan blows shaded air through a `5 mm` open gap across the hot processor, the phone slides straight in from the right-side slot, and a right-angle USB-C cable charges it on the left.
+
+![OP-COURT 01 Rev Z13h Phone Mount Close-Up](images/op_court_01_rev_z13h_phone_closeup.jpg)
 
 ### 1-Piece Fold & Car-Trunk Mode (`~9.5 lb` Empty Chassis!)
 Lift out the basket (it stays 100% full of 65 balls in your trunk!), pop off the phone cradle (2 thumbscrews), pull 2 front lock pins to fold the **entire front pickup + cheeks + roller + motor + rigid GT2 belt + tower + net arch backward as ONE solid unit**, then pull 2 quick-pins to tip both `60 mm` curved white wings on-edge **inside the two empty side channels** right along the folded tower, and lock `Wing → Tower → Wing` together with one orange Velcro carry handle. **Zero belts cross any hinge, zero loose parts, zero added size — `18.8" × 14.2" × 9.3"`!**
 
-![OP-COURT 01 Rev Z13c 1-Piece Fold Carry](images/op_court_01_rev_z_carry.jpg)
+![OP-COURT 01 Rev Z13h 1-Piece Fold Carry](images/op_court_01_rev_z_carry.jpg)
 
 ### Lift It Out — Straight Up, Nothing in the Way
 Grab both handles and lift. The small soft rubbery flap at the back of the white hood bends out of the way and springs back flat.
