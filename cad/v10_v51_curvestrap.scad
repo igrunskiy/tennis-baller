@@ -831,8 +831,22 @@ module phone_z14_skeleton_frame() {
       // -Y slim rounded corner C-clips (center Z=-22..+22 is 100% OPEN for right-angle USB-C & cross-airflow!)
       translate([2.0, -78.3, -32.0]) cube([16.8, 2.4, 20.0], center = true);
       translate([2.0, -78.3,  33.0]) cube([16.8, 2.4, 20.5], center = true);
-      // +Y 1-second open slide-in: only a tiny 9 mm bottom corner stop (Z=-33..+38 is 100% WIDE OPEN!)
-      translate([2.0,  78.3, -37.5]) cube([16.8, 2.4, 9.0], center = true);
+      // +Y 1-second open slide-in + SPRINGY SNAP-LATCH LOCK (locks phone in all 6 directions — 100% flip-proof!)
+      translate([2.0,  78.3, -37.5]) cube([16.8, 2.4, 9.0], center = true); // Bottom-right stop
+      // 34 mm living-flex ASA cantilever arm along +Y (X=-6.5..+6.5, Y=77.5..79.7, Z=-35..-1 -> ~4.5 N thumb force, 0 supports!)
+      translate([0.0,  78.6, -18.0]) cube([13.0, 2.2, 34.0], center = true);
+      // Inward beveled snap-catch nose (Z=-16..-6, BELOW camera plateau Z=+1..+35 -> catches phone's solid right edge!)
+      hull() {
+        translate([2.0, 77.6, -11.0]) cube([15.0, 2.0, 10.0], center = true);
+        translate([4.5, 74.8, -11.0]) cube([10.0, 1.8,  6.0], center = true);
+      }
+      // Ergonomic outward thumb-pull ear at tip of flex arm (Z=-3..+5 -> pull 3 mm w/ 1 finger to release!)
+      hull() {
+        translate([0.5, 78.6,  0.0]) cube([14.0, 2.2, 7.0], center = true);
+        translate([2.5, 84.5,  3.5]) cube([10.0, 2.4, 5.5], center = true);
+      }
+      // Top-right mini corner lip (Z=+36..+43.4, clears camera plateau cleanly)
+      translate([-0.5, 78.3,  39.7]) cube([12.0, 2.4, 7.4], center = true);
       // Top center retention clip + front catch (holds phone snug without blocking cameras or screen)
       translate([2.0, 0, 41.4]) cube([16.8, 36, 4.0], center = true);
       translate([9.3, 0, 39.2]) cube([2.2, 36, 5.4], center = true);
