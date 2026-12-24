@@ -566,6 +566,83 @@ static void test_live_rally_12mps_false_trigger_rejection() {
   std::printf("PASS: test_live_rally_12mps_false_trigger_rejection\n");
 }
 
+static void test_net_rebound_moving_intercept_and_decel_lead() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.80f, 5.80f, -2.10f);
+
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 5.0f;  // Acoustic silence met
+  in.ball_count = 0;
+
+  // Frame 0: ball rebounds off net at (0.25, 1.80)
+  ballboy::BallObs r0{0.25f, 1.80f, 4.29f};
+  in.t = 0.0f;
+  in.balls = &r0;
+  in.n_balls = 1;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+
+  // Frame 1 (0.1 s later): ball rolled +0.075 m in +x -> vx = 0.75 m/s, x_stop ≈ 0.68 m (<= 3.20 m)
+  ballboy::BallObs r1{0.325f, 1.80f, 4.26f};
+  in.t = 0.1f;
+  in.balls = &r1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbDartOut);
+  assert(out.requested_vision_hz == ballboy::proto::kActiveVisionHz);
+  // Decel lead MUST aim AHEAD of current ball position (0.325 m), near 0.325 + 0.75^2 / (2*0.7848) ≈ 0.683 m!
+  assert(brain.target_wx > 0.55f && brain.target_wx <= 0.75f);
+  assert(std::fabs(brain.target_wy - 1.80f) < 0.02f);
+  std::printf("PASS: test_net_rebound_moving_intercept_and_decel_lead\n");
+}
+
+static void test_net_rebound_rejects_fast_and_deep_balls() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+
+  // 1. Fast rebound (vx = 2.80 m/s > 2.5 m/s live-rally lock) -> MUST stay parked!
+  brain.reset(cfg);
+  brain.set_park_pose(1.80f, 5.80f, -2.10f);
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 6.0f;
+  in.ball_count = 0;
+  ballboy::BallObs f0{0.25f, 1.80f, 4.29f};
+  ballboy::BallObs f1{0.53f, 1.80f, 4.20f};  // vx = 2.80 m/s
+  in.t = 0.0f;
+  in.balls = &f0;
+  in.n_balls = 1;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &f1;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+
+  // 2. Moderate rebound projected to roll deep past x = 3.20 m (vx = 1.90 m/s from x = 1.80 m -> x_stop ≈ 4.10 m)
+  brain.reset(cfg);
+  brain.set_park_pose(1.80f, 5.80f, -2.10f);
+  ballboy::BallObs d0{1.80f, 1.80f, 4.00f};
+  ballboy::BallObs d1{1.99f, 1.80f, 4.01f};  // vx = 1.90 m/s -> d_stop = 2.30 m -> x_stop = 4.29 m > 3.20 m
+  in.t = 0.0f;
+  in.balls = &d0;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &d1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+  std::printf("PASS: test_net_rebound_rejects_fast_and_deep_balls\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_first_serve_net_fault_and_modes();
@@ -578,6 +655,8 @@ int main() {
   test_parked_catch_offcenter_and_safety_locks();
   test_slow_roll_lead_intercept_and_net_safety();
   test_live_rally_12mps_false_trigger_rejection();
-  std::printf("ALL 11 BALLBOY BRAIN TESTS PASSED!\n");
+  test_net_rebound_moving_intercept_and_decel_lead();
+  test_net_rebound_rejects_fast_and_deep_balls();
+  std::printf("ALL 13 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }

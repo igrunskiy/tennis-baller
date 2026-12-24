@@ -330,17 +330,19 @@ class BallBoyBrain {
         }
 
         // Priority B: Net ball dart (Match Mode = clicker double-tap only; Practice Mode = acoustic silence gate)
+        // Accepts settled net balls OR slow rolling net-rebound balls (<=2.2 m/s, x_stop <= 3.2 m).
         const NetBallTrack* settled = tracker.best_settled_net_ball(in.t);
+        const NetBallTrack* target_ball = settled ? settled : tracker.best_net_rebound_ball(in.t);
         const bool practice_ready =
             (in.mode == kModePracticeAuto) &&
             (in.secs_since_racket_hit >= proto::kRacketSilenceMinSec) &&
             !tracker.saw_fast_rally_ball(in.t, 2.5f) &&
             !person_near_net;
 
-        if (can_hold_more && settled != nullptr && (click_dart || practice_ready)) {
+        if (can_hold_more && target_ball != nullptr && (click_dart || practice_ready)) {
           parked_catch_active = false;
-          target_wx = settled->wx;
-          target_wy = settled->wy;
+          predict_decel_intercept(*target_ball, ekf.x, ekf.y, cfg.cruise_v_mps,
+                                  &target_wx, &target_wy);
           last_ball_count = in.ball_count;
           dart_start_t = in.t;
           phase = kBbDartOut;
@@ -506,18 +508,42 @@ class BallBoyBrain {
   }
 
  private:
+  // 3-iteration deceleration-aware moving-intercept predictor (matches sim_net_rebound_intercept.py).
+  // Uses rolling deceleration a_roll = 0.08 * 9.81 m/s^2 for balls in [0.10, 2.20] m/s inside the net zone.
+  // Preserves the 0.35 s short linear lead for slow net-parallel creeping balls (vx <= 0.05, spd <= 0.65).
+  static void predict_decel_intercept(const NetBallTrack& tr, float rx, float ry, float v_cruise,
+                                      float* out_wx, float* out_wy) {
+    const float spd = std::hypot(tr.vx, tr.vy);
+    float px = tr.wx;
+    float py = tr.wy;
+    if (spd >= 0.10f && spd <= NetBallTracker::kReboundMaxSpeedMps &&
+        tr.wx <= proto::kNetZoneMaxXM) {
+      if (spd <= 0.65f && tr.vx <= NetBallTracker::kReboundMinVxMps) {
+        px = tr.wx + tr.vx * 0.35f;
+        py = tr.wy + tr.vy * 0.35f;
+      } else {
+        const float ux = tr.vx / spd;
+        const float uy = tr.vy / spd;
+        const float t_stop = spd / NetBallTracker::kRollDecelMps2;
+        const float v_est = std::max(0.40f, v_cruise);
+        for (int iter = 0; iter < 3; ++iter) {
+          const float dist = std::hypot(px - rx, py - ry);
+          const float t_arr = std::min({t_stop, dist / v_est, 2.50f});
+          const float travel =
+              spd * t_arr - 0.5f * NetBallTracker::kRollDecelMps2 * t_arr * t_arr;
+          px = tr.wx + ux * travel;
+          py = tr.wy + uy * travel;
+        }
+      }
+    }
+    if (out_wx) *out_wx = std::clamp(px, 0.0f, NetBallTracker::kReboundDeepGateM);
+    if (out_wy) *out_wy = std::clamp(py, -5.60f, 5.60f);
+  }
+
   void refresh_lead_target(float t) {
     const NetBallTrack* tr = tracker.find_nearest_track(t, target_wx, target_wy, 1.00f);
     if (!tr) return;
-    const float spd = std::hypot(tr->vx, tr->vy);
-    float nx = tr->wx;
-    float ny = tr->wy;
-    if (spd >= 0.10f && spd <= 0.65f) {
-      nx += tr->vx * 0.35f;
-      ny += tr->vy * 0.35f;
-    }
-    target_wx = std::max(0.0f, nx);
-    target_wy = std::clamp(ny, -5.60f, 5.60f);
+    predict_decel_intercept(*tr, ekf.x, ekf.y, cfg.cruise_v_mps, &target_wx, &target_wy);
   }
 
   void drive_toward(float gx, float gy, float v_max, float* v_out, float* w_out) const {

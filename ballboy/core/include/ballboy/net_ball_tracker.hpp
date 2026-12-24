@@ -31,6 +31,13 @@ class NetBallTracker {
   static constexpr float kMaxTrackRangeM = 13.0f;
   static constexpr float kAssocDistM = 1.10f;
   static constexpr float kStaleSec = 1.50f;
+  static constexpr float kRollDecelMps2 = 0.08f * 9.81f;  // 0.7848 m/s^2 rolling friction
+  static constexpr float kReboundMinSpeedMps = 0.20f;
+  static constexpr float kReboundMaxSpeedMps = 2.20f;
+  static constexpr float kReboundDeepGateM = 3.20f;
+  static constexpr float kReboundNetMinXM = 0.05f;
+  static constexpr float kReboundNetMaxXM = 2.20f;
+  static constexpr float kReboundMinVxMps = 0.05f;
 
   void reset() {
     for (int i = 0; i < kMaxTracks; ++i) tracks_[i] = NetBallTrack{};
@@ -124,6 +131,37 @@ class NetBallTracker {
       if (std::fabs(tr.wy) > 5.60f) continue;  // Strictly inside own doubles sidelines
       if (tr.first_settled_t < 0.0f) continue;
       if ((t - tr.first_settled_t) < proto::kBallSettledDwellSec) continue;
+      const float score = std::fabs(tr.wx) + 0.25f * std::fabs(tr.wy);
+      if (score < best_score) {
+        best_score = score;
+        best = &tr;
+      }
+    }
+    return best;
+  }
+
+  // Selects a slowly rolling net-rebound ball moving back into court (+x) near the net.
+  // Hard safety locks: rejects >2.20 m/s rebounds (and anything >2.5 m/s live shots) and
+  // any ball whose predicted deceleration stop point rolls past kReboundDeepGateM (3.20 m).
+  const NetBallTrack* best_net_rebound_ball(float t) const {
+    if (saw_fast_rally_ball(t, 0.5f)) return nullptr;
+    const NetBallTrack* best = nullptr;
+    float best_score = 1e9f;
+    for (int i = 0; i < kMaxTracks; ++i) {
+      const NetBallTrack& tr = tracks_[i];
+      if (!tr.active || tr.obs_count < 2) continue;
+      if ((t - tr.last_seen_t) > 0.6f) continue;
+      if (tr.wx < kReboundNetMinXM || tr.wx > kReboundNetMaxXM) continue;
+      if (std::fabs(tr.wy) > 5.60f) continue;
+      if (tr.vx <= kReboundMinVxMps) continue;
+
+      const float spd = std::hypot(tr.vx, tr.vy);
+      if (spd < kReboundMinSpeedMps || spd > kReboundMaxSpeedMps) continue;
+
+      const float d_stop = (spd * spd) / (2.0f * kRollDecelMps2);
+      const float x_stop = tr.wx + d_stop * (tr.vx / spd);
+      if (x_stop > kReboundDeepGateM) continue;
+
       const float score = std::fabs(tr.wx) + 0.25f * std::fabs(tr.wy);
       if (score < best_score) {
         best_score = score;
