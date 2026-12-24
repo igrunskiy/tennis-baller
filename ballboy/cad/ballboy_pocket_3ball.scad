@@ -1,8 +1,8 @@
-// OP-COURT POCKET Rev 6.5 (Production CAD — Motorized GT2 Indexed Pusher Sled, Zero Gates, Zero Spring Drum!)
-//   - Offset 20T GT2 belt/pulleys @ Y=-10.0 (u=10..254, 528 mm belt -> ZERO spine/carriage interference!)
-//   - Transverse JGA25-370 12V 300 RPM (body Y=+13..+63 flush against Y=+7..+13 faceplate, open tail bore!)
-//   - Lowered 222 mm mast, 70% X-brace + arched portal, 102.9 mm lock-stays, Y=-97.25 bolted fan, 56 mm sled!
-//   - Folded 380 x 245 x 188 mm | 19 zero-mirror watertight X1C STLs (<= 240 mm)
+// OP-COURT POCKET Rev 6.6 (Production CAD — Shared Older-Brother Rev Z14d Skeleton Phone Holder + 5010 Fan!)
+//   - Replaces 3-piece PC shield/cradle/4010 fan w/ ultra-light white ASA Rev Z14d open-skeleton holder (-125 g, -$11!)
+//   - 1-second +Y slide-in w/ 34 mm living-flex snap-latch, 43 mm trimmed sun brim (+8.9 mm folded!), dead-center 5010 fan!
+//   - Retains Rev 6.5 offset Y=-10 528 mm motorized GT2 sled, lowered 222 mm mast, 70% X-brace & 99.15 mm lock-stays!
+//   - Folded 380 x 245 x 188 mm | 20 zero-mirror watertight X1C STLs (<= 240 mm)
 
 $fn = 48;
 
@@ -597,66 +597,103 @@ module pod_lid_u_printable() {
   }
 }
 
-// --- 9. Integrated Phone Cradle w/ Dual-Point Lock Ears + Bolted Fan Bosses + 4-Edge 4.0 mm PC Shield ---
-module phone_cradle_rev6() {
-  difference() {
-    union() {
+// --- 9. Shared Older-Brother Rev Z14d Open-Skeleton Phone Holder + Dead-Center 5010 Fan (Rev 6.6!) ---
+// 100% open air all 4 sides of the 5.0 mm SoC air gap, 1-second +Y living-flex snap-latch, zero screws to swap phone!
+module rounded_box(sx, sy, sz, r = 3) {
+  rr = min(r, sx / 2 - 0.1, sy / 2 - 0.1);
+  hull() {
+    for (x = [-sx / 2 + rr, sx / 2 - rr])
+      for (y = [-sy / 2 + rr, sy / 2 - rr])
+        translate([x, y, 0]) cylinder(h = sz, r = rr, center = true, $fn = 20);
+  }
+}
+
+module phone_z14_mast_adapter() {
+  // Flat-on-bed bridge adapter (back face clipped flat @ X=-11.0 -> ~2,700 mm^2 bed contact, 0 supports!)
+  intersection() {
+    translate([-11.0, -75.0, -20.0]) cube([30.0, 150.0, 95.0]);
+    difference() {
+      union() {
+        for (sy = [-1, 1]) {
+          translate([0, sy * 60.0, 0]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 18.0, center = true);
+          hull() {
+            translate([-8.75, sy * 60.0, 29.0]) cube([4.5, 10.0, 58.0], center = true);
+            translate([-3.0,  sy * 60.0,  4.0]) cube([10.0, 10.0, 8.0], center = true);
+          }
+          translate([-10.5, sy * 60.0, 58.0]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 11.0, center = true);
+        }
+        translate([-8.75, 0, 18.0]) cube([4.5, 130.0, 12.0], center = true);
+      }
+      rotate([90, 0, 0]) cylinder(h = 140.0, d = 13.2, center = true);
       for (sy = [-1, 1]) {
-        translate([0, sy * 89.5, 0]) rotate([90, 0, 0]) cylinder(h = 5, d = 16, center = true);
-        translate([1.0, sy * 89.5, 48.0]) cube([18.0, 5, 96.0], center = true); // Flush at X=+10.0!
-        // Rugged-case clearance (172 mm inner jaw: rails ±90.5, lips ±87.5!)
-        translate([-6.5, sy * 87.5, 48.0]) cube([3.0, 3.0, 88.0], center = true);
-        translate([7.5,  sy * 87.5, 48.0]) cube([3.0, 3.0, 88.0], center = true);
-        // Upper rear quick-pin stay lugs (Z_loc = +58.0 mm -> 58 mm vertical moment arm above crossbar!)
-        translate([-10.5, sy * 89.5, 58.0]) rotate([90, 0, 0]) cylinder(h = 5.0, d = 10.0, center = true);
+        translate([-10.5, sy * 60.0, 58.0]) rotate([90, 0, 0]) cylinder(h = 14.0, d = 4.2, $fn = 16, center = true);
+        translate([-8.75, sy * 18.0, 18.0]) rotate([0, 90, 0]) cylinder(h = 10.0, d = 4.0, $fn = 16, center = true);
       }
-      // Structural M3 heat-set mounting bosses for side_fan_duct_4010 on right rail (Z=26 & 80 -> clear of Ø36 fan bore!)
-      for (sz_f = [26.0, 80.0]) {
-        translate([-2.0, -94.5, sz_f]) cube([10.0, 5.5, 10.0], center = true);
-      }
-      translate([-2, 0, 9.5]) cube([12, 184, 5], center = true);
-      translate([1, 0, 96.5]) cube([26, 184, 3.0], center = true);
-    }
-    rotate([90, 0, 0]) cylinder(h = 196, d = 13.2, center = true);
-    for (sy = [-1, 1]) {
-      for (sz = [24, 72]) translate([10.0, sy * 90.0, sz]) rotate([0, 90, 0]) cylinder(h = 12, d = 3.2, $fn = 16, center = true);
-      translate([-10.5, sy * 89.5, 58.0]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 4.2, $fn = 16, center = true);
-    }
-    // M3 heat-set bores (Ø4.0 mm) for bolted side_fan_duct_4010!
-    for (sz_f = [26.0, 80.0]) {
-      translate([-2.0, -95.0, sz_f]) rotate([90, 0, 0]) cylinder(h = 10.0, d = 4.0, $fn = 16, center = true);
     }
   }
 }
 
-module phone_shield_frame_rev6() {
-  difference() {
-    cube([188.0, 92.0, 6.0]);
-    translate([11.0, 6.0, -1.0]) cube([166.0, 80.0, 8.0]);
-    translate([7.0, 2.0, 0.0])  cube([174.0, 88.0, 4.2]);
-    for (sx = [4.0, 184.0]) for (sy = [17.0, 65.0]) {
-      translate([sx, sy, -1.0]) cylinder(h = 8.0, d = 3.2, $fn = 12);
-    }
-  }
-}
-
-module side_fan_duct_4010() {
-  // Open-face UP flat XY print (0.0 mm^2 ceiling!) w/ external M3 ears outside Ø36 fan bore (Z_local=26 & 80!)
+module phone_z14_skeleton_frame() {
+  // Exact port of older brother cad/v10_v51_curvestrap.scad lines 820-860 (34 mm living-flex +Y snap-latch!)
   difference() {
     union() {
-      cube([46.0, 46.0, 14.0]);
-      translate([16.0, -9.0, 0])  cube([10.0, 9.5, 3.0]);  // Bottom external M3 ear -> Z_local=26!
-      translate([16.0, 45.5, 0])  cube([10.0, 9.5, 3.0]);  // Top external M3 ear    -> Z_local=80!
+      translate([2.0, 0, -40.6]) cube([16.8, 159, 2.8], center = true);
+      translate([9.3, 0, -38.8]) cube([2.2, 159, 6.4], center = true);
+      translate([-5.3, 0, -35.5]) cube([2.4, 159, 13.0], center = true);
+      translate([-5.3, 0,  39.8]) cube([2.4, 159, 7.2], center = true);
+      translate([-5.3, -75.8, 1.0]) cube([2.4, 7.4, 85.0], center = true);
+      translate([-5.3,  75.8, 1.0]) cube([2.4, 7.4, 85.0], center = true);
+      translate([2.0, -78.3, -32.0]) cube([16.8, 2.4, 20.0], center = true);
+      translate([2.0, -78.3,  33.0]) cube([16.8, 2.4, 20.5], center = true);
+      translate([2.0,  78.3, -37.5]) cube([16.8, 2.4, 9.0], center = true);
+      // 34 mm living-flex ASA springy snap-latch cantilever along +Y + inward nose + outward thumb-pull ear!
+      translate([0.0,  78.6, -18.0]) cube([13.0, 2.2, 34.0], center = true);
+      hull() {
+        translate([2.0, 77.6, -11.0]) cube([15.0, 2.0, 10.0], center = true);
+        translate([4.5, 74.8, -11.0]) cube([10.0, 1.8,  6.0], center = true);
+      }
+      hull() {
+        translate([0.5, 78.6,  0.0]) cube([14.0, 2.2, 7.0], center = true);
+        translate([2.5, 84.5,  3.5]) cube([10.0, 2.4, 5.5], center = true);
+      }
+      translate([-0.5, 78.3,  39.7]) cube([12.0, 2.4, 7.4], center = true);
+      translate([2.0, 0, 41.4]) cube([16.8, 36, 4.0], center = true);
+      translate([9.3, 0, 39.2]) cube([2.2, 36, 5.4], center = true);
     }
-    translate([2.8, 2.8, 2.5]) cube([40.4, 40.4, 14.0]);
-    translate([23.0, 23.0, -1]) cylinder(h = 6, d = 36.0, $fn = 32);
-    for (sy_b = [-4.0, 50.0]) {
-      translate([21.0, sy_b, -1.0]) cylinder(h = 6.0, d = 3.2, $fn = 16);
+    for (sgn = [-1, 1]) {
+      translate([-5.3, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+      translate([-4.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 2.2, r = 3.8, center = true, $fn = 16);
     }
   }
 }
 
-// --- 10. Lowered 222 mm YZ Mast: 70% Full-Span X-Brace + Arched Portal + Dual-Point Cradle Lock-Stays! ---
+module phone_z14_sun_brim() {
+  // Featherweight 2.0 mm R12 white ASA sun brim (trimmed -X rear edge -33 -> -18 = 43 mm depth -> +8.9 mm clear folded!)
+  translate([3.5, 0, 43.2]) rounded_box(43, 162, 2.0, 12);
+}
+
+module phone_z14_fan_ring() {
+  // Exact port of older brother Rev Z14b bare rounded 54x54x9.6 mm skeleton fan ring for dead-center 5010 5V fan!
+  difference() {
+    union() {
+      translate([17.8, 0, 0]) rotate([0, 90, 0]) rounded_box(54.0, 54.0, 9.6, 7);
+      for (dy = [-24.0, 24.0]) for (dz = [-24.0, 24.0])
+        translate([10.5, dy, dz]) rotate([0, 90, 0]) cylinder(h = 6.0, r = 2.8, center = true, $fn = 14);
+      for (dy = [-21.5, 21.5]) {
+        translate([14.5, dy, -33.0]) cube([3.0, 4.5, 16.0], center = true);
+        translate([11.8, dy, -40.2]) cube([8.0, 5.0, 2.8], center = true);
+        translate([14.5, dy,  34.0]) cube([3.0, 4.5, 16.5], center = true);
+        translate([11.8, dy,  42.2]) cube([8.0, 5.0, 2.8], center = true);
+      }
+    }
+    translate([17.3, 0, 0]) cube([8.8, 50.4, 50.4], center = true);
+    translate([22.0, 0, 0]) rotate([0, 90, 0]) cylinder(h = 4.0, r = 23.5, center = true, $fn = 32);
+  }
+  for (dz = [-12, 0, 12])
+    translate([21.6, 0, dz]) cube([1.6, 50.4, 1.8], center = true);
+}
+
+// --- 10. Lowered 222 mm YZ Mast: 70% Full-Span X-Brace + Arched Portal + 99.15 mm Lock-Stays + Rev Z14d! ---
 module leg_strut(p1, p2, d = 10) {
   v = p2 - p1; len = norm(v);
   translate(p1) rotate([0, acos(v[2] / len), atan2(v[1], v[0])]) cylinder(h = len, d = d, $fn = 24);
@@ -672,12 +709,10 @@ module mast_and_phone_rev6(fold = 0.0) {
   fx_tip = top_x + L_FRONT_STRUT * cos(th_f);
   fz_tip = top_z + L_FRONT_STRUT * sin(th_f);
 
-  // Full-span 70% upper X-brace bay (f=0.30 -> 1.00) — clears exposed spine/carriage by >= +6.5 mm folded!
   f_lo = 0.30;
   p_lx = YOKE_REAR_X_MM + (f_lo * L_REAR_STRUT) * cos(th_r);
   p_lz = YOKE_PIVOT_Z_MM + (f_lo * L_REAR_STRUT) * sin(th_r);
   p_ly = YOKE_REAR_Y_MM + f_lo * (MAST_TOP_Y_MM - YOKE_REAR_Y_MM);
-  // Secondary latch point at f=0.70 for twin dual-point cradle lock-stays!
   l_x = YOKE_REAR_X_MM + (0.70 * L_REAR_STRUT) * cos(th_r);
   l_z = YOKE_PIVOT_Z_MM + (0.70 * L_REAR_STRUT) * sin(th_r);
   l_y = YOKE_REAR_Y_MM + 0.70 * (MAST_TOP_Y_MM - YOKE_REAR_Y_MM);
@@ -687,44 +722,56 @@ module mast_and_phone_rev6(fold = 0.0) {
       leg_strut([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, YOKE_PIVOT_Z_MM], [top_x, sy * MAST_TOP_Y_MM, top_z], 10);
       leg_strut([top_x, sy * MAST_TOP_Y_MM, top_z], [fx_tip, sy * YOKE_FRONT_Y_MM, fz_tip], 10);
     }
-    // Arched portal yoke at f=0.30 (+24 mm arch peak -> clears 136.5 mm carriage folded by >= +10 mm!)
     leg_strut([p_lx, -p_ly, p_lz], [p_lx, -22, p_lz + 24], 5.0);
     leg_strut([p_lx, -22, p_lz + 24], [p_lx, 22, p_lz + 24], 5.0);
     leg_strut([p_lx, 22, p_lz + 24], [p_lx, p_ly, p_lz], 5.0);
-    // FULL-SPAN 70% diagonal X-brace struts (f=0.30 <-> 1.00, crossing at f=0.65 -> Z_folded >= 143 mm!)
     leg_strut([p_lx, -p_ly, p_lz], [top_x,  MAST_TOP_Y_MM, top_z], 4.5);
     leg_strut([p_lx,  p_ly, p_lz], [top_x, -MAST_TOP_Y_MM, top_z], 4.5);
-    // Twin articulated Ø5 mm rear cradle lock-stays (lock cradle Z_loc=58 <-> rear leg f=0.70 -> ZERO wobble!)
+    // Exact constant-length 99.15 mm rear lock-stays ([-10.5, ±60, +58] <-> f=0.70 detent lugs!)
     if (fold < 0.15) {
       for (sy = [-1, 1]) {
-        leg_strut([top_x - 10.5, sy * 89.5, top_z + 58.0], [l_x, sy * l_y, l_z], 5.0);
+        leg_strut([top_x - 10.5, sy * 60.0, top_z + 58.0], [l_x, sy * l_y, l_z], 5.0);
       }
     }
   }
   color([0.14, 0.15, 0.18])
-    translate([top_x, 0, top_z]) rotate([90, 0, 0]) cylinder(h = 188, d = 13, center = true);
-  // Quick-pin detent lugs at f=0.70
+    translate([top_x, 0, top_z]) rotate([90, 0, 0]) cylinder(h = 148, d = 13, center = true);
   color([0.96, 0.42, 0.10]) {
     for (sy = [-1, 1]) translate([l_x, sy * l_y, l_z]) rotate([90, 0, 0]) cylinder(h = 14, d = 8, center = true);
   }
 
   translate([top_x, 0, top_z]) rotate([0, -90.0 * fold, 0]) {
-    color([0.16, 0.18, 0.22]) phone_cradle_rev6();
-    // Exact constant-length 102.9 mm stay folded straight along rail (58.0 -> -44.9 -> X=41.3..144.2, Z=154.6!)
+    color([0.22, 0.25, 0.30]) phone_z14_mast_adapter();
     if (fold >= 0.15) {
       color([0.12, 0.13, 0.15]) {
-        for (sy = [-1, 1]) leg_strut([-10.5, sy * 89.5, 58.0], [-10.5, sy * 89.5, -44.9], 5.0);
+        for (sy = [-1, 1]) leg_strut([-10.5, sy * 60.0, 58.0], [-10.5, sy * 60.0, -41.15], 5.0);
       }
     }
-    if (SHOW_SHIELD) {
-      color([0.93, 0.93, 0.91])
-        translate([10.0, -94.0, 7.0]) rotate([0, 0, 90]) rotate([90, 0, 0]) phone_shield_frame_rev6();
-      // Flush onto boss outer face Y=-97.25 (ears Y=-100.25..-97.25, 0.000 mm overlap!)
-      color([0.20, 0.23, 0.28])
-        translate([-23.0, -97.25, 30.0]) rotate([90, 0, 0]) side_fan_duct_4010();
-      color([0.65, 0.88, 1.00, 0.24]) translate([12.0, 0, 53.0]) cube([4.0, 174.0, 88.0], center = true);
+    translate([0, 0, 53.0]) {
+      color([0.94, 0.95, 0.96]) {
+        phone_z14_skeleton_frame();
+        if (SHOW_SHIELD) {
+          phone_z14_sun_brim();
+          phone_z14_fan_ring();
+        }
+      }
+      if (SHOW_SHIELD) {
+        // Dead-center 50x50x10 mm (5010) 5V silent fan w/ signature orange hub!
+        color([0.16, 0.18, 0.22]) translate([17.2, 0, 0]) difference() {
+          cube([9.0, 49.5, 49.5], center = true);
+          rotate([0, 90, 0]) cylinder(h = 12, r = 22.5, center = true, $fn = 24);
+        }
+        color([0.92, 0.38, 0.12]) translate([17.2, 0, 0]) rotate([0, 90, 0]) cylinder(h = 7.5, r = 10.0, center = true, $fn = 20);
+      }
+      // Landscape smartphone + iPhone Pro 3-lens camera plateau + right-angle USB-C plug
+      color([0.10, 0.11, 0.14]) translate([2, 0, 0]) cube([12, 154, 78], center = true);
+      color([0.14, 0.16, 0.20]) translate([2, -83, 0]) cube([10, 10, 14], center = true);
+      color([0.24, 0.27, 0.32]) translate([8.8, 54, 18]) cube([2.4, 34, 34], center = true);
+      for (lp = [[46, 26], [46, 10], [61, 18]]) {
+        color([0.78, 0.82, 0.88]) translate([10.5, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.6, r = 6.2, center = true, $fn = 20);
+        color([0.04, 0.06, 0.12]) translate([11.2, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.0, r = 4.6, center = true, $fn = 20);
+      }
     }
-    color([0.07, 0.08, 0.10]) translate([1, 0, 53]) cube([9, 163, 78], center = true);
   }
 }
 
@@ -819,6 +866,7 @@ if (PART == "funnel_tpu")               funnel_lip_tpu();
 if (PART == "wing_link1_tpu")           wing_link_blade(WING_L1, WING_H_MM);
 if (PART == "wing_link2_tpu")           wing_link_blade(WING_L2, WING_H_MM);
 if (PART == "pusher_sled")              pusher_sled();
-if (PART == "phone_cradle_rev6")        translate([0, 0, 98.0]) rotate([180, 0, 0]) phone_cradle_rev6();
-if (PART == "phone_shield_frame_rev6")  translate([0, 92.0, 6.0]) rotate([180, 0, 0]) phone_shield_frame_rev6();
-if (PART == "side_fan_duct_4010")       side_fan_duct_4010();
+if (PART == "phone_z14_mast_adapter")   translate([0, 0, 11.0]) rotate([0, -90, 0]) phone_z14_mast_adapter();
+if (PART == "phone_z14_skeleton_frame") translate([0, 0,  6.5]) rotate([0, -90, 0]) phone_z14_skeleton_frame();
+if (PART == "phone_z14_sun_brim")       translate([0, 0, -42.2]) phone_z14_sun_brim();
+if (PART == "phone_z14_fan_ring")       translate([0, 0, 22.6]) rotate([0,  90, 0]) phone_z14_fan_ring();

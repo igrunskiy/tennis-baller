@@ -35,9 +35,10 @@ CAD_PARTS = [
     ("intake_lower_r", "intake_cowl_lower_right"),
     ("intake_upper_l", "intake_cowl_upper_left"),
     ("intake_upper_r", "intake_cowl_upper_right"),
-    ("phone_cradle", "phone_cradle_rev6"),
-    ("phone_shield", "phone_shield_frame_rev6"),
-    ("side_fan", "side_fan_duct_4010"),
+    ("z14_adapter", "phone_z14_mast_adapter"),
+    ("z14_frame", "phone_z14_skeleton_frame"),
+    ("z14_brim", "phone_z14_sun_brim"),
+    ("z14_fan", "phone_z14_fan_ring"),
     ("spoked_wheel", "spoked_wheel_tpu"),
     ("sleeve_ring", "sleeve_keeper_ring"),
     ("drive_wheel", "drive_wheel"),
@@ -240,7 +241,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span class="text-[var(--muted-foreground)] whitespace-nowrap">Fold</span>
         <input id="foldSlider" type="range" min="0" max="100" value="100" class="flex-1 min-w-[100px] accent-[var(--primary)]" />
         <span id="foldPct" class="font-mono tabular-nums w-9 text-right">100%</span>
-        <span class="font-mono text-[var(--muted-foreground)] hidden sm:inline whitespace-nowrap">380×245×188 mm</span>
+        <span class="font-mono text-[var(--muted-foreground)] hidden sm:inline whitespace-nowrap">380×245×190 mm</span>
       </div>
     </div>
 
@@ -960,28 +961,39 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     // Full-span 70% diagonal X-brace (f=0.30 <-> 1.00)
     drawMesh(M.cyl, mMul(M_rob, mStrut([pLx, -pLy, pLz], [topX,  MAST_TOP_Y, topZ], 4.5)), COL.carbon, 0.28, 36, false, true);
     drawMesh(M.cyl, mMul(M_rob, mStrut([pLx,  pLy, pLz], [topX, -MAST_TOP_Y, topZ], 4.5)), COL.carbon, 0.28, 36, false, true);
-    // Twin articulated Ø5 mm rear lock-stays (zero clipboard wobble!)
+    // Twin articulated Ø5 mm rear lock-stays @ Y=±60.0 (99.15 mm exact constant length!)
     if (curFold < 0.15) {
       for (const sy of [-1, 1]) {
-        drawMesh(M.cyl, mMul(M_rob, mStrut([topX - 10.5, sy*89.5, topZ + 58], [lX, sy*lY, lZ], 5.0)), COL.carbon, 0.28, 36, false, true);
+        drawMesh(M.cyl, mMul(M_rob, mStrut([topX - 10.5, sy*60.0, topZ + 58], [lX, sy*lY, lZ], 5.0)), COL.carbon, 0.28, 36, false, true);
       }
     }
     for (const sy of [-1, 1]) {
       drawMesh(M.cyl, mMul(M_rob, mMul(mMul(mTrans(lX, sy*lY - 7, lZ), mRotX(-Math.PI/2)), mScale(8, 8, 14))), COL.orange, 0.25, 24, false, false);
     }
-    drawMesh(M.cyl, mMul(M_rob, mStrut([topX, -94, topZ], [topX, 94, topZ], 13)), COL.carbon, 0.28, 36, false, true);
+    drawMesh(M.cyl, mMul(M_rob, mStrut([topX, -74, topZ], [topX, 74, topZ], 13)), COL.carbon, 0.28, 36, false, true);
 
     const mClampPivot = mMul(M_rob, mMul(mTrans(topX, 0, topZ), mRotY(-Math.PI/2 * curFold)));
-    drawMesh(M.phone_cradle, mMul(mClampPivot, mMul(mTrans(0, 0, 98), mRotX(Math.PI))), COL.charcoal, 0.20, 24, false, true);
+    drawMesh(M.z14_adapter, mMul(mClampPivot, mMul(mRotY(Math.PI/2), mTrans(0, 0, -11.0))), COL.lid, 0.22, 24, false, true);
     if (curFold >= 0.15) {
       for (const sy of [-1, 1]) {
-        drawMesh(M.cyl, mMul(mClampPivot, mStrut([-10.5, sy*89.5, 58], [-10.5, sy*89.5, -44.9], 5.0)), COL.carbon, 0.28, 36, false, true);
+        drawMesh(M.cyl, mMul(mClampPivot, mStrut([-10.5, sy*60.0, 58], [-10.5, sy*60.0, -41.15], 5.0)), COL.carbon, 0.28, 36, false, true);
       }
     }
-    drawMesh(M.phone_shield, mMul(mClampPivot, mMul(mTrans(10, -94, 7), mMul(mRotZ(Math.PI/2), mMul(mRotX(Math.PI/2), mMul(mTrans(0, 92, 6), mRotX(Math.PI)))))), COL.white, 0.20, 24, false, true);
-    drawMesh(M.side_fan, mMul(mClampPivot, mMul(mTrans(-23, -97.25, 30), mRotX(Math.PI/2))), COL.lid, 0.22, 24, false, true);
-    drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(1, 0, 53), mScale(9, 163, 78))), COL.screen, 0.65, 96, false, true);
-    drawMesh(M.box, mMul(mClampPivot, mMul(mTrans(12, 0, 53), mScale(4, 174, 88))), [165, 224, 255], 0.45, 48, true, false);
+    const mPhone = mMul(mClampPivot, mTrans(0, 0, 53.0));
+    drawMesh(M.z14_frame, mMul(mPhone, mMul(mRotY(Math.PI/2), mTrans(0, 0, -6.5))), COL.white, 0.18, 22, false, true);
+    drawMesh(M.z14_brim,  mMul(mPhone, mTrans(0, 0, 42.2)), COL.white, 0.18, 22, false, true);
+    drawMesh(M.z14_fan,   mMul(mPhone, mMul(mRotY(-Math.PI/2), mTrans(0, 0, -22.6))), COL.white, 0.18, 22, false, true);
+    // Dead-center 5010 5V silent fan (X=13.0..21.8!) w/ signature orange hub!
+    drawMesh(M.cyl, mMul(mPhone, mMul(mMul(mTrans(13.0, 0, 0), mRotY(Math.PI/2)), mScale(46, 46, 8.8))), COL.charcoal, 0.22, 24, false, false);
+    drawMesh(M.cyl, mMul(mPhone, mMul(mMul(mTrans(13.5, 0, 0), mRotY(Math.PI/2)), mScale(20, 20, 7.5))), COL.orange, 0.28, 28, false, false);
+    // Smartphone + iPhone Pro 3-lens camera plateau + USB-C plug
+    drawMesh(M.box, mMul(mPhone, mMul(mTrans(2, 0, 0), mScale(12, 154, 78))), COL.screen, 0.65, 96, false, true);
+    drawMesh(M.box, mMul(mPhone, mMul(mTrans(2, -83, 0), mScale(10, 10, 14))), COL.dark, 0.25, 24, false, false);
+    drawMesh(M.box, mMul(mPhone, mMul(mTrans(8.8, 54, 18), mScale(2.4, 34, 34))), COL.lid, 0.30, 32, false, false);
+    for (const [ly, lz] of [[46, 26], [46, 10], [61, 18]]) {
+      drawMesh(M.cyl, mMul(mPhone, mMul(mMul(mTrans(9.2, ly, lz), mRotY(Math.PI/2)), mScale(12.4, 12.4, 2.8))), COL.steel, 0.65, 64, false, false);
+      drawMesh(M.cyl, mMul(mPhone, mMul(mMul(mTrans(10.2, ly, lz), mRotY(Math.PI/2)), mScale(9.2, 9.2, 2.0))), COL.dark, 0.80, 96, false, false);
+    }
 
     const M_barrel = mMul(M_rob, mMul(mMul(mMul(mTrans(PIVOT_X, 0, PIVOT_Z), mRotY(-tiltRad)), mTrans(-PIVOT_U, 0, 0)), mRotY(Math.PI/2)));
     drawMesh(M.barrel_rear, M_barrel, COL.white, 0.18, 20, xray, !xray);
@@ -1054,7 +1066,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     ctx.drawImage(offCv, 0, 0, dw, dh);
 
     if (showBox) {
-      let bx0 = rx + POD_X_MIN, bx1 = rx + 258, by0 = -124.0, by1 = 124.0, bz0 = 0, bz1 = 188.0;
+      let bx0 = rx + POD_X_MIN, bx1 = rx + 258, by0 = -124.0, by1 = 124.0, bz0 = 0, bz1 = 190.0;
       if (mode === 'pickup') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 324; }
       else if (mode === 'toss') { bx1 = rx + 298; by0 = -119; by1 = 119; bz1 = 324; }
       else if (mode === 'roll') { bx1 = rx + 328; by0 = -119; by1 = 119; bz1 = 324; }
@@ -1080,19 +1092,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     if (mode === 'pickup') {
       const tag = scen === 'center' ? 'Center' : scen === 'wing65' ? '+65mm Wing Funnel' : 'At Net (soft tip flex)';
-      hudTop.textContent = `Rev 6.5 Pickup (-8°) · ${tag} · GT2 Sled Homed`;
+      hudTop.textContent = `Rev 6.6 Pickup (-8°) · ${tag} · Z14d + GT2 Sled`;
       const flexTxt = scen === 'net' ? ` · Tip flex ${wingFlexNow.toFixed(0)} mm` : '';
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Grip ${fnNow.toFixed(1)} N${flexTxt}`;
     } else if (mode === 'toss') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.5 Toss (+26°) · 6,500 RPM · Motorized GT2 Sled`;
+      hudTop.textContent = `Rev 6.6 Toss (+26°) · 6,500 RPM · GT2 Sled + Z14d`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(1)} m/s · Out ${cur[6].toFixed(1)} m · High ${cur[7].toFixed(2)} m`;
     } else if (mode === 'roll') {
       const cur = tr[idxNow];
-      hudTop.textContent = `Rev 6.5 Roll (0°) · 1,800 RPM · Motorized GT2 Sled`;
+      hudTop.textContent = `Rev 6.6 Roll (0°) · 1,800 RPM · GT2 Sled + Z14d`;
       hudBot.textContent = `${tNow.toFixed(2)}s · ${vNow.toFixed(2)} m/s · Out ${cur[6].toFixed(2)} m`;
     } else {
-      hudTop.textContent = `Rev 6.5 Fold ${Math.round(curFold*100)}% · 380×245×188 mm · 19 STLs`;
+      hudTop.textContent = `Rev 6.6 Fold ${Math.round(curFold*100)}% · 380×245×190 mm · 20 STLs`;
       hudBot.textContent = xray ? `Inside: 2×2S 26650+BMS · Dual Bucks · DRV8871 · Bevels · DS3235` : `Drag to spin 360° · Tap X-Ray to inspect`;
     }
 

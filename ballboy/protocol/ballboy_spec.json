@@ -30,7 +30,7 @@
   },
   "hardware": {
     "magazine_capacity": 3,
-    "folded_mm": [380, 245, 188],
+    "folded_mm": [380, 245, 190],
     "max_printed_part_mm": 240,
     "track_width_mm": 194,
     "drive_axle_x_mm": 100.0,
@@ -51,8 +51,8 @@
     "launch_tilt_deg": 26.0,
     "camera_x_mm": 66.0,
     "mast_height_mm": 222,
-    "dry_mass_kg": 2.62,
-    "loaded_mass_kg": 3.00
+    "dry_mass_kg": 2.55,
+    "loaded_mass_kg": 2.93
   },
   "launcher": {
     "flywheel_max_rpm": 7800,

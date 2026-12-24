@@ -1,10 +1,10 @@
-# OP-COURT POCKET Rev 6.5 — Parts & Shopping List (BOM)
+# OP-COURT POCKET Rev 6.6 — Parts & Shopping List (BOM)
 
-**Build Target:** Option A (`OP-COURT POCKET Rev 6.5`, 3-ball autonomous net ball boy — smartphone brain, **motorized `GT2` indexed pusher sled**, 1-bounce baseline toss + close roll)  
-**Estimated Total:** **`~$320–324` parts** *(exact itemized sum across Sections 1–5; `+$18` charger; `+$35–55` typical ship/tax)*  
+**Build Target:** Option A (`OP-COURT POCKET Rev 6.6`, 3-ball autonomous net ball boy — smartphone brain, **shared older-brother `Rev Z14d` open-skeleton phone holder + `5010` fan**, **motorized `GT2` indexed pusher sled**)  
+**Estimated Total:** **`~$309–313` parts** *(exact itemized sum across Sections 1–5; `+$18` charger; `+$35–55` typical ship/tax)*  
 **Optional Stress-Free Phone Setup:** **`~$90`** used iPhone SE (2nd/3rd gen) or Pixel 6a (keeps your personal phone safe in your pocket)
 
-> Every dimension & rating below matches the **19 watertight zero-mirror STLs** in [`../cad/stl_rev6/`](../cad/stl_rev6/), the Rev 6.5 STL + **5 kHz multi-body Newtonian feed verifier**, and the hardened firmware in [`../firmware/src/main.cpp`](../firmware/src/main.cpp).
+> Every dimension & rating below matches the **20 watertight zero-mirror STLs** in [`../cad/stl_rev6/`](../cad/stl_rev6/), the Rev 6.6 STL + **5 kHz multi-body Newtonian feed verifier**, and the hardened firmware in [`../firmware/src/main.cpp`](../firmware/src/main.cpp).
 
 ---
 
@@ -49,23 +49,22 @@
 | 2 | **Drive Bevel Gear Pairs** | **`1:1` Module 1 (`M1`) `15T` steel bevel gears** (`PD 15 mm, OD 16.5 mm`, `Ø4 mm → Ø8 mm`, fits `20.0 mm` bevel chamber!) | $14 |
 | 8 | **Bearings** | **`608-2RS` bearings** (`Ø22 × Ø8 × 7 mm`) — **`4` dual-straddled** for front drive axles + `4` for pinch shafts (`31 mm` well)! | $8 |
 | 1 | **Rear Ball Caster** | **`CY-16A` `Ø16 mm` steel ball-transfer** (`Ø24 × 16 mm` body, `38 mm` bolt pitch, `Ø4.0 mm` heat-set bores!) | $4 |
-| 1 | **Carbon Fiber Rods** | **`Ø6 mm` pultruded rod** (`1× 306 mm` exposed spine + `2× 185 mm` rear + `2× 121 mm` front) + **`Ø4.5 mm` rod** (`2× 179 mm` `70%` X-brace + `~141 mm` arched portal) + **`Ø5 mm` rod** (`2× 103 mm` twin rear lock-stays!) | $14 |
+| 1 | **Carbon Fiber Rods** | **`Ø6 mm` pultruded rod** (`1× 306 mm` exposed spine + `2× 185 mm` rear + `2× 121 mm` front) + **`Ø4.5 mm` rod** (`2× 179 mm` `70%` X-brace + `~141 mm` arched portal) + **`Ø5 mm` rod** (`2× 100 mm` twin rear lock-stays @ `Y = ±60`!) | $14 |
 | 1 | **Tilt Pushrod** | `M3` threaded steel linkage + `2×` ball-joint clevis ends, set to **`66.0 mm`** exact center-to-center! | $4 |
 | 1 | **Fastener & Insert Kit** | **`M3×5×4.6 mm` brass heat-set inserts** (`~30 pcs`), `M3×10/12/18`, **`M3×42` wing locknut bolts + PTFE washers**, `M2.5×8` (`RS-390` mount + `2 mm` aluminum spacer plate), `Ø8 mm` E-clips, `Ø8 mm` D-flat steel stub axles | $10 |
 
 ---
 
-## 4. Frameless `4.0 mm` Polycarbonate Phone Shield & Side-Blown Cooling ($17)
+## 4. Shared Older-Brother `Rev Z14d` Phone Cooling Fan ($6)
 
 | Qty | Part | Exact Spec | Est. USD |
 |---:|---|---|---:|
-| 1 | **Clear Polycarbonate Sheet** | **`4.0 mm` (`~5/32"`) clear polycarbonate (Lexan)** cut to ONE **`174 × 88 mm`** rectangle — clamped all 4 sides in bolted `phone_shield_frame_rev6` (**ZERO center rib!**, `10 mm` air gap, `w_max = 1.97 mm`, `32.7 MPa` @ `67 mph`!) | $12 |
-| 1 | **Phone Cooling Fan** | **`4010` (`40 × 40 × 10 mm`) `5 V` fan** — bolts flush onto `phone_cradle_rev6` right-rail heat-set bosses (`Y = -97.25..-111.25 mm`, **0% touchscreen, camera, or airflow blockage!**) | $5 |
+| 1 | **Dead-Center Phone Cooling Fan** | **`5010` (`50 × 50 × 10 mm`) `5 V` silent brushless fan** — drops into bare `phone_z14_fan_ring` `5.0 mm` off hot rear glass (**`+56%` airflow area** vs `4010`, open-air all 4 sides, **0% camera/touchscreen blockage**, shared w/ older brother `Rev Z14d`!) | $6 |
 
 ---
 
-## 5. 3D Printing Filament ($20–24 across 3 X1C Plates, 19 Zero-Mirror STLs)
+## 5. 3D Printing Filament ($20–24 across 3 X1C Plates, 20 Zero-Mirror STLs)
 
-- **Matte Chalk-White PETG / ASA** — `barrel_front`, `barrel_rear`, `intake_cowl_lower_left/right`, `intake_cowl_upper_left/right`, `phone_shield_frame_rev6`
-- **Matte Charcoal PETG / ASA** — `base_pod`, `pod_lid_u`, `trunnion_cap` (`×2`), `sleeve_keeper_ring` (`×2`), `pusher_sled`, `phone_cradle_rev6`, `side_fan_duct_4010`
+- **Matte Chalk-White PETG / ASA** — `barrel_front`, `barrel_rear`, `intake_cowl_lower_left/right`, `intake_cowl_upper_left/right`, **`phone_z14_skeleton_frame`**, **`phone_z14_sun_brim`**, **`phone_z14_fan_ring`**
+- **Matte Charcoal PETG / ASA** — `base_pod`, `pod_lid_u`, `trunnion_cap` (`×2`), `sleeve_keeper_ring` (`×2`), `pusher_sled`, **`phone_z14_mast_adapter`**
 - **Safety-Orange & Black TPU 90A/95A** *(external spool — never AMS!)* — `spoked_wheel_tpu` (`×2`), `drive_wheel` (`×2`), `funnel_tpu`, `wing_link1_tpu` (`×2`), `wing_link2_tpu` (`×2`)
