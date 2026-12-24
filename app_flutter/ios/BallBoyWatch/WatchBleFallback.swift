@@ -6,7 +6,7 @@ import Foundation
 /// Used when the player docks a *spare* phone on the robot (not paired to their Watch).
 /// Implements the canonical `ballboy/protocol/ballboy_spec.json` binary wire format:
 /// - Service UUID:     4f540001-9c2d-4a12-8b3e-1f6c7d8e9a01
-/// - LAUNCH_CMD UUID:  4f540005-9c2d-4a12-8b3e-1f6c7d8e9a01 (5 bytes, XOR 0xA5 checksum)
+/// - LAUNCH_CMD UUID:  4f540005-9c2d-4a12-8b3e-1f6c7d8e9a01 (4 bytes, XOR 0xA5 checksum)
 /// - LAUNCH_TELEM UUID:4f540006-9c2d-4a12-8b3e-1f6c7d8e9a01 (6 bytes notify)
 final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
   static let serviceUUID = CBUUID(string: "4f540001-9c2d-4a12-8b3e-1f6c7d8e9a01")
@@ -70,14 +70,13 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
     ])
   }
 
-  /// Encodes a 5-byte `LAUNCH_CMD` packet matching `ballboy_spec.json`.
+  /// Encodes a 4-byte `LAUNCH_CMD` packet matching `ballboy_spec.json` (`[rpm_div50_u8, feed_seq, mode_flags, xor_chk]`).
   static func encodeLaunchCmd(targetRpm: Int, feedSeq: UInt8, modeFlags: UInt8) -> Data {
     let clamped = max(0, min(7800, targetRpm))
-    let scaled = UInt16(clamped / rpmWireScale)
-    let lo = UInt8(scaled & 0xFF)
-    let hi = UInt8((scaled >> 8) & 0xFF)
-    let chk = lo ^ hi ^ feedSeq ^ modeFlags ^ checksumXor
-    return Data([lo, hi, feedSeq, modeFlags, chk])
+    let scaled = min(255, (clamped + (rpmWireScale / 2)) / rpmWireScale)
+    let b0 = UInt8(scaled & 0xFF)
+    let chk = b0 ^ feedSeq ^ modeFlags ^ checksumXor
+    return Data([b0, feedSeq, modeFlags, chk])
   }
 
   func sendBall(closeRoll: Bool = false) -> Bool {
@@ -182,9 +181,9 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
           let data = characteristic.value,
           data.count >= 6
     else { return }
-    // Layout: [rpm_lo, rpm_hi, ball_count, status_flags, last_feed_seq_ack, seq]
+    // Layout: [rpm_lo, rpm_hi, ball_count, last_feed_seq_ack, status_flags, seq]
     let count = min(3, max(0, Int(data[2])))
-    let flags = data[3]
+    let flags = data[4]
     let jam = (flags & Self.statusJam) != 0
     let limp = (flags & Self.statusLimp11v1) != 0
     ballCount = count

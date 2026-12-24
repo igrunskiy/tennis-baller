@@ -27,3 +27,12 @@
 - **Live-Play Phone Protection:** Recommend **Net-Post Safe Park** (`30 cm` behind net post during live rallies) + optional **`phone_z14_pc_guard.stl`** (`$3` `158 × 78 × 3 mm` clear PC!).
 - **Flutter `Wind / Damp Trim` Slider (`-12% .. +12%`):** Live in `ballboy_control_tab.dart` & `ballboy_session.dart` (`tossTrimPct` scales `targetRpm`, clamped to `flywheelMaxRpm`).
 - **Fixed `sim_ballboy_match.py`:** Updated `12.8 → 11.1 V` & `32.6 → 28.3 Wh` usable (`33.3 Wh × 0.85`).
+
+## Cross-Team Sync Fixes (`2026-12-24` — Rev 7.1 ↔ Rev 6.4 Control & Apple Watch)
+1. **Fixed `GPIO 35` Pin Collision in `ballboy/firmware/src/main.cpp`:** Both `kPinSledHomeSw` (Rev 6.5 motorized belt sled home switch) and `kPinChassisBtn` (Rev 6.4 physical `PAUSE / CLEAR JAM` button) were assigned to `GPIO 35`! Moved `kPinChassisBtn` to **`GPIO 36` (`VP`, input-only, ext `10 kΩ` pull-up, active-LOW)** — zero conflict with `kPinSledHomeSw` (`GPIO 35`) or any boot strapping pin.
+2. **Fixed 2 Direct-BLE Protocol Bugs in `app_flutter/ios/BallBoyWatch/WatchBleFallback.swift`:**
+   - `encodeLaunchCmd()` was emitting **5 bytes** (`[lo, hi, feedSeq, modeFlags, chk]`), which ESP32 `LaunchCmdCallbacks::onWrite()` (`v.size() == 4`) silently dropped! Fixed to the canonical **4-byte** packet `[rpm_div50_u8, feedSeq, modeFlags, chk]`.
+   - `didUpdateValueFor` read `status_flags` from `data[3]` (`last_feed_seq_ack`) instead of **`data[4]`** (which would have falsely triggered Jam on toss #8 and Limp on toss #16!). Fixed to `data[4]`.
+3. **Hardware Note on `GPIO 5` (`kPinStatusLed`):** `main.cpp` drives `GPIO 5` with simple `digitalWrite(HIGH/LOW)` blink patterns (no WS2812B serial protocol). Either pair `GPIO 5` with a plain 5 V bright 3-LED bar + tiny MOSFET (`~$1.50`), or let Hardware know if Software wants to add a WS2812B RGB driver.
+4. **Pending Founder Sign-Off for CAD/BOM Update:** Waiting for Founder confirmation on adding the `12 mm` rear `PAUSE / CLEAR JAM` button hole on `pod_lid_u`, LED bar lip clip on `phone_z14_sun_brim`, piezo mount (`+$5.50` total), and whether to list the optional `+$12` 2-button wrist remote alongside the `$0` Apple Watch app.
+

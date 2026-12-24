@@ -39,7 +39,7 @@ constexpr int kPinVbatAdc = 34;     // 56k / 10k divider -> Vbat = Vadc * 6.6 (1
 // Rev 6.4 12m LED beacon, active piezo chirp & external PAUSE / CLEAR JAM chassis button (free GPIOs!)
 constexpr int kPinStatusLed   = 5;   // 3-LED status bar driver (active HIGH)
 constexpr int kPinPiezoBuzzer = 15;  // Active piezo chirp buzzer (active HIGH)
-constexpr int kPinChassisBtn  = 35;  // External PAUSE / CLEAR JAM button (input-only, ext 10k pull-up, active LOW)
+constexpr int kPinChassisBtn  = 36;  // External PAUSE / CLEAR JAM button (VP input-only, ext 10k pull-up, active LOW; avoids GPIO 35 sled home switch!)
 
 constexpr uint32_t kTachPpr = 2;
 constexpr uint32_t kTachTimeoutUs = 100000UL;
@@ -214,7 +214,7 @@ void setup() {
   digitalWrite(kPinStatusLed, LOW);
   pinMode(kPinPiezoBuzzer, OUTPUT);
   digitalWrite(kPinPiezoBuzzer, LOW);
-  pinMode(kPinChassisBtn, INPUT);  // GPIO 35 has no internal pull-up; use external 10k to 3.3V
+  pinMode(kPinChassisBtn, INPUT);  // GPIO 36 (VP) has no internal pull-up; use external 10k to 3.3V
   pinMode(kPinPinchLDir, OUTPUT);
   pinMode(kPinPinchRDir, OUTPUT);
   digitalWrite(kPinPinchLDir, LOW);
