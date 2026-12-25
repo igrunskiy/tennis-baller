@@ -7,33 +7,36 @@
 
 ---
 
-## 1. How We Optimized This for Early Pilot #1 (Speed-to-Court!)
+## 1. Bare-Bones Flat-Deck Pilot #1 (Fastest Path to Court — 2 Print Plates, ~4 hrs Build!)
 
-Instead of spending **~12.5 hours** soldering tiny resistors, epoxying 36 loose nuts, and tuning folding hinges before your first court test, Pilot #1 makes **3 smart fast-track calls** *(every shell cutout stays printed so you can bolt on Phase-2 upgrades later without reprinting!)*:
+Skip sealed boxes, printed tires, folding hinges, and Phase-2 polish until you test real ball pickup & tossing on court:
 
-| Decision | What We Do for Pilot #1 | Time Saved | Cost Impact |
-|---|---|---:|---:|
-| **Skip Phase-2 Extras** | Skip folding mast hinges (bolt mast rigid upright), skip 3-LED bar, 85 dB piezo buzzer, rear Pause button, `5010` fan (for cool test sessions), and optional clear PC guard | **~2.5 hrs** | **-\$13.50** |
-| **Swap to Zero-Solder Wiring** | Use a **\$3 ESP32 30-pin screw-terminal shield**, **\$10 MDD3A** screw-terminal drive board (has built-in manual test buttons!), **\$1.50 pre-made 5:1 voltage sensor**, and **\$4 Wago 221 lever-nuts** for the power bus | **~3.0 hrs** | **+\$12.50** |
-| **Skip Messy Prep** | Use **\$6 `Ø6 mm` aluminum rod** + mini tubing cutter (zero fiberglass dust), a **\$2 M2 RC adjustable turnbuckle** (zero wire-bending), and **thin tape-wrap snug press-fit** for the M8 flywheel nuts (zero epoxy cure wait!) | **~2.0 hrs** | **+\$4.00** |
-| **Net Pilot #1 Result** | **Same core robot on court, ~60% faster build, nearly identical price!** | **~7.5 hrs saved!** | **~\$182–188 all-in** |
+| Fast-Track Decision | Pilot #1 Approach | Time Saved |
+|---|---|---:|
+| **Exposed Flat Deck (No Sealed Box!)** | Cut one **`240 × 192 × 6 mm`** piece of **1/4" plywood or \$5 HDPE cutting board** using our **1:1 printable paper drill template** ([`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pdf)) + bolt on 4 tiny support-free brackets from [`../cad/stl_pilot/`](../cad/stl_pilot/) | **-8.0 hrs printing!** |
+| **Buy Real Rubber Wheels** | Order **`25GA-370` + `65 mm` rubber wheel + hub + steel L-bracket kits** on Amazon Prime (`~$12/side`) — better court grip, bolts straight onto plywood! | **-1.5 hrs TPU printing!** |
+| **Easy-Order Parts (1–2 Day Prime)** | Use off-the-shelf **`3S 2200 mAh XT60` RC LiPo**, **open-ended `GT2` belt** (no rare `528 mm` loop), **Home Depot `1/4"` aluminum rod**, **`$1` plastic folder wings**, **Wago 221 lever-nuts**, **ESP32 screw shield**, and **3-pin plug-in sensor modules** ([`PILOT_SHOPPING_LIST.md`](./PILOT_SHOPPING_LIST.md)) | **-5.5 hrs bench work!** |
+| **Skip Phase-2 Extras** | Skip folding hinges (rigid upright mast), 3-LED bar, piezo buzzer, rear Pause button, `5010` fan, and clear PC phone guard | **-2.5 hrs wiring & printing!** |
+
+### 1:1 Printable Plywood / Cutting-Board Drill Template
+Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pdf) on **US Letter Landscape at 100% Actual Size** (verify the `100.0 mm` ruler!), tape it onto your `240 × 192 × 6 mm` board, and drill every hole in 5 minutes:
+
+![1:1 Printable Plywood Deck Drill Template](./diagrams/pilot_05_drill_template_preview.png)
+
+- **Flat-Deck Pilot #1 Printing:** **Just 2 quick plates (~5–6 hours total at `0.28 mm` Draft!)** — Plate 1 PETG (~4 hrs: barrel, cowls, sled, 4 tiny deck brackets, phone clamp) + Plate 2 TPU (~1.5 hrs: 2 weighted flywheels + front funnel).
+- **Flat-Deck Rod Cuts (from ONE `1/4"` × 48" Home Depot aluminum rod):** `1× 306 mm` (spine) + `2× 238 mm` (rear rigid mast legs) + `2× 198 mm` (front rigid mast legs) = `1,178 mm` total! *(Fits inside one `1,219 mm` 48" rod!)*
 
 ---
 
-## 2. Work-Hour Estimate (Hands-On Time vs. Overnight Printing)
+## 2. Work-Hour Estimate (Hands-On Time vs. Printing)
 
 ![Pilot #1 Work-Hour Estimate & Breakdown](./diagrams/pilot_04_work_hours_plan.png)
 
-| Build Stage | Pilot #1 Fast-Track | Full Solder Build | What You're Doing |
+| Build Path | 3D Print Time | Hands-On Assembly | Best For |
 |---|---:|---:|---|
-| **1. Rod Cuts, Inserts & Prep** | **0.5 hr** | 1.5 hr | Cut 5 aluminum rod lengths, twist RC turnbuckle to `66.0 mm`, press 10 brass inserts |
-| **2. Weighted Flywheels (×2)** | **0.6 hr** | 1.8 hr | Press 18× M8 nuts per wheel (tape-wrapped snug fit), bolt keeper rings, glue 2 tach magnets |
-| **3. 3-Ball Barrel, Belts & Sled** | **1.3 hr** | 2.2 hr | Bolt barrel, fit `132 mm` & `528 mm` belts, inverted `RS-390`s, sled motor & 3 barrel sensors |
-| **4. Base Pod, Wheels & Tilt Servo** | **0.7 hr** | 1.5 hr | Bolt `CY-16A` steel caster, slide in transverse direct-drive wheels, mount `DS3218` servo |
-| **5. Zero-Solder Electronics & Wiring** | **1.1 hr** | 4.0 hr | Snap power bus into Wago 221 lever-nuts, verify `5.00 V`/`6.00 V`, screw leads into ESP32 shield |
-| **6. Rigid Mast, Flash & Smoke Test** | **0.8 hr** | 1.5 hr | Bolt mast rigid upright, snap phone holder, flash firmware, run 6-point no-ball bench test |
-| **TOTAL HANDS-ON BENCH TIME** | **~5.0 hrs** *(4.5–5.5 h)* | **~12.5 hrs** | **One comfortable Saturday afternoon!** |
-| **Unattended 3D Printing** | **~24–26 hrs** | ~28–32 hrs | **5–6 Bambu X1C plates** (run Plates 1 & 3 overnight!) |
+| **Flat-Deck Exposed Pilot #1 (Recommended Now!)** | **~5–6 hrs** *(2 small plates @ 0.28 mm)* | **~3.5–4.5 hrs** | Getting on a real tennis court THIS weekend |
+| **Full Printed Shell Pilot #1 (6 Plates)** | **~14–25 hrs** *(6 plates)* | **~5.0 hrs** | Clean enclosed body once Pilot #1 passes |
+| **Full Phase-2 Build (Folding + LEDs + Fan + Solder)** | **~26–30 hrs** *(7 plates)* | **~10–12.5 hrs** | Daily bag-portable robot after court validation |
 
 ---
 
