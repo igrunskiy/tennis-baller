@@ -512,6 +512,298 @@ def collect_inputs(paths: List[str], tmp_dir: pathlib.Path, fps: float, max_fram
     return imgs
 
 
+def project_via_homography(
+    H_inv: np.ndarray,
+    det: Detection,
+    img_w: int,
+    img_h: int,
+    rx: float,
+    ry: float,
+    rth: float,
+) -> Optional[Tuple[float, float, float, float]]:
+    """Map detection bottom-center pixel -> court (wx, wy, dist_m, bearing_rad) using calibrated 3x3 H_inv."""
+    u = 0.5 * (det.l + det.r) * img_w
+    v = det.b * img_h
+    p = H_inv @ np.array([u, v, 1.0], dtype=np.float64)
+    if abs(p[2]) < 1e-6:
+        return None
+    wx = float(p[0] / p[2])
+    wy = float(p[1] / p[2])
+    dx, dy = wx - rx, wy - ry
+    dist = math.hypot(dx, dy)
+    if dist > 25.0 or not (math.isfinite(wx) and math.isfinite(wy)):
+        return None
+    bearing = core_sim.wrap_pi(math.atan2(dy, dx) - rth)
+    return (wx, wy, dist, bearing)
+
+
+def run_video_tracking_mode(
+    frames: List[pathlib.Path],
+    detector: HybridVisionDetector,
+    out_dir: pathlib.Path,
+    fps: float,
+    tilt_down_deg: float,
+    homography_json: Optional[pathlib.Path],
+    gt_json: Optional[pathlib.Path],
+    trigger_frame: int,
+) -> Dict[str, Any]:
+    """Step ONE persistent C++17 BallBoyBrain + NetBallTracker sequentially across all video frames."""
+    H_inv: Optional[np.ndarray] = None
+    if homography_json and homography_json.exists():
+        h_meta = json.loads(homography_json.read_text(encoding="utf-8"))
+        if "H_img_to_world" in h_meta:
+            H_inv = np.asarray(h_meta["H_img_to_world"], dtype=np.float64)
+
+    gt_by_frame: Dict[int, Dict[str, Any]] = {}
+    if gt_json and gt_json.exists():
+        gt_data = json.loads(gt_json.read_text(encoding="utf-8"))
+        for row in gt_data.get("frames", []):
+            gt_by_frame[int(row["frame"])] = row
+
+    ann_dir = out_dir / "annotated_frames"
+    ann_dir.mkdir(parents=True, exist_ok=True)
+    dt = 1.0 / max(1.0, fps)
+
+    phase_names = {
+        0: "PARKED",
+        1: "DART_INTERCEPT",
+        2: "SCOOP_NET",
+        3: "RETURN_PARK",
+        4: "AIM_PLAYER",
+        5: "SPINUP_TOSS",
+        6: "WARM_HOLD",
+        7: "PAUSED",
+        8: "FAULT",
+    }
+
+    trail_uv: List[Tuple[int, int, str]] = []
+    prev_ball_xy: Optional[Tuple[float, float]] = None
+    ema_vx, ema_vy = 0.0, 0.0
+    have_vel = False
+
+    frame_logs: List[Dict[str, Any]] = []
+    n_detected = 0
+    n_yolox_hits = 0
+    n_ycbcr_hits = 0
+    n_false_pos = 0
+    pos_errs_m: List[float] = []
+    spd_errs_mps: List[float] = []
+    rolling_frames = 0
+    rolling_detected = 0
+    fast_frames_rejected = True
+    dart_triggered_frame: Optional[int] = None
+    dart_triggered_t: Optional[float] = None
+    dart_ball_wx: Optional[float] = None
+
+    with core_sim.BallBoyCoreLib() as brain:
+        rx, ry, rth = float(brain.cfg.park_x), float(brain.cfg.park_y), float(brain.cfg.park_th)
+
+        for idx, img_path in enumerate(frames):
+            t = idx * dt
+            im = Image.open(img_path).convert("RGB")
+            w, h = im.size
+            accepted, rejected = detector.detect(im, tilt_down_deg=tilt_down_deg)
+
+            ball_obs: List[core_sim.BallObs] = []
+            player_obs: List[core_sim.PlayerObs] = []
+            ball_dets = [d for d in accepted if d.cls == "tennisBall"]
+            person_dets = [d for d in accepted if d.cls == "person"]
+
+            for d in ball_dets:
+                proj = (
+                    project_via_homography(H_inv, d, w, h, rx, ry, rth)
+                    if H_inv is not None
+                    else project_ground_pose(d, rx, ry, rth, tilt_down_deg=tilt_down_deg)
+                )
+                if proj is not None:
+                    d.wx, d.wy, d.dist_m, d.bearing_rad = proj
+                    ball_obs.append(core_sim.BallObs(wx=d.wx, wy=d.wy, range_m=d.dist_m))
+
+            for d in person_dets:
+                proj = (
+                    project_via_homography(H_inv, d, w, h, rx, ry, rth)
+                    if H_inv is not None
+                    else project_ground_pose(d, rx, ry, rth, tilt_down_deg=tilt_down_deg)
+                )
+                if proj is not None:
+                    d.wx, d.wy, d.dist_m, d.bearing_rad = proj
+                    player_obs.append(
+                        core_sim.PlayerObs(
+                            wx=d.wx,
+                            wy=d.wy,
+                            bearing_rad=d.bearing_rad,
+                            dist_m=d.dist_m,
+                            facing_robot=1,
+                            in_own_court=1 if d.dist_m > 2.2 else 0,
+                        )
+                    )
+
+            # Primary tracked ball (highest confidence)
+            primary_ball = max(ball_dets, key=lambda d: d.conf) if ball_dets else None
+            est_spd: Optional[float] = None
+            if primary_ball is not None and primary_ball.wx is not None and primary_ball.wy is not None:
+                n_detected += 1
+                if primary_ball.source == "yolox":
+                    n_yolox_hits += 1
+                else:
+                    n_ycbcr_hits += 1
+                if len(ball_dets) > 1:
+                    n_false_pos += (len(ball_dets) - 1)
+                cx_px = int(round(0.5 * (primary_ball.l + primary_ball.r) * w))
+                cy_px = int(round(0.5 * (primary_ball.t + primary_ball.b) * h))
+                trail_uv.append((cx_px, cy_px, primary_ball.source))
+                if prev_ball_xy is not None:
+                    ivx = (primary_ball.wx - prev_ball_xy[0]) / dt
+                    ivy = (primary_ball.wy - prev_ball_xy[1]) / dt
+                    if not have_vel:
+                        ema_vx, ema_vy = ivx, ivy
+                        have_vel = True
+                    else:
+                        ema_vx = 0.55 * ema_vx + 0.45 * ivx
+                        ema_vy = 0.55 * ema_vy + 0.45 * ivy
+                    est_spd = math.hypot(ema_vx, ema_vy)
+                prev_ball_xy = (primary_ball.wx, primary_ball.wy)
+            else:
+                prev_ball_xy = None
+                have_vel = False
+
+            # Step the real compiled C++17 BallBoyBrain (with CLEAR pressed at trigger_frame, or continuously tested)
+            cmd = core_sim.REMOTE_CLEAR_OR_CANCEL if (trigger_frame >= 0 and idx >= trigger_frame and dart_triggered_frame is None) else core_sim.REMOTE_NONE
+            out = brain.step(
+                t=t,
+                dt=dt,
+                dv=0.0,
+                dth=0.0,
+                ball_count=0,
+                remote_cmd=cmd,
+                balls=ball_obs,
+                players=player_obs,
+            )
+
+            gt = gt_by_frame.get(idx)
+            if gt is not None:
+                if gt.get("phase_gt") == "slow_roll":
+                    rolling_frames += 1
+                    if primary_ball is not None:
+                        rolling_detected += 1
+                if gt.get("phase_gt") == "incoming_hit" and out.phase == core_sim.PHASE_DART_OUT:
+                    fast_frames_rejected = False
+                if primary_ball is not None and primary_ball.wx is not None and primary_ball.wy is not None:
+                    # Only score ground-plane XY error when ball is rolling on the court (wz <= 0.06 m)
+                    if gt.get("wz", 0.0) <= 0.06:
+                        pos_errs_m.append(math.hypot(primary_ball.wx - gt["wx"], primary_ball.wy - gt["wy"]))
+                        if est_spd is not None:
+                            spd_errs_mps.append(abs(est_spd - gt["speed_mps"]))
+
+            if dart_triggered_frame is None and out.phase == core_sim.PHASE_DART_OUT:
+                dart_triggered_frame = idx
+                dart_triggered_t = round(t, 2)
+                dart_ball_wx = round(primary_ball.wx, 2) if (primary_ball and primary_ball.wx is not None) else None
+
+            # Render crisp annotated tracking frame
+            ann = im.copy()
+            draw = ImageDraw.Draw(ann)
+            bar_h = 44
+            draw.rectangle([(0, 0), (w, bar_h)], fill=(12, 16, 22))
+            p_name = phase_names.get(int(out.phase), str(out.phase))
+            spd_txt = f"{est_spd:.2f}m/s" if est_spd is not None else "--"
+            gt_txt = f" | GT: {gt['phase_gt']} x={gt['wx']:.2f}m v={gt['speed_mps']:.2f}m/s" if gt else ""
+            hud = (
+                f"t={t:4.2f}s (f{idx:02d})  |  BRAIN: {p_name} (v={out.v_cmd:.1f}m/s)  |  "
+                f"TRACK: x={primary_ball.wx:.2f}m " if (primary_ball and primary_ball.wx is not None) else
+                f"t={t:4.2f}s (f{idx:02d})  |  BRAIN: {p_name} (v={out.v_cmd:.1f}m/s)  |  TRACK: NONE "
+            )
+            hud += f"v={spd_txt}{gt_txt}"
+            hud_col = (120, 255, 60) if out.phase == core_sim.PHASE_DART_OUT else (204, 255, 0)
+            draw.text((12, 14), hud, fill=hud_col)
+
+            # Draw cyan tracking trail
+            for k in range(1, len(trail_uv)):
+                x0, y0, _ = trail_uv[k - 1]
+                x1, y1, _ = trail_uv[k]
+                draw.line([(x0, y0), (x1, y1)], fill=(0, 220, 255), width=3)
+            for tx, ty, src in trail_uv[-20:]:
+                c_dot = (120, 255, 40) if src == "yolox" else (255, 220, 0)
+                draw.ellipse((tx - 3, ty - 3, tx + 3, ty + 3), fill=c_dot)
+
+            # Draw active detection boxes
+            for d in accepted:
+                x0, y0, x1, y1 = int(d.l * w), int(d.t * h), int(d.r * w), int(d.b * h)
+                col = (255, 220, 0) if (d.cls == "tennisBall" and d.source == "ycbcr") else (120, 255, 40)
+                if d.cls == "person":
+                    col = (255, 60, 60)
+                draw.rectangle([(x0 - 2, y0 - 2), (x1 + 2, y1 + 2)], outline=col, width=3)
+                tag = f"{d.source} {d.conf:.2f}" + (f" x={d.wx:.1f}m" if d.wx is not None else "")
+                draw.text((max(4, x0 - 10), max(bar_h + 4, y0 - 18)), tag, fill=col)
+
+            ann.save(ann_dir / f"track_{idx:04d}.jpg", quality=90)
+            frame_logs.append({
+                "frame": idx,
+                "t": round(t, 3),
+                "detected": primary_ball is not None,
+                "source": primary_ball.source if primary_ball else None,
+                "conf": round(primary_ball.conf, 3) if primary_ball else None,
+                "wx": round(primary_ball.wx, 3) if (primary_ball and primary_ball.wx is not None) else None,
+                "wy": round(primary_ball.wy, 3) if (primary_ball and primary_ball.wy is not None) else None,
+                "est_speed_mps": round(est_spd, 3) if est_spd is not None else None,
+                "brain_phase": int(out.phase),
+                "brain_v_cmd": round(float(out.v_cmd), 2),
+                "gt": gt,
+            })
+
+    # Encode annotated MP4 replay if ffmpeg is installed
+    out_mp4 = out_dir / "annotated_tracking_replay.mp4"
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        subprocess.run([
+            ffmpeg, "-y", "-framerate", str(int(round(fps))),
+            "-i", str(ann_dir / "track_%04d.jpg"),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
+            str(out_mp4),
+        ], check=True, capture_output=True, text=True)
+
+    # Save 2x2 keyframe visual contact sheet (impact, bounce, intercept/mid-roll, near service line)
+    if len(frames) >= 4:
+        picks = [
+            min(len(frames) - 1, 6),
+            min(len(frames) - 1, 16),
+            min(len(frames) - 1, dart_triggered_frame if dart_triggered_frame is not None else len(frames) // 2),
+            len(frames) - 1,
+        ]
+        tw, th = 640, 360
+        sheet = Image.new("RGB", (tw * 2, th * 2), (10, 12, 16))
+        for pos, f_i in enumerate(picks):
+            tile = Image.open(ann_dir / f"track_{f_i:04d}.jpg").resize((tw, th), Image.LANCZOS)
+            sheet.paste(tile, ((pos % 2) * tw, (pos // 2) * th))
+        sheet.save(out_dir / "tracking_keyframe_strip.jpg", quality=92)
+
+    summary = {
+        "total_frames": len(frames),
+        "fps": fps,
+        "detected_frames": n_detected,
+        "detection_rate_pct": round(100.0 * n_detected / max(1, len(frames)), 1),
+        "yolox_hits": n_yolox_hits,
+        "ycbcr_fallback_hits": n_ycbcr_hits,
+        "false_positives": n_false_pos,
+        "rolling_frames": rolling_frames,
+        "rolling_detection_rate_pct": round(100.0 * rolling_detected / max(1, rolling_frames), 1) if rolling_frames else None,
+        "pos_mae_cm": round(100.0 * float(np.mean(pos_errs_m)), 1) if pos_errs_m else None,
+        "speed_mae_mps": round(float(np.mean(spd_errs_mps)), 2) if spd_errs_mps else None,
+        "fast_incoming_rejected": fast_frames_rejected,
+        "dart_triggered_frame": dart_triggered_frame,
+        "dart_triggered_t": dart_triggered_t,
+        "dart_ball_wx_m": dart_ball_wx,
+        "annotated_mp4": str(out_mp4) if out_mp4.exists() else None,
+        "keyframe_strip": str(out_dir / "tracking_keyframe_strip.jpg"),
+    }
+    (out_dir / "video_tracking_report.json").write_text(
+        json.dumps({"summary": summary, "frames": frame_logs}, indent=2),
+        encoding="utf-8",
+    )
+    print("VIDEO TRACKING SUMMARY:", json.dumps(summary, indent=2))
+    return summary
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run real YOLOX-Tiny + YCbCr + C++ BallBoyBrain replay on court images or video.")
     parser.add_argument("inputs", nargs="+", help="Image files, folders, or .mp4/.mov iPhone videos")
@@ -519,8 +811,12 @@ def main() -> int:
     parser.add_argument("--out-dir", type=pathlib.Path, required=True, help="Directory for annotated proof frames & report.json")
     parser.add_argument("--preset", choices=("sun", "normal", "shade"), default="normal")
     parser.add_argument("--tilt-deg", type=float, default=16.0, help="Camera pitch down angle in degrees")
-    parser.add_argument("--fps", type=float, default=5.0, help="Frame sampling FPS for video inputs")
-    parser.add_argument("--max-frames", type=int, default=120, help="Max video frames to evaluate")
+    parser.add_argument("--fps", type=float, default=15.0, help="Frame sampling FPS for video inputs")
+    parser.add_argument("--max-frames", type=int, default=180, help="Max video frames to evaluate")
+    parser.add_argument("--video-mode", action="store_true", help="Run continuous temporal tracking + persistent C++ brain across frames")
+    parser.add_argument("--homography-json", type=pathlib.Path, default=None, help="Optional JSON containing H_img_to_world 3x3 matrix")
+    parser.add_argument("--gt-json", type=pathlib.Path, default=None, help="Optional ground-truth JSON for position/speed MAE scoring")
+    parser.add_argument("--trigger-frame", type=int, default=12, help="Frame index to press CLEAR command in --video-mode (-1 = none)")
     args = parser.parse_args()
 
     detector = HybridVisionDetector(model_path=args.model, yellow_preset=args.preset)
@@ -529,6 +825,19 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as td:
         frames = collect_inputs(args.inputs, pathlib.Path(td), fps=args.fps, max_frames=args.max_frames)
+        if args.video_mode:
+            run_video_tracking_mode(
+                frames=frames,
+                detector=detector,
+                out_dir=args.out_dir,
+                fps=args.fps,
+                tilt_down_deg=args.tilt_deg,
+                homography_json=args.homography_json,
+                gt_json=args.gt_json,
+                trigger_frame=args.trigger_frame,
+            )
+            return 0
+
         for img_path in frames:
             im = Image.open(img_path).convert("RGB")
             accepted, rejected = detector.detect(im, tilt_down_deg=args.tilt_deg)
