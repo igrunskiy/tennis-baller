@@ -24,6 +24,10 @@ class BallBoyProto {
 
   static const int magazineCapacity = 3;
   static const double launchTiltDeg = 26.0;
+  static const double cameraLensXM = 0.0917;
+  static const double cameraLensYM = 0.0540;
+  static const double cameraLensZM = 0.2891;
+  static const double cameraPitchDownDeg = 12.0;
   static const int flywheelMaxRpm = 7800;
   static const int flywheelIntakeRpm = 1150;
   static const int flywheelRollRpm = 1800;

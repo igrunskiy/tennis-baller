@@ -37,6 +37,10 @@ constexpr uint8_t kMagazineCapacity = 3;
 constexpr float kLaunchTiltDeg = 26.0f;
 constexpr uint16_t kTrackWidthMm = 211;
 constexpr uint16_t kMastHeightMm = 222;
+constexpr float kCameraLensXMm = 91.7f;
+constexpr float kCameraLensYMm = 54.0f;
+constexpr float kCameraLensZMm = 289.1f;
+constexpr float kCameraPitchDownDeg = 12.0f;
 
 constexpr uint16_t kFlywheelMaxRpm = 7800;
 constexpr uint16_t kFlywheelIntakeRpm = 1150;

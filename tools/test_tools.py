@@ -67,17 +67,11 @@ class TestTools(unittest.TestCase):
         import re
 
         swift = (ROOT / "app_flutter/ios/Runner/TennisBotVisionManager.swift").read_text()
+        pattern = r'(?:case "(sun|normal|shade)"|(default)):\s*minY\s*=\s*(\d+);\s*maxCb\s*=\s*(\d+);\s*minCr\s*=\s*(\d+);\s*maxCr\s*=\s*(\d+)'
         matches = dict(
-            re.findall(
-                r'(?:case "(sun|shade)"|(default)):\s*minY\s*=\s*(\d+);\s*maxCb\s*=\s*(\d+);\s*minCr\s*=\s*(\d+);\s*maxCr\s*=\s*(\d+)',
-                swift,
-            )
-            and [
+            [
                 (m[0] or "normal", (int(m[2]), int(m[3]), int(m[4]), int(m[5])))
-                for m in re.findall(
-                    r'(?:case "(sun|shade)"|(default)):\s*minY\s*=\s*(\d+);\s*maxCb\s*=\s*(\d+);\s*minCr\s*=\s*(\d+);\s*maxCr\s*=\s*(\d+)',
-                    swift,
-                )
+                for m in re.findall(pattern, swift)
             ]
         )
         self.assertEqual(set(matches.keys()), {"sun", "normal", "shade"})

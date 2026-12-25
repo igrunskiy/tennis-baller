@@ -50,6 +50,10 @@
     "pickup_tilt_deg": -8.0,
     "launch_tilt_deg": 26.0,
     "camera_x_mm": 66.0,
+    "camera_lens_x_mm": 91.7,
+    "camera_lens_y_mm": 54.0,
+    "camera_lens_z_mm": 289.1,
+    "camera_pitch_down_deg": 12.0,
     "mast_height_mm": 222,
     "dry_mass_kg": 2.25,
     "loaded_mass_kg": 2.63
@@ -74,6 +78,10 @@
   "vision": {
     "watch_vision_hz": 3,
     "active_vision_hz": 15,
+    "camera_orientation": "landscape",
+    "camera_aspect_ratio": "4:3",
+    "watch_lens": "1x",
+    "drive_lens": "0.5x",
     "net_zone_max_x_m": 2.5,
     "ball_settled_speed_mps": 0.35,
     "ball_settled_dwell_sec": 1.5,

@@ -101,6 +101,7 @@ def verify() -> dict:
         ("WING_LEN_MM", "wing_len_mm"), ("YOKE_FRONT_X_MM", "camera_x_mm"),
         ("DRIVE_MOTOR_RPM", "drive_motor_rpm"), ("PICKUP_TILT_DEG", "pickup_tilt_deg"),
         ("LAUNCH_TILT_DEG", "launch_tilt_deg"), ("MAST_HEIGHT_MM", "mast_height_mm"),
+        ("CAMERA_PITCH_DOWN_DEG", "camera_pitch_down_deg"),
     ]:
         assert scad[k_s] == hw[k_h], f"Spec drift {k_s}={scad[k_s]} vs {k_h}={hw[k_h]}"
         checks += 1
@@ -270,13 +271,13 @@ def verify() -> dict:
     nose_u_max = max(funnel_u0 + scad["FUNNEL_DEPTH_MM"], scad["PINCH_U_MM"] + 32.0)  # outer cowl bumper @ u=306!
     folded_l = (nose_u_max - pu + px) - scad["POD_X_MIN_MM"]
     folded_w = max(2.0 * (y_r + l2_mm * math.sin(math.radians(5.5)) + 3.25), (tire_outer + 0.5) * 2.0)
-    folded_h = folded_top_z + 25.0
+    folded_h = folded_top_z + 22.5
     assert abs(folded_l - hw["folded_mm"][0]) <= 4.0
     assert abs(folded_w - hw["folded_mm"][1]) <= 12.0  # allow 252 mm folded wing outside direct-drive tire!
     assert abs(folded_h - hw["folded_mm"][2]) <= 6.0
     checks += 3
 
-    # 11. Anti-bind sled, X-brace folded clearance, 99.15 mm stay, single Ø6 rod length check!
+    # 11. Anti-bind sled, X-brace folded clearance, 104.54 mm 12-deg stay, lens pose & single Ø6 rod length check!
     mu_worst = 0.30
     L_g = scad["SLED_GUIDE_LEN_MM"]
     bind_belt = (2.0 * mu_worst * abs(-41.5 - scad["SPINE_LX_MM"])) / L_g
@@ -298,13 +299,19 @@ def verify() -> dict:
         for i in range(101)
     )
     assert min_x_clr >= 2.0
-    l_open_stay = math.sqrt((scad["YOKE_FRONT_X_MM"] - 10.5 - (scad["YOKE_REAR_X_MM"] + 0.70 * l_r0 * math.cos(th0_m)))**2
+    p_rad = math.radians(scad["CAMERA_PITCH_DOWN_DEG"])
+    stay_x = scad["YOKE_FRONT_X_MM"] + (-10.5) * math.cos(p_rad) + 58.0 * math.sin(p_rad)
+    stay_z = scad["MAST_HEIGHT_MM"] - (-10.5) * math.sin(p_rad) + 58.0 * math.cos(p_rad)
+    l_open_stay = math.sqrt((stay_x - (scad["YOKE_REAR_X_MM"] + 0.70 * l_r0 * math.cos(th0_m)))**2
                             + (60.0 - (scad["YOKE_REAR_Y_MM"] + 0.70 * (scad["MAST_TOP_Y_MM"] - scad["YOKE_REAR_Y_MM"])))**2
-                            + ((scad["MAST_HEIGHT_MM"] + 58.0) - (scad["YOKE_PIVOT_Z_MM"] + 0.70 * l_r0 * math.sin(th0_m)))**2)
-    assert abs(l_open_stay - 99.15) < 0.2
+                            + (stay_z - (scad["YOKE_PIVOT_Z_MM"] + 0.70 * l_r0 * math.sin(th0_m)))**2)
+    assert abs(l_open_stay - scad["LOCK_STAY_LEN_MM"]) < 0.2, f"Stay drift: {l_open_stay:.2f} vs {scad['LOCK_STAY_LEN_MM']}"
+    lens_x = scad["YOKE_FRONT_X_MM"] + 11.2 * math.cos(p_rad) + 71.0 * math.sin(p_rad)
+    lens_z = scad["MAST_HEIGHT_MM"] - 11.2 * math.sin(p_rad) + 71.0 * math.cos(p_rad)
+    assert abs(lens_x - hw["camera_lens_x_mm"]) < 0.25 and abs(lens_z - hw["camera_lens_z_mm"]) < 0.25
     rod_total_mm = 306.0 + 2 * 185.0 + 2 * 121.0
     assert rod_total_mm <= 1000.0  # fits ONE standard Ø6 mm x 1.0 m or 1.2 m rod!
-    checks += 7
+    checks += 8
 
     # 12. True SI 18x M8 hex-nut flywheel toss check (I_single=7.00e-5 -> ~11.40 m!)
     toss = phys.simulate_toss_si(6500.0, scad["LAUNCH_TILT_DEG"])

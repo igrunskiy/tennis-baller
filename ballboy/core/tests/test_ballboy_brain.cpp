@@ -547,7 +547,7 @@ static void test_net_rebound_moving_intercept_and_decel_lead() {
   out = brain.step(in);
   assert(out.phase == ballboy::kBbDartOut);
   assert(out.requested_vision_hz == ballboy::proto::kActiveVisionHz);
-  assert(brain.target_wx > 0.55f && brain.target_wx <= 0.75f);
+  assert(brain.target_wx > 0.70f && brain.target_wx <= 0.88f);
   assert(std::fabs(brain.target_wy - 1.80f) < 0.02f);
   std::printf("PASS: test_net_rebound_moving_intercept_and_decel_lead\n");
 }

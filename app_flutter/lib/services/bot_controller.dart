@@ -171,7 +171,7 @@ class BotController extends ChangeNotifier {
   bool _useUltraWide = true;
   String _activeDetector = 'optic_yellow';
   String _activeVisionHint = 'court_test';
-  String _yellowPreset = 'normal';
+  String _yellowPreset = 'auto';
   double _liveHfovDeg = 106.0;
   double _liveVfovDeg = 86.0;
   double _liveInferMs = 0.0;
@@ -475,18 +475,43 @@ class BotController extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleLens() async {
-    _useUltraWide = !_useUltraWide;
-    _liveHfovDeg = _useUltraWide ? 106.0 : 68.0;
-    _liveVfovDeg = _useUltraWide ? 86.0 : 54.0;
+  Future<void> setLens({required bool ultraWide}) async {
+    _useUltraWide = ultraWide;
+    _liveHfovDeg = _useUltraWide ? 106.0 : 70.0;
+    _liveVfovDeg = _useUltraWide ? 89.7 : 55.4;
     await visionBridge?.setLens(ultraWide: _useUltraWide);
     notifyListeners();
   }
 
-  Future<void> cycleYellowPreset() async {
-    const order = ['normal', 'sun', 'shade'];
-    _yellowPreset = order[(order.indexOf(_yellowPreset) + 1) % order.length];
+  Future<void> toggleLens() => setLens(ultraWide: !_useUltraWide);
+
+  Future<void> setYellowPreset(String preset) async {
+    _yellowPreset = preset;
     await visionBridge?.setYellowPreset(_yellowPreset);
+    notifyListeners();
+  }
+
+  Future<void> cycleYellowPreset() async {
+    const order = ['auto', 'normal', 'sun', 'shade'];
+    final idx = order.indexOf(_yellowPreset);
+    final next = order[(idx < 0 ? 0 : idx + 1) % order.length];
+    await setYellowPreset(next);
+  }
+
+  /// Applies canonical OP-COURT POCKET Rev 7.2 horizontal 12° Dual-Wide camera profile:
+  /// - Mount height = 0.2891 m, pitch down = 12.0°, court-adaptive 'auto' yellow preset
+  /// - State-coupled lens: 1x wide while parked/aiming, 0.5x ultra-wide while driving/scooping
+  /// - Cadence: 3 Hz parked_watch vs 15 Hz chase
+  Future<void> applyBallBoyCameraProfile({required bool driving}) async {
+    setMountPreset(
+      heightM: BallBoyProto.cameraLensZM,
+      pitchDownDeg: BallBoyProto.cameraPitchDownDeg,
+    );
+    await setYellowPreset('auto');
+    await setLens(ultraWide: driving);
+    final hint = driving ? 'chase' : 'parked_watch';
+    _activeVisionHint = hint;
+    await visionBridge?.setVisionHint(hint);
     notifyListeners();
   }
 

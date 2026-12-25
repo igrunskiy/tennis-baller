@@ -94,6 +94,8 @@ YOKE_REAR_Y_MM     = 66.0;
 YOKE_FRONT_Y_MM    = 78.0;
 MAST_TOP_Y_MM      = 60.0;
 MAST_HEIGHT_MM     = 222.0;
+CAMERA_PITCH_DOWN_DEG = 12.0;  // Tilts docked horizontal phone 12° down -> lens (91.7, 54.0, 289.1) mm, sky 29.8%!
+LOCK_STAY_LEN_MM   = 104.54;   // Exact stay length locking phone adapter at +12.0° downward pitch (still folds to -90°!)
 TRUSS_FOLD_DEG     = 20.0;
 SPINE_LX_MM        = -47.5;   // Exposed Ø6.0 mm carbon spine rod axis (11.2 mm clear of brackets!)
 SLED_GUIDE_LEN_MM  = 56.0;    // 56 mm anti-bind dorsal carriage (2*0.30*47.5/56 = 0.509 < 0.65!)
@@ -676,47 +678,49 @@ module phone_z14_skeleton_frame() {
 }
 
 module phone_z14_sun_brim() {
-  // Featherweight 2.0 mm R12 white ASA sun brim (trimmed -X rear edge -33 -> -18 = 43 mm depth -> +8.9 mm clear folded!)
-  // + Rev 7.1 court-facing (+X) 5V 3-LED status bar ledge (X<=24.5 -> 0.0 mm folded height penalty, prints flat Z=0!)
+  // Featherweight 2.0 mm R12 white ASA sun brim (X in [-18.0, +22.5] = 40.5 mm depth -> 0 clip on 0.5x, +8.9 mm clear folded!)
+  // + Rev 7.2 court-facing (+X) 5V 3-LED status bar ledge (X<=22.5 -> 187.6 mm folded height, prints flat Z=0!)
   difference() {
     union() {
-      translate([3.5, 0, 43.2]) rounded_box(43, 162, 2.0, 12);
+      translate([2.25, 0, 43.2]) rounded_box(40.5, 162, 2.0, 12);
       // Rear backing wall & side retaining cheeks for 45-48 x 10 mm 5V 3-LED status bar facing +X court (12-15 m visibility)
-      translate([18.5, 0, 48.2]) cube([2.4, 52.0, 8.2], center = true);
+      translate([16.5, 0, 48.2]) cube([2.4, 52.0, 8.2], center = true);
       for (sy_l = [-1, 1]) {
-        translate([21.0, sy_l * 25.0, 48.2]) cube([7.0, 2.2, 8.2], center = true);
+        translate([19.0, sy_l * 25.0, 48.2]) cube([7.0, 2.2, 8.2], center = true);
       }
     }
     // 2x zip-tie slots securing the 3-LED bar cleanly onto the backing wall + rear-left wire routing notch toward mast leg
     for (dy_z = [-16.0, 16.0]) {
-      translate([18.5, dy_z, 48.2]) cube([6.0, 3.4, 3.2], center = true);
+      translate([16.5, dy_z, 48.2]) cube([6.0, 3.4, 3.2], center = true);
     }
     translate([-17.5, -60.0, 43.2]) cube([5.0, 4.5, 6.0], center = true);
   }
 }
 
 module phone_z14_fan_ring() {
-  // Exact port of older brother Rev Z14b bare rounded 54x54x9.6 mm skeleton fan ring for dead-center 5010 5V fan!
-  difference() {
-    union() {
-      translate([17.8, 0, 0]) rotate([0, 90, 0]) rounded_box(54.0, 54.0, 9.6, 7);
-      for (dy = [-24.0, 24.0]) for (dz = [-24.0, 24.0])
-        translate([10.5, dy, dz]) rotate([0, 90, 0]) cylinder(h = 6.0, r = 2.8, center = true, $fn = 14);
-      for (dy = [-21.5, 21.5]) {
-        translate([14.5, dy, -33.0]) cube([3.0, 4.5, 16.0], center = true);
-        translate([11.8, dy, -40.2]) cube([8.0, 5.0, 2.8], center = true);
-        translate([14.5, dy,  34.0]) cube([3.0, 4.5, 16.5], center = true);
-        translate([11.8, dy,  42.2]) cube([8.0, 5.0, 2.8], center = true);
+  // Bare rounded 54x54x9.6 mm skeleton fan ring shifted -6.0 mm in Y (+Y outer edge=21 mm -> +7.8 deg clear of 0.5x UW lens!)
+  translate([0, -6.0, 0]) {
+    difference() {
+      union() {
+        translate([17.8, 0, 0]) rotate([0, 90, 0]) rounded_box(54.0, 54.0, 9.6, 7);
+        for (dy = [-24.0, 24.0]) for (dz = [-24.0, 24.0])
+          translate([10.5, dy, dz]) rotate([0, 90, 0]) cylinder(h = 6.0, r = 2.8, center = true, $fn = 14);
+        for (dy = [-21.5, 21.5]) {
+          translate([14.5, dy, -33.0]) cube([3.0, 4.5, 16.0], center = true);
+          translate([11.8, dy, -40.2]) cube([8.0, 5.0, 2.8], center = true);
+          translate([14.5, dy,  34.0]) cube([3.0, 4.5, 16.5], center = true);
+          translate([11.8, dy,  42.2]) cube([8.0, 5.0, 2.8], center = true);
+        }
       }
+      translate([17.3, 0, 0]) cube([8.8, 50.4, 50.4], center = true);
+      translate([22.0, 0, 0]) rotate([0, 90, 0]) cylinder(h = 4.0, r = 23.5, center = true, $fn = 32);
     }
-    translate([17.3, 0, 0]) cube([8.8, 50.4, 50.4], center = true);
-    translate([22.0, 0, 0]) rotate([0, 90, 0]) cylinder(h = 4.0, r = 23.5, center = true, $fn = 32);
+    for (dz = [-12, 0, 12])
+      translate([21.6, 0, dz]) cube([1.6, 50.4, 1.8], center = true);
   }
-  for (dz = [-12, 0, 12])
-    translate([21.6, 0, dz]) cube([1.6, 50.4, 1.8], center = true);
 }
 
-// --- 10. Lowered 222 mm YZ Mast: 70% Full-Span X-Brace + Arched Portal + 99.15 mm Lock-Stays + Rev Z14d! ---
+// --- 10. Lowered 222 mm YZ Mast: 70% Full-Span X-Brace + Arched Portal + 104.54 mm 12-deg Lock-Stays + Rev Z14d! ---
 module leg_strut(p1, p2, d = 10) {
   v = p2 - p1; len = norm(v);
   translate(p1) rotate([0, acos(v[2] / len), atan2(v[1], v[0])]) cylinder(h = len, d = d, $fn = 24);
@@ -740,6 +744,11 @@ module mast_and_phone_rev6(fold = 0.0) {
   l_z = YOKE_PIVOT_Z_MM + (0.70 * L_REAR_STRUT) * sin(th_r);
   l_y = YOKE_REAR_Y_MM + 0.70 * (MAST_TOP_Y_MM - YOKE_REAR_Y_MM);
 
+  // Deployed phone pitch (+12.0 deg down -> folds smoothly to -90.0 deg flat!)
+  phone_rot_y = CAMERA_PITCH_DOWN_DEG * (1.0 - fold) - 90.0 * fold;
+  stay_top_x = top_x + (-10.5) * cos(phone_rot_y) + 58.0 * sin(phone_rot_y);
+  stay_top_z = top_z - (-10.5) * sin(phone_rot_y) + 58.0 * cos(phone_rot_y);
+
   color([0.12, 0.13, 0.15]) {
     for (sy = [-1, 1]) {
       leg_strut([YOKE_REAR_X_MM, sy * YOKE_REAR_Y_MM, YOKE_PIVOT_Z_MM], [top_x, sy * MAST_TOP_Y_MM, top_z], 10);
@@ -750,10 +759,10 @@ module mast_and_phone_rev6(fold = 0.0) {
     leg_strut([p_lx, 22, p_lz + 24], [p_lx, p_ly, p_lz], 5.0);
     leg_strut([p_lx, -p_ly, p_lz], [top_x,  MAST_TOP_Y_MM, top_z], 4.5);
     leg_strut([p_lx,  p_ly, p_lz], [top_x, -MAST_TOP_Y_MM, top_z], 4.5);
-    // Exact constant-length 99.15 mm rear lock-stays ([-10.5, ±60, +58] <-> f=0.70 detent lugs!)
+    // Exact constant-length 104.54 mm rear lock-stays locking phone at +12.0 deg downward pitch!
     if (fold < 0.15) {
       for (sy = [-1, 1]) {
-        leg_strut([top_x - 10.5, sy * 60.0, top_z + 58.0], [l_x, sy * l_y, l_z], 5.0);
+        leg_strut([stay_top_x, sy * 60.0, stay_top_z], [l_x, sy * l_y, l_z], 5.0);
       }
     }
   }
@@ -763,11 +772,11 @@ module mast_and_phone_rev6(fold = 0.0) {
     for (sy = [-1, 1]) translate([l_x, sy * l_y, l_z]) rotate([90, 0, 0]) cylinder(h = 14, d = 8, center = true);
   }
 
-  translate([top_x, 0, top_z]) rotate([0, -90.0 * fold, 0]) {
+  translate([top_x, 0, top_z]) rotate([0, phone_rot_y, 0]) {
     color([0.22, 0.25, 0.30]) phone_z14_mast_adapter();
     if (fold >= 0.15) {
       color([0.12, 0.13, 0.15]) {
-        for (sy = [-1, 1]) leg_strut([-10.5, sy * 60.0, 58.0], [-10.5, sy * 60.0, -41.15], 5.0);
+        for (sy = [-1, 1]) leg_strut([-10.5, sy * 60.0, 58.0], [-10.5, sy * 60.0, 58.0 - LOCK_STAY_LEN_MM], 5.0);
       }
     }
     translate([0, 0, 53.0]) {
@@ -779,12 +788,12 @@ module mast_and_phone_rev6(fold = 0.0) {
         }
       }
       if (SHOW_SHIELD) {
-        // Dead-center 50x50x10 mm (5010) 5V silent fan w/ signature orange hub!
-        color([0.16, 0.18, 0.22]) translate([17.2, 0, 0]) difference() {
+        // Shifted 50x50x10 mm (5010) 5V silent fan @ Y=-6.0 mm (zero 0.5x lens clip!)
+        color([0.16, 0.18, 0.22]) translate([17.2, -6.0, 0]) difference() {
           cube([9.0, 49.5, 49.5], center = true);
           rotate([0, 90, 0]) cylinder(h = 12, r = 22.5, center = true, $fn = 24);
         }
-        color([0.92, 0.38, 0.12]) translate([17.2, 0, 0]) rotate([0, 90, 0]) cylinder(h = 7.5, r = 10.0, center = true, $fn = 20);
+        color([0.92, 0.38, 0.12]) translate([17.2, -6.0, 0]) rotate([0, 90, 0]) cylinder(h = 7.5, r = 10.0, center = true, $fn = 20);
       }
       // Landscape smartphone + iPhone Pro 3-lens camera plateau + right-angle USB-C plug
       color([0.10, 0.11, 0.14]) translate([2, 0, 0]) cube([12, 154, 78], center = true);
@@ -908,5 +917,5 @@ module phone_z14_pc_guard() {
 }
 
 if (PART == "x_brace_printed")          printed_brace_strut(179.0, 7.5, 4.5, 4.2);
-if (PART == "lock_stay_printed")        printed_brace_strut(99.15, 7.5, 5.0, 4.2);
+if (PART == "lock_stay_printed")        printed_brace_strut(LOCK_STAY_LEN_MM, 7.5, 5.0, 4.2);
 if (PART == "phone_z14_pc_guard")       phone_z14_pc_guard();

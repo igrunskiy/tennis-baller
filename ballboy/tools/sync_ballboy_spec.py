@@ -111,6 +111,10 @@ constexpr uint8_t kMagazineCapacity = {hw['magazine_capacity']};
 constexpr float kLaunchTiltDeg = {hw['launch_tilt_deg']:.1f}f;
 constexpr uint16_t kTrackWidthMm = {hw['track_width_mm']};
 constexpr uint16_t kMastHeightMm = {hw['mast_height_mm']};
+constexpr float kCameraLensXMm = {hw['camera_lens_x_mm']:.1f}f;
+constexpr float kCameraLensYMm = {hw['camera_lens_y_mm']:.1f}f;
+constexpr float kCameraLensZMm = {hw['camera_lens_z_mm']:.1f}f;
+constexpr float kCameraPitchDownDeg = {hw['camera_pitch_down_deg']:.1f}f;
 
 constexpr uint16_t kFlywheelMaxRpm = {ln['flywheel_max_rpm']};
 constexpr uint16_t kFlywheelIntakeRpm = {ln['flywheel_intake_rpm']};
@@ -181,6 +185,10 @@ class BallBoyProto {{
 
   static const int magazineCapacity = {hw['magazine_capacity']};
   static const double launchTiltDeg = {hw['launch_tilt_deg']:.1f};
+  static const double cameraLensXM = {hw['camera_lens_x_mm'] / 1000.0:.4f};
+  static const double cameraLensYM = {hw['camera_lens_y_mm'] / 1000.0:.4f};
+  static const double cameraLensZM = {hw['camera_lens_z_mm'] / 1000.0:.4f};
+  static const double cameraPitchDownDeg = {hw['camera_pitch_down_deg']:.1f};
   static const int flywheelMaxRpm = {ln['flywheel_max_rpm']};
   static const int flywheelIntakeRpm = {ln['flywheel_intake_rpm']};
   static const int flywheelRollRpm = {ln['flywheel_roll_rpm']};

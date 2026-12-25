@@ -7,21 +7,23 @@ Simulations only catch logic and math bugs. **Do NOT print all 23 STLs until the
 ## Gate 1 — 2-Minute Real iPhone Court Video Test (Zero Hardware Needed)
 
 ### What to Film (Next Time You're at a Court)
-Hold your iPhone **horizontally (landscape, 1x wide lens, 1080p 30 fps)** about **30 cm (1 foot) off the ground** right beside the net post, tilted slightly down along the net. Record one continuous 2-minute clip (or 5 short clips) covering:
+Hold your iPhone **horizontally (landscape, `4:3` photo/app view or 1080p 30 fps)** at exact robot lens height **29 cm (~11.5 in) off the ground** right beside the **sun-side net post** (sun behind the phone), tilted **`12°` downward** and angled **~28° into your court** (so the full net, service box, and baseline are in view). Drop small tape or cone distance markers at **`1 m`, `2 m`, `4 m`, `6 m`, and `10 m`** along the net so we can measure real depth error honestly. Record:
 
-1. **Net shadow ball (20 s):** Place 1–2 balls right against the bottom of the black net in harsh sun/shadow.
-2. **Rolling & net-rebound ball (25 s):** Roll a ball gently toward the phone (`1–2 m/s`), and bounce a ball off the net so it rolls back onto the court.
-3. **Distractor trap (25 s):** Stand 3–4 m away wearing bright/yellow shoes or place a yellow-accented tennis bag / ball hopper on the sideline bench.
-4. **Close bystander safety walk-by (20 s):** Have someone walk directly past the net post `1.0–1.5 m` in front of the phone while a ball sits by the net behind them.
-5. **Motion blur pan (20 s):** Walk/pan smoothly 4 m along the net at brisk walking speed (`~1.5 m/s`) toward a ball on the ground.
+1. **Net shadow & far-post balls (`1x` lens, 25 s):** Place 1–2 balls against the bottom of the black net (one near `3–4 m`, one far `8–10 m`) in harsh sun/shadow.
+2. **Rolling & net-rebound ball (`1x` lens, 25 s):** Roll a ball gently toward the phone (`1–2 m/s`), and bounce a ball off the net so it rolls out toward the service line.
+3. **Distractor trap (`1x` lens, 20 s):** Stand `3–4 m` away wearing bright/yellow shoes or place a yellow-accented tennis bag / ball hopper on the sideline bench.
+4. **Close bystander safety walk-by (`0.5x` ultra-wide, 20 s):** Have someone walk past `1.0–1.5 m` in front of the phone while a ball sits by the net behind them.
+5. **Driving/scooping approach (`0.5x` ultra-wide, 25 s):** Walk smoothly `4 m` along the net at brisk speed (`~1.5 m/s`) toward a ball on the ground to test motion blur and near-intake tracking.
 
 ### How to Run the Real-Video Audit
-Drop your `.mov` or `.mp4` into the repo and run our exact iPhone detector + compiled C++ brain harness:
+Drop your `.mov` or `.mp4` into the repo and run our exact iPhone detector + compiled C++ brain harness at **full `15 fps`**:
 
 ```bash
 python3 ballboy/tools/eval_vision_replay.py \
-  --tilt-deg 16.0 \
-  --fps 5 \
+  --video-mode \
+  --lens 1x \
+  --tilt-deg 12.0 \
+  --fps 15 \
   --out-dir /tmp/real_court_eval \
   path/to/your_court_clip.mov
 ```
@@ -30,8 +32,9 @@ python3 ballboy/tools/eval_vision_replay.py \
 | Metric | Pass Target |
 |---|---|
 | Real net-ball detection (sun & shadow) | **>= 95%** of frames |
-| False darts on shoes, bags, hopper, or next-court balls | **0** |
-| Close bystander (`< 2.0 m`) safety stop | **100%** (zero darts/tosses while close) |
+| Real depth accuracy vs `1/2/4/6/10 m` tape markers | **<= 15 cm** inside `4 m`, **<= 1.0 m** at `10 m` |
+| False darts on shoes, bags, hopper, or above-horizon signs | **0** |
+| Close bystander (`< 2.0 m`) safety stop (`0.5x` clip) | **100%** (zero darts/tosses while close) |
 
 ---
 

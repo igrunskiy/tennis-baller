@@ -296,7 +296,7 @@ void main() {
 
     await transport.connect();
     ctrl.setHomeHere();
-    await ctrl.toggleLens(); // switch to 1x (68/54 deg)
+    await ctrl.toggleLens(); // switch to 1x (70.0/55.4 deg 4:3)
     ctrl.triggerEstop();
     expect(ctrl.fsm.faultReason, FaultReason.estopLatched);
     expect(ctrl.fsm.homePose, isNotNull);
@@ -307,7 +307,7 @@ void main() {
     expect(ctrl.settings.nominalPitchDownDeg, 15.0);
     expect(ctrl.fsm.faultReason, FaultReason.estopLatched);
     expect(ctrl.fsm.homePose, isNotNull);
-    expect(ctrl.fsm.geometry.pose.hfovDeg, 68.0);
+    expect(ctrl.fsm.geometry.pose.hfovDeg, 70.0);
 
     ctrl.cycleHardwareProfile();
     expect(ctrl.settings.hardwareProfile, HardwareProfile.v88);

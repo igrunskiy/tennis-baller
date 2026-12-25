@@ -24,6 +24,11 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var savedScreenBrightness: CGFloat?
   private let ciContext = CIContext()
   private var session: AVCaptureSession?
+  private var activeDevice: AVCaptureDevice?
+  private var isVirtualDualWide: Bool = false
+  private var wideSwitchZoomFactor: CGFloat = 2.0
+  private var baseHfovDeg: Double = 106.0
+  private var baseAspect: Double = 0.75
   private var videoOutput: AVCaptureVideoDataOutput?
   private var eventSink: FlutterEventSink?
   fileprivate weak var activePreviewView: CameraPreviewContainerView?
@@ -157,8 +162,12 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         let wasRunning = (self.session?.isRunning == true)
         self.useUltraWide = ultra
         if wasRunning {
-          self.stopPipeline()
-          try? self.startPipeline()
+          if self.isVirtualDualWide, let dev = self.activeDevice {
+            self.applyDualWideZoom(device: dev, ultraWide: ultra)
+          } else {
+            self.stopPipeline()
+            try? self.startPipeline()
+          }
         }
         DispatchQueue.main.async { result(true) }
       }
@@ -389,16 +398,45 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
   }
 
+  private func applyDualWideZoom(device: AVCaptureDevice, ultraWide: Bool) {
+    let targetZoom: CGFloat = ultraWide ? 1.0 : wideSwitchZoomFactor
+    let clampedZoom = max(device.minAvailableVideoZoomFactor, min(device.activeFormat.videoMaxZoomFactor, targetZoom))
+    do {
+      try device.lockForConfiguration()
+      device.videoZoomFactor = clampedZoom
+      device.unlockForConfiguration()
+      let effTanHalfH = tan(0.5 * baseHfovDeg * .pi / 180.0) / Double(clampedZoom)
+      hfovDeg = 2.0 * atan(effTanHalfH) * 180.0 / .pi
+      vfovDeg = 2.0 * atan(effTanHalfH * baseAspect) * 180.0 / .pi
+    } catch {
+      // Keep previous FOV if lock fails
+    }
+  }
+
   private func startPipeline() throws {
     if session?.isRunning == true { return }
     loadOptionalCoreMlModel()
     startMotion()
 
-    let preferredType: AVCaptureDevice.DeviceType = useUltraWide ? .builtInUltraWideCamera : .builtInWideAngleCamera
-    guard let device = AVCaptureDevice.default(preferredType, for: .video, position: .back)
-      ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-      throw NSError(domain: "TennisBotVision", code: 1, userInfo: [NSLocalizedDescriptionKey: "No rear camera found"])
+    let device: AVCaptureDevice
+    if let dualWide = AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back) {
+      device = dualWide
+      isVirtualDualWide = true
+      if let sw = dualWide.virtualDeviceSwitchOverVideoZoomFactors.first {
+        wideSwitchZoomFactor = CGFloat(sw.doubleValue)
+      } else {
+        wideSwitchZoomFactor = 2.0
+      }
+    } else {
+      isVirtualDualWide = false
+      let preferredType: AVCaptureDevice.DeviceType = useUltraWide ? .builtInUltraWideCamera : .builtInWideAngleCamera
+      guard let fallback = AVCaptureDevice.default(preferredType, for: .video, position: .back)
+        ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+        throw NSError(domain: "TennisBotVision", code: 1, userInfo: [NSLocalizedDescriptionKey: "No rear camera found"])
+      }
+      device = fallback
     }
+    activeDevice = device
 
     let captureSession = AVCaptureSession()
     captureSession.beginConfiguration()
@@ -417,10 +455,19 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       let dims = CMVideoFormatDescriptionGetDimensions(bestFmt.formatDescription)
       let fovH = Double(bestFmt.videoFieldOfView)
       if fovH > 40.0 && dims.width > 0 && dims.height > 0 {
+        baseHfovDeg = fovH
+        baseAspect = Double(dims.height) / Double(dims.width)
         hfovDeg = fovH
-        let aspect = Double(dims.height) / Double(dims.width)
-        vfovDeg = 2.0 * atan(tan(0.5 * fovH * .pi / 180.0) * aspect) * 180.0 / .pi
+        vfovDeg = 2.0 * atan(tan(0.5 * fovH * .pi / 180.0) * baseAspect) * 180.0 / .pi
       }
+    }
+    if isVirtualDualWide {
+      let targetZoom: CGFloat = useUltraWide ? 1.0 : wideSwitchZoomFactor
+      let clampedZoom = max(device.minAvailableVideoZoomFactor, min(device.activeFormat.videoMaxZoomFactor, targetZoom))
+      device.videoZoomFactor = clampedZoom
+      let effTanHalfH = tan(0.5 * baseHfovDeg * .pi / 180.0) / Double(clampedZoom)
+      hfovDeg = 2.0 * atan(effTanHalfH) * 180.0 / .pi
+      vfovDeg = 2.0 * atan(effTanHalfH * baseAspect) * 180.0 / .pi
     }
     // Cap shutter <= 1/500 s (clamped to format limits) to kill scan motion blur (R13)
     if device.isExposureModeSupported(.continuousAutoExposure) {
@@ -540,6 +587,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
 
     switch visionHint {
+    case "parked_watch":
+      // BallBoy OP-COURT POCKET parked 3 Hz low-power net watch with 1 far horizon tile on 1x lens.
+      return (emitFps: 3.0, coreMlFps: 3.0, allowHybridYcbcr: false, maxFarTiles: min(1, thermalTileCap))
     case "chase":
       let useHybrid = (detectorMode == "auto")
       let emit = max(6.0, targetFps * (useHybrid ? 1.0 : govScale))
@@ -625,6 +675,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let t0 = CACurrentMediaTime()
 
     if !thermalCritical {
+      let horizonTopDownY = computeHorizonTopDownY(pitchDownDeg: latestPitchDownDeg)
       if let model = vnModel, coreMlAvailable {
         let mlDue = !sched.allowHybridYcbcr || ((now - lastCoreMlTime) >= (1.0 / max(1.0, sched.coreMlFps)))
         if mlDue {
@@ -662,7 +713,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
           // Complement CoreML sports-ball detections with <1.8 ms optic-yellow blobs so tiny/shadowed
           // tennis balls are never missed, while rejecting any yellow blob overlapping a person or bag/basket.
-          let yellowDets = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+          let yellowDets = detectOpticYellowBalls(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
           for yd in yellowDets {
             guard let yl = yd["l"] as? Double, let yt = yd["t"] as? Double,
                   let yr = yd["r"] as? Double, let yb = yd["b"] as? Double else { continue }
@@ -746,7 +797,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           // If YCbCr misses a shadowed/occluded wall/corner ball, carry forward fresh Core ML ball boxes (<=250ms)
           // alongside fresh Core ML person/net/basket context (<=250ms).
           frameDetectorLabel = "hybrid_ycbcr"
-          detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+          detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
           if detections.isEmpty && (now - cachedBallTime) <= 0.25 && !cachedBallDetections.isEmpty {
             detections.append(contentsOf: cachedBallDetections)
           }
@@ -757,11 +808,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       } else {
         // Day-1 built-in native YCbCr optic-yellow tennis ball detector (<1.8 ms, zero weights needed!)
         frameDetectorLabel = "optic_yellow"
-        detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer)
+        detections = detectOpticYellowBalls(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
       }
 
       // Fast (<1 ms) painted court-line RANSAC + fence-base boundary RANSAC + Day-1 net & standing-basket fallbacks
-      let horizonTopDownY = computeHorizonTopDownY(pitchDownDeg: latestPitchDownDeg)
       courtLines = detectCourtLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
       let fenceLines = detectFenceBaseLines(pixelBuffer: pixelBuffer, horizonY: horizonTopDownY)
       if !fenceLines.isEmpty {
@@ -826,7 +876,10 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   /// Fast (<2 ms) pure-Swift 320x240 YCbCr optic-yellow tennis ball detector for Day-1 court testing
   /// before a fine-tuned Core ML `.mlpackage` is bundled. Reads bi-planar Y + CbCr directly with
   /// zero RGB conversion and pre-allocated buffers.
-  private func detectOpticYellowBalls(pixelBuffer: CVPixelBuffer) -> [[String: Any]] {
+  private func detectOpticYellowBalls(
+    pixelBuffer: CVPixelBuffer,
+    horizonY: Double? = nil
+  ) -> [[String: Any]] {
     CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
     defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
@@ -1002,13 +1055,16 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         if cbDrop < 12.0 || (blobCr > 135.0 && cbDrop < 22.0) { continue }
       }
 
+      let bottomNorm = Double(maxY + 1) / Double(gridH)
+      if let hY = horizonY, bottomNorm <= hY + 0.02 { continue }
+
       let conf = min(0.95, 0.50 + 0.45 * fillRatio)
       results.append([
         "cls": "tennisBall",
         "l": Double(minX) / Double(gridW),
         "t": Double(minY) / Double(gridH),
         "r": Double(maxX + 1) / Double(gridW),
-        "b": Double(maxY + 1) / Double(gridH),
+        "b": bottomNorm,
         "conf": conf,
         "far": false,
         "colorOnly": true,

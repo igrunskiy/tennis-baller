@@ -134,7 +134,7 @@ void main() {
     expect(ctrl.activeCameraPose.funnelHalfWidthM, 0.203);
     expect(find.text('TAP START CAMERA'), findsOneWidget);
     expect(find.text('Lens: 0.5x'), findsOneWidget);
-    expect(find.text('Light: normal'), findsOneWidget);
+    expect(find.text('Light: auto'), findsOneWidget);
     expect(find.text('Det: Yellow'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Lens: 0.5x'));
@@ -142,10 +142,10 @@ void main() {
     await tester.pump();
     expect(find.text('Lens: 1x'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Light: normal'));
-    await tester.tap(find.text('Light: normal'));
+    await tester.ensureVisible(find.text('Light: auto'));
+    await tester.tap(find.text('Light: auto'));
     await tester.pump();
-    expect(find.text('Light: sun'), findsOneWidget);
+    expect(find.text('Light: normal'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Det: Yellow'));
     await tester.tap(find.text('Det: Yellow'));

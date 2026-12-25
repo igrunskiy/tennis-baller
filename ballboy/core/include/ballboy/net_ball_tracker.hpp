@@ -19,6 +19,8 @@ struct NetBallTrack {
   float wy = 0.0f;
   float vx = 0.0f;
   float vy = 0.0f;
+  float anchor_wx = 0.0f;
+  float anchor_wy = 0.0f;
   float first_settled_t = -1.0f;
   float last_seen_t = -1.0f;
   int obs_count = 0;
@@ -28,10 +30,10 @@ struct NetBallTrack {
 class NetBallTracker {
  public:
   static constexpr int kMaxTracks = 16;
-  static constexpr float kMaxTrackRangeM = 13.0f;
+  static constexpr float kMaxTrackRangeM = 15.0f;
   static constexpr float kAssocDistM = 1.10f;
   static constexpr float kStaleSec = 1.50f;
-  static constexpr float kRollDecelMps2 = 0.08f * 9.81f;  // 0.7848 m/s^2 rolling friction
+  static constexpr float kRollDecelMps2 = 0.06f * 9.81f;  // 0.5886 m/s^2 unified acrylic hardcourt friction
   static constexpr float kReboundMinSpeedMps = 0.20f;
   static constexpr float kReboundMaxSpeedMps = 2.20f;
   static constexpr float kReboundDeepGateM = 3.20f;
@@ -44,7 +46,7 @@ class NetBallTracker {
     last_fast_ball_t_ = -99.0f;
   }
 
-  void update(float t, const BallObs* obs, int32_t n_obs) {
+  void update(float t, const BallObs* obs, int32_t n_obs, bool is_moving = false) {
     if (!std::isfinite(t)) return;
     // Expire stale tracks
     for (int i = 0; i < kMaxTracks; ++i) {
@@ -84,7 +86,8 @@ class NetBallTracker {
         for (int i = 0; i < kMaxTracks; ++i) {
           if (!tracks_[i].active || track_matched[i]) continue;
           const float dt = t - tracks_[i].last_seen_t;
-          const float max_assoc = (dt > 0.02f) ? std::max(kAssocDistM, 12.0f * dt) : kAssocDistM;
+          const float range_gate = std::max(kAssocDistM, 0.22f * b.range_m);
+          const float max_assoc = (dt > 0.02f) ? std::max(range_gate, 12.0f * dt) : range_gate;
           const float d = std::hypot(b.wx - tracks_[i].wx, b.wy - tracks_[i].wy);
           if (d < max_assoc && d < best_d) {
             best_d = d;
@@ -100,32 +103,76 @@ class NetBallTracker {
       const BallObs& b = obs[best_j];
       NetBallTrack& tr = tracks_[best_i];
       const float dt = t - tr.last_seen_t;
+      // Low-camera pinhole depth noise is <1.8 cm within 2.2 m even under driving bounce;
+      // beyond 2.2 m (and growing as R^2/H past 4 m), smooth position & velocity during chassis motion.
+      const float r_far = std::max(0.0f, b.range_m - 4.0f);
+      float pos_alpha = (b.range_m <= 2.2f)
+                            ? 1.0f
+                            : (b.range_m <= 4.0f)
+                                  ? (is_moving ? 0.45f : 1.0f)
+                                  : std::clamp(1.0f / (1.0f + 0.25f * r_far * r_far), 0.08f, is_moving ? 0.30f : 1.0f);
+      float vel_alpha = (b.range_m <= 2.2f)
+                            ? 0.50f
+                            : (b.range_m <= 4.0f)
+                                  ? (is_moving ? 0.25f : 0.50f)
+                                  : std::clamp(pos_alpha * 0.50f, 0.05f, 0.50f);
+      const float new_wx = tr.wx + pos_alpha * (b.wx - tr.wx);
+      const float new_wy = tr.wy + pos_alpha * (b.wy - tr.wy);
       if (dt > 0.02f) {
-        const float ivx = (b.wx - tr.wx) / dt;
-        const float ivy = (b.wy - tr.wy) / dt;
+        const float raw_disp = std::hypot(b.wx - tr.wx, b.wy - tr.wy);
+        const float ivx = (new_wx - tr.wx) / dt;
+        const float ivy = (new_wy - tr.wy) / dt;
+        const float raw_vx = (b.wx - tr.wx) / dt;
+        const float raw_vy = (b.wy - tr.wy) / dt;
+        // Expected 2-sigma single-frame homography jitter radius at range R (Z=289 mm)
+        const float move_mult = is_moving ? 2.5f : 1.0f;
+        const float jitter_step = move_mult * (0.06f + 0.012f * b.range_m + 0.008f * r_far * r_far);
+        const float fast_disp_floor = std::max(0.22f, 2.2f * jitter_step);
         if (std::isfinite(ivx) && std::isfinite(ivy)) {
           if (tr.obs_count <= 1) {
-            // Immediate velocity estimate on 2nd sample so 4 m/s+ shots are rejected on frame 1.
-            tr.vx = ivx;
-            tr.vy = ivy;
+            if (raw_disp >= fast_disp_floor && std::hypot(raw_vx, raw_vy) > proto::kRallyFastBallMps) {
+              tr.vx = raw_vx;
+              tr.vy = raw_vy;
+            } else {
+              tr.vx = ivx;
+              tr.vy = ivy;
+            }
+          } else if (raw_disp >= std::max(0.45f, 2.5f * jitter_step) &&
+                     std::hypot(raw_vx, raw_vy) > (is_moving ? 5.0f : 3.5f)) {
+            // Sudden high-speed rally shot entering track: respond quickly without far-range jitter false trips
+            tr.vx = 0.5f * tr.vx + 0.5f * raw_vx;
+            tr.vy = 0.5f * tr.vy + 0.5f * raw_vy;
           } else {
-            tr.vx = 0.5f * tr.vx + 0.5f * ivx;
-            tr.vy = 0.5f * tr.vy + 0.5f * ivy;
+            tr.vx = (1.0f - vel_alpha) * tr.vx + vel_alpha * ivx;
+            tr.vy = (1.0f - vel_alpha) * tr.vy + vel_alpha * ivy;
           }
         }
       }
-      tr.wx = b.wx;
-      tr.wy = b.wy;
+      tr.wx = new_wx;
+      tr.wy = new_wy;
       tr.last_seen_t = t;
       tr.obs_count++;
+
+      // Settled dwell uses anchor-circle containment (immune to zero-mean 15 Hz pixel jitter!)
+      // while fast-rally check requires true filtered speed > kRallyFastBallMps AND displacement past jitter floor.
+      const float move_settle_mult = is_moving ? 2.5f : 1.0f;
+      const float settle_radius =
+          move_settle_mult * std::max(0.14f, 0.032f * b.range_m + 0.0045f * b.range_m * b.range_m);
+      const float anchor_drift = std::hypot(tr.wx - tr.anchor_wx, tr.wy - tr.anchor_wy);
       const float spd = std::hypot(tr.vx, tr.vy);
-      if (spd > proto::kRallyFastBallMps + 1e-3f) {
+      const float fast_thresh = is_moving ? std::max(proto::kRallyFastBallMps, 4.0f) : proto::kRallyFastBallMps;
+      if (spd > fast_thresh + 1e-3f && anchor_drift > settle_radius) {
         last_fast_ball_t_ = t;
+        tr.anchor_wx = tr.wx;
+        tr.anchor_wy = tr.wy;
         tr.first_settled_t = -1.0f;
-      } else if (spd < proto::kBallSettledSpeedMps) {
+      } else if (anchor_drift <= settle_radius) {
         if (tr.first_settled_t < 0.0f) tr.first_settled_t = t;
       } else {
-        tr.first_settled_t = -1.0f;
+        // Ball moved meaningfully away from anchor -> re-anchor & restart dwell timer
+        tr.anchor_wx = tr.wx;
+        tr.anchor_wy = tr.wy;
+        tr.first_settled_t = (spd < proto::kBallSettledSpeedMps) ? t : -1.0f;
       }
     }
 
@@ -171,6 +218,8 @@ class NetBallTracker {
         tracks_[slot].active = true;
         tracks_[slot].wx = b.wx;
         tracks_[slot].wy = b.wy;
+        tracks_[slot].anchor_wx = b.wx;
+        tracks_[slot].anchor_wy = b.wy;
         tracks_[slot].vx = 0.0f;
         tracks_[slot].vy = 0.0f;
         tracks_[slot].first_settled_t = t;
@@ -194,7 +243,10 @@ class NetBallTracker {
       if (!tr.active) continue;
       if ((t - tr.last_seen_t) > 0.6f) continue;
       if (tr.wx < 0.0f || tr.wx > proto::kNetZoneMaxXM) continue;
-      if (std::fabs(tr.wy) > 5.60f) continue;  // Strictly inside own doubles sidelines
+      // Near/mid net strictly inside doubles sideline (5.60 m); far opposite post (wy < -4.5 m,
+      // >10 m from +Y park) allows up to 6.50 m initial radial pitch-bias margin until robot closes in.
+      const float max_wy = (tr.wy < -4.5f) ? 6.50f : 5.60f;
+      if (std::fabs(tr.wy) > max_wy) continue;
       if (tr.first_settled_t < 0.0f) continue;
       if ((t - tr.first_settled_t) < proto::kBallSettledDwellSec) continue;
       const float score = std::fabs(tr.wx) + 0.25f * std::fabs(tr.wy);

@@ -95,9 +95,11 @@ struct BallBoyStateSnapshot {
 
 inline void default_config(BallBoyConfig* cfg) {
   if (!cfg) return;
-  cfg->park_x = 1.80f;
-  cfg->park_y = 5.80f;
-  cfg->park_th = -2.10f;
+  // Net-post safe park right beside the +Y net post (+0.35 m into court, outside doubles sideline +5.485 m),
+  // angled -61.9° (28.1° into our court) so 1x 70° HFOV covers the entire 11 m net + service box + center baseline!
+  cfg->park_x = 0.35f;
+  cfg->park_y = 5.85f;
+  cfg->park_th = -1.08f;
   cfg->cruise_v_mps = 2.20f;
   cfg->approach_v_mps = 0.45f;
   cfg->max_w_radps = 2.40f;
@@ -234,7 +236,9 @@ class BallBoyBrain {
       ekf.y = cfg.park_y;
       ekf.th = cfg.park_th;
     }
-    tracker.update(in.t, in.balls, in.n_balls);
+    const bool is_moving =
+        (phase == kBbDartOut || phase == kBbScoopNet || phase == kBbReturnPark);
+    tracker.update(in.t, in.balls, in.n_balls, is_moving);
 
     // 2. Remote Freeze Toggle immediately toggles Pause
     if (in.remote_cmd == kRemoteFreezeToggle) {
@@ -420,7 +424,8 @@ class BallBoyBrain {
         } else {
           const float v_cap = (dist < 1.0f) ? cfg.approach_v_mps : cfg.cruise_v_mps;
           drive_toward(target_wx, target_wy, v_cap, &out.v_cmd, &out.w_cmd);
-          out.intake_pull = (dist < 1.0f) ? 1 : 0;
+          const NetBallTrack* near_tr = tracker.find_nearest_track(in.t, ekf.x, ekf.y, 1.6f);
+          out.intake_pull = (dist < 1.6f || near_tr != nullptr) ? 1 : 0;
         }
         break;
       }
@@ -432,7 +437,17 @@ class BallBoyBrain {
         }
         refresh_lead_target(in.t);
         out.intake_pull = 1;
-        drive_toward(target_wx, target_wy, cfg.approach_v_mps * 0.6f, &out.v_cmd, &out.w_cmd);
+        const float d_scoop = std::hypot(target_wx - ekf.x, target_wy - ekf.y);
+        const float scoop_err =
+            std::fabs(wrap_pi(std::atan2(target_wy - ekf.y, target_wx - ekf.x) - ekf.th));
+        // Once aligned (< 20 deg) and inside the 23 cm funnel-lip camera blind spot, creep straight
+        // through the last-seen ball position so the intake mouth sweeps cleanly across the ball.
+        if (d_scoop < 0.30f && scoop_err < 0.35f) {
+          out.v_cmd = cfg.approach_v_mps * 0.65f;
+          out.w_cmd = 0.0f;
+        } else {
+          drive_toward(target_wx, target_wy, cfg.approach_v_mps * 0.65f, &out.v_cmd, &out.w_cmd);
+        }
         if (in.ball_count > last_ball_count || (in.t - scoop_start_t) >= 2.2f) {
           out.intake_pull = 0;
           out.v_cmd = 0.0f;
@@ -564,8 +579,8 @@ class BallBoyBrain {
   }
 
  private:
-  // 3-iteration deceleration-aware moving-intercept predictor (matches sim_net_rebound_intercept.py).
-  // Uses rolling deceleration a_roll = 0.08 * 9.81 m/s^2 for balls in [0.10, 2.20] m/s inside the net zone.
+  // 3-iteration deceleration-aware moving-intercept predictor (matches ballboy_physics.py MU_ROLL_COURT).
+  // Uses unified rolling deceleration a_roll = 0.06 * 9.81 m/s^2 for balls in [0.10, 2.20] m/s inside the net zone.
   // Preserves the 0.35 s short linear lead for slow net-parallel creeping balls (vx <= 0.05, spd <= 0.65).
   static void predict_decel_intercept(const NetBallTrack& tr, float rx, float ry, float v_cruise,
                                       float* out_wx, float* out_wy) {

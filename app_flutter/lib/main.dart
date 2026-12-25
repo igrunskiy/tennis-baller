@@ -43,12 +43,21 @@ class _TennisBotAppState extends State<TennisBotApp> {
   late final bool _ownsBallBoySession;
   StreamSubscription<LaunchTelem>? _launchTelemSub;
   late int _tabIndex;
+  bool? _lastBallBoyDriving;
 
   void _syncBatteryToBallBoy() {
     final mv = _ctrl.latestTelem?.vbatMv;
     if (mv != null && mv > 0) {
       _ballBoySession.updateBatteryMv(mv);
     }
+  }
+
+  void _syncBallBoyCamera() {
+    if (_tabIndex != 3) return;
+    final driving = _ballBoySession.dartActive;
+    if (_lastBallBoyDriving == driving) return;
+    _lastBallBoyDriving = driving;
+    unawaited(_ctrl.applyBallBoyCameraProfile(driving: driving));
   }
 
   @override
@@ -70,12 +79,17 @@ class _TennisBotAppState extends State<TennisBotApp> {
     _launchTelemSub =
         _ctrl.launchTelemStream.listen(_ballBoySession.onLaunchTelem);
     _ctrl.addListener(_syncBatteryToBallBoy);
+    _ballBoySession.addListener(_syncBallBoyCamera);
+    if (_tabIndex == 3) {
+      _syncBallBoyCamera();
+    }
   }
 
   @override
   void dispose() {
     _launchTelemSub?.cancel();
     _ctrl.removeListener(_syncBatteryToBallBoy);
+    _ballBoySession.removeListener(_syncBallBoyCamera);
     if (_ownsController) _ctrl.dispose();
     if (_ownsBallBoySession) _ballBoySession.dispose();
     super.dispose();
@@ -140,6 +154,10 @@ class _TennisBotAppState extends State<TennisBotApp> {
               onDestinationSelected: (i) {
                 setState(() => _tabIndex = i);
                 if (i == 2 && _ctrl.isConnected) _ctrl.enterManual();
+                if (i == 3) {
+                  _lastBallBoyDriving = null;
+                  _syncBallBoyCamera();
+                }
               },
               destinations: const [
                 NavigationDestination(

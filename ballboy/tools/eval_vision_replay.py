@@ -6,7 +6,7 @@ Runs the EXACT iPhone hybrid detector pipeline (`TennisBotVisionManager.swift`):
      -> `person` (COCO 0), `sports ball` (COCO 32), `ballBasket`/bag keep-out (13, 24, 26, 28, 56)
   2. Exact BT.601 YCbCr `320x240` optic-yellow tennis ball detector with `person` / `ballBasket`
      overlap rejection
-  3. Rev 7.1 ground-plane homography (`Z = 293 mm`, `tilt_down = 22 deg`)
+  3. Rev 7.2 ground-plane homography (`X = 91.7, Y = 54.0, Z = 289.1 mm`, `tilt_down = 12.0 deg`, 4:3 `1x`/`0.5x`)
   4. Actual compiled C++17 `BallBoyBrain` (`ballboy/core/build/libballboy.so`)
 
 Works on EITHER:
@@ -322,7 +322,12 @@ class HybridVisionDetector:
         results.sort(key=lambda d: d.conf, reverse=True)
         return results[:16]
 
-    def detect(self, img: Image.Image, tilt_down_deg: float = 16.0) -> Tuple[List[Detection], List[Detection]]:
+    def detect(
+        self,
+        img: Image.Image,
+        tilt_down_deg: float = 12.0,
+        vfov_deg: float = 55.4,
+    ) -> Tuple[List[Detection], List[Detection]]:
         """Run hybrid CoreML (YOLOX-Tiny) + YCbCr optic-yellow fusion. Returns (accepted, rejected)."""
         coreml_dets = self._run_yolox(img)
         keepouts = [d for d in coreml_dets if d.cls in ("person", "ballBasket")]
@@ -340,7 +345,7 @@ class HybridVisionDetector:
             accepted.append(d)
 
         # Compute IMU horizon Y (matching TennisBotVisionManager.computeHorizonTopDownY)
-        vfov_rad = math.radians(43.0)
+        vfov_rad = math.radians(vfov_deg)
         horizon_y = max(0.05, min(0.85, 0.5 - math.tan(math.radians(tilt_down_deg)) / (2.0 * math.tan(0.5 * vfov_rad))))
 
         if self.enable_ycbcr:
@@ -372,10 +377,12 @@ def project_ground_pose(
     rx: float,
     ry: float,
     rth: float,
-    cam_z_m: float = 0.2930,
-    tilt_down_deg: float = 16.0,
+    cam_x_m: float = 0.0917,
+    cam_y_m: float = 0.0540,
+    cam_z_m: float = 0.2891,
+    tilt_down_deg: float = 12.0,
     hfov_deg: float = 70.0,
-    vfov_deg: float = 43.0,
+    vfov_deg: float = 55.4,
     target_z_m: float = 0.0,
 ) -> Optional[Tuple[float, float, float, float]]:
     """Back-project detection bottom-center onto ground plane -> (wx, wy, dist_m, bearing_rad)."""
@@ -403,21 +410,23 @@ def project_ground_pose(
 
     dz = max(0.05, cam_z_m - target_z_m)
     scale = dz / ray_down
-    cx = scale * ray_fwd
-    cy = -scale * xn
-    dist = math.hypot(cx, cy)
+    lx = scale * ray_fwd + cam_x_m
+    ly = -scale * xn + cam_y_m
+    dist = math.hypot(lx, ly)
     if dist > 25.0:
         return None
-    bearing = math.atan2(cy, cx)
+    bearing = math.atan2(ly, lx)
     c, s = math.cos(rth), math.sin(rth)
-    wx = rx + c * cx - s * cy
-    wy = ry + s * cx + c * cy
+    wx = rx + c * lx - s * ly
+    wy = ry + s * lx + c * ly
     return (wx, wy, dist, bearing)
 
 
 def evaluate_frame_with_brain(
     dets: List[Detection],
-    tilt_down_deg: float = 16.0,
+    tilt_down_deg: float = 12.0,
+    hfov_deg: float = 70.0,
+    vfov_deg: float = 55.4,
 ) -> Dict[str, Any]:
     """Project detections and feed them into the REAL compiled `libballboy.so` C++17 brain."""
     with core_sim.BallBoyCoreLib() as brain:
@@ -427,12 +436,16 @@ def evaluate_frame_with_brain(
 
         for d in dets:
             if d.cls == "tennisBall":
-                proj = project_ground_pose(d, rx, ry, rth, tilt_down_deg=tilt_down_deg, target_z_m=0.0)
+                proj = project_ground_pose(
+                    d, rx, ry, rth, tilt_down_deg=tilt_down_deg, hfov_deg=hfov_deg, vfov_deg=vfov_deg, target_z_m=0.0
+                )
                 if proj is not None:
                     d.wx, d.wy, d.dist_m, d.bearing_rad = proj
                     ball_obs.append(core_sim.BallObs(wx=d.wx, wy=d.wy, range_m=d.dist_m))
             elif d.cls == "person":
-                proj = project_ground_pose(d, rx, ry, rth, tilt_down_deg=tilt_down_deg, target_z_m=0.0)
+                proj = project_ground_pose(
+                    d, rx, ry, rth, tilt_down_deg=tilt_down_deg, hfov_deg=hfov_deg, vfov_deg=vfov_deg, target_z_m=0.0
+                )
                 if proj is not None:
                     d.wx, d.wy, d.dist_m, d.bearing_rad = proj
                     # If person spans >55% of image height or touches bottom edge, clamp to close range
@@ -602,6 +615,8 @@ def run_video_tracking_mode(
     homography_json: Optional[pathlib.Path],
     gt_json: Optional[pathlib.Path],
     trigger_frame: int,
+    hfov_deg: float = 70.0,
+    vfov_deg: float = 55.4,
 ) -> Dict[str, Any]:
     """Step ONE persistent C++17 BallBoyBrain + NetBallTracker sequentially across all video frames."""
     H_inv: Optional[np.ndarray] = None
@@ -665,7 +680,7 @@ def run_video_tracking_mode(
             t = idx * dt
             im = Image.open(img_path).convert("RGB")
             w, h = im.size
-            accepted, rejected = detector.detect(im, tilt_down_deg=tilt_down_deg)
+            accepted, rejected = detector.detect(im, tilt_down_deg=tilt_down_deg, vfov_deg=vfov_deg)
 
             ball_obs: List[core_sim.BallObs] = []
             player_obs: List[core_sim.PlayerObs] = []
@@ -677,7 +692,9 @@ def run_video_tracking_mode(
                 proj = (
                     project_via_homography(H_inv, d, w, h, rx, ry, rth)
                     if H_inv is not None
-                    else project_ground_pose(d, rx, ry, rth, tilt_down_deg=tilt_down_deg)
+                    else project_ground_pose(
+                        d, rx, ry, rth, tilt_down_deg=tilt_down_deg, hfov_deg=hfov_deg, vfov_deg=vfov_deg
+                    )
                 )
                 if proj is not None:
                     d.wx, d.wy, d.dist_m, d.bearing_rad = proj
@@ -688,7 +705,9 @@ def run_video_tracking_mode(
                 proj = (
                     project_via_homography(H_inv, d, w, h, rx, ry, rth)
                     if H_inv is not None
-                    else project_ground_pose(d, rx, ry, rth, tilt_down_deg=tilt_down_deg)
+                    else project_ground_pose(
+                        d, rx, ry, rth, tilt_down_deg=tilt_down_deg, hfov_deg=hfov_deg, vfov_deg=vfov_deg
+                    )
                 )
                 if proj is not None:
                     d.wx, d.wy, d.dist_m, d.bearing_rad = proj
@@ -921,6 +940,11 @@ def run_video_tracking_mode(
         "dart_triggered_frame": dart_triggered_frame,
         "dart_triggered_t": dart_triggered_t,
         "dart_target_summary": dart_target_summary,
+        "homography_warning": (
+            "H_inv ground-truth projection cancels pitch/height errors; measure real depth error on iPhone clips with physical distance markers."
+            if H_inv is not None
+            else None
+        ),
         "annotated_mp4": str(out_mp4) if out_mp4.exists() else None,
         "keyframe_strip": str(out_dir / "tracking_keyframe_strip.jpg"),
     }
@@ -938,7 +962,8 @@ def main() -> int:
     parser.add_argument("--model", type=pathlib.Path, default=DEFAULT_MODEL_CACHE, help="Path to yolox_tiny.onnx")
     parser.add_argument("--out-dir", type=pathlib.Path, required=True, help="Directory for annotated proof frames & report.json")
     parser.add_argument("--preset", choices=("auto", "sun", "normal", "shade"), default="auto")
-    parser.add_argument("--tilt-deg", type=float, default=16.0, help="Camera pitch down angle in degrees")
+    parser.add_argument("--lens", choices=("1x", "0.5x"), default="1x", help="iPhone 4:3 lens: 1x (70x55.4°) watch or 0.5x (106x89.7°) drive")
+    parser.add_argument("--tilt-deg", type=float, default=12.0, help="Camera pitch down angle in degrees (canonical Rev 7.2 = 12.0)")
     parser.add_argument("--fps", type=float, default=15.0, help="Frame sampling FPS for video inputs")
     parser.add_argument("--max-frames", type=int, default=180, help="Max video frames to evaluate")
     parser.add_argument("--video-mode", action="store_true", help="Run continuous temporal tracking + persistent C++ brain across frames")
@@ -947,6 +972,7 @@ def main() -> int:
     parser.add_argument("--trigger-frame", type=int, default=12, help="Frame index to press CLEAR command in --video-mode (-1 = none)")
     args = parser.parse_args()
 
+    hfov_deg, vfov_deg = (106.0, 89.7) if args.lens == "0.5x" else (70.0, 55.4)
     detector = HybridVisionDetector(model_path=args.model, yellow_preset=args.preset)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     report: List[Dict[str, Any]] = []
@@ -963,13 +989,17 @@ def main() -> int:
                 homography_json=args.homography_json,
                 gt_json=args.gt_json,
                 trigger_frame=args.trigger_frame,
+                hfov_deg=hfov_deg,
+                vfov_deg=vfov_deg,
             )
             return 0
 
         for img_path in frames:
             im = Image.open(img_path).convert("RGB")
-            accepted, rejected = detector.detect(im, tilt_down_deg=args.tilt_deg)
-            brain_res = evaluate_frame_with_brain(accepted, tilt_down_deg=args.tilt_deg)
+            accepted, rejected = detector.detect(im, tilt_down_deg=args.tilt_deg, vfov_deg=vfov_deg)
+            brain_res = evaluate_frame_with_brain(
+                accepted, tilt_down_deg=args.tilt_deg, hfov_deg=hfov_deg, vfov_deg=vfov_deg
+            )
             ann = annotate_image(im, accepted, rejected, brain_res, img_path.stem)
             out_img = args.out_dir / f"eval_{img_path.stem}.jpg"
             ann.save(out_img, quality=90)
