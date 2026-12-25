@@ -2,7 +2,7 @@
 
 **Build Target:** Option A (`OP-COURT POCKET Rev 7.1`, 3-ball autonomous net ball boy — **ZERO feature loss + Red-Team safety + 12 m court-feedback kit!**)  
 **Estimated Total:** **`~$179–183` ALL-IN *INCLUDING* `$6` wall charger, `$5.50` court-feedback kit & `$20–24` filament!** (`$159.00` hardware incl. optional `$3` PC guard; **`~$176–180`** w/o optional guard!)  
-**Wrist Control Options:** **`$0`** w/ your **Apple Watch** (native app built, works even w/ a spare docked phone!) — or **`+$12.00`** optional 2-button BLE wrist remote band  
+**Wrist Control Options:** **`$0`** w/ your **Apple Watch** (native app built, relays through docked iPhone!) — or **`+$12.00`** optional 2-button BLE wrist remote band  
 **Optional Stress-Free Phone Setup:** **`~$90`** used iPhone SE (2nd/3rd gen) or Pixel 6a (keeps your personal phone safe in your pocket)
 
 > Every dimension & rating below matches the **23 watertight zero-mirror STLs** in [`../cad/stl_rev7/`](../cad/stl_rev7/), the Rev 7.1 STL + **5 kHz multi-body Newtonian feed verifier**, and the hardened firmware in [`../firmware/src/main.cpp`](../firmware/src/main.cpp).
@@ -65,7 +65,7 @@
 
 ---
 
-## 5. 3D Printing Filament ($20–24 across 3 X1C Plates, 23 Zero-Mirror STLs)
+## 5. 3D Printing Filament ($20–24 across 6–7 X1C Plates, 23 STL Files / 31 Printed Pieces)
 
 - **Matte Chalk-White PETG / ASA** — `barrel_front`, `barrel_rear`, `intake_cowl_lower_left/right`, `intake_cowl_upper_left/right`, `phone_z14_skeleton_frame`, `phone_z14_sun_brim`, `phone_z14_fan_ring`, **`phone_z14_pc_guard` (optional)**
 - **Matte Charcoal PETG / ASA** — `base_pod` (`240 × 192 mm`), `pod_lid_u`, `trunnion_cap` (`×2`), `sleeve_keeper_ring` (`×2`), `pusher_sled`, `phone_z14_mast_adapter`, `x_brace_printed` (`×2`), `lock_stay_printed` (`×2`)

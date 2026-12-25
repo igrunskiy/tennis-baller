@@ -8,11 +8,17 @@
 
 ## Ready-to-Slice Print Plates (`0.4 mm` nozzle, `0.20 mm` layer, 4 walls / 25% gyroid)
 
-| Plate | Material | Ready-to-Slice STLs (`ballboy/cad/stl_rev7/`) | Max Footprint |
+**Verified Plate Count on Bambu Lab X1 Carbon (`245 × 245 mm` usable bed, `>= 6 mm` part spacing):** **7 plates** for 2-color TPU (31 pieces across 23 STLs) — or **6 plates** if you print all 9 TPU pieces in 1 color. *(Full step-by-step build guide in [`../docs/ASSEMBLY_MANUAL.md`](../docs/ASSEMBLY_MANUAL.md).)*
+
+| Plate | Material | Ready-to-Slice STLs (`ballboy/cad/stl_rev7/`) | Supports? |
 |---|---|---|---|
-| **Plate 1** | Matte Chalk-White PETG / ASA | `barrel_front`, `barrel_rear`, `intake_cowl_lower_left/right`, `intake_cowl_upper_left/right`, `phone_z14_skeleton_frame`, `phone_z14_sun_brim` *(w/ 3-LED bar ledge)*, `phone_z14_fan_ring`, **`phone_z14_pc_guard` (opt.)** | `166 × 94 mm` |
-| **Plate 2** | Matte Charcoal PETG / ASA | `base_pod`, `pod_lid_u` *(w/ `12 mm` button hole & piezo grille)*, `trunnion_cap` (×2), `sleeve_keeper_ring` (×2), `pusher_sled`, `phone_z14_mast_adapter`, **`x_brace_printed` (×2)**, **`lock_stay_printed` (×2)** | `240 × 192 mm` |
-| **Plate 3** | Safety-Orange & Black **TPU 90A/95A** (external spool) | `spoked_wheel_tpu` (×2, 18× `M8` hex pockets!), `drive_wheel` (×2, `Ø4.2` D-flat direct-drive!), `funnel_tpu`, `wing_link1_tpu` (×2), `wing_link2_tpu` (×2) | `137 × 83 mm` |
+| **Plate 1** | Matte Chalk-White PETG / ASA | `barrel_front`, `barrel_rear`, `intake_cowl_upper_left/right`, `phone_z14_sun_brim` *(w/ 3-LED ledge)* | Tree (build plate only) on `barrel_front` & upper cowls |
+| **Plate 2** | Matte Chalk-White PETG / ASA | `phone_z14_skeleton_frame`, `phone_z14_fan_ring`, `intake_cowl_lower_left/right`, **`phone_z14_pc_guard` (opt.)** | Tree (build plate only) on phone holder parts |
+| **Plate 3** | Matte Charcoal PETG / ASA | `base_pod` (`240 × 192 mm`), `x_brace_printed` (×2), `lock_stay_printed` (×2) | **None** (all flat) |
+| **Plate 4** | Matte Charcoal PETG / ASA | `pod_lid_u` (`240 × 192 mm`, w/ `12 mm` button hole & piezo grille) | **None** (flat 3 mm plate) |
+| **Plate 5** | Matte Charcoal PETG / ASA | `phone_z14_mast_adapter`, `pusher_sled`, `sleeve_keeper_ring` (×2), `trunnion_cap` (×2) | **None** (all flat) |
+| **Plate 6** | Black **TPU 90A/95A** *(ext. spool)* | `drive_wheel` (×2, `Ø4.2` D-flat), `spoked_wheel_tpu` (×2, 18× `M8` hex pockets) | **None** |
+| **Plate 7** | Safety-Orange **TPU 90A/95A** *(ext. spool)* | `funnel_tpu`, `wing_link1_tpu` (×2), `wing_link2_tpu` (×2) *(merge w/ Plate 6 for 6-plate 1-color TPU!)* | **None** |
 
 ## Assembly Summary
 1. **Transverse Direct-Drive Front Wheels (`X = +100 mm`, ZERO Bevels!):** Slide `2× JGA25-370 12V 1000 RPM` through the `|Y| = 55` tail rings, bolt faceplates flush to the `|Y| = 93.5..96` outer cheek walls (`2× M3`, `17 mm` pitch), and press **`drive_wheel` (`Ø4.2` D-flat)** directly onto each native shaft (`|Y| = 97.5..113.5`, `227 mm` outer width!). Bolt sealed steel **`CY-16A` ball-transfer caster** (`38 mm` `M3` thru-bolts, `X = -100, Y = 0` — zero grit drag!).
