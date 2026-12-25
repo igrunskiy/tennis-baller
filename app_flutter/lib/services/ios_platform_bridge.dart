@@ -12,6 +12,7 @@ class IosBleTransport implements BotTransport {
   static const EventChannel _events = EventChannel('com.tennisbot/ble/events');
 
   final _telemCtrl = StreamController<TelemPacket>.broadcast();
+  final _launchTelemCtrl = StreamController<LaunchTelem>.broadcast();
   StreamSubscription<dynamic>? _eventSub;
   bool _connected = false;
   int? _protocolVersion;
@@ -44,6 +45,16 @@ class IosBleTransport implements BotTransport {
         if (bytes is Uint8List && bytes.length >= 6) {
           _telemCtrl.add(TelemPacket.decode(bytes));
         }
+      case 'launch_telem':
+        final bytes = raw['bytes'];
+        if (bytes is Uint8List && bytes.length >= 6) {
+          final pkt = LaunchTelem.decode(
+            bytes.length == 6 ? bytes : Uint8List.sublistView(bytes, 0, 6),
+          );
+          if (pkt != null) {
+            _launchTelemCtrl.add(pkt);
+          }
+        }
     }
   }
 
@@ -55,6 +66,9 @@ class IosBleTransport implements BotTransport {
 
   @override
   Stream<TelemPacket> get telemetryStream => _telemCtrl.stream;
+
+  @override
+  Stream<LaunchTelem> get launchTelemStream => _launchTelemCtrl.stream;
 
   @override
   Future<void> connect() async {
@@ -76,9 +90,17 @@ class IosBleTransport implements BotTransport {
   }
 
   @override
+  void sendLaunchCmd(Uint8List cmdBytes) {
+    if (!_connected) return;
+    // Fire-and-forget; Swift side enforces 1-slot latest-wins conflation.
+    _method.invokeMethod<void>('sendLaunchCmd', cmdBytes);
+  }
+
+  @override
   void dispose() {
     _eventSub?.cancel();
     _telemCtrl.close();
+    _launchTelemCtrl.close();
   }
 }
 

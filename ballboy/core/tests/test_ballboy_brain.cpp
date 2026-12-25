@@ -803,6 +803,442 @@ static void test_rev64_remote_freeze_and_jam_beacon() {
   std::printf("PASS: test_rev64_remote_freeze_and_jam_beacon\n");
 }
 
+extern "C" void bb_abi_sizes(size_t* cfg_sz, size_t* in_sz, size_t* out_sz);
+
+static void test_adversarial_nan_inf_and_wrap_pi() {
+  const float nan_v = std::nanf("");
+  const float pinf = HUGE_VALF;
+  const float ninf = -HUGE_VALF;
+
+  // wrap_pi must NEVER hang on NaN / ±inf / huge values and always return [-pi, pi].
+  assert(ballboy::wrap_pi(nan_v) == 0.0f);
+  assert(ballboy::wrap_pi(pinf) == 0.0f);
+  assert(ballboy::wrap_pi(ninf) == 0.0f);
+  const float w_huge = ballboy::wrap_pi(1e9f);
+  assert(std::isfinite(w_huge) && std::fabs(w_huge) <= 3.1415927f + 1e-4f);
+
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  cfg.park_x = nan_v;
+  cfg.cruise_v_mps = pinf;
+  cfg.dart_timeout_s = ninf;
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  assert(std::isfinite(brain.cfg.park_x) && std::isfinite(brain.cfg.cruise_v_mps));
+  assert(brain.cfg.dart_timeout_s >= 10.0f);
+
+  brain.set_park_pose(nan_v, pinf, ninf);
+  assert(std::isfinite(brain.ekf.x) && std::isfinite(brain.ekf.y) && std::isfinite(brain.ekf.th));
+
+  // Feed NaN/±inf across BallBoyInput, BallObs, and PlayerObs.
+  ballboy::BallObs bad_balls[3] = {
+      {nan_v, 1.0f, 3.0f},
+      {1.0f, pinf, 3.0f},
+      {1.0f, 1.0f, ninf},
+  };
+  ballboy::PlayerObs bad_players[2] = {
+      {nan_v, 0.0f, nan_v, nan_v, 1, 1, 1},
+      {5.0f, 0.0f, pinf, pinf, 1, 0, 1},
+  };
+  ballboy::BallBoyInput in{};
+  in.t = nan_v;
+  in.dt = pinf;
+  in.dv = nan_v;
+  in.dth = ninf;
+  in.secs_since_racket_hit = nan_v;
+  in.ball_count = 2;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.balls = bad_balls;
+  in.n_balls = 3;
+  in.players = bad_players;
+  in.n_players = 2;
+
+  auto out = brain.step(in);
+  assert(std::isfinite(out.v_cmd) && std::isfinite(out.w_cmd));
+  assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f && out.target_rpm == 0);
+
+  // Finite clock with NaN odometry/obs -> must keep EKF finite and refuse targeting NaN player!
+  in.t = 1.0f;
+  out = brain.step(in);
+  assert(std::isfinite(out.v_cmd) && std::isfinite(out.w_cmd));
+  assert(std::isfinite(brain.ekf.x) && std::isfinite(brain.ekf.y) && std::isfinite(brain.ekf.th));
+  assert(out.phase == ballboy::kBbParkedWatch && out.target_rpm == 0);
+  std::printf("PASS: test_adversarial_nan_inf_and_wrap_pi\n");
+}
+
+static void test_adversarial_nullptr_with_nonzero_counts() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.ball_count = 2;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 10.0f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.balls = nullptr;
+  in.n_balls = 12;
+  in.players = nullptr;
+  in.n_players = 7;
+
+  const auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.v_cmd == 0.0f && out.w_cmd == 0.0f && out.target_rpm == 0);
+  std::printf("PASS: test_adversarial_nullptr_with_nonzero_counts\n");
+}
+
+static void test_adversarial_aim_player_from_pm_90_deg() {
+  const float bearings[2] = {1.5707963f, -1.5707963f};  // +90 deg and -90 deg
+  for (float start_bearing : bearings) {
+    ballboy::BallBoyConfig cfg{};
+    ballboy::default_config(&cfg);
+    ballboy::BallBoyBrain brain;
+    brain.reset(cfg);
+    brain.set_park_pose(1.8f, 5.8f, -1.5f);
+
+    float bearing = start_bearing;
+    ballboy::BallBoyInput in{};
+    in.dt = 0.05f;
+    in.mode = ballboy::kModeMatchSafe;
+    in.ball_count = 2;
+
+    bool entered_aim = false;
+    bool reached_spinup = false;
+    for (int step = 0; step < 60; ++step) {
+      in.t = step * in.dt;
+      in.remote_cmd = (step == 0) ? ballboy::kRemoteBall : ballboy::kRemoteNone;
+      ballboy::PlayerObs target{11.5f, 0.0f, bearing, 11.5f, 1, 0, 1};
+      in.players = &target;
+      in.n_players = 1;
+      const auto out = brain.step(in);
+      if (step == 0) {
+        assert(out.phase == ballboy::kBbAimPlayer);
+        assert(out.target_rpm == 0);
+        entered_aim = true;
+      } else if (out.phase == ballboy::kBbAimPlayer) {
+        assert((bearing > 0.0f && out.w_cmd > 0.0f) || (bearing < 0.0f && out.w_cmd < 0.0f));
+        assert(std::fabs(out.w_cmd) <= cfg.max_w_radps + 1e-4f);
+        bearing = ballboy::wrap_pi(bearing - out.w_cmd * in.dt);
+        in.dth = out.w_cmd * in.dt;
+      } else if (out.phase == ballboy::kBbSpinupToss) {
+        assert(std::fabs(bearing) <= ballboy::proto::kAimToleranceDeg * 3.14159265f / 180.0f + 1e-4f);
+        assert(out.feed_seq == 1);
+        assert(out.target_rpm > 0);
+        reached_spinup = true;
+        break;
+      }
+    }
+    assert(entered_aim && reached_spinup);
+  }
+  std::printf("PASS: test_adversarial_aim_player_from_pm_90_deg\n");
+}
+
+static void test_adversarial_off_court_bystander_abort_and_catch_lock() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -2.1f);
+
+  // 1. Mid-dart abort when bystander on park apron (in_own_court = 0) walks within < 2.0 m!
+  ballboy::BallObs net_ball{0.8f, 2.0f, 3.9f};
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 5.5f;
+  in.balls = &net_ball;
+  in.n_balls = 1;
+  for (int i = 0; i <= 16; ++i) {
+    in.t = i * 0.1f;
+    brain.step(in);
+  }
+  assert(brain.phase == ballboy::kBbDartOut);
+
+  ballboy::PlayerObs apron_bystander{2.0f, 6.9f, 0.2f, 1.4f, 0, 0, /*in_own_court=*/0};
+  in.t = 1.7f;
+  in.players = &apron_bystander;
+  in.n_players = 1;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  assert(out.intake_pull == 0);
+
+  // 2. Parked-catch safety lock when bystander on apron (in_own_court = 0) is < 2.0 m away!
+  brain.reset(cfg);
+  brain.set_park_pose(2.0f, 0.0f, 3.14159265f);
+  in = ballboy::BallBoyInput{};
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 0;
+  in.players = &apron_bystander;
+  in.n_players = 1;
+  ballboy::BallObs b0{0.2f, 0.0f, 1.8f};
+  ballboy::BallObs b1{0.32f, 0.0f, 1.68f};
+  in.t = 0.0f;
+  in.balls = &b0;
+  in.n_balls = 1;
+  brain.step(in);
+  in.t = 0.1f;
+  in.balls = &b1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.intake_pull == 0 && out.target_rpm == 0);
+  std::printf("PASS: test_adversarial_off_court_bystander_abort_and_catch_lock\n");
+}
+
+static void test_adversarial_feed_seq_255_wrap() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+  brain.feed_seq = 255;
+
+  ballboy::PlayerObs server{12.5f, 0.0f, 0.0f, 12.5f, 1, 0, 1};
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 3;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.players = &server;
+  in.n_players = 1;
+
+  // 255 -> 0 wrap
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 0);
+
+  // Stale ack 255 MUST NOT confirm wrapped shot 0
+  in.t = 1.2f;
+  in.remote_cmd = ballboy::kRemoteNone;
+  in.exit_confirmed = 1;
+  in.last_feed_seq_ack = 255;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+
+  // Ack == 0 confirms wrapped shot -> enters WarmHold
+  in.t = 1.4f;
+  in.ball_count = 2;
+  in.last_feed_seq_ack = 0;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+
+  // Next shot increments 0 -> 1 cleanly
+  in.t = 2.0f;
+  in.exit_confirmed = 0;
+  in.remote_cmd = ballboy::kRemoteBall;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 1);
+  std::printf("PASS: test_adversarial_feed_seq_255_wrap\n");
+}
+
+static void test_adversarial_gt16_noisy_tracks() {
+  ballboy::NetBallTracker trk;
+  // Feed 22 noisy out-of-net-zone distractors BEFORE 1 real settled net ball in every frame.
+  for (int f = 0; f < 22; ++f) {
+    const float t = f * 0.1f;
+    ballboy::BallObs obs[23]{};
+    for (int k = 0; k < 22; ++k) {
+      // Shift distractors each frame so they churn slots > kMaxTracks (16).
+      obs[k] = ballboy::BallObs{5.0f + 0.35f * static_cast<float>(k),
+                                -4.0f + 0.3f * static_cast<float>((k + f) % 10),
+                                7.5f};
+    }
+    obs[22] = ballboy::BallObs{0.85f, 1.40f, 4.5f};
+    trk.update(t, obs, 23);
+  }
+  const auto* settled = trk.best_settled_net_ball(2.1f);
+  assert(settled != nullptr);
+  assert(std::fabs(settled->wx - 0.85f) < 0.05f);
+  assert(std::fabs(settled->wy - 1.40f) < 0.05f);
+  std::printf("PASS: test_adversarial_gt16_noisy_tracks\n");
+}
+
+static void test_adversarial_far_net_y_minus_5_2_reachability() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  assert(std::fabs(cfg.cruise_v_mps - 2.20f) < 1e-4f);
+  assert(cfg.dart_timeout_s >= 10.0f);
+
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);  // park_x=1.80, park_y=+5.80, park_th=-2.10
+
+  const float bx = 0.35f;
+  const float by = -5.20f;
+  const float dt = 0.05f;
+  float rx = cfg.park_x;
+  float ry = cfg.park_y;
+  float rth = cfg.park_th;
+  uint8_t balls = 0;
+
+  // Let far-net ball settle for 1.6 s in PracticeAuto with acoustic silence
+  ballboy::BallBoyInput in{};
+  in.dt = dt;
+  in.mode = ballboy::kModePracticeAuto;
+  in.secs_since_racket_hit = 6.0f;
+
+  bool entered_dart = false;
+  bool entered_scoop = false;
+  bool captured = false;
+  bool returned_park = false;
+  float dart_start = -1.0f;
+  float scoop_t = -1.0f;
+
+  for (int step = 0; step < 500; ++step) {
+    const float t = step * dt;
+    in.t = t;
+    in.ball_count = balls;
+    ballboy::BallObs b{bx, by, std::hypot(bx - rx, by - ry)};
+    if (!captured) {
+      in.balls = &b;
+      in.n_balls = 1;
+    } else {
+      in.balls = nullptr;
+      in.n_balls = 0;
+    }
+    const auto out = brain.step(in);
+    const float dv = out.v_cmd * dt;
+    const float dth = out.w_cmd * dt;
+    rth = ballboy::wrap_pi(rth + dth);
+    rx += dv * std::cos(rth);
+    ry += dv * std::sin(rth);
+    in.dv = dv;
+    in.dth = dth;
+
+    if (!entered_dart && out.phase == ballboy::kBbDartOut) {
+      entered_dart = true;
+      dart_start = t;
+    }
+    if (out.phase == ballboy::kBbScoopNet && !entered_scoop) {
+      entered_scoop = true;
+      scoop_t = t;
+    }
+    if (!captured && out.intake_pull == 1 && std::hypot(bx - rx, by - ry) <= 0.18f) {
+      captured = true;
+      balls = 1;
+    }
+    if (captured && out.phase == ballboy::kBbParkedWatch) {
+      returned_park = true;
+      break;
+    }
+  }
+  assert(entered_dart);
+  assert(entered_scoop);
+  assert((scoop_t - dart_start) < cfg.dart_timeout_s);
+  assert(captured);
+  assert(returned_park);
+  std::printf("PASS: test_adversarial_far_net_y_minus_5_2_reachability (dart=%.2fs)\n",
+              scoop_t - dart_start);
+}
+
+static void test_abi_sizes_export() {
+  size_t cfg_sz = 0, in_sz = 0, out_sz = 0;
+  bb_abi_sizes(&cfg_sz, &in_sz, &out_sz);
+  assert(cfg_sz == sizeof(ballboy::BallBoyConfig));
+  assert(in_sz == sizeof(ballboy::BallBoyInput));
+  assert(out_sz == sizeof(ballboy::BallBoyOutput));
+  assert(cfg_sz == 32);
+  std::printf("PASS: test_abi_sizes_export (cfg=%zu in=%zu out=%zu)\n", cfg_sz, in_sz, out_sz);
+}
+
+static void test_adversarial_bystander_muzzle_fire_block_and_abort() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::default_config(&cfg);
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+  brain.set_park_pose(1.8f, 5.8f, -0.5f);
+
+  // Baseline server at 12.5 m (facing robot, in own court) + park-apron bystander at 1.0 m (in_own_court = 0)
+  ballboy::PlayerObs server_aligned{12.5f, 0.0f, 0.0f, 12.5f, 1, 0, 1};
+  ballboy::PlayerObs server_offset{12.5f, 0.0f, 0.8f, 12.5f, 1, 0, 1};
+  ballboy::PlayerObs bystander{2.0f, 6.8f, 0.0f, 1.0f, 0, 0, /*in_own_court=*/0};
+  ballboy::PlayerObs both_aligned[2] = {server_aligned, bystander};
+  ballboy::PlayerObs both_offset[2] = {server_offset, bystander};
+
+  // 1. Toss entry REFUSED from kBbParkedWatch when apron bystander is 1.0 m away!
+  ballboy::BallBoyInput in{};
+  in.t = 1.0f;
+  in.dt = 0.1f;
+  in.mode = ballboy::kModeMatchSafe;
+  in.ball_count = 3;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.players = both_aligned;
+  in.n_players = 2;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0 && out.tilt_up == 0);
+  assert(out.feed_seq == 0);
+  assert(out.beacon_state == ballboy::kBeaconBlocked);
+
+  // 2. Mid-kBbAimPlayer ABORT when apron bystander walks to 1.0 m!
+  in.t = 1.2f;
+  in.players = &server_offset;
+  in.n_players = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbAimPlayer);
+  in.t = 1.3f;
+  in.remote_cmd = ballboy::kRemoteNone;
+  in.players = both_offset;
+  in.n_players = 2;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.w_cmd == 0.0f && out.target_rpm == 0 && out.tilt_up == 0);
+  assert(out.beacon_state == ballboy::kBeaconBlocked);
+
+  // 3. Mid-kBbSpinupToss ABORT when apron bystander walks to 1.0 m!
+  in.t = 2.0f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.players = &server_aligned;
+  in.n_players = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.target_rpm == ballboy::proto::kFlywheelBaselineRpm);
+  assert(out.tilt_up == 1);
+  assert(out.feed_seq == 1);
+
+  in.t = 2.1f;
+  in.remote_cmd = ballboy::kRemoteNone;
+  in.players = both_aligned;
+  in.n_players = 2;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0 && out.tilt_up == 0);
+  assert(out.beacon_state == ballboy::kBeaconBlocked);
+
+  // 4. Mid-kBbWarmHold ABORT (even while kRemoteBall is pressed!) when apron bystander walks to 1.0 m!
+  in.t = 3.0f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.players = &server_aligned;
+  in.n_players = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss && out.feed_seq == 2);
+
+  in.t = 3.2f;
+  in.remote_cmd = ballboy::kRemoteNone;
+  in.ball_count = 2;
+  in.exit_confirmed = 1;
+  in.last_feed_seq_ack = 2;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+  assert(out.target_rpm == ballboy::proto::kFlywheelBaselineRpm);
+
+  in.t = 3.3f;
+  in.exit_confirmed = 0;
+  in.remote_cmd = ballboy::kRemoteBall;
+  in.players = both_aligned;
+  in.n_players = 2;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.target_rpm == 0 && out.tilt_up == 0);
+  assert(out.feed_seq == 2);  // Did NOT increment feed_seq or fire next shot!
+  assert(out.beacon_state == ballboy::kBeaconBlocked);
+  std::printf("PASS: test_adversarial_bystander_muzzle_fire_block_and_abort\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_first_serve_net_fault_and_modes();
@@ -821,6 +1257,15 @@ int main() {
   test_rev64_remote_ball_toss_and_smart_auto_scoop();
   test_rev64_remote_clear_or_cancel();
   test_rev64_remote_freeze_and_jam_beacon();
-  std::printf("ALL 17 BALLBOY BRAIN TESTS PASSED!\n");
+  test_adversarial_nan_inf_and_wrap_pi();
+  test_adversarial_nullptr_with_nonzero_counts();
+  test_adversarial_aim_player_from_pm_90_deg();
+  test_adversarial_off_court_bystander_abort_and_catch_lock();
+  test_adversarial_feed_seq_255_wrap();
+  test_adversarial_gt16_noisy_tracks();
+  test_adversarial_far_net_y_minus_5_2_reachability();
+  test_abi_sizes_export();
+  test_adversarial_bystander_muzzle_fire_block_and_abort();
+  std::printf("ALL 26 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }

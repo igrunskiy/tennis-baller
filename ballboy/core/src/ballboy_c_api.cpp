@@ -1,4 +1,5 @@
 // OP-COURT POCKET (BallBoy Mini) C-ABI Entrypoint (Python ctypes / Swift / Dart FFI)
+#include <cstddef>
 #include <cstdlib>
 #include "ballboy/ballboy_brain.hpp"
 
@@ -9,6 +10,12 @@
 #endif
 
 extern "C" {
+
+BB_EXPORT void bb_abi_sizes(size_t* cfg_sz, size_t* in_sz, size_t* out_sz) {
+  if (cfg_sz) *cfg_sz = sizeof(ballboy::BallBoyConfig);
+  if (in_sz) *in_sz = sizeof(ballboy::BallBoyInput);
+  if (out_sz) *out_sz = sizeof(ballboy::BallBoyOutput);
+}
 
 BB_EXPORT void* bb_create() { return new ballboy::BallBoyBrain(); }
 

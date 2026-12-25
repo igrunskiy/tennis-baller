@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -20,12 +21,14 @@ void main() {
 class TennisBotApp extends StatefulWidget {
   final BotController? controller;
   final BallBoySessionController? ballBoySession;
+  final WatchBridgeClient? watchBridge;
   final int initialTabIndex;
 
   const TennisBotApp({
     super.key,
     this.controller,
     this.ballBoySession,
+    this.watchBridge,
     this.initialTabIndex = 0,
   });
 
@@ -38,7 +41,15 @@ class _TennisBotAppState extends State<TennisBotApp> {
   late final bool _ownsController;
   late final BallBoySessionController _ballBoySession;
   late final bool _ownsBallBoySession;
+  StreamSubscription<LaunchTelem>? _launchTelemSub;
   late int _tabIndex;
+
+  void _syncBatteryToBallBoy() {
+    final mv = _ctrl.latestTelem?.vbatMv;
+    if (mv != null && mv > 0) {
+      _ballBoySession.updateBatteryMv(mv);
+    }
+  }
 
   @override
   void initState() {
@@ -50,15 +61,21 @@ class _TennisBotAppState extends State<TennisBotApp> {
     _ownsBallBoySession = widget.ballBoySession == null;
     _ballBoySession = widget.ballBoySession ??
         BallBoySessionController(
-          watchBridge:
-              defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
+          onSendLaunchCmd: (cmd) => _ctrl.sendLaunchCmd(cmd.encode()),
+          watchBridge: widget.watchBridge ??
+              (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
                   ? IosWatchBridge()
-                  : null,
+                  : null),
         );
+    _launchTelemSub =
+        _ctrl.launchTelemStream.listen(_ballBoySession.onLaunchTelem);
+    _ctrl.addListener(_syncBatteryToBallBoy);
   }
 
   @override
   void dispose() {
+    _launchTelemSub?.cancel();
+    _ctrl.removeListener(_syncBatteryToBallBoy);
     if (_ownsController) _ctrl.dispose();
     if (_ownsBallBoySession) _ballBoySession.dispose();
     super.dispose();

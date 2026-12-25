@@ -7,7 +7,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 
-#include "ballboy_launcher_safety.h"
+#include "ballboy_actuator_loop.h"
 
 namespace {
 
@@ -48,11 +48,6 @@ constexpr int kMotorPwmBits = 8;
 constexpr int kServoPwmHz = 50;
 constexpr int kServoPwmBits = 16;
 
-// Exact Rev 6.3 bounded DS3235 4-bar IK (5.01x @ -8 deg, horn X in [-114.1, -90.5]!):
-constexpr uint16_t kTiltPickupUs = 843;   // -8 deg barrel -> -159.9 deg servo
-constexpr uint16_t kTiltParkUs   = 1186;  //  0 deg barrel -> -129.1 deg servo
-constexpr uint16_t kTiltLaunchUs = 2158;  // +26 deg barrel ->  -41.6 deg servo
-
 #ifdef TENNISBOT_USB_BENCH
 constexpr bool kUsbBench = true;
 #else
@@ -62,38 +57,14 @@ constexpr bool kUsbBench = false;
 portMUX_TYPE g_ctrl_mux = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE g_tach_mux = portMUX_INITIALIZER_UNLOCKED;
 ballboy::LauncherSafetyController g_ctrl(kUsbBench);
+ballboy::BallBoyActuatorLoop g_loop;
 NimBLECharacteristic* g_telem_char = nullptr;
 NimBLECharacteristic* g_launch_telem_char = nullptr;
 volatile uint32_t g_last_tach_us = 0;
 volatile uint32_t g_tach_period_us = 0;
 
-// Rev 6.4 local physical feedback & chassis pause state
-enum class FwBeacon : uint8_t { Ready = 0, TossWarn = 1, Intake = 2, Paused = 3, Jam = 4 };
-bool g_chassis_paused = false;
-uint32_t g_chirp_until_ms = 0;
-
-void update_status_led(uint32_t now_ms, FwBeacon st) {
-  bool on = false;
-  switch (st) {
-    case FwBeacon::Jam:      on = ((now_ms / 120UL) % 2UL) == 0; break;  // Fast strobe
-    case FwBeacon::TossWarn: on = ((now_ms / 180UL) % 2UL) == 0; break;  // Pre-toss blink
-    case FwBeacon::Paused:   on = ((now_ms / 500UL) % 2UL) == 0; break;  // Slow heartbeat
-    case FwBeacon::Intake:   on = ((now_ms / 300UL) % 2UL) == 0; break;
-    case FwBeacon::Ready:    on = true; break;
-  }
-  digitalWrite(kPinStatusLed, on ? HIGH : LOW);
-}
-
-void trigger_chirp(uint32_t now_ms, uint16_t dur_ms) {
-  g_chirp_until_ms = now_ms + dur_ms;
-}
-
-void update_piezo_chirp(uint32_t now_ms) {
-  digitalWrite(kPinPiezoBuzzer, (now_ms < g_chirp_until_ms) ? HIGH : LOW);
-}
-
 bool poll_chassis_button_press(uint32_t now_ms) {
-  static bool last_raw = true;
+  static bool last_raw = false;
   static bool stable_pressed = false;
   static uint32_t last_change_ms = 0;
   const bool raw_pressed = (digitalRead(kPinChassisBtn) == LOW);
@@ -121,7 +92,7 @@ void IRAM_ATTR on_tach_edge() {
 }
 
 uint16_t read_vbat_mv() {
-  // Calibrated ADC with 8-sample average + EMA to resolve the 11.1 V vs 10.8 V band cleanly!
+  // Calibrated ADC with 8-sample average + EMA to resolve the 10.2 V limp / 9.9 V cutoff band cleanly!
   static float vbat_ema = 0.0f;
   uint32_t sum_mv = 0;
   for (int i = 0; i < 8; ++i) {
@@ -222,14 +193,14 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(kPinTach), on_tach_edge, RISING);
   analogSetAttenuation(ADC_11db);
 
-  // Drive MDD3A: HS LEDC ch 0..3
+  // Drive DRV8871: HS LEDC ch 0..3
   const int drive_pins[4] = {kPinDriveLA, kPinDriveLB, kPinDriveRA, kPinDriveRB};
   for (int ch = 0; ch < 4; ++ch) {
     ledcSetup(ch, kMotorPwmHz, kMotorPwmBits);
     ledcAttachPin(drive_pins[ch], ch);
     ledcWrite(ch, 0);
   }
-  // RS-390 MDD10A PWM pins: HS LEDC ch 4..5
+  // RS-390 XY-160D PWM pins: HS LEDC ch 4..5
   const int pinch_pwm_pins[2] = {kPinPinchLPwm, kPinPinchRPwm};
   for (int i = 0; i < 2; ++i) {
     ledcSetup(4 + i, kMotorPwmHz, kMotorPwmBits);
@@ -239,7 +210,7 @@ void setup() {
   // Tilt servo: LS LEDC ch 8 | Motorized GT2 sled DRV8871: HS LEDC ch 6..7 | Home limit switch
   ledcSetup(8, kServoPwmHz, kServoPwmBits);
   ledcAttachPin(kPinTiltServo, 8);
-  write_servo_us(8, kTiltParkUs);
+  write_servo_us(8, ballboy::kTiltParkUs);
   ledcSetup(6, kMotorPwmHz, kMotorPwmBits);
   ledcAttachPin(kPinSledIn1, 6);
   ledcWrite(6, 0);
@@ -275,14 +246,6 @@ void setup() {
 
 void loop() {
   static uint32_t last_telem_ms = 0;
-  static uint32_t last_pinch_step_ms = 0;
-  static uint32_t gate_pulse_until_ms = 0;
-  static uint32_t stall_start_ms = 0;
-  static uint32_t coast_until_ms = 0;
-  static uint32_t last_spin_active_ms = 0;
-  static int8_t last_spin_dir = 0;
-  static float slew_pct = 0.0f;
-  static float pi_int = 0.0f;
 
   const uint32_t now = millis();
   const uint32_t now_us = micros();
@@ -297,180 +260,31 @@ void loop() {
     rpm_est = static_cast<uint16_t>(rpm_raw > 15000UL ? 15000UL : rpm_raw);
   }
 
-  const bool intake_blocked = (digitalRead(kPinIntakeIr) == LOW);
-  const bool exit_blocked = (digitalRead(kPinExitIr) == LOW);
-  const uint16_t vbat = read_vbat_mv();
+  ballboy::ActuatorInputs in{};
+  in.now_ms = now;
+  in.vbat_mv = read_vbat_mv();
+  in.rpm_est = rpm_est;
+  in.intake_ir_blocked = (digitalRead(kPinIntakeIr) == LOW);
+  in.exit_ir_blocked = (digitalRead(kPinExitIr) == LOW);
+  in.sled_homed = (digitalRead(kPinSledHomeSw) == LOW);
+  in.chassis_btn_pressed = poll_chassis_button_press(now);
 
-  // Bidirectional stall guard: > 600 ms with |slew_pct| > 40% (intake OR forward toss/roll!) and rpm < 200 -> latch jam & cut!
-  bool intake_stall_fault = false;
-  if (fabsf(slew_pct) > 40.0f && rpm_est < 200) {
-    if (stall_start_ms == 0) stall_start_ms = now;
-    else if ((now - stall_start_ms) >= 600) {
-      intake_stall_fault = true;
-      stall_start_ms = 0;
-    }
-  } else {
-    stall_start_ms = 0;
-  }
+  const ballboy::ActuatorOutputs out = g_loop.step_locked(
+      g_ctrl, in, []() { portENTER_CRITICAL(&g_ctrl_mux); },
+      []() { portEXIT_CRITICAL(&g_ctrl_mux); });
 
-  static uint16_t tilt_us_now = kTiltParkUs;
-  static uint16_t last_tilt_tgt = kTiltParkUs;
-  const bool tilt_settled_in = (abs(static_cast<int>(tilt_us_now) - static_cast<int>(last_tilt_tgt)) <= 40);
-  // Physical chassis button: short press clears jam_latched if active, else toggles safe pause
-  if (poll_chassis_button_press(now)) {
-    portENTER_CRITICAL(&g_ctrl_mux);
-    const bool jam_now = (g_ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusJam) != 0;
-    if (jam_now) {
-      const uint8_t clr[4] = {0, 0, 0, tennisbot::kCmdFlagEstopClear};
-      g_ctrl.on_drive_cmd(clr, now);
-      g_chassis_paused = false;
-    } else {
-      g_chassis_paused = !g_chassis_paused;
-    }
-    portEXIT_CRITICAL(&g_ctrl_mux);
-    trigger_chirp(now, jam_now ? 80 : 140);
-  }
+  // Apply hardware outputs
+  digitalWrite(kPinStatusLed, out.status_led_on ? HIGH : LOW);
+  digitalWrite(kPinPiezoBuzzer, out.piezo_on ? HIGH : LOW);
+  write_drv8871(0, 1, out.drive_out.left_pct);
+  write_drv8871(2, 3, out.drive_out.right_pct);
+  write_xy160d_pair(out.pinch_pct);
+  write_servo_us(8, out.tilt_us);
+  ledcWrite(6, out.sled_in1);
+  ledcWrite(7, out.sled_in2);
+  digitalWrite(kPinFanMosfet, out.fan_on ? HIGH : LOW);
 
-  tennisbot::MotorOut drive_out{};
-  ballboy::LaunchOut launch_out{};
-  uint8_t launch_status = 0;
-  portENTER_CRITICAL(&g_ctrl_mux);
-  g_ctrl.step(now, vbat, 0, rpm_est, exit_blocked, &drive_out, &launch_out, intake_stall_fault, intake_blocked, tilt_settled_in);
-  launch_status = g_ctrl.build_launch_telem().status_flags;
-  portEXIT_CRITICAL(&g_ctrl_mux);
-
-  if (g_chassis_paused) {
-    drive_out.left_pct = 0;
-    drive_out.right_pct = 0;
-    launch_out.flywheel_rpm_cmd = 0;
-    launch_out.intake_pull_cmd = false;
-    launch_out.tilt_up_cmd = false;
-    launch_out.gate_fire_pulse = false;
-  }
-
-  // Rev 6.4+ 12m LED status bar & non-blocking piezo chirp feedback
-  static FwBeacon prev_beacon = FwBeacon::Ready;
-  FwBeacon beacon = FwBeacon::Ready;
-  if ((launch_status & ballboy::proto::kLaunchStatusJam) != 0) beacon = FwBeacon::Jam;
-  else if (g_chassis_paused) beacon = FwBeacon::Paused;
-  else if (launch_out.tilt_up_cmd || launch_out.flywheel_rpm_cmd > ballboy::proto::kFlywheelIntakeRpm) beacon = FwBeacon::TossWarn;
-  else if (launch_out.intake_pull_cmd) beacon = FwBeacon::Intake;
-  if (beacon != prev_beacon) {
-    if (beacon == FwBeacon::Jam) trigger_chirp(now, 220);
-    else if (beacon == FwBeacon::TossWarn) trigger_chirp(now, 90);
-    else if (beacon == FwBeacon::Intake) trigger_chirp(now, 60);
-    prev_beacon = beacon;
-  }
-  update_status_led(now, beacon);
-  update_piezo_chirp(now);
-
-  // 1. Drive motors (2x DRV8871 IN1/IN2, 2.2 A limit, 20 kHz silent PWM)
-  write_drv8871(0, 1, drive_out.left_pct);
-  write_drv8871(2, 3, drive_out.right_pct);
-
-  // 2. Twin RS-390 pinch/toss motors on XY-160D dual 7A/15A MOSFET (single phase write, motor B leads reversed!)
-  const uint32_t dt_ms = (last_pinch_step_ms == 0) ? 10 : (now - last_pinch_step_ms);
-  last_pinch_step_ms = now;
-  const float vbat_scale = 12000.0f / static_cast<float>(vbat < 9500 ? 9500 : vbat);
-  const bool sled_homed = (digitalRead(kPinSledHomeSw) == LOW);
-  int8_t req_dir = 0;
-  float target_pct = 0.0f;
-  if (launch_out.intake_pull_cmd && sled_homed) {
-    req_dir = -1;
-    const float err = static_cast<float>(ballboy::proto::kFlywheelIntakeRpm) - static_cast<float>(rpm_est);
-    const float pre_cmd = 18.0f * vbat_scale + err * 0.045f + pi_int;
-    if (fabsf(slew_pct - (-pre_cmd)) <= 2.0f && pre_cmd > 12.0f && pre_cmd < 85.0f) {
-      pi_int = constrain(pi_int + err * (dt_ms * 0.001f) * 0.06f, -15.0f, 30.0f);
-    }
-    target_pct = -constrain(18.0f * vbat_scale + err * 0.045f + pi_int, 12.0f, 85.0f);
-  } else if (launch_out.flywheel_rpm_cmd > 0 && !launch_out.intake_pull_cmd) {
-    req_dir = +1;
-    const float ff = ((static_cast<float>(launch_out.flywheel_rpm_cmd) * 100.0f) / 9500.0f) * vbat_scale;
-    const float err = static_cast<float>(launch_out.flywheel_rpm_cmd) - static_cast<float>(rpm_est);
-    const float pre_cmd = ff + err * 0.012f + pi_int;
-    const bool not_slewing = (fabsf(slew_pct - pre_cmd) <= 2.0f);
-    if (not_slewing && pre_cmd > 12.0f && pre_cmd < 99.0f) {
-      pi_int = constrain(pi_int + err * (dt_ms * 0.001f) * 0.025f, -10.0f, 20.0f);
-    }
-    target_pct = constrain(ff + err * 0.012f + pi_int, 12.0f, 100.0f);
-  } else {
-    pi_int = 0.0f;
-  }
-
-  // Enforce 150 ms coast dead-time on direction reversal (persists across idle ticks until spun down!)
-  if (req_dir != 0 && last_spin_dir != 0 && req_dir != last_spin_dir) {
-    coast_until_ms = now + 150;
-    slew_pct = 0.0f;
-    pi_int = 0.0f;
-    last_spin_dir = 0;
-  }
-  if (target_pct == 0.0f || now < coast_until_ms) {
-    slew_pct = 0.0f;
-    if (last_spin_dir != 0 && (now - last_spin_active_ms) >= 150 && rpm_est < 100) {
-      last_spin_dir = 0;
-    }
-  } else {
-    const float max_step = static_cast<float>(dt_ms) * (100.0f / 450.0f);
-    if (target_pct > slew_pct + max_step) slew_pct += max_step;
-    else if (target_pct < slew_pct - max_step) slew_pct -= max_step;
-    else slew_pct = target_pct;
-    last_spin_dir = req_dir;
-    last_spin_active_ms = now;
-  }
-  const int8_t pinch_pct = static_cast<int8_t>(slew_pct);
-  write_xy160d_pair(pinch_pct);
-
-  // 3. Smooth DS3218 20kg 4-bar tilt slew (450 ms, zero boot jump, exact 843 / 1186 / 2158 us!)
-  uint16_t tilt_tgt = kTiltParkUs;
-  if (launch_out.intake_pull_cmd) tilt_tgt = kTiltPickupUs;
-  else if (launch_out.tilt_up_cmd) tilt_tgt = kTiltLaunchUs;
-  last_tilt_tgt = tilt_tgt;
-  const int16_t max_us_step = static_cast<int16_t>((dt_ms * 1315UL) / 450UL);
-  if (tilt_tgt > tilt_us_now + max_us_step) tilt_us_now += max_us_step;
-  else if (tilt_tgt + max_us_step < tilt_us_now) tilt_us_now -= max_us_step;
-  else tilt_us_now = tilt_tgt;
-  write_servo_us(8, tilt_us_now);
-
-  // 4. Motorized GT2 Indexed Pusher Sled (DRV8871, R_ILIM=120k -> ~0.53 A / ~32 N cap):
-  //    Immediate E-STOP / disconnect / jam / limp cutoff! Pickup RS-390 intake gated on sled_homed!
-  enum SledState { SLED_IDLE, SLED_ADVANCE, SLED_BRAKE, SLED_BACKOFF, SLED_HOMING };
-  static SledState sled_st = SLED_IDLE;
-  static uint32_t sled_t0 = 0;
-  const bool sled_permitted = (launch_out.flywheel_rpm_cmd > 0) || launch_out.gate_open_for_pickup;
-  if (!sled_permitted) {
-    sled_st = SLED_IDLE;
-  } else if (launch_out.gate_fire_pulse && sled_st == SLED_IDLE) {
-    sled_st = SLED_ADVANCE;
-    sled_t0 = now;
-  } else if (launch_out.gate_open_for_pickup && !sled_homed && sled_st == SLED_IDLE) {
-    sled_st = SLED_HOMING;
-    sled_t0 = now;
-  }
-  uint8_t in1 = 0, in2 = 0;
-  if (sled_st == SLED_ADVANCE) {
-    in1 = 204; in2 = 0;  // 80% fwd (~0.160 m/s on 20T GT2 pulley, 1900 ms max stroke!)
-    if (exit_blocked) { sled_st = SLED_BRAKE; sled_t0 = now; }
-    else if ((now - sled_t0) >= 1900) { sled_st = SLED_IDLE; }  // SafetyController latches JAM at 1900 ms!
-  } else if (sled_st == SLED_BRAKE) {
-    in1 = 255; in2 = 255;  // Active dynamic brake (20 ms)
-    if ((now - sled_t0) >= 20) { sled_st = SLED_BACKOFF; sled_t0 = now; }
-  } else if (sled_st == SLED_BACKOFF) {
-    in1 = 0; in2 = 102;  // 40% reverse (~75 ms = 6 mm anti-rattle backoff!)
-    if (sled_homed || (now - sled_t0) >= 75) { sled_st = SLED_IDLE; }
-  } else if (sled_st == SLED_HOMING) {
-    in1 = 0; in2 = 160;
-    if (sled_homed || (now - sled_t0) >= 1800) { sled_st = SLED_IDLE; }
-  }
-  ledcWrite(6, in1);
-  ledcWrite(7, in2);
-  // Gate RS-390 intake pull on sled_homed so balls never slam into retracting sled!
-  if (launch_out.intake_pull_cmd && !sled_homed) {
-    ledcWrite(4, 0);
-    ledcWrite(5, 0);
-  }
-  digitalWrite(kPinFanMosfet, launch_out.fan_on ? HIGH : LOW);
-
-  // 4. Notify BOTH base TELEM (6 bytes) and LAUNCH_TELEM (6 bytes) strictly at TX time (250 ms)
+  // Notify BOTH base TELEM (6 bytes) and LAUNCH_TELEM (6 bytes) strictly at TX time (250 ms)
   if ((now - last_telem_ms) >= tennisbot::kTelemPeriodMs) {
     last_telem_ms = now;
     uint8_t base_buf[6];

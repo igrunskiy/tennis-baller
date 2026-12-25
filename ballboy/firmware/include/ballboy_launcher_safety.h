@@ -33,17 +33,30 @@ struct LaunchTelem {
   uint8_t seq = 0;
 };
 
+enum class TiltTarget : uint8_t {
+  Park = 0,
+  Pickup = 1,
+  Launch = 2,
+};
+
 class LauncherSafetyController {
  public:
   explicit LauncherSafetyController(bool usb_bench_mode = false)
       : safety_(usb_bench_mode, proto::kMagazineCapacity), usb_bench_mode_(usb_bench_mode) {
-    // Explicit 3S 18650 Li-ion profile (9.9 V cutoff / 10.2 V limp / 10.5 V recover — 3.30 V/cell safe cutoff!).
+    // Explicit Rev 7.1 3S 18650 Li-ion profile (9900 mV cutoff / 10200 mV limp / 10500 mV recover).
     safety_.configure_battery_pack(11100, /*prefer_lifepo4_12v=*/false);
   }
 
-  void configure_boot_voltage(uint16_t boot_vbat_mv) {
-    safety_.configure_battery_pack(boot_vbat_mv, /*prefer_lifepo4_12v=*/false);
+  void configure_boot_voltage(uint16_t /*boot_vbat_mv*/) {
+    // Rev 7.1 OP-COURT POCKET is hard-locked to 3S 18650 (9900 mV drive cutoff / 10200 mV limp /
+    // 10500 mV recover). Passing nominal 11100 mV into SafetyController ensures a fresh
+    // 12.60-12.85 V 3S pack with +1.5% ADC tolerance NEVER mis-latches 4S LiFePO4 (>12750 mV).
+    safety_.configure_battery_pack(11100, /*prefer_lifepo4_12v=*/false);
   }
+
+  /// Clears ONLY the BallBoy launcher jam latch (physical chassis button).
+  /// Never spoofs on_drive_cmd or silently clears an active BLE ESTOP latch in SafetyController!
+  void clear_jam() { jam_latched_ = false; }
 
   void set_ball_count(uint8_t count) {
     safety_.set_ball_count(count);
@@ -52,6 +65,34 @@ class LauncherSafetyController {
 
   tennisbot::SafetyController& safety() { return safety_; }
   const tennisbot::SafetyController& safety() const { return safety_; }
+
+  /// Computes the desired tilt target for the CURRENT tick BEFORE step() evaluates tilt_settled,
+  /// eliminating 1-tick stale premature gate fires when transitioning Park/Roll <-> Launch/Pickup.
+  TiltTarget desired_tilt_target(uint32_t now_ms, bool chassis_paused = false) const {
+    if (chassis_paused || limp_11v1_latched_ || jam_latched_) {
+      return TiltTarget::Park;
+    }
+    const uint8_t base_sf = safety_.status_flags();
+    const bool base_fault =
+        (base_sf & (tennisbot::kStatusEstopLatched | tennisbot::kStatusLowBattLatched)) != 0;
+    const bool launch_fresh =
+        has_launch_cmd_ && last_launch_.valid && ((now_ms - last_launch_ms_) <= proto::kWatchdogMs);
+    if (!launch_fresh || base_fault) {
+      return TiltTarget::Park;
+    }
+    const bool req_intake = (last_launch_.mode_flags & proto::kLaunchFlagIntakePull) != 0;
+    const bool req_arm = (last_launch_.mode_flags & proto::kLaunchFlagArm) != 0;
+    const bool req_roll = (last_launch_.mode_flags & proto::kLaunchFlagRollMode) != 0;
+    const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
+    if (req_intake && !req_arm) {
+      return (safety_.ball_count() < proto::kMagazineCapacity) ? TiltTarget::Pickup
+                                                               : TiltTarget::Park;
+    }
+    if (req_arm && req_tilt) {
+      return TiltTarget::Launch;
+    }
+    return TiltTarget::Park;
+  }
 
   void on_drive_cmd(const uint8_t bytes[4], uint32_t now_ms) {
     last_drive_left_ = tennisbot::clamp_pct(static_cast<int8_t>(bytes[0]));
@@ -95,33 +136,24 @@ class LauncherSafetyController {
     last_drive_left_ = 0;
     last_drive_right_ = 0;
     armed_active_ = false;
+    tilted_up_ = false;
+    last_intake_pull_ = false;
     awaiting_exit_ = false;
   }
 
   void step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask, uint16_t measured_rpm,
             bool exit_ir_blocked, tennisbot::MotorOut* drive_out, LaunchOut* launch_out,
-            bool intake_stall_fault = false, bool intake_ir_blocked = false, bool tilt_settled = true) {
+            bool intake_stall_fault = false, bool intake_ir_blocked = false,
+            bool tilt_settled = true, bool chassis_paused = false, bool sled_homed = true) {
     // Strip kSwThroatIr so debris on BallBoy intake IR never triggers TennisBot's 550ms auto_unjam drive freeze!
-    const tennisbot::MotorOut d_out = safety_.step(now_ms, vbat_mv, static_cast<uint8_t>(switch_mask & ~tennisbot::kSwThroatIr));
-    if (drive_out) *drive_out = d_out;
+    const tennisbot::MotorOut d_out =
+        safety_.step(now_ms, vbat_mv, static_cast<uint8_t>(switch_mask & ~tennisbot::kSwThroatIr));
+    if (drive_out) *drive_out = chassis_paused ? tennisbot::MotorOut{0, 0, 0} : d_out;
     if (intake_stall_fault) jam_latched_ = true;
-
-    // Count BallBoy pickups ONLY when actively pulling inward & NOT launching (kills phantom net/leaf/launch counts!)
-    const bool intake_active_before = last_intake_pull_ && !jam_latched_ && !limp_11v1_latched_
-                                      && (safety_.ball_count() < proto::kMagazineCapacity);
-    const bool intake_rising = intake_ir_blocked && !prev_intake_ir_;
-    prev_intake_ir_ = intake_ir_blocked;
-    if (intake_rising && intake_active_before && !awaiting_exit_ && (now_ms - last_intake_count_ms_) >= 180u) {
-      const uint8_t cur_bc = safety_.ball_count();
-      if (cur_bc < proto::kMagazineCapacity) {
-        safety_.set_ball_count(static_cast<uint8_t>(cur_bc + 1u));
-        last_intake_count_ms_ = now_ms;
-      }
-    }
 
     last_measured_rpm_ = measured_rpm;
 
-    // 1. 11.1V Toss Limp-Home (1000 ms sag dwell -> disables launcher/tilt while keeping drive live to park!)
+    // 1. 3S 10.2V Toss Limp-Home (1000 ms sag dwell -> disables launcher/tilt while keeping drive live to park!)
     if (!usb_bench_mode_) {
       if (!limp_11v1_latched_) {
         if (vbat_mv < proto::kTossLimpMv) {
@@ -140,9 +172,44 @@ class LauncherSafetyController {
       }
     }
 
-    // 2. Exit IR confirmation window (rising edge within 600 ms of shot -> ball_count-- + ExitOk; timeout -> Jam)
-    const bool exit_rising = exit_ir_blocked && !prev_exit_ir_;
+    // Track sensor edges cleanly even when paused so unpausing never sees a stale edge.
+    const bool intake_rising = has_intake_ir_sample_ && intake_ir_blocked && !prev_intake_ir_;
+    prev_intake_ir_ = intake_ir_blocked;
+    has_intake_ir_sample_ = true;
+
+    const bool exit_rising = has_exit_ir_sample_ && exit_ir_blocked && !prev_exit_ir_;
     prev_exit_ir_ = exit_ir_blocked;
+    has_exit_ir_sample_ = true;
+
+    // Physical chassis pause inhibits drive, launcher, intake counting, and exit-IR jam timer
+    // BEFORE awaiting_exit_ can latch or time out into a fake JAM 1900 ms later!
+    if (chassis_paused) {
+      armed_active_ = false;
+      tilted_up_ = false;
+      last_intake_pull_ = false;
+      awaiting_exit_ = false;
+      drive_mutex_active_ = false;
+      last_ball_count_ = safety_.ball_count();
+      if (launch_out) *launch_out = LaunchOut{};
+      return;
+    }
+
+    // Count BallBoy pickups ONLY when actively pulling inward with sled_homed & NOT launching!
+    const bool intake_active_before = last_intake_pull_ && sled_homed && !jam_latched_ &&
+                                      !limp_11v1_latched_ &&
+                                      (safety_.ball_count() < proto::kMagazineCapacity);
+    const bool intake_debounce_ok =
+        !has_intake_counted_ || ((now_ms - last_intake_count_ms_) >= 180u);
+    if (intake_rising && intake_active_before && !awaiting_exit_ && intake_debounce_ok) {
+      const uint8_t cur_bc = safety_.ball_count();
+      if (cur_bc < proto::kMagazineCapacity) {
+        safety_.set_ball_count(static_cast<uint8_t>(cur_bc + 1u));
+        last_intake_count_ms_ = now_ms;
+        has_intake_counted_ = true;
+      }
+    }
+
+    // 2. Exit IR confirmation window (rising edge within 1900 ms of shot -> ball_count-- + ExitOk; timeout -> Jam)
     if (awaiting_exit_) {
       if (exit_rising) {
         awaiting_exit_ = false;
@@ -178,6 +245,7 @@ class LauncherSafetyController {
     if (!launch_fresh || base_fault) {
       armed_active_ = false;
       tilted_up_ = false;
+      last_intake_pull_ = false;
       if (launch_out) *launch_out = out;
       return;
     }
@@ -189,6 +257,7 @@ class LauncherSafetyController {
     const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
 
     // Intake pull mode tilts to -8 deg at 1150 RPM w/ escapement OPEN; stops cleanly at 3 balls!
+    // Gate last_intake_pull_ on sled_homed so intake IR never counts balls while sled is still homing!
     if (req_intake && !req_arm) {
       armed_active_ = false;
       tilted_up_ = false;
@@ -198,13 +267,13 @@ class LauncherSafetyController {
         out.gate_open_for_pickup = true;
         out.flywheel_rpm_cmd = proto::kFlywheelIntakeRpm;
       }
-      last_intake_pull_ = out.intake_pull_cmd;
+      last_intake_pull_ = out.intake_pull_cmd && sled_homed;
       if (launch_out) *launch_out = out;
       return;
     }
     last_intake_pull_ = false;
 
-    // Toss / Roll mode: strictly blocked if moving, limp-home 11.1V, or jam latched.
+    // Toss / Roll mode: strictly blocked if moving, limp-home 10.2V, or jam latched.
     if (!req_arm || moving || limp_11v1_latched_ || jam_latched_) {
       armed_active_ = false;
       tilted_up_ = false;
@@ -227,7 +296,7 @@ class LauncherSafetyController {
                                : last_launch_.target_rpm;
 
     // Idempotent 1-ball feed: requires >= 700 ms arm dwell, >= 1200 ms cooldown,
-    // spinning wheel (>= 92% target RPM to avoid short 6 m throws!), and new feed_seq.
+    // spinning wheel (>= 92% target RPM to avoid short 6 m throws!), settled tilt, and new feed_seq.
     const bool arm_ready = (now_ms - arm_start_ms_) >= proto::kMinArmMs;
     const bool cooldown_ok = !has_fired_ || ((now_ms - last_shot_ms_) >= proto::kShotCooldownMs);
     const bool new_seq = (last_launch_.feed_seq != last_feed_seq_ack_);
@@ -294,8 +363,11 @@ class LauncherSafetyController {
   bool has_fired_ = false;
   uint32_t last_shot_ms_ = 0;
   bool awaiting_exit_ = false;
+  bool has_exit_ir_sample_ = false;
   bool prev_exit_ir_ = false;
+  bool has_intake_ir_sample_ = false;
   bool prev_intake_ir_ = false;
+  bool has_intake_counted_ = false;
   uint32_t last_intake_count_ms_ = 0;
   bool exit_ok_ = false;
   bool jam_latched_ = false;

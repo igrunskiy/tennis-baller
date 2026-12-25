@@ -15,8 +15,24 @@ fake force multipliers, zero arbitrary velocity clamps, and zero teleport transi
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
+import pathlib
 from typing import Any, Dict, List, Optional, Tuple
+
+
+SPEC_PATH = pathlib.Path(__file__).resolve().parents[1] / "protocol" / "ballboy_spec.json"
+
+
+def load_spec() -> Dict[str, Any]:
+    with SPEC_PATH.open("r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+_SPEC = load_spec()
+_HW = _SPEC["hardware"]
+_LAUNCHER = _SPEC["launcher"]
+_VISION = _SPEC["vision"]
 
 
 # --- Canonical ITF Tennis Ball & Court Constants (SI) ---
@@ -27,7 +43,7 @@ R_BALL_NOM = 0.0335         # m (67.0 mm nominal; range 65.4 - 69.5 mm)
 CD_BALL = 0.55              # tennis ball felt drag coefficient
 E_COURT_BOUNCE = 0.73       # ITF hardcourt vertical restitution
 TANG_BOUNCE_KEEP = 0.80     # hardcourt horizontal velocity retention on bounce
-MU_ROLL_COURT = 0.06        # acrylic hardcourt rolling resistance coefficient
+MU_ROLL_COURT = 0.06        # unified acrylic hardcourt rolling resistance coefficient
 MU_TIRE_DRY = 0.85          # rubber tire on dry acrylic hardcourt
 MU_TIRE_WET = 0.35          # wet dew surface friction
 MU_TPU_GLIDE = 0.22         # smooth printed TPU 95A wing wall gliding friction
@@ -44,33 +60,39 @@ C_BARREL_WALL = 20.0        # N*s/m
 K_NET_MESH = 80.0           # N/m (flexible lower hanging tennis net mesh)
 C_NET_MESH = 3.0            # N*s/m
 
-# --- Canonical Rev 6.1 Geometry Constants (meters, synced 1:1 with SCAD & ballboy_spec.json) ---
+# --- Canonical Rev 7.1 Geometry Constants (meters, synced 1:1 with ballboy_spec.json) ---
 BARREL_LEN_M = 0.310
-BARREL_ID_HALF_M = 0.036
+BARREL_ID_HALF_M = (float(_HW["barrel_id_mm"]) / 1000.0) * 0.5
 PIVOT_X_M = -0.016
 PIVOT_Z_M = 0.0825
 PIVOT_U_M = 0.050
 U_PINCH_M = 0.274                 # 274 mm
 U_MOUTH_M = BARREL_LEN_M          # 0.310 m
-R_PINCH_WHEEL_M = 0.030           # 60 mm OD pinch wheel
-GAP_NOM_M = 0.060
+R_PINCH_WHEEL_M = (float(_HW["pinch_wheel_diameter_mm"]) / 1000.0) * 0.5  # 60 mm OD pinch wheel
+GAP_NOM_M = float(_HW["pinch_gap_nominal_mm"]) / 1000.0
+GAP_WET_FLEX_M = float(_HW["pinch_gap_wet_flex_mm"]) / 1000.0
 Y_WHEEL_NOM_M = GAP_NOM_M * 0.5 + R_PINCH_WHEEL_M  # 0.060 m
 WING_U_REAR_M = 0.280
 WING_U_LATCH_M = 0.318
 WING_Y_LATCH_M = 0.0655           # Physical detent peg molded on funnel_tpu!
-WING_LEN_M = 0.084                # +84 mm ahead of 310 mm mouth -> u_tip = 394 mm
+WING_LEN_M = float(_HW["wing_len_mm"]) / 1000.0    # +84 mm ahead of 310 mm mouth -> u_tip = 394 mm
 WING_U_TIP_M = U_MOUTH_M + WING_LEN_M
-WING_Y_TIP_M = 0.110              # 220 mm total capture span (+-110 mm)
+WING_SPAN_M = float(_HW["wing_span_mm"]) / 1000.0  # 248 mm Rev 7.1 total capture span (+-124 mm)
+WING_Y_TIP_M = WING_SPAN_M * 0.5
 WING_TIP_RADIUS_M = 0.003
 
-# --- Real Drivetrain, Mass Budget & Battery Constants (exact match w/ verify_ballboy_cad.py!) ---
-DRIVE_AXLE_X_M = 0.100
-REAR_CASTER_X_M = -0.100
-DRIVE_WHEEL_R_M = 0.0325          # 65 mm OD drive wheel
+# --- Real Drivetrain, Mass Budget & Battery Constants (synced 1:1 with ballboy_spec.json) ---
+TRACK_WIDTH_M = float(_HW["track_width_mm"]) / 1000.0    # 211 mm Rev 7.1 direct-drive track
+DRIVE_AXLE_X_M = float(_HW["drive_axle_x_mm"]) / 1000.0
+REAR_CASTER_X_M = float(_HW["rear_caster_x_mm"]) / 1000.0
+DRIVE_WHEEL_R_M = (float(_HW["wheel_diameter_mm"]) / 1000.0) * 0.5  # 65 mm OD drive wheel
 BATT_V_NOM = 11.1                 # 3S 18650 high-drain nominal (Molicel P28A / Samsung 30Q, 33.3 Wh)
 BATT_R_INT_OHM = 0.06             # Ohm internal resistance (3x P28A + holder + 20A BMS + XT60)
-ROBOT_MASS_DRY_KG = 2.25          # exact Rev 7 live STL signed-volume dry mass (3S 18650, direct-drive, 18x M8 nuts!)
-ROBOT_MASS_LOADED_KG = 2.63       # dry + 0.21 kg phone + 0.174 kg 3 balls
+TOSS_LIMP_V = float(_LAUNCHER["toss_limp_mv"]) / 1000.0       # 10.2 V (3S 18650)
+DRIVE_CUTOFF_V = float(_LAUNCHER["drive_cutoff_mv"]) / 1000.0 # 9.9 V (3S 18650)
+DRIVE_RECOVER_V = float(_LAUNCHER["drive_recover_mv"]) / 1000.0  # 10.5 V
+ROBOT_MASS_DRY_KG = float(_HW["dry_mass_kg"])                 # 2.25 kg Rev 7.1 dry mass
+ROBOT_MASS_LOADED_KG = float(_HW["loaded_mass_kg"])           # 2.63 kg loaded
 ROBOT_CG_X_LOADED_M = 0.049       # verified by CAD mass budget (~51 mm behind axle!)
 ROBOT_CG_Z_LOADED_M = 0.080       # flat loaded CG_Z (~0.108 m at +26 deg launch)
 
@@ -103,10 +125,10 @@ MOTOR_RS390_12V = DcMotorSpec(
 MOTOR_JGA25_370_1000 = DcMotorSpec(
     name="JGA25-370 12V 1000RPM direct-drive",
     v_nom=12.0,
-    rpm_no_load=1000.0,
+    rpm_no_load=float(_HW["drive_motor_rpm"]),
     r_ohm=5.45,
     kt_nm_per_a=0.080,
-    gear_eff=1.00,           # Rev 7 direct-drive transverse shaft -> zero bevel loss!
+    gear_eff=1.00,           # Rev 7.1 direct-drive transverse shaft -> zero bevel loss!
     i_limit_a=2.2,           # hardware-limited via DRV8871 R_ILIM=29 kOhm!
     rotor_inertia_kgm2=4.5e-5,
 )
@@ -182,7 +204,7 @@ def drivetrain_limits(
     return {
         "v_no_load_mps": round(v_nl_mps, 3),
         "v_steady_mps": round(v_steady_mps, 3),
-        "v_governed_max_mps": round(min(2.80, v_steady_mps * 0.90), 3),
+        "v_governed_max_mps": round(min(float(_HW["v_max_mps"]), v_steady_mps * 0.90), 3),
         "f_motor_max_n": round(f_motor_max, 2),
         "f_grip_max_n": round(f_grip_max, 2),
         "a_motor_mps2": round(a_motor_mps2, 2),
@@ -190,6 +212,9 @@ def drivetrain_limits(
         "a_brake_safe_mps2": round(a_brake_safe_mps2, 2),
         "i_pair_stall_a": round(2.0 * i_stall_pair_each, 2),
     }
+
+
+V_MAX_GOVERNED_MPS = drivetrain_limits(BATT_V_NOM, MU_TIRE_DRY)["v_governed_max_mps"]
 
 
 def drive_accel_at_speed(v_mps: float, v_batt: float = BATT_V_NOM, mu_tire: float = MU_TIRE_DRY, mass_kg: float = ROBOT_MASS_LOADED_KG) -> float:
@@ -652,9 +677,9 @@ def simulate_pickup_si(
 
 if __name__ == "__main__":
     print(f"CAD pinch wheel: m={PINCH_WHEEL_MASS_KG*1000:.1f}g, I_single={I_PINCH_WHEEL_SINGLE:.3e} kg*m^2, droop={(1-wheel_droop_ratio())*100:.1f}%")
-    print("Drivetrain dry (12.8V):", drivetrain_limits(12.8, MU_TIRE_DRY))
-    print("Drivetrain wet (12.8V):", drivetrain_limits(12.8, MU_TIRE_WET))
-    print("Drivetrain limp (11.1V):", drivetrain_limits(11.1, MU_TIRE_DRY))
+    print(f"Drivetrain dry ({BATT_V_NOM}V):", drivetrain_limits(BATT_V_NOM, MU_TIRE_DRY))
+    print(f"Drivetrain wet ({BATT_V_NOM}V):", drivetrain_limits(BATT_V_NOM, MU_TIRE_WET))
+    print(f"Drivetrain limp ({TOSS_LIMP_V}V):", drivetrain_limits(TOSS_LIMP_V, MU_TIRE_DRY))
     print("Toss (+26°, 6500 RPM):", {k: v for k, v in simulate_toss_si(6500, 26).items() if k != "trace"})
     print("Svc  (+26°, 4000 RPM):", {k: v for k, v in simulate_toss_si(4000, 26).items() if k != "trace"})
     print("Roll (0°, 1800 RPM):  ", {k: v for k, v in simulate_toss_si(1800, 0).items() if k != "trace"})

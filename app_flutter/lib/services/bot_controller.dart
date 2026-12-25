@@ -13,18 +13,24 @@ abstract class BotTransport {
   bool get isConnected;
   int? get negotiatedProtocolVersion;
   Stream<TelemPacket> get telemetryStream;
+  Stream<LaunchTelem> get launchTelemStream => const Stream<LaunchTelem>.empty();
 
   Future<void> connect();
   Future<void> disconnect();
 
   /// Non-blocking 1-slot latest-wins command write (drops stale queued frames).
   void sendLatestCommand(Uint8List cmdBytes);
+
+  /// Non-blocking 1-slot latest-wins BallBoy LAUNCH_CMD write (4-byte XOR-checksummed).
+  void sendLaunchCmd(Uint8List cmdBytes) {}
+
   void dispose();
 }
 
 /// Offline / bench mock transport that simulates ESP32 telemetry & reset_epoch ack.
 class MockBotTransport implements BotTransport {
   final _telemCtrl = StreamController<TelemPacket>.broadcast();
+  final _launchTelemCtrl = StreamController<LaunchTelem>.broadcast();
   Timer? _telemTimer;
   bool _connected = false;
   int _seq = 0;
@@ -32,6 +38,8 @@ class MockBotTransport implements BotTransport {
   bool _lastResetEpoch = false;
   bool _estopLatched = false;
   Uint8List? lastSentBytes;
+  Uint8List? lastSentLaunchBytes;
+  final List<Uint8List> sentLaunchCmdBytes = <Uint8List>[];
 
   @override
   bool get isConnected => _connected;
@@ -42,6 +50,9 @@ class MockBotTransport implements BotTransport {
 
   @override
   Stream<TelemPacket> get telemetryStream => _telemCtrl.stream;
+
+  @override
+  Stream<LaunchTelem> get launchTelemStream => _launchTelemCtrl.stream;
 
   void _emitTelem() {
     if (!_connected) return;
@@ -86,12 +97,34 @@ class MockBotTransport implements BotTransport {
     }
   }
 
+  @override
+  void sendLaunchCmd(Uint8List cmdBytes) {
+    if (!_connected) return;
+    final copy = Uint8List.fromList(cmdBytes);
+    lastSentLaunchBytes = copy;
+    sentLaunchCmdBytes.add(copy);
+  }
+
+  /// Injects raw 6-byte `LAUNCH_TELEM` wire bytes as received over BLE notify.
+  void injectLaunchTelemBytes(Uint8List bytes) {
+    final parsed = LaunchTelem.decode(bytes);
+    if (parsed != null) {
+      _launchTelemCtrl.add(parsed);
+    }
+  }
+
+  /// Injects a decoded [LaunchTelem] directly onto [launchTelemStream].
+  void injectLaunchTelem(LaunchTelem telem) {
+    _launchTelemCtrl.add(telem);
+  }
+
   void injectBallCollected() => _ballCount++;
 
   @override
   void dispose() {
     _telemTimer?.cancel();
     _telemCtrl.close();
+    _launchTelemCtrl.close();
   }
 }
 
@@ -110,8 +143,15 @@ class BotController extends ChangeNotifier {
   final void Function(String phrase)? onSpeak;
 
   StreamSubscription<TelemPacket>? _telemSub;
+  StreamSubscription<LaunchTelem>? _launchTelemSub;
   StreamSubscription<NativeVisionEvent>? _visionSub;
   Timer? _tickTimer;
+
+  Uint8List? _activeLaunchCmdBytes;
+  int? _activeLaunchFeedSeq;
+  bool _activeLaunchIsArmed = false;
+  bool _activeLaunchIsIntake = false;
+  int _activeLaunchExpiresMs = 0;
 
   TelemPacket? _latestTelem;
   int? _latestTelemMs;
@@ -212,6 +252,18 @@ class BotController extends ChangeNotifier {
       this.brainAdapter.accumulateOdometry(delta);
       notifyListeners();
     });
+    _launchTelemSub = this.transport.launchTelemStream.listen((lt) {
+      if (lt.jam || lt.limp11v1) {
+        _clearActiveLaunchCmd();
+      } else if (_activeLaunchIsArmed &&
+          lt.exitOk &&
+          lt.lastFeedSeqAck == _activeLaunchFeedSeq) {
+        _clearActiveLaunchCmd();
+      } else if (_activeLaunchIsIntake &&
+          lt.ballCount >= BallBoyProto.magazineCapacity) {
+        _clearActiveLaunchCmd();
+      }
+    });
     _visionSub = this.visionBridge?.frames().listen(
       (ev) {
         _thermalState = ev.thermalState;
@@ -253,6 +305,33 @@ class BotController extends ChangeNotifier {
       negotiatedProtocolVersion != null &&
       negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
+  Stream<LaunchTelem> get launchTelemStream => transport.launchTelemStream;
+
+  void _clearActiveLaunchCmd() {
+    _activeLaunchCmdBytes = null;
+    _activeLaunchFeedSeq = null;
+    _activeLaunchIsArmed = false;
+    _activeLaunchIsIntake = false;
+    _activeLaunchExpiresMs = 0;
+  }
+
+  /// Sends a 4-byte XOR-checksummed BallBoy `LAUNCH_CMD` over BLE and refreshes
+  /// active armed/intake commands at 15 Hz on the controller tick loop so the
+  /// ESP32 250 ms launcher watchdog stays satisfied through the 700 ms arm dwell.
+  void sendLaunchCmd(Uint8List cmdBytes) {
+    final parsed = LaunchCmd.decode(cmdBytes);
+    if (parsed == null || (!parsed.armed && !parsed.intakePull)) {
+      _clearActiveLaunchCmd();
+    } else {
+      final now = _nowMs();
+      _activeLaunchCmdBytes = Uint8List.fromList(cmdBytes);
+      _activeLaunchFeedSeq = parsed.feedSeq;
+      _activeLaunchIsArmed = parsed.armed;
+      _activeLaunchIsIntake = parsed.intakePull && !parsed.armed;
+      _activeLaunchExpiresMs = now + (parsed.armed ? 2800 : 12000);
+    }
+    transport.sendLaunchCmd(cmdBytes);
+  }
   bool get hasWheelEncoders => odometry.hasEncoderLock;
   bool get hasWingFlex => _latestTelem?.hasWingFlex ?? false;
   double? get wingLeftDeg => _latestTelem?.wingLeftDeg;
@@ -476,6 +555,7 @@ class BotController extends ChangeNotifier {
   Future<void> toggleConnection() async {
     if (transport.isConnected) {
       _tickTimer?.cancel();
+      _clearActiveLaunchCmd();
       await transport.disconnect();
       tickNow(); // immediately transitions FSM to bleConnected: false
       if (_visionRunning) {
@@ -644,6 +724,18 @@ class BotController extends ChangeNotifier {
 
     final calibrated = _settings.polarity.apply(activeCmd);
     transport.sendLatestCommand(calibrated.encode());
+    final launchBytes = _activeLaunchCmdBytes;
+    if (launchBytes != null && transport.isConnected) {
+      if (out.state == BotState.fault || now >= _activeLaunchExpiresMs) {
+        final seq = _activeLaunchFeedSeq ?? 0;
+        _clearActiveLaunchCmd();
+        transport.sendLaunchCmd(
+          LaunchCmd(targetRpm: 0, feedSeq: seq, modeFlags: 0).encode(),
+        );
+      } else {
+        transport.sendLaunchCmd(launchBytes);
+      }
+    }
     notifyListeners();
   }
 
@@ -851,6 +943,7 @@ class BotController extends ChangeNotifier {
     _manualLeft = 0;
     _manualRight = 0;
     _manualIntake = 0;
+    _clearActiveLaunchCmd();
     fsm.triggerEstop(_nowMs());
     tickNow();
   }
@@ -922,7 +1015,9 @@ class BotController extends ChangeNotifier {
   @override
   void dispose() {
     _tickTimer?.cancel();
+    _clearActiveLaunchCmd();
     _telemSub?.cancel();
+    _launchTelemSub?.cancel();
     _visionSub?.cancel();
     nativeBrain?.dispose();
     transport.dispose();

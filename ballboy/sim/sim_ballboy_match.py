@@ -5,10 +5,57 @@ import ctypes
 import math
 import pathlib
 import subprocess
+import sys
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-BUILD_DIR = pathlib.Path("/tmp/build_ballboy_core")
+SIM_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = SIM_DIR.parents[1]
+CORE_DIR = REPO_ROOT / "ballboy" / "core"
+BUILD_DIR = CORE_DIR / "build"
 LIB_PATH = BUILD_DIR / "libballboy.so"
+
+if str(SIM_DIR) not in sys.path:
+    sys.path.insert(0, str(SIM_DIR))
+import ballboy_physics as phys  # noqa: E402
+
+# Rev 7.1 intake cone geometry from ballboy/protocol/ballboy_spec.json
+WING_SPAN_M = phys.WING_SPAN_M          # 0.248 m (248 mm)
+WING_HALF_M = WING_SPAN_M * 0.5         # 0.124 m (+-124 mm)
+INTAKE_REACH_M = 0.14                   # <= 0.14 m ahead of nose
+
+# Enum constants mirrored from ballboy/core/include/ballboy/ballboy_brain.hpp
+MODE_MATCH_SAFE = 0
+MODE_PRACTICE_AUTO = 1
+
+PHASE_PARKED_WATCH = 0
+PHASE_DART_OUT = 1
+PHASE_SCOOP_NET = 2
+PHASE_RETURN_PARK = 3
+PHASE_AIM_PLAYER = 4
+PHASE_SPINUP_TOSS = 5
+PHASE_WARM_HOLD = 6
+PHASE_PAUSED = 7
+PHASE_FAULT = 8
+
+REMOTE_NONE = 0
+REMOTE_BALL = 1
+REMOTE_CLEAR_OR_CANCEL = 2
+REMOTE_FREEZE_TOGGLE = 3
+
+BEACON_READY = 0
+BEACON_TOSS_WARN = 1
+BEACON_SCOOPING = 2
+BEACON_BLOCKED = 3
+BEACON_PAUSED = 4
+BEACON_JAM = 5
+
+CHIRP_NONE = 0
+CHIRP_FEED_CATCH = 1
+CHIRP_TOSS_WARN = 2
+CHIRP_DART_START = 3
+CHIRP_BLOCKED = 4
+CHIRP_STOP = 5
+
+_LIB_CACHE = None
 
 
 class BallObs(ctypes.Structure):
@@ -36,6 +83,8 @@ class BallBoyConfig(ctypes.Structure):
         ("approach_v_mps", ctypes.c_float),
         ("max_w_radps", ctypes.c_float),
         ("magazine_capacity", ctypes.c_uint8),
+        ("allow_visual_wave", ctypes.c_bool),
+        ("dart_timeout_s", ctypes.c_float),
     ]
 
 
@@ -48,6 +97,7 @@ class BallBoyInput(ctypes.Structure):
         ("ball_count", ctypes.c_uint8),
         ("mode", ctypes.c_uint8),
         ("clicker_event", ctypes.c_uint8),
+        ("remote_cmd", ctypes.c_uint8),
         ("secs_since_racket_hit", ctypes.c_float),
         ("actual_rpm", ctypes.c_uint16),
         ("exit_confirmed", ctypes.c_uint8),
@@ -72,17 +122,44 @@ class BallBoyOutput(ctypes.Structure):
         ("feed_seq", ctypes.c_uint8),
         ("requested_vision_hz", ctypes.c_uint8),
         ("phase", ctypes.c_uint8),
+        ("beacon_state", ctypes.c_uint8),
+        ("chirp_event", ctypes.c_uint8),
     ]
 
 
-def _load_lib():
-    if not LIB_PATH.exists():
+class BallBoyStateSnapshot(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_float),
+        ("y", ctypes.c_float),
+        ("th", ctypes.c_float),
+        ("phase", ctypes.c_uint8),
+        ("ball_count", ctypes.c_uint8),
+        ("feed_seq", ctypes.c_uint8),
+        ("requested_vision_hz", ctypes.c_uint8),
+    ]
+
+
+def _build_lib_cmake() -> None:
+    """Configure (if needed) and incrementally build libballboy.so into ballboy/core/build."""
+    if not (BUILD_DIR / "CMakeCache.txt").exists():
         subprocess.run(
-            ["cmake", "-S", str(REPO_ROOT / "ballboy" / "core"), "-B", str(BUILD_DIR)],
+            ["cmake", "-S", str(CORE_DIR), "-B", str(BUILD_DIR)],
             check=True,
             capture_output=True,
         )
-        subprocess.run(["cmake", "--build", str(BUILD_DIR)], check=True, capture_output=True)
+    subprocess.run(
+        ["cmake", "--build", str(BUILD_DIR), "--target", "ballboy"],
+        check=True,
+        capture_output=True,
+    )
+
+
+def _load_lib(force_rebuild: bool = False):
+    global _LIB_CACHE
+    if _LIB_CACHE is not None and not force_rebuild:
+        return _LIB_CACHE
+
+    _build_lib_cmake()
     lib = ctypes.CDLL(str(LIB_PATH))
     lib.bb_create.restype = ctypes.c_void_p
     lib.bb_destroy.argtypes = [ctypes.c_void_p]
@@ -91,18 +168,64 @@ def _load_lib():
     lib.bb_set_park_pose.argtypes = [ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float]
     lib.bb_step.argtypes = [ctypes.c_void_p, ctypes.POINTER(BallBoyInput)]
     lib.bb_step.restype = BallBoyOutput
+    lib.bb_get_state.argtypes = [ctypes.c_void_p, ctypes.c_uint8]
+    lib.bb_get_state.restype = BallBoyStateSnapshot
+
+    if hasattr(lib, "bb_abi_sizes"):
+        lib.bb_abi_sizes.argtypes = [
+            ctypes.POINTER(ctypes.c_size_t),
+            ctypes.POINTER(ctypes.c_size_t),
+            ctypes.POINTER(ctypes.c_size_t),
+        ]
+        cfg_sz = ctypes.c_size_t(0)
+        in_sz = ctypes.c_size_t(0)
+        out_sz = ctypes.c_size_t(0)
+        lib.bb_abi_sizes(ctypes.byref(cfg_sz), ctypes.byref(in_sz), ctypes.byref(out_sz))
+        py_cfg_sz = ctypes.sizeof(BallBoyConfig)
+        py_in_sz = ctypes.sizeof(BallBoyInput)
+        py_out_sz = ctypes.sizeof(BallBoyOutput)
+        if (cfg_sz.value, in_sz.value, out_sz.value) != (py_cfg_sz, py_in_sz, py_out_sz):
+            raise RuntimeError(
+                f"C++ ABI struct size mismatch! libballboy.so=({cfg_sz.value}, {in_sz.value}, {out_sz.value}) "
+                f"vs ctypes=({py_cfg_sz}, {py_in_sz}, {py_out_sz})"
+            )
+
+    _LIB_CACHE = lib
     return lib
+
+
+def is_in_intake_cone(
+    rx: float,
+    ry: float,
+    rth: float,
+    bx: float,
+    by: float,
+    max_reach_m: float = INTAKE_REACH_M,
+    max_lat_m: float = WING_HALF_M,
+) -> bool:
+    """Honest Rev 7.1 intake-cone pickup gate: ball must be <=0.14 m ahead of nose & |lat|<=0.124 m."""
+    dx = bx - rx
+    dy = by - ry
+    rel_x = dx * math.cos(rth) + dy * math.sin(rth)
+    rel_y = -dx * math.sin(rth) + dy * math.cos(rth)
+    return (0.0 <= rel_x <= max_reach_m) and (abs(rel_y) <= max_lat_m)
+
+
+def _integrate_pose(rx: float, ry: float, rth: float, v_cmd: float, w_cmd: float, dt: float) -> tuple[float, float, float]:
+    """Exact midpoint differential-drive integration matching CourtEkf::predict."""
+    dv = v_cmd * dt
+    dth = w_cmd * dt
+    thm = rth + 0.5 * dth
+    rx += dv * math.cos(thm)
+    ry += dv * math.sin(thm)
+    rth = math.atan2(math.sin(rth + dth), math.cos(rth + dth))
+    return rx, ry, rth
 
 
 def simulate_toss(rpm_pre: float = 6500.0, launch_deg: float = 26.0, wheel_mass_g: float = 142.9) -> dict:
     """Real aerodynamic drag + CAD steel-rim inertia droop + 1-bounce trajectory via unified SI engine."""
     _ = wheel_mass_g
-    import sys as _sys
-    _sim_dir = str(pathlib.Path(__file__).resolve().parent)
-    if _sim_dir not in _sys.path:
-        _sys.path.insert(0, _sim_dir)
-    import ballboy_physics as _phys
-    return _phys.simulate_toss_si(rpm_pre=rpm_pre, launch_deg=launch_deg)
+    return phys.simulate_toss_si(rpm_pre=rpm_pre, launch_deg=launch_deg)
 
 
 def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
@@ -119,7 +242,7 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
         rx, ry, rth = park_x, park_y, park_th
         ball_count = 0
         last_feed_seq = 0
-        mode_id = 0 if mode == "match_safe" else 1
+        mode_id = MODE_MATCH_SAFE if mode == "match_safe" else MODE_PRACTICE_AUTO
 
         rally_intrusions = 0
         back_turned_tosses = 0
@@ -131,13 +254,14 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
         toss_spin_s = 0.0
 
         t = 0.0
-        dt = 0.1
+        dt = 0.05  # 20 Hz closed-loop kinematics
         prev_v = 0.0
         prev_w = 0.0
+        net_ball_xy = (0.8, 2.2)
 
         for pt in range(n_points):
-            # 1) 25 s live rally (with 1st-serve net fault sitting motionless for 2.0 s at t_pt=3..5s!)
-            for k in range(250):
+            # 1) 25 s live rally (with 1st-serve net fault sitting motionless for 2.5 s at t_pt=3..5.5s!)
+            for k in range(int(round(25.0 / dt))):
                 t += dt
                 t_pt = k * dt
                 balls = []
@@ -145,8 +269,8 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                 if 3.0 <= t_pt <= 5.5:
                     balls.append(BallObs(0.8, 2.0, math.hypot(0.8 - rx, 2.0 - ry)))
                 else:
-                    # Fast moving rally ball
-                    bx = 1.0 + ((k * 0.9) % 10.0)
+                    # Fast moving rally ball (~9 m/s)
+                    bx = 1.0 + ((t_pt * 9.0) % 10.0)
                     balls.append(BallObs(bx, 0.5, math.hypot(bx - rx, 0.5 - ry)))
 
                 b_arr = (BallObs * len(balls))(*balls)
@@ -156,15 +280,13 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                 )
                 inp = BallBoyInput(
                     t=t, dt=dt, dv=prev_v * dt, dth=prev_w * dt,
-                    ball_count=ball_count, mode=mode_id, clicker_event=0,
+                    ball_count=ball_count, mode=mode_id, clicker_event=0, remote_cmd=REMOTE_NONE,
                     secs_since_racket_hit=1.5, actual_rpm=0, exit_confirmed=0,
                     last_feed_seq_ack=last_feed_seq, jam_latched=0, limp_11v1=0,
                     balls=b_arr, n_balls=len(balls), players=p_arr, n_players=2,
                 )
                 out = lib.bb_step(h, ctypes.byref(inp))
-                rx += out.v_cmd * math.cos(rth) * dt
-                ry += out.v_cmd * math.sin(rth) * dt
-                rth += out.w_cmd * dt
+                rx, ry, rth = _integrate_pose(rx, ry, rth, out.v_cmd, out.w_cmd, dt)
                 prev_v, prev_w = out.v_cmd, out.w_cmd
                 vision_hz_sum += out.requested_vision_hz
                 steps += 1
@@ -174,28 +296,25 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
             # 2) 25 s between points: 60% of points leave a dead ball at the net (matching ~60 darts / 2h match)
             net_ball_alive = (pt % 5) < 3
             pending_exit_t = None
-            for k in range(250):
+            for k in range(int(round(25.0 / dt))):
                 t += dt
                 t_bp = k * dt
-                click = 0
-                if mode == "match_safe" and k == 25 and net_ball_alive and ball_count < 3:
-                    click = 2  # double-tap dart
-                if k == 160 and ball_count > 0:
-                    click = 1  # single-tap toss
+                remote_cmd = REMOTE_NONE
+                if mode == "match_safe" and k == int(round(2.5 / dt)) and net_ball_alive and ball_count < 3:
+                    remote_cmd = REMOTE_CLEAR_OR_CANCEL
+                if k == int(round(16.0 / dt)) and ball_count > 0:
+                    remote_cmd = REMOTE_BALL
 
                 balls = []
                 if net_ball_alive:
-                    balls.append(BallObs(0.8, 2.2, math.hypot(0.8 - rx, 2.2 - ry)))
+                    bx_n, by_n = net_ball_xy
+                    balls.append(BallObs(bx_n, by_n, math.hypot(bx_n - rx, by_n - ry)))
                 b_arr = (BallObs * len(balls))(*balls) if balls else None
 
                 # Compute robot-local bearing to facing baseline player
                 dx_p = 12.5 - rx
                 dy_p = 0.0 - ry
-                bearing_p = math.atan2(dy_p, dx_p) - rth
-                while bearing_p > math.pi:
-                    bearing_p -= 2 * math.pi
-                while bearing_p < -math.pi:
-                    bearing_p += 2 * math.pi
+                bearing_p = math.atan2(math.sin(math.atan2(dy_p, dx_p) - rth), math.cos(math.atan2(dy_p, dx_p) - rth))
                 p_arr = (PlayerObs * 2)(
                     PlayerObs(2.5, 3.0, 0.2, 3.0, 0, 0, 1),
                     PlayerObs(12.5, 0.0, bearing_p, math.hypot(dx_p, dy_p), 1, 0, 1),
@@ -209,15 +328,13 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
 
                 inp = BallBoyInput(
                     t=t, dt=dt, dv=prev_v * dt, dth=prev_w * dt,
-                    ball_count=ball_count, mode=mode_id, clicker_event=click,
+                    ball_count=ball_count, mode=mode_id, clicker_event=0, remote_cmd=remote_cmd,
                     secs_since_racket_hit=5.0 + t_bp, actual_rpm=0, exit_confirmed=exit_ok,
                     last_feed_seq_ack=last_feed_seq, jam_latched=0, limp_11v1=0,
                     balls=b_arr, n_balls=len(balls), players=p_arr, n_players=2,
                 )
                 out = lib.bb_step(h, ctypes.byref(inp))
-                rx += out.v_cmd * math.cos(rth) * dt
-                ry += out.v_cmd * math.sin(rth) * dt
-                rth += out.w_cmd * dt
+                rx, ry, rth = _integrate_pose(rx, ry, rth, out.v_cmd, out.w_cmd, dt)
                 prev_v, prev_w = out.v_cmd, out.w_cmd
                 vision_hz_sum += out.requested_vision_hz
                 steps += 1
@@ -226,8 +343,8 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                 if out.target_rpm > 0:
                     toss_spin_s += dt
 
-                # Scoop completion when robot reaches net ball with intake active
-                if net_ball_alive and out.intake_pull and math.hypot(0.8 - rx, 2.2 - ry) < 0.70:
+                # Honest Rev 7.1 intake-cone pickup gate (<= 0.14 m ahead of nose, |lat| <= 0.124 m)
+                if net_ball_alive and out.intake_pull and is_in_intake_cone(rx, ry, rth, net_ball_xy[0], net_ball_xy[1]):
                     net_ball_alive = False
                     ball_count = min(3, ball_count + 1)
                     balls_picked += 1
@@ -239,16 +356,17 @@ def run_match_scenario(mode: str = "match_safe", n_points: int = 20) -> dict:
                         back_turned_tosses += 1
                     pending_exit_t = t + 0.9
 
-        # Full 2-hour (7200 s) subsystem energy budget on 4S 12.8V 3Ah LiFePO4 (32.6 Wh usable)
+        # Full 2-hour (7200 s) subsystem energy budget on Rev 7.1 3S 18650 (11.1 V, 33.3 Wh, 28.3 Wh usable to 9.9 V)
+        v_nom = phys.BATT_V_NOM
         scale_2h = 7200.0 / max(t, 1.0)
         wh_esp_2h = (1.6 / 0.85) * 2.0                  # ESP32 + sensors through 85% 5V buck
-        wh_drive_2h = (11.1 * 1.45) * (drive_s * scale_2h / 3600.0)  # avg cruise+accel w/ BEMF (3S 18650!)
-        wh_intake_2h = (11.1 * 2.4) * (max(balls_picked, 1) * 1.2 * scale_2h / 3600.0)  # closed-loop 1150 RPM
-        wh_toss_2h = (11.1 * 5.2) * (max(toss_spin_s, balls_tossed * 1.4) * scale_2h / 3600.0)  # spin-up + warm
+        wh_drive_2h = (v_nom * 1.45) * (drive_s * scale_2h / 3600.0)  # avg cruise+accel w/ BEMF (3S 18650)
+        wh_intake_2h = (v_nom * 2.4) * (max(balls_picked, 1) * 1.2 * scale_2h / 3600.0)  # closed-loop 1150 RPM
+        wh_toss_2h = (v_nom * 5.2) * (max(toss_spin_s, balls_tossed * 1.4) * scale_2h / 3600.0)  # spin-up + warm
         wh_servos_2h = (5.0 * 0.45 / 0.85) * (max(balls_picked + balls_tossed, 1) * 0.8 * scale_2h / 3600.0)
         wh_fan_2h = 1.3
         wh_tot_2h = wh_esp_2h + wh_drive_2h + wh_intake_2h + wh_toss_2h + wh_servos_2h + wh_fan_2h
-        usable_wh = 28.3  # 3S 18650 (33.3 Wh * 85% usable down to 9.9 V cutoff!)
+        usable_wh = 28.3  # 3S 18650 (33.3 Wh * 85% usable down to 9.9 V cutoff)
         est_hours = usable_wh / (wh_tot_2h / 2.0)
 
         return {

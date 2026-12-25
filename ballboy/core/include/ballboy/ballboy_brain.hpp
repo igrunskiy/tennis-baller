@@ -73,7 +73,8 @@ struct BallBoyConfig {
   float approach_v_mps;
   float max_w_radps;
   uint8_t magazine_capacity;
-  bool allow_visual_wave;  // Fits trailing padding byte (keeps sizeof(BallBoyConfig) == 28)
+  bool allow_visual_wave;
+  float dart_timeout_s;
 };
 
 struct BallBoyInput {
@@ -126,17 +127,18 @@ inline void default_config(BallBoyConfig* cfg) {
   cfg->park_x = 1.80f;
   cfg->park_y = 5.80f;
   cfg->park_th = -2.10f;
-  cfg->cruise_v_mps = 0.95f;
+  cfg->cruise_v_mps = 2.20f;
   cfg->approach_v_mps = 0.45f;
   cfg->max_w_radps = 2.40f;
   cfg->magazine_capacity = proto::kMagazineCapacity;
   cfg->allow_visual_wave = false;
+  cfg->dart_timeout_s = 12.0f;
 }
 
 inline float wrap_pi(float a) {
-  while (a > 3.14159265f) a -= 6.28318530f;
-  while (a < -3.14159265f) a += 6.28318530f;
-  return a;
+  if (!std::isfinite(a)) return 0.0f;
+  constexpr float kTwoPi = 6.28318530717958647692f;
+  return std::remainder(a, kTwoPi);
 }
 
 class BallBoyBrain {
@@ -166,7 +168,25 @@ class BallBoyBrain {
   uint8_t last_vision_hz = proto::kWatchVisionHz;
 
   void reset(const BallBoyConfig& c) {
+    BallBoyConfig def{};
+    default_config(&def);
     cfg = c;
+    if (!std::isfinite(cfg.park_x)) cfg.park_x = def.park_x;
+    if (!std::isfinite(cfg.park_y)) cfg.park_y = def.park_y;
+    cfg.park_th = std::isfinite(cfg.park_th) ? wrap_pi(cfg.park_th) : def.park_th;
+    if (!std::isfinite(cfg.cruise_v_mps) || cfg.cruise_v_mps <= 0.0f) {
+      cfg.cruise_v_mps = def.cruise_v_mps;
+    }
+    if (!std::isfinite(cfg.approach_v_mps) || cfg.approach_v_mps <= 0.0f) {
+      cfg.approach_v_mps = def.approach_v_mps;
+    }
+    if (!std::isfinite(cfg.max_w_radps) || cfg.max_w_radps <= 0.0f) {
+      cfg.max_w_radps = def.max_w_radps;
+    }
+    if (!std::isfinite(cfg.dart_timeout_s) || cfg.dart_timeout_s <= 0.0f) {
+      cfg.dart_timeout_s = def.dart_timeout_s;
+    }
+
     tb_cfg_ = tb::Config{};
     tb_cfg_.prior_x = cfg.park_x;
     tb_cfg_.prior_y = cfg.park_y;
@@ -198,16 +218,17 @@ class BallBoyBrain {
   }
 
   void set_park_pose(float x, float y, float th) {
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(th)) return;
     cfg.park_x = x;
     cfg.park_y = y;
-    cfg.park_th = th;
+    cfg.park_th = wrap_pi(th);
     ekf.x = x;
     ekf.y = y;
-    ekf.th = th;
+    ekf.th = cfg.park_th;
   }
 
   static uint16_t rpm_for_distance(float dist_m, uint8_t* out_roll_mode) {
-    if (dist_m < proto::kTossMinDistM) {
+    if (!std::isfinite(dist_m) || dist_m < proto::kTossMinDistM) {
       if (out_roll_mode) *out_roll_mode = 1;
       return proto::kFlywheelRollRpm;
     }
@@ -221,10 +242,37 @@ class BallBoyBrain {
   }
 
   BallBoyOutput step(const BallBoyInput& in) {
-    // 1. Update shared CourtEkf odometry & 12 m NetBallTracker
-    if (in.dt > 0.0f) {
-      ekf.predict(in.dv, in.dth, 0.0f, in.dt, tb_cfg_);
+    BallBoyOutput out{};
+    out.feed_seq = feed_seq;
+    out.requested_vision_hz = proto::kActiveVisionHz;
+    out.beacon_state = kBeaconReady;
+    out.chirp_event = kChirpNone;
+
+    // 0. Sanitize non-finite clock input: fail safe to zero outputs without poisoning EKF/tracker.
+    if (!std::isfinite(in.t)) {
+      parked_catch_active = false;
+      out.phase = phase;
+      out.requested_vision_hz = proto::kWatchVisionHz;
+      last_vision_hz = out.requested_vision_hz;
+      return out;
     }
+
+    // 1. Update shared CourtEkf odometry & 12 m NetBallTracker
+    const float safe_dv = std::isfinite(in.dv) ? in.dv : 0.0f;
+    const float safe_dth = std::isfinite(in.dth) ? in.dth : 0.0f;
+    if (std::isfinite(in.dt) && in.dt > 0.0f) {
+      ekf.predict(safe_dv, safe_dth, 0.0f, in.dt, tb_cfg_);
+    }
+    if (!std::isfinite(ekf.x) || !std::isfinite(ekf.y) || !std::isfinite(ekf.th)) {
+      ekf.x = cfg.park_x;
+      ekf.y = cfg.park_y;
+      ekf.th = cfg.park_th;
+    }
+    const float safe_racket_silence =
+        (std::isfinite(in.secs_since_racket_hit) && in.secs_since_racket_hit >= 0.0f)
+            ? in.secs_since_racket_hit
+            : 0.0f;
+
     tracker.update(in.t, in.balls, in.n_balls);
 
     // 2. Remote Freeze Toggle (or legacy clicker long-press) toggles Pause immediately
@@ -240,12 +288,6 @@ class BallBoyBrain {
         just_paused = true;
       }
     }
-
-    BallBoyOutput out{};
-    out.feed_seq = feed_seq;
-    out.requested_vision_hz = proto::kActiveVisionHz;
-    out.beacon_state = kBeaconReady;
-    out.chirp_event = kChirpNone;
 
     if (phase == kBbPaused) {
       parked_catch_active = false;
@@ -272,26 +314,36 @@ class BallBoyBrain {
       }
     }
 
-    // Helper checks on players
+    // Helper checks on players (null-safe + finite-safe)
     bool person_near_net = false;
     bool person_too_close_dart = false;
     bool any_hand_raised = false;
     const PlayerObs* best_toss_target = nullptr;
     float best_toss_score = -1e9f;
 
-    for (int32_t i = 0; i < in.n_players; ++i) {
-      const PlayerObs& p = in.players[i];
-      if (p.in_own_court == 0) continue;
-      if (p.wx < proto::kPersonNetClearM) person_near_net = true;
-      if (p.dist_m < proto::kPersonDartAbortM) person_too_close_dart = true;
-      if (p.hand_raised != 0) any_hand_raised = true;
+    if (in.players != nullptr && in.n_players > 0) {
+      for (int32_t i = 0; i < in.n_players; ++i) {
+        const PlayerObs& p = in.players[i];
+        const bool dist_ok = std::isfinite(p.dist_m) && (p.dist_m >= 0.0f);
+        const bool wx_ok = std::isfinite(p.wx);
+        const bool bearing_ok = std::isfinite(p.bearing_rad);
 
-      // Baseline-Facing Gate: NEVER target a back-turned player (protects doubles net partner!)
-      if (p.facing_robot != 0) {
-        float score = (p.hand_raised ? 100.0f : 0.0f) + p.dist_m;
-        if (score > best_toss_score) {
-          best_toss_score = score;
-          best_toss_target = &p;
+        // Hard safety lock: < 2.0 m bystander abort & parked-catch lock applies REGARDLESS
+        // of in_own_court (protects bystanders walking on the park apron outside court lines!).
+        if (dist_ok && p.dist_m < proto::kPersonDartAbortM) {
+          person_too_close_dart = true;
+        }
+        if (p.in_own_court == 0) continue;
+        if (wx_ok && p.wx < proto::kPersonNetClearM) person_near_net = true;
+        if (p.hand_raised != 0) any_hand_raised = true;
+
+        // Baseline-Facing Gate: NEVER target a back-turned player (protects doubles net partner!)
+        if (p.facing_robot != 0 && dist_ok && bearing_ok) {
+          float score = (p.hand_raised ? 100.0f : 0.0f) + p.dist_m;
+          if (score > best_toss_score) {
+            best_toss_score = score;
+            best_toss_target = &p;
+          }
         }
       }
     }
@@ -330,11 +382,12 @@ class BallBoyBrain {
         out.requested_vision_hz = proto::kWatchVisionHz;
 
         // Priority A: Player summon (kRemoteBall / legacy clicker / Practice-only wave) when balls > 0 & valid facing target
+        // Hard muzzle safety lock: NEVER spin up or toss when ANY person is < 2.0 m away (even outside court lines)!
         if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
-            best_toss_target != nullptr) {
+            !person_too_close_dart && best_toss_target != nullptr) {
           parked_catch_active = false;
           if (wave_call) wave_rearm_required = true;
-          aim_bearing_rad = best_toss_target->bearing_rad;
+          aim_bearing_rad = wrap_pi(best_toss_target->bearing_rad);
           aim_dist_m = best_toss_target->dist_m;
           active_toss_rpm = rpm_for_distance(aim_dist_m, &active_roll_mode);
           if (std::fabs(aim_bearing_rad) <= tol_rad) {
@@ -404,11 +457,11 @@ class BallBoyBrain {
                                       (in.jam_latched == 0);
         const bool practice_ready =
             (in.mode == kModePracticeAuto) &&
-            (in.secs_since_racket_hit >= proto::kRacketSilenceMinSec) &&
+            (safe_racket_silence >= proto::kRacketSilenceMinSec) &&
             !tracker.saw_fast_rally_ball(in.t, 2.5f) &&
             !person_near_net;
 
-        if (can_hold_more && target_ball != nullptr &&
+        if (can_hold_more && !person_too_close_dart && target_ball != nullptr &&
             (click_dart || smart_auto_scoop || practice_ready)) {
           parked_catch_active = false;
           predict_decel_intercept(*target_ball, ekf.x, ekf.y, cfg.cruise_v_mps,
@@ -432,7 +485,7 @@ class BallBoyBrain {
 
       case kBbDartOut: {
         if (person_too_close_dart || tracker.saw_fast_rally_ball(in.t, 1.0f) ||
-            (in.t - dart_start_t) >= 8.0f) {
+            (in.t - dart_start_t) >= cfg.dart_timeout_s) {
           phase = kBbReturnPark;
           break;
         }
@@ -449,7 +502,7 @@ class BallBoyBrain {
         } else if (dist <= 0.65f) {
           phase = kBbScoopNet;
           scoop_start_t = in.t;
-          out.v_cmd = cfg.approach_v_mps;
+          drive_toward(target_wx, target_wy, cfg.approach_v_mps, &out.v_cmd, &out.w_cmd);
           out.intake_pull = 1;
         } else {
           const float v_cap = (dist < 1.0f) ? cfg.approach_v_mps : cfg.cruise_v_mps;
@@ -466,10 +519,11 @@ class BallBoyBrain {
         }
         refresh_lead_target(in.t);
         out.intake_pull = 1;
-        out.v_cmd = cfg.approach_v_mps * 0.6f;
+        drive_toward(target_wx, target_wy, cfg.approach_v_mps * 0.6f, &out.v_cmd, &out.w_cmd);
         if (in.ball_count > last_ball_count || (in.t - scoop_start_t) >= 2.2f) {
           out.intake_pull = 0;
           out.v_cmd = 0.0f;
+          out.w_cmd = 0.0f;
           phase = kBbReturnPark;
         }
         break;
@@ -499,11 +553,19 @@ class BallBoyBrain {
       }
 
       case kBbAimPlayer: {
-        if (best_toss_target == nullptr || in.ball_count == 0 || in.jam_latched != 0) {
+        if (person_too_close_dart || best_toss_target == nullptr || in.ball_count == 0 ||
+            in.jam_latched != 0) {
           phase = kBbParkedWatch;
+          out.w_cmd = 0.0f;
+          out.target_rpm = 0;
+          out.tilt_up = 0;
+          if (person_too_close_dart) {
+            out.beacon_state = kBeaconBlocked;
+            out.chirp_event = kChirpBlocked;
+          }
           break;
         }
-        aim_bearing_rad = best_toss_target->bearing_rad;
+        aim_bearing_rad = wrap_pi(best_toss_target->bearing_rad);
         aim_dist_m = best_toss_target->dist_m;
         active_toss_rpm = rpm_for_distance(aim_dist_m, &active_roll_mode);
         if (std::fabs(aim_bearing_rad) <= tol_rad) {
@@ -521,11 +583,16 @@ class BallBoyBrain {
       }
 
       case kBbSpinupToss: {
-        // Abort safely on jam, timeout (> 3.5 s), or target turning away / disappearing (#6)
-        if (in.jam_latched != 0 || (in.t - spinup_start_t) > 3.5f || best_toss_target == nullptr) {
+        // Abort safely on < 2.0 m bystander, jam, timeout (> 3.5 s), or target turning away / disappearing (#6)
+        if (person_too_close_dart || in.jam_latched != 0 || (in.t - spinup_start_t) > 3.5f ||
+            best_toss_target == nullptr) {
           phase = kBbParkedWatch;
           out.target_rpm = 0;
           out.tilt_up = 0;
+          if (person_too_close_dart) {
+            out.beacon_state = kBeaconBlocked;
+            out.chirp_event = kChirpBlocked;
+          }
           break;
         }
         out.target_rpm = active_toss_rpm;
@@ -541,10 +608,16 @@ class BallBoyBrain {
       }
 
       case kBbWarmHold: {
-        if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
-            best_toss_target != nullptr) {
+        if (person_too_close_dart) {
+          phase = kBbParkedWatch;
+          out.target_rpm = 0;
+          out.tilt_up = 0;
+          out.beacon_state = kBeaconBlocked;
+          out.chirp_event = kChirpBlocked;
+        } else if ((click_toss || wave_call) && in.ball_count > 0 && in.jam_latched == 0 &&
+                   best_toss_target != nullptr) {
           if (wave_call) wave_rearm_required = true;
-          aim_bearing_rad = best_toss_target->bearing_rad;
+          aim_bearing_rad = wrap_pi(best_toss_target->bearing_rad);
           aim_dist_m = best_toss_target->dist_m;
           active_toss_rpm = rpm_for_distance(aim_dist_m, &active_roll_mode);
           if (std::fabs(aim_bearing_rad) <= tol_rad) {
@@ -574,6 +647,9 @@ class BallBoyBrain {
         phase = kBbParkedWatch;
         break;
     }
+
+    if (!std::isfinite(out.v_cmd)) out.v_cmd = 0.0f;
+    if (!std::isfinite(out.w_cmd)) out.w_cmd = 0.0f;
 
     out.phase = phase;
     if (in.jam_latched != 0) {
@@ -639,6 +715,11 @@ class BallBoyBrain {
   void drive_toward(float gx, float gy, float v_max, float* v_out, float* w_out) const {
     const float dx = gx - ekf.x;
     const float dy = gy - ekf.y;
+    if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(v_max)) {
+      *v_out = 0.0f;
+      *w_out = 0.0f;
+      return;
+    }
     const float dist = std::hypot(dx, dy);
     const float desired_th = std::atan2(dy, dx);
     const float err = wrap_pi(desired_th - ekf.th);

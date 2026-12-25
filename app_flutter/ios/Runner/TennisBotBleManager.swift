@@ -9,6 +9,8 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
   static let cmdUuid = CBUUID(string: "4f540002-9c2d-4a12-8b3e-1f6c7d8e9a01")
   static let telemUuid = CBUUID(string: "4f540003-9c2d-4a12-8b3e-1f6c7d8e9a01")
   static let protoVerUuid = CBUUID(string: "4f540004-9c2d-4a12-8b3e-1f6c7d8e9a01")
+  static let launchCmdUuid = CBUUID(string: "4f540005-9c2d-4a12-8b3e-1f6c7d8e9a01")
+  static let launchTelemUuid = CBUUID(string: "4f540006-9c2d-4a12-8b3e-1f6c7d8e9a01")
   static let deviceName = "TennisBot"
   static let esp32WatchdogMs = 250
 
@@ -25,13 +27,16 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
   private var cmdChar: CBCharacteristic?
   private var telemChar: CBCharacteristic?
   private var protoVerChar: CBCharacteristic?
+  private var launchCmdChar: CBCharacteristic?
+  private var launchTelemChar: CBCharacteristic?
 
   private var eventSink: FlutterEventSink?
   private var pendingConnectResult: FlutterResult?
   private var negotiatedProtoVer: Int?
 
-  // 1-slot latest-wins conflation buffer
+  // 1-slot latest-wins conflation buffers (drive CMD + BallBoy LAUNCH_CMD)
   private var latestCmdData: Data?
+  private var latestLaunchCmdData: Data?
   private var writeInFlight = false
 
   func register(with messenger: FlutterBinaryMessenger) {
@@ -74,6 +79,16 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
         self?.enqueueLatestWrite(data)
       }
       result(nil)
+    case "sendLaunchCmd":
+      guard let typed = call.arguments as? FlutterStandardTypedData, typed.data.count == 4 else {
+        result(FlutterError(code: "BAD_ARGS", message: "Expected Uint8List(4)", details: nil))
+        return
+      }
+      let data = typed.data
+      queue.async { [weak self] in
+        self?.enqueueLatestLaunchWrite(data)
+      }
+      result(nil)
     case "status":
       queue.async { [weak self] in
         guard let self = self else { return }
@@ -82,6 +97,7 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
           "connected": connected,
           "protocolVersion": self.negotiatedProtoVer,
           "name": self.peripheral?.name,
+          "hasLauncher": self.launchCmdChar != nil,
         ]
         DispatchQueue.main.async { result(payload) }
       }
@@ -102,16 +118,32 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     flushLatestWriteIfReady()
   }
 
+  private func enqueueLatestLaunchWrite(_ data: Data) {
+    guard launchCmdChar != nil else { return }
+    latestLaunchCmdData = data
+    flushLatestWriteIfReady()
+  }
+
   private func flushLatestWriteIfReady() {
-    guard let p = peripheral, let ch = cmdChar, p.state == .connected else { return }
-    guard let data = latestCmdData else { return }
-    if p.canSendWriteWithoutResponse {
-      latestCmdData = nil
-      writeInFlight = false
-      p.writeValue(data, for: ch, type: .withoutResponse)
-    } else {
-      writeInFlight = true
+    guard let p = peripheral, p.state == .connected else { return }
+    var pending = false
+    if let ch = cmdChar, let data = latestCmdData {
+      if p.canSendWriteWithoutResponse {
+        latestCmdData = nil
+        p.writeValue(data, for: ch, type: .withoutResponse)
+      } else {
+        pending = true
+      }
     }
+    if let ch = launchCmdChar, let data = latestLaunchCmdData {
+      if p.canSendWriteWithoutResponse {
+        latestLaunchCmdData = nil
+        p.writeValue(data, for: ch, type: .withoutResponse)
+      } else {
+        pending = true
+      }
+    }
+    writeInFlight = pending
   }
 
   private func cleanupPeripheral() {
@@ -119,8 +151,11 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     cmdChar = nil
     telemChar = nil
     protoVerChar = nil
+    launchCmdChar = nil
+    launchTelemChar = nil
     negotiatedProtoVer = nil
     latestCmdData = nil
+    latestLaunchCmdData = nil
     writeInFlight = false
   }
 
@@ -192,7 +227,7 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     guard let services = peripheral.services else { return }
     for svc in services where svc.uuid == Self.serviceUuid {
       peripheral.discoverCharacteristics(
-        [Self.cmdUuid, Self.telemUuid, Self.protoVerUuid],
+        [Self.cmdUuid, Self.telemUuid, Self.protoVerUuid, Self.launchCmdUuid, Self.launchTelemUuid],
         for: svc
       )
     }
@@ -213,6 +248,11 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
       if ch.uuid == Self.protoVerUuid {
         protoVerChar = ch
         peripheral.readValue(for: ch)
+      }
+      if ch.uuid == Self.launchCmdUuid { launchCmdChar = ch }
+      if ch.uuid == Self.launchTelemUuid {
+        launchTelemChar = ch
+        peripheral.setNotifyValue(true, for: ch)
       }
     }
 
@@ -237,6 +277,11 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     } else if characteristic.uuid == Self.telemUuid, value.count >= 6 {
       emitEvent([
         "type": "telem",
+        "bytes": FlutterStandardTypedData(bytes: value),
+      ])
+    } else if characteristic.uuid == Self.launchTelemUuid, value.count >= 6 {
+      emitEvent([
+        "type": "launch_telem",
         "bytes": FlutterStandardTypedData(bytes: value),
       ])
     }

@@ -45,8 +45,23 @@ class TestNetClusterSweep(unittest.TestCase):
         self.assertLessEqual(abs(r["final_range_m"] - 3.5), 0.50)
         self.assertTrue(r["passed"], f"Close roll failed: {r}")
 
+    def test_rev71_spec_sync_single_source_of_truth(self):
+        spec = sim.load_spec()
+        self.assertAlmostEqual(sim.WING_SPAN_M, spec["hardware"]["wing_span_mm"] / 1000.0, places=4)
+        self.assertAlmostEqual(sim.TRACK_W, spec["hardware"]["track_width_mm"] / 1000.0, places=4)
+        self.assertAlmostEqual(sim.BATT_V_NOM, 11.1, places=3)
+        self.assertAlmostEqual(sim.BATT_R_INT_OHM, 0.06, places=4)
+        self.assertAlmostEqual(sim.DRIVE_GEAR_EFF, 1.00, places=4)
+        self.assertAlmostEqual(sim.MU_ROLL, 0.06, places=4)
+        self.assertAlmostEqual(sim.V_MAX, 2.535, delta=0.02)
+        b_limp = sim.battery_state(spec["launcher"]["toss_limp_mv"] / 1000.0, spec)
+        self.assertTrue(b_limp["limp_11v1"])
+        self.assertFalse(b_limp["drive_cutoff"])
+        b_cut = sim.battery_state(spec["launcher"]["drive_cutoff_mv"] / 1000.0, spec)
+        self.assertTrue(b_cut["drive_cutoff"])
+
     def test_three_single_ball_returns_nominal(self):
-        shots = sim.simulate_three_returns(wind_lon_mph=0.0, wind_cross_mph=0.0, battery_v=12.8)
+        shots = sim.simulate_three_returns(wind_lon_mph=0.0, wind_cross_mph=0.0, battery_v=sim.BATT_V_NOM)
         self.assertEqual(len(shots), 3)
         roll, service, baseline = shots
         self.assertEqual(roll["mode"], "close_roll")

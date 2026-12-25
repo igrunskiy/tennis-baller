@@ -283,6 +283,51 @@ void main() {
     expect(received.first.ballCount, 5);
     expect(received.first.wingLeftDeg, 7.0);
     expect(received.first.wingRightDeg, 3.0);
+
+    // BallBoy LAUNCH_CMD write & LAUNCH_TELEM EventChannel stream
+    final launchBytes = LaunchCmd(
+      targetRpm: BallBoyProto.flywheelBaselineRpm,
+      feedSeq: 4,
+      modeFlags: BallBoyProto.launchFlagArm |
+          BallBoyProto.launchFlagTiltUp |
+          BallBoyProto.launchFlagFanOn,
+    ).encode();
+    transport.sendLaunchCmd(launchBytes);
+    expect(calls.last.method, 'sendLaunchCmd');
+    expect(calls.last.arguments, equals(launchBytes));
+
+    final launchReceived = <LaunchTelem>[];
+    final launchSub = transport.launchTelemStream.listen(launchReceived.add);
+    addTearDown(launchSub.cancel);
+
+    // Short (<6 byte) launch_telem ignored; valid 6-byte packet decoded cleanly
+    await pushEvent({'type': 'launch_telem', 'bytes': Uint8List.fromList([1, 2, 3])});
+    await pushEvent({
+      'type': 'launch_telem',
+      'bytes': Uint8List.fromList([
+        6500 & 0xFF,
+        (6500 >> 8) & 0xFF,
+        2, // ball_count
+        4, // last_feed_seq_ack
+        BallBoyProto.launchStatusArmed | BallBoyProto.launchStatusExitOk,
+        9, // seq
+      ]),
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(launchReceived.length, 1);
+    expect(launchReceived.first.actualRpm, 6500);
+    expect(launchReceived.first.ballCount, 2);
+    expect(launchReceived.first.lastFeedSeqAck, 4);
+    expect(launchReceived.first.armed, isTrue);
+    expect(launchReceived.first.exitOk, isTrue);
+    expect(launchReceived.first.seq, 9);
+
+    // Disconnected transport must drop sendLaunchCmd
+    await pushEvent({'type': 'state', 'connected': false});
+    final callsBeforeDrop = calls.length;
+    transport.sendLaunchCmd(launchBytes);
+    expect(calls.length, callsBeforeDrop);
   });
 
   test('NativeVisionEvent parses cls=1 fence segments & IosVisionBridge handles AR clip recording', () async {

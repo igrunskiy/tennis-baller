@@ -75,6 +75,35 @@ class TestVisualServoing(unittest.TestCase):
             self.assertTrue(c["entered_blind_spot"])
             self.assertTrue(c["captured"])
 
+    def test_rev71_spec_sync_and_adversarial_outdoor_servoing(self):
+        # 1) Verify Rev 7.1 single-source-of-truth spec sync
+        spec = sim.load_spec()
+        chassis = sim.Rev4Chassis()
+        self.assertAlmostEqual(chassis.wing_span_m, spec["hardware"]["wing_span_mm"] / 1000.0, places=4)
+        self.assertAlmostEqual(chassis.track_width_m, spec["hardware"]["track_width_mm"] / 1000.0, places=4)
+        self.assertAlmostEqual(sim.BATT_V_NOM, 11.1, places=3)
+        self.assertAlmostEqual(sim.BATT_R_INT_OHM, 0.06, places=4)
+        self.assertAlmostEqual(sim.TOSS_LIMP_V, spec["launcher"]["toss_limp_mv"] / 1000.0, places=4)
+        self.assertAlmostEqual(sim.DRIVE_CUTOFF_V, spec["launcher"]["drive_cutoff_mv"] / 1000.0, places=4)
+        self.assertAlmostEqual(sim.MU_ROLL, 0.06, places=4)
+
+        # 2) Verify uncompensated +-3 deg camera pitch shake actually perturbs unprojected range
+        cam = sim.Rev4CameraModel()
+        nom = cam.observe_ball_body(cam.x_m + 1.50, 0.0, add_noise=False, pitch_shake_deg=0.0)
+        shaken = cam.observe_ball_body(cam.x_m + 1.50, 0.0, add_noise=False, pitch_shake_deg=3.0)
+        self.assertTrue(nom["visible"] and shaken["visible"])
+        self.assertGreater(abs(shaken["x_est_m"] - nom["x_est_m"]), 0.10, "Pitch shake had no homography effect")
+
+        # 3) Run combined adversarial stress test: yellow shoes + 3-frame occlusion + +-3 deg pitch + yaw odom bias
+        adv = sim.simulate_adversarial_visual_servoing()
+        self.assertTrue(adv["passed"], f"Adversarial visual servoing failed: {adv}")
+        self.assertEqual(adv["captured_count"], adv["total_cases"])
+        self.assertGreater(adv["distractors_injected"], 0)
+        self.assertEqual(adv["distractors_accepted"], 0)
+        self.assertEqual(adv["distractors_rejected"], adv["distractors_injected"])
+        self.assertGreaterEqual(adv["min_occluded_frames"], 3)
+        self.assertLessEqual(adv["max_abs_lat_err_mm"], 70.0)
+
     def test_export_json_cli(self):
         script = pathlib.Path(__file__).resolve().parent / "sim_visual_servoing.py"
         with tempfile.TemporaryDirectory() as td:

@@ -27,16 +27,18 @@ class TestPickupPhysics(unittest.TestCase):
 
         for r in results:
             self.assertTrue(r["passed"], f"Rolling catch case failed: {r}")
+            self.assertTrue(r.get("brain_checked"), f"Case bypassed real libballboy.so: {r}")
             self.assertFalse(r["net_snag"], f"Net snag in {r['name']}")
             self.assertFalse(r["bounced_out"], f"Bounce-out in {r['name']}")
 
-        # Rejected fast-ball cases (4.0 m/s & 12.0 m/s rally)
+        # Rejected fast-ball cases (4.0 m/s & 12.0 m/s rally) verified by real compiled C++ libballboy.so
         for key in ("1d. Live shot 4.0 m/s (REJECT >2.5)", "5. Rally 12 m/s @ 0.4 m (REJECT)"):
             r = by_name[key]
             self.assertTrue(r["rejected_fast_ball"])
             self.assertFalse(r["captured"])
             self.assertFalse(r["dart_triggered"])
             self.assertEqual(r["rpm_cmd"], 0)
+            self.assertEqual(r["brain_v_cmd"], 0.0)
 
         # Captured cases must engage pinch wheels (F_max > 5 N) and finish cleanly
         for r in results:

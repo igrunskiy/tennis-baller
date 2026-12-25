@@ -24,6 +24,9 @@ class _RecordingTransport implements BotTransport {
   Stream<TelemPacket> get telemetryStream => _ctrl.stream;
 
   @override
+  Stream<LaunchTelem> get launchTelemStream => const Stream<LaunchTelem>.empty();
+
+  @override
   Future<void> connect() async {
     _connected = !failNextConnect;
   }
@@ -40,6 +43,9 @@ class _RecordingTransport implements BotTransport {
     if (!_connected) return;
     sent.add(CmdPacket.decode(cmdBytes));
   }
+
+  @override
+  void sendLaunchCmd(Uint8List cmdBytes) {}
 
   @override
   void dispose() {

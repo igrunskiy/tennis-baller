@@ -100,6 +100,32 @@ jobs:
           path: app_flutter/build/ipa/TennisBot-unsigned.ipa
           retention-days: 14
 
+  ballboy-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Verify BallBoy canonical spec sync (JSON == C++ == FW == Dart == Swift)
+        run: |
+          python3 ballboy/tools/sync_ballboy_spec.py --check
+          python3 -m unittest discover -s ballboy/tools -p "test_*.py" -v
+      - name: Build & test C++17 BallBoy brain (ballboy/core/build/libballboy.so)
+        run: |
+          cmake -S ballboy/core -B ballboy/core/build && cmake --build ballboy/core/build -j && ctest --test-dir ballboy/core/build --output-on-failure
+      - name: Run BallBoy firmware host safety & actuator loop tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/include -Iballboy/firmware/include ballboy/firmware/test/test_launcher_safety.cpp -o /tmp/test_launcher_safety && /tmp/test_launcher_safety
+      - name: Run BallBoy Dart protocol tests
+        run: dart run packages/tennisbot_core/test/ballboy_protocol_test.dart
+      - name: Run BallBoy Python physics & closed-loop simulator test suite
+        run: python3 -m unittest discover -s ballboy/sim -p "test_*.py" -v
+
   esp32-firmware-build:
     runs-on: ubuntu-latest
     steps:
@@ -107,12 +133,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install PlatformIO & compile ESP32 Rev R firmware (prod, MVP, USB bench)
+      - name: Install PlatformIO & compile ESP32 Rev R + BallBoy Rev 7.1 firmware
         run: |
           python3 -m pip install --quiet platformio
           pio run -d firmware -e esp32dev
           pio run -d firmware -e esp32dev_v10_mvp
           pio run -d firmware -e esp32dev_usb_bench
+          pio run -d ballboy/firmware -e esp32dev_ballboy
+          pio run -d ballboy/firmware -e esp32dev_ballboy_usb_bench
       - name: Upload compiled ESP32 firmware binaries
         uses: actions/upload-artifact@v4
         with:
@@ -121,4 +149,6 @@ jobs:
             firmware/.pio/build/esp32dev/firmware.bin
             firmware/.pio/build/esp32dev_v10_mvp/firmware.bin
             firmware/.pio/build/esp32dev_usb_bench/firmware.bin
+            ballboy/firmware/.pio/build/esp32dev_ballboy/firmware.bin
+            ballboy/firmware/.pio/build/esp32dev_ballboy_usb_bench/firmware.bin
           retention-days: 14

@@ -20,17 +20,19 @@ REPO_ROOT = SIM_DIR.parents[1]
 SPEC_PATH = REPO_ROOT / "ballboy" / "protocol" / "ballboy_spec.json"
 
 sys.path.insert(0, str(SIM_DIR))
+import ballboy_physics as phys  # noqa: E402
 import sim_pickup_physics as pickup_sim  # noqa: E402
 
-# Canonical physical constants (aligned with sim_ballboy_match.py & sim_pickup_physics.py)
-M_BALL = pickup_sim.M_BALL   # 0.058 kg
-G = pickup_sim.G             # 9.81 m/s^2
-R_BALL = 0.0335              # m (67 mm nominal ITF ball)
-R_WHEEL = 0.030              # m (60 mm pinch roller)
-RHO_AIR = 1.225              # kg/m^3
-CD_BALL = 0.55
+# Canonical physical constants (synced 1:1 with ballboy_physics.py & ballboy_spec.json)
+M_BALL = phys.M_BALL         # 0.058 kg
+G = phys.G                   # 9.81 m/s^2
+R_BALL = phys.R_BALL_NOM     # m (67 mm nominal ITF ball)
+R_WHEEL = phys.R_PINCH_WHEEL_M  # m (60 mm pinch roller)
+RHO_AIR = phys.RHO_AIR       # kg/m^3
+CD_BALL = phys.CD_BALL
 AREA_BALL = math.pi * R_BALL * R_BALL
-WHEEL_MASS_G = 110.0
+MU_ROLL = phys.MU_ROLL_COURT  # 0.06 unified acrylic hardcourt rolling resistance
+WHEEL_MASS_G = phys.PINCH_WHEEL_MASS_KG * 1000.0
 MPH_TO_MPS = 0.44704
 
 # Court geometry (meters, net along x = 0)
@@ -49,19 +51,22 @@ PARK_EAST = (PARK_X, PARK_Y)
 PARK_WEST = (PARK_X, -PARK_Y)
 PARK_TH = -1.65
 
-# 200 Hz Differential-Drive limits (derived from JGA25-370 1000 RPM + anti-faceplant axle X=+100 mm!)
-DT_SIM = 0.005         # 200 Hz
-EXPORT_STRIDE = 10     # 20 Hz export
-V_MAX = 2.80           # m/s (governed below 3.24 m/s steady speed on 12.8V LiFePO4!)
-A_MAX = 3.10           # m/s^2 peak stall (true BEMF accel drops smoothly toward 0.56 m/s^2 @ 2.8 m/s!)
-BRAKE_MAX = 3.20       # m/s^2 (strictly < 5.5+ m/s^2 tip-over limit -> ZERO faceplant!)
-OMEGA_MAX = 6.50       # rad/s
-ALPHA_MAX = 16.0       # rad/s^2
-TRACK_W = 0.211        # m (Rev 7 transverse direct-drive track)
-CAM_X_OFFSET = 0.0772  # m forward of pod midpoint (Rev 7 lens pose)
-CAM_BLIND_M = 0.150    # m blind spot range ahead of camera
-TILT_SLEW_DPS = 110.0  # deg/s
-BATT_R_INT_OHM = 0.10  # Ohm internal resistance
+# 200 Hz Differential-Drive limits (Rev 7.1 3S 18650 11.1 V, JGA25-370 1000 RPM direct-drive!)
+DT_SIM = 0.005                   # 200 Hz
+EXPORT_STRIDE = 10               # 20 Hz export
+BATT_V_NOM = phys.BATT_V_NOM     # 11.1 V (3S 18650 nominal)
+BATT_R_INT_OHM = phys.BATT_R_INT_OHM  # 0.06 Ohm internal resistance
+DRIVE_GEAR_EFF = phys.MOTOR_JGA25_370_1000.gear_eff  # 1.00 direct-drive (zero bevel loss!)
+V_MAX = phys.V_MAX_GOVERNED_MPS  # ~2.535 m/s real governed speed on 3S 18650 11.1 V
+A_MAX = 3.10                     # m/s^2 peak stall (true BEMF accel drops smoothly at speed)
+BRAKE_MAX = 3.20                 # m/s^2 (strictly < 6.25 m/s^2 tip-over limit -> ZERO faceplant!)
+OMEGA_MAX = 6.50                 # rad/s
+ALPHA_MAX = 16.0                 # rad/s^2
+TRACK_W = phys.TRACK_WIDTH_M     # 0.211 m (Rev 7.1 direct-drive track from ballboy_spec.json)
+WING_SPAN_M = phys.WING_SPAN_M   # 0.248 m (Rev 7.1 wing span from ballboy_spec.json)
+CAM_X_OFFSET = 0.0772            # m forward of pod midpoint (Rev 7.1 lens pose)
+CAM_BLIND_M = 0.150              # m blind spot range ahead of camera
+TILT_SLEW_DPS = 110.0            # deg/s
 
 
 def load_spec() -> dict:
@@ -81,8 +86,7 @@ def net_catenary_height(y: float) -> float:
 
 def droop_ratio(wheel_mass_g: float = WHEEL_MASS_G) -> float:
     _ = wheel_mass_g
-    import ballboy_physics as _phys
-    return _phys.wheel_droop_ratio()
+    return phys.wheel_droop_ratio()
 
 
 def rpm_to_launch_speed(rpm_pre: float, wheel_mass_g: float = WHEEL_MASS_G) -> float:
@@ -95,15 +99,15 @@ def battery_state(voltage_v: float, spec: dict | None = None) -> dict:
     if spec is None:
         spec = load_spec()
     l_cfg = spec["launcher"]
-    limp_v = l_cfg["toss_limp_mv"] / 1000.0     # 11.1 V
-    cutoff_v = l_cfg["drive_cutoff_mv"] / 1000.0  # 10.8 V
-    nominal_v = 12.8
+    limp_v = l_cfg["toss_limp_mv"] / 1000.0     # 10.2 V (3S 18650)
+    cutoff_v = l_cfg["drive_cutoff_mv"] / 1000.0  # 9.9 V (3S 18650)
+    nominal_v = BATT_V_NOM                        # 11.1 V (3S 18650)
     max_rpm = float(l_cfg["flywheel_max_rpm"])
     roll_rpm = float(l_cfg["flywheel_roll_rpm"])
 
     limp_11v1 = voltage_v <= limp_v
     drive_cutoff = voltage_v <= cutoff_v
-    sag_ratio = max(0.0, min(1.05, voltage_v / nominal_v))
+    sag_ratio = max(0.0, min(1.15, voltage_v / nominal_v))
     max_achievable_rpm = max_rpm * sag_ratio
 
     return {
@@ -167,7 +171,7 @@ def solve_rpm_for_distance(target_dist_m: float, launch_deg: float = 26.0, spec:
             mid = 0.5 * (lo + hi)
             res = simulate_return_shot(
                 rpm_cmd=mid, launch_deg=0.0, target_dist_m=target_dist_m,
-                wind_lon_mph=0.0, wind_cross_mph=0.0, battery_v=12.8,
+                wind_lon_mph=0.0, wind_cross_mph=0.0, battery_v=BATT_V_NOM,
                 compensate_voltage=False, record_profile=False, spec=spec,
             )
             if res["final_range_m"] < target_dist_m:
@@ -176,14 +180,14 @@ def solve_rpm_for_distance(target_dist_m: float, launch_deg: float = 26.0, spec:
                 hi = mid
         return round(0.5 * (lo + hi), 0)
 
-    lo = float(spec["launcher"]["flywheel_service_rpm"])   # 3150
+    lo = float(spec["launcher"]["flywheel_service_rpm"])   # 4000
     hi = float(spec["launcher"]["flywheel_baseline_rpm"])  # 6500
     desired_bounce_m = 0.82 * target_dist_m
     for _ in range(18):
         mid = 0.5 * (lo + hi)
         res = simulate_return_shot(
             rpm_cmd=mid, launch_deg=launch_deg, target_dist_m=target_dist_m,
-            wind_lon_mph=0.0, wind_cross_mph=0.0, battery_v=12.8,
+            wind_lon_mph=0.0, wind_cross_mph=0.0, battery_v=BATT_V_NOM,
             compensate_voltage=False, record_profile=False, spec=spec,
         )
         if res["bounce_m"] < desired_bounce_m:
@@ -199,7 +203,7 @@ def simulate_return_shot(
     target_dist_m: float = 10.0,
     wind_lon_mph: float = 0.0,
     wind_cross_mph: float = 0.0,
-    battery_v: float = 12.8,
+    battery_v: float = BATT_V_NOM,
     compensate_voltage: bool = True,
     record_profile: bool = False,
     origin_xy: tuple[float, float] = (PARK_X, PARK_Y),
@@ -278,7 +282,7 @@ def simulate_return_shot(
             spd = math.hypot(vx, vy)
             if spd < 0.05:
                 break
-            a_roll = 0.06 * G
+            a_roll = MU_ROLL * G
             vx -= a_roll * (vx / spd) * dt
             vy -= a_roll * (vy / spd) * dt
             vz = 0.0
@@ -498,7 +502,7 @@ def simulate_net_cluster(spec: dict | None = None) -> dict:
 def simulate_three_returns(
     wind_lon_mph: float = 0.0,
     wind_cross_mph: float = 0.0,
-    battery_v: float = 12.8,
+    battery_v: float = BATT_V_NOM,
     origin_xy: tuple[float, float] = (PARK_X, PARK_Y),
     spec: dict | None = None,
 ) -> list:
@@ -611,7 +615,7 @@ def _interp_player_xy(pts: list[tuple[float, float, float, float, int]], t: floa
 class DiffDriveSim:
     """Real 200 Hz diff-drive simulator with wheel saturation, exact clock, and live p_dist."""
 
-    def __init__(self, x: float, y: float, th: float, v_oc: float = 12.6, tilt_deg: float = 0.0,
+    def __init__(self, x: float, y: float, th: float, v_oc: float = BATT_V_NOM, tilt_deg: float = 0.0,
                  player_fn=None):
         self.t = 0.0
         self.x = x
@@ -638,10 +642,9 @@ class DiffDriveSim:
               vision_hz: int, spin_i: float = 0.0, intake_on: bool = False,
               clicker: int = 0) -> None:
         # 1) Slew linear & angular velocity using REAL JGA25-370 BEMF torque-speed curve!
-        import ballboy_physics as _phys
         v_old = self.v
         dv = v_cmd - self.v
-        a_bemf = max(0.35, _phys.drive_accel_at_speed(abs(self.v), self.v_term))
+        a_bemf = max(0.35, phys.drive_accel_at_speed(abs(self.v), self.v_term))
         max_dv = (a_bemf if abs(v_cmd) >= abs(self.v) else BRAKE_MAX) * DT_SIM
         v_cand = max(-V_MAX, min(V_MAX, self.v + max(-max_dv, min(max_dv, dv))))
 
@@ -660,11 +663,11 @@ class DiffDriveSim:
         self.v = 0.5 * (v_l + v_r)
         self.w = (v_r - v_l) / TRACK_W
 
-        # 3) Real JGA25-370 torque-derived current (Kt = 0.080 N*m/A, 0.90 bevel eff.)
+        # 3) Real JGA25-370 torque-derived current (Kt = 0.080 N*m/A, direct-drive eff = 1.00!)
         accel_applied = abs(self.v - v_old) / DT_SIM
-        m_rob = _phys.ROBOT_MASS_LOADED_KG
+        m_rob = phys.ROBOT_MASS_LOADED_KG
         f_tot = 0.04 * m_rob * G + m_rob * accel_applied
-        i_drive = min(4.4, (f_tot * _phys.DRIVE_WHEEL_R_M) / (0.080 * 0.90))
+        i_drive = min(4.4, (f_tot * phys.DRIVE_WHEEL_R_M) / (phys.MOTOR_JGA25_370_1000.kt_nm_per_a * DRIVE_GEAR_EFF))
         i_load = 0.15 + i_drive
         if intake_on:
             i_load += 1.80
@@ -907,7 +910,7 @@ def build_replay_scenarios(spec: dict | None = None) -> dict:
         (2.4, 11.8, 1.2, 3.05, 0), (12.0, 11.8, 1.2, 3.05, 0),
     ]
     sim1 = DiffDriveSim(
-        PARK_EAST[0], PARK_EAST[1], PARK_TH, v_oc=12.6, tilt_deg=0.0,
+        PARK_EAST[0], PARK_EAST[1], PARK_TH, v_oc=BATT_V_NOM, tilt_deg=0.0,
         player_fn=lambda t: _interp_player_xy(s1_server_pts, t),
     )
     # 1st serve clips net cord at t=0.25+0.60=0.85s, drops at 1.30s, rolls to fault_xy at 1.95s
@@ -921,7 +924,7 @@ def build_replay_scenarios(spec: dict | None = None) -> dict:
     sim1.hold(1.95, "WATCH", 0.0, vision_hz=3)
     sim1.live_balls = [list(fault_xy)]
     sim1.hold(0.15, "WATCH", 0.0, vision_hz=3)
-    # Clicker tap -> FAST 2.8 m/s cross-net sprint straight through to PARK_WEST!
+    # Clicker tap -> FAST cross-net sprint straight through to PARK_WEST!
     sim1.hold(0.10, "DART", -8.0, vision_hz=15, clicker_at_start=2)
     sim1.drive_to(fault_xy[0], fault_xy[1], "DART", -8.0, vision_hz=15,
                   speed_cap=V_MAX, intake_on=True, pickup_idx=0, continue_through=True)
@@ -945,7 +948,7 @@ def build_replay_scenarios(spec: dict | None = None) -> dict:
         (0.0, 9.8, 1.6, 2.8, 1), (0.6, 9.8, 1.6, 2.8, 0), (14.0, 9.8, 1.6, 2.8, 0),
     ]
     sim2 = DiffDriveSim(
-        PARK_EAST[0], PARK_EAST[1], PARK_TH, v_oc=12.5, tilt_deg=0.0,
+        PARK_EAST[0], PARK_EAST[1], PARK_TH, v_oc=BATT_V_NOM, tilt_deg=0.0,
         player_fn=lambda t: _interp_player_xy(s2_player_pts, t),
     )
     sim2.live_balls = [[0.28, 4.95], [0.14, 1.55], [0.32, -1.65]]
@@ -965,7 +968,7 @@ def build_replay_scenarios(spec: dict | None = None) -> dict:
     # ------------------------------------------------------------------
     # Scenario 3: net_abort_retreat ("Abort & Clear")
     # Starts at PARK_EAST (0.75, +6.85), sprints toward (0.35, 2.15) ->
-    # player walks inside 2.0 m mid-dart -> hard brake (5.5 m/s^2) ->
+    # player walks inside 2.0 m mid-dart -> hard brake (3.2 m/s^2) ->
     # clears safely back to PARK_EAST (0.75, +6.85)!
     # ------------------------------------------------------------------
     s3_player_pts = [
@@ -975,7 +978,7 @@ def build_replay_scenarios(spec: dict | None = None) -> dict:
         (10.0, 2.45, 4.30, 2.5, 0),
     ]
     sim3 = DiffDriveSim(
-        PARK_EAST[0], PARK_EAST[1], PARK_TH, v_oc=12.4, tilt_deg=0.0,
+        PARK_EAST[0], PARK_EAST[1], PARK_TH, v_oc=BATT_V_NOM, tilt_deg=0.0,
         player_fn=lambda t: _interp_player_xy(s3_player_pts, t),
     )
     sim3.live_balls = [[0.35, 2.15]]
@@ -1117,9 +1120,11 @@ def main() -> int:
             f"F_max={b['max_wheel_force_n']}N | snag={b['net_snag_mm']}mm | gap={b['pinch_gap_mm']}mm"
         )
 
-    print(f"\n=== Wind (-5..+5 mph) x Battery Sag (12.8..10.8 V) Sweep ({sweep['total_runs']} runs) ===")
-    print(f"  Nominal (>11.1 V): {sweep['nominal_passed']}/{sweep['nominal_runs']} ({sweep['nominal_pass_rate']*100:.1f}%)")
-    print(f"  Limp (<=11.1 V):   {sweep['limp_passed']}/{sweep['limp_runs']} ({sweep['limp_pass_rate']*100:.1f}%)")
+    limp_v = spec["launcher"]["toss_limp_mv"] / 1000.0
+    cut_v = spec["launcher"]["drive_cutoff_mv"] / 1000.0
+    print(f"\n=== Wind (-5..+5 mph) x Battery Sag (12.6..9.8 V, 3S 18650) Sweep ({sweep['total_runs']} runs) ===")
+    print(f"  Nominal (>{limp_v:.1f} V): {sweep['nominal_passed']}/{sweep['nominal_runs']} ({sweep['nominal_pass_rate']*100:.1f}%)")
+    print(f"  Limp (<={limp_v:.1f} V):   {sweep['limp_passed']}/{sweep['limp_runs']} ({sweep['limp_pass_rate']*100:.1f}%)")
     print(f"  Overall:           {sweep['overall_pass_rate']*100:.1f}%")
     print(
         f"  1-Bounce Err:      max={sweep['one_bounce_max_range_err_m']} m, "
@@ -1132,8 +1137,8 @@ def main() -> int:
     )
     print(f"  Solved RPMs:       {sweep['target_rpms']}")
     print(
-        f"  Limp-home:         {sweep['limp_11v1_inhibited_tosses']} tosses downgraded to close-roll @ <=11.1 V; "
-        f"{sweep['cutoff_10v8_count']} drive-cutoff flags @ 10.8 V"
+        f"  Limp-home:         {sweep['limp_11v1_inhibited_tosses']} tosses downgraded to close-roll @ <={limp_v:.1f} V; "
+        f"{sweep['cutoff_10v8_count']} drive-cutoff flags @ <={cut_v:.1f} V"
     )
 
     if args.export_json is not None:

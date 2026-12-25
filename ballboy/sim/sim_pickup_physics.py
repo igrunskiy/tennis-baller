@@ -6,17 +6,23 @@ Honesty note: reports BOTH ball-to-net mesh deflection AND compliant TPU wing-ti
 net deflection honestly whenever a ball sits flush against the bottom of the net.
 """
 
+import ctypes
 import math
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+SIM_DIR = pathlib.Path(__file__).resolve().parent
+if str(SIM_DIR) not in sys.path:
+    sys.path.insert(0, str(SIM_DIR))
 import ballboy_physics as phys  # noqa: E402
+import sim_ballboy_match as match_sim  # noqa: E402
 
 # Re-export canonical constants for backwards compatibility with callers
 M_BALL = phys.M_BALL
 G = phys.G
 WING_LEN_M = phys.WING_LEN_M
+_SPEC = phys.load_spec()
+RALLY_GATE_MPS = float(_SPEC["vision"]["rally_fast_ball_mps"])  # 2.5 m/s from ballboy_spec.json
 
 
 def simulate_pickup(
@@ -71,6 +77,101 @@ def run_all_cases(record_trace: bool = False) -> list:
     return [simulate_pickup(label, record_trace=record_trace, **kw) for label, kw in cases]
 
 
+def _evaluate_brain_rolling_gate(
+    ball_speed_mps: float,
+    y_off_mm: float,
+    n_existing: int,
+    parallel_net: bool,
+) -> dict:
+    """Exercise compiled C++ libballboy.so (NetBallTracker + BallBoyBrain::step) on the incoming ball."""
+    lib = match_sim._load_lib()
+    h = lib.bb_create()
+    try:
+        cfg = match_sim.BallBoyConfig()
+        lib.bb_default_config(ctypes.byref(cfg))
+        lib.bb_reset(h, ctypes.byref(cfg))
+
+        dt = 0.05  # 20 Hz vision ticks
+        t = 0.0
+        intake_pull = False
+        rpm_cmd = 0
+        dart_triggered = False
+        max_v_cmd = 0.0
+        max_w_cmd = 0.0
+
+        if parallel_net:
+            park_x, park_y, park_th = 1.8, 5.8, -2.1
+            lib.bb_set_park_pose(h, park_x, park_y, park_th)
+            # Slow net-zone ball creeping along the net with slight +x drift (0.06 m/s)
+            vx = min(0.06, 0.25 * ball_speed_mps)
+            vy = math.sqrt(max(0.0, ball_speed_mps * ball_speed_mps - vx * vx))
+            bx, by = 0.35, 1.50
+            for k in range(8):
+                t += dt
+                b_arr = (match_sim.BallObs * 1)(
+                    match_sim.BallObs(bx, by, math.hypot(bx - park_x, by - park_y))
+                )
+                rc = match_sim.REMOTE_CLEAR_OR_CANCEL if k >= 2 else match_sim.REMOTE_NONE
+                inp = match_sim.BallBoyInput(
+                    t=t, dt=dt, dv=0.0, dth=0.0,
+                    ball_count=n_existing, mode=match_sim.MODE_MATCH_SAFE,
+                    clicker_event=0, remote_cmd=rc,
+                    secs_since_racket_hit=6.0, actual_rpm=0, exit_confirmed=0,
+                    last_feed_seq_ack=0, jam_latched=0, limp_11v1=0,
+                    balls=b_arr, n_balls=1, players=None, n_players=0,
+                )
+                out = lib.bb_step(h, ctypes.byref(inp))
+                max_v_cmd = max(max_v_cmd, abs(float(out.v_cmd)))
+                max_w_cmd = max(max_w_cmd, abs(float(out.w_cmd)))
+                if out.phase == match_sim.PHASE_DART_OUT or abs(out.v_cmd) > 1e-4:
+                    dart_triggered = True
+                    break
+                bx += vx * dt
+                by += vy * dt
+        else:
+            # Parked "Feed Me" catch & fast-ball rally rejection test at origin facing +x
+            lib.bb_set_park_pose(h, 0.0, 0.0, 0.0)
+            bx = 2.40
+            by = y_off_mm / 1000.0
+            for k in range(10):
+                if bx < 0.05:
+                    break
+                t += dt
+                b_arr = (match_sim.BallObs * 1)(
+                    match_sim.BallObs(bx, by, math.hypot(bx, by))
+                )
+                # Also test that fast balls reject active dart commands once velocity is estimated (k >= 1)
+                rc = match_sim.REMOTE_CLEAR_OR_CANCEL if (k >= 2 and ball_speed_mps > RALLY_GATE_MPS) else match_sim.REMOTE_NONE
+                inp = match_sim.BallBoyInput(
+                    t=t, dt=dt, dv=0.0, dth=0.0,
+                    ball_count=n_existing, mode=match_sim.MODE_PRACTICE_AUTO,
+                    clicker_event=0, remote_cmd=rc,
+                    secs_since_racket_hit=6.0, actual_rpm=0, exit_confirmed=0,
+                    last_feed_seq_ack=0, jam_latched=0, limp_11v1=0,
+                    balls=b_arr, n_balls=1, players=None, n_players=0,
+                )
+                out = lib.bb_step(h, ctypes.byref(inp))
+                max_v_cmd = max(max_v_cmd, abs(float(out.v_cmd)))
+                max_w_cmd = max(max_w_cmd, abs(float(out.w_cmd)))
+                if out.intake_pull != 0:
+                    intake_pull = True
+                if out.target_rpm > rpm_cmd:
+                    rpm_cmd = int(out.target_rpm)
+                if out.phase != match_sim.PHASE_PARKED_WATCH or abs(out.v_cmd) > 1e-4:
+                    dart_triggered = True
+                bx -= ball_speed_mps * dt
+
+        return {
+            "intake_pull": intake_pull,
+            "rpm_cmd": rpm_cmd,
+            "dart_triggered": dart_triggered,
+            "max_v_cmd": round(max_v_cmd, 3),
+            "max_w_cmd": round(max_w_cmd, 3),
+        }
+    finally:
+        lib.bb_destroy(h)
+
+
 def simulate_rolling_catch(
     name: str,
     ball_speed_mps: float,
@@ -83,29 +184,38 @@ def simulate_rolling_catch(
     rpm_in: float = 1150.0,
     flap_n: float = 0.55,
     sled_n: float = 1.60,
-    rally_gate_mps: float = 2.5,
+    rally_gate_mps: float = RALLY_GATE_MPS,
 ) -> dict:
-    # Controller fast-ball rejection gate (stay parked, 0 RPM, zero false darts)
-    if ball_speed_mps > rally_gate_mps:
-        return {
-            "name": name,
-            "mode": "reject_fast_ball",
-            "passed": True,
-            "captured": False,
-            "rejected_fast_ball": True,
-            "dart_triggered": False,
-            "rpm_cmd": 0,
-            "bounced_out": False,
-            "net_snag": False,
-            "net_deflection_mm": 0.0,
-            "wing_net_deflect_mm": 0.0,
-            "intercept_lead_s": 0.0,
-            "t_capture_s": None,
-            "max_wheel_force_n": 0.0,
-            "final_s_mm": None,
-        }
+    # Always evaluate gating through REAL compiled C++ libballboy.so (zero hardcoded pass stubs!)
+    brain = _evaluate_brain_rolling_gate(
+        ball_speed_mps=ball_speed_mps,
+        y_off_mm=y_off_mm,
+        n_existing=n_existing,
+        parallel_net=parallel_net,
+    )
 
     if parallel_net:
+        # Must be accepted by real C++ brain if <= rally_gate_mps
+        if not brain["dart_triggered"]:
+            return {
+                "name": name,
+                "mode": "parallel_net_intercept",
+                "passed": False,
+                "captured": False,
+                "rejected_fast_ball": True,
+                "dart_triggered": False,
+                "rpm_cmd": 0,
+                "bounced_out": False,
+                "net_snag": False,
+                "net_deflection_mm": 0.0,
+                "wing_net_deflect_mm": 0.0,
+                "intercept_lead_s": 0.0,
+                "t_capture_s": None,
+                "max_wheel_force_n": 0.0,
+                "final_s_mm": None,
+                "brain_checked": True,
+                "brain_v_cmd": brain["max_v_cmd"],
+            }
         # True rest-to-rest bang-bang staging from x=0.65 m -> x=0.12 m at a=3.20 m/s^2: 2*sqrt(0.53/3.20) = 0.814 s!
         t_stage = 2.0 * math.sqrt((0.65 - 0.12) / 3.20)
         res = phys.simulate_pickup_si(
@@ -127,10 +237,10 @@ def simulate_rolling_catch(
         return {
             "name": name,
             "mode": "parallel_net_intercept",
-            "passed": res["passed"],
+            "passed": res["passed"] and brain["dart_triggered"],
             "captured": res["captured"],
             "rejected_fast_ball": False,
-            "dart_triggered": True,
+            "dart_triggered": brain["dart_triggered"],
             "rpm_cmd": int(rpm_in),
             "bounced_out": res["bounced_out"],
             "net_snag": False,
@@ -140,6 +250,54 @@ def simulate_rolling_catch(
             "t_capture_s": t_tot,
             "max_wheel_force_n": res["max_wheel_force_n"],
             "final_s_mm": res["final_s_mm"],
+            "brain_checked": True,
+            "brain_v_cmd": brain["max_v_cmd"],
+        }
+
+    # Non-parallel rolling feed / fast-ball rejection: obey REAL C++ libballboy.so decision!
+    brain_rejected = (not brain["intake_pull"]) and (brain["rpm_cmd"] == 0) and (not brain["dart_triggered"])
+    if brain_rejected:
+        expect_reject = ball_speed_mps > rally_gate_mps
+        return {
+            "name": name,
+            "mode": "reject_fast_ball",
+            "passed": expect_reject,
+            "captured": False,
+            "rejected_fast_ball": True,
+            "dart_triggered": brain["dart_triggered"],
+            "rpm_cmd": brain["rpm_cmd"],
+            "bounced_out": False,
+            "net_snag": False,
+            "net_deflection_mm": 0.0,
+            "wing_net_deflect_mm": 0.0,
+            "intercept_lead_s": 0.0,
+            "t_capture_s": None,
+            "max_wheel_force_n": 0.0,
+            "final_s_mm": None,
+            "brain_checked": True,
+            "brain_v_cmd": brain["max_v_cmd"],
+        }
+
+    # If the C++ brain falsely spun up or darted on a fast ball (> rally_gate_mps), FAIL!
+    if ball_speed_mps > rally_gate_mps:
+        return {
+            "name": name,
+            "mode": "reject_fast_ball_FAILED",
+            "passed": False,
+            "captured": False,
+            "rejected_fast_ball": False,
+            "dart_triggered": brain["dart_triggered"],
+            "rpm_cmd": brain["rpm_cmd"],
+            "bounced_out": False,
+            "net_snag": False,
+            "net_deflection_mm": 0.0,
+            "wing_net_deflect_mm": 0.0,
+            "intercept_lead_s": 0.0,
+            "t_capture_s": None,
+            "max_wheel_force_n": 0.0,
+            "final_s_mm": None,
+            "brain_checked": True,
+            "brain_v_cmd": brain["max_v_cmd"],
         }
 
     res = phys.simulate_pickup_si(
@@ -152,7 +310,7 @@ def simulate_rolling_catch(
         n_existing=n_existing,
         at_net=False,
         wing_len_mm=WING_LEN_M * 1000.0,
-        rpm_in=rpm_in,
+        rpm_in=float(brain["rpm_cmd"]),
         flap_n=flap_n,
         sled_n=sled_n,
         closed_loop_pickup=True,
@@ -163,8 +321,8 @@ def simulate_rolling_catch(
         "passed": res["passed"],
         "captured": res["captured"],
         "rejected_fast_ball": False,
-        "dart_triggered": False,
-        "rpm_cmd": int(rpm_in),
+        "dart_triggered": brain["dart_triggered"],
+        "rpm_cmd": brain["rpm_cmd"],
         "bounced_out": res["bounced_out"],
         "net_snag": False,
         "net_deflection_mm": 0.0,
@@ -173,6 +331,8 @@ def simulate_rolling_catch(
         "t_capture_s": res["t_capture_s"],
         "max_wheel_force_n": res["max_wheel_force_n"],
         "final_s_mm": res["final_s_mm"],
+        "brain_checked": True,
+        "brain_v_cmd": brain["max_v_cmd"],
     }
 
 

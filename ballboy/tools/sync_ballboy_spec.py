@@ -13,6 +13,59 @@ MAIN_SPEC_PATH = REPO_ROOT / "protocol" / "tennisbot_spec.json"
 OUT_FW_H = REPO_ROOT / "ballboy" / "firmware" / "include" / "ballboy_protocol.h"
 OUT_CORE_HPP = REPO_ROOT / "ballboy" / "core" / "include" / "ballboy" / "ballboy_protocol_consts.hpp"
 OUT_DART = REPO_ROOT / "packages" / "tennisbot_core" / "lib" / "src" / "ballboy_protocol_consts.dart"
+SWIFT_WATCH_BLE = REPO_ROOT / "app_flutter" / "ios" / "BallBoyWatch" / "WatchBleFallback.swift"
+SWIFT_IOS_BLE = REPO_ROOT / "app_flutter" / "ios" / "Runner" / "TennisBotBleManager.swift"
+
+
+def check_swift_parity(spec: dict) -> list[str]:
+    errors: list[str] = []
+    ble = spec["ble"]
+    ln = spec["launcher"]
+    mf = ble["launch_mode_flags"]
+    sf = ble["launch_status_flags"]
+
+    if not SWIFT_WATCH_BLE.exists():
+        errors.append(f"DRIFT: missing {SWIFT_WATCH_BLE}")
+    else:
+        watch_txt = SWIFT_WATCH_BLE.read_text(encoding="utf-8")
+        watch_needles = [
+            f'serviceUUID = CBUUID(string: "{ble["service_uuid"]}")',
+            f'launchCmdUUID = CBUUID(string: "{ble["launch_cmd_uuid"]}")',
+            f'launchTelemUUID = CBUUID(string: "{ble["launch_telem_uuid"]}")',
+            f'watchdogMs: Int = {ble["watchdog_ms"]}',
+            f'minArmMs: Int = {ln["min_arm_ms"]}',
+            f'checksumXor: UInt8 = 0x{ble["launch_cmd_checksum_xor"]:02X}',
+            f'rpmWireScale: Int = {ln["rpm_wire_scale"]}',
+            f'flagArm: UInt8 = {mf["arm"]}',
+            f'flagTiltUp: UInt8 = {mf["tilt_up"]}',
+            f'flagRollMode: UInt8 = {mf["roll_mode"]}',
+            f'flagFanOn: UInt8 = {mf["fan_on"]}',
+            f'flagIntakePull: UInt8 = {mf["intake_pull"]}',
+            f'statusArmed: UInt8 = {sf["armed"]}',
+            f'statusTiltedUp: UInt8 = {sf["tilted_up"]}',
+            f'statusExitOk: UInt8 = {sf["exit_ok"]}',
+            f'statusJam: UInt8 = {sf["jam"]}',
+            f'statusLimp11v1: UInt8 = {sf["limp_11v1"]}',
+            f'statusDriveMutex: UInt8 = {sf["drive_mutex"]}',
+        ]
+        for needle in watch_needles:
+            if needle not in watch_txt:
+                errors.append(f"DRIFT: {SWIFT_WATCH_BLE} missing canonical '{needle}'")
+
+    if not SWIFT_IOS_BLE.exists():
+        errors.append(f"DRIFT: missing {SWIFT_IOS_BLE}")
+    else:
+        ios_txt = SWIFT_IOS_BLE.read_text(encoding="utf-8")
+        ios_needles = [
+            f'serviceUuid = CBUUID(string: "{ble["service_uuid"]}")',
+            f'launchCmdUuid = CBUUID(string: "{ble["launch_cmd_uuid"]}")',
+            f'launchTelemUuid = CBUUID(string: "{ble["launch_telem_uuid"]}")',
+        ]
+        for needle in ios_needles:
+            if needle not in ios_txt:
+                errors.append(f"DRIFT: {SWIFT_IOS_BLE} missing canonical '{needle}'")
+
+    return errors
 
 
 def render_cpp_header(spec: dict) -> str:
@@ -193,8 +246,11 @@ def main() -> int:
         elif path.read_text(encoding="utf-8") != expected:
             print(f"DRIFT: {path} does not match ballboy_spec.json", file=sys.stderr)
             ok = False
+    for err in check_swift_parity(spec):
+        print(err, file=sys.stderr)
+        ok = False
     if ok:
-        print("PASS: ballboy_spec.json == Firmware C++ == Core C++ == Dart")
+        print("PASS: ballboy_spec.json == Firmware C++ == Core C++ == Dart == Swift (iOS + Watch)")
         return 0
     return 1
 

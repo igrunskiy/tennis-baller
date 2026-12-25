@@ -20,7 +20,13 @@ class TestNetReboundIntercept(unittest.TestCase):
             {"net_drop_slow_roll", "angled_cord_rebound", "deep_rebound_reject", "double_net_intercept"},
         )
 
-        # Active cross-net rebound scenarios
+        # Verify unified Rev 7.1 spec & MU_ROLL = 0.06
+        self.assertAlmostEqual(sim.MU_ROLL, 0.06, places=4)
+        self.assertAlmostEqual(sim.WING_SPAN_M, 0.248, places=4)
+        self.assertAlmostEqual(sim.TRACK_W, 0.211, places=4)
+        self.assertAlmostEqual(sim.V_MAX, 2.535, delta=0.02)
+
+        # Active cross-net rebound scenarios — ALL gated by real C++ libballboy.so
         for name, expected_cleared, min_catch_v in (
             ("net_drop_slow_roll", 1, 0.20),
             ("angled_cord_rebound", 1, 0.20),
@@ -29,6 +35,9 @@ class TestNetReboundIntercept(unittest.TestCase):
             sc = scenarios[name]
             m = sc["metrics"]
             self.assertFalse(m["rejected"])
+            self.assertTrue(m["brain_triggered_dart"], f"Real C++ brain failed to trigger dart in {name}: {m}")
+            self.assertGreater(m["brain_max_v_cmd"], 0.0, f"Real C++ brain did not command forward v in {name}: {m}")
+            self.assertGreater(m["brain_steps_evaluated"], 0)
             self.assertEqual(m["balls_cleared"], expected_cleared)
             self.assertEqual(m["net_snag_mm"], 0.0)
             self.assertGreaterEqual(m["hops_before_catch"], 1)
@@ -73,10 +82,14 @@ class TestNetReboundIntercept(unittest.TestCase):
                             self.assertLessEqual(min(d_prev, d_cur), 0.18, f"Teleport scoop in {name}")
                             self.assertGreaterEqual(rel_x, -0.05, f"Rear scoop in {name}: rel_x={rel_x:.3f}")
 
-        # Rejected fast rebound scenario: robot MUST stay completely parked
+        # Rejected fast/deep rebound scenario: REAL C++ brain MUST return v == 0, w == 0 across all steps!
         rej = scenarios["deep_rebound_reject"]
         rm = rej["metrics"]
         self.assertTrue(rm["rejected"])
+        self.assertFalse(rm["brain_triggered_dart"])
+        self.assertGreaterEqual(rm["brain_steps_evaluated"], 40)
+        self.assertEqual(rm["brain_max_v_cmd"], 0.0, f"Real C++ brain commanded v!=0 on fast/deep rebound: {rm}")
+        self.assertEqual(rm["brain_max_w_cmd"], 0.0, f"Real C++ brain commanded w!=0 on fast/deep rebound: {rm}")
         self.assertEqual(rm["balls_cleared"], 0)
         self.assertEqual(rm["peak_robot_mps"], 0.0)
         self.assertTrue(all(fr["spd"] == 0.0 and fr["phase"] == "HOLD_FAST" for fr in rej["frames"]))

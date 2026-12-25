@@ -26,17 +26,33 @@ import json
 import math
 import pathlib
 import random
+import sys
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+SIM_DIR = pathlib.Path(__file__).resolve().parent
+if str(SIM_DIR) not in sys.path:
+    sys.path.insert(0, str(SIM_DIR))
+import ballboy_physics as phys  # noqa: E402
 
-SPEC_PATH = pathlib.Path(__file__).resolve().parents[1] / "protocol" / "ballboy_spec.json"
-DEFAULT_BALL_RADIUS_M = 0.0335  # ITF Ø 67 mm
+SPEC_PATH = phys.SPEC_PATH
+DEFAULT_BALL_RADIUS_M = phys.R_BALL_NOM  # ITF Ø 67 mm
+_SPEC = phys.load_spec()
+_HW = _SPEC["hardware"]
+
+# Canonical Rev 7.1 constants synced from ballboy_spec.json & ballboy_physics.py
+BATT_V_NOM = phys.BATT_V_NOM
+BATT_R_INT_OHM = phys.BATT_R_INT_OHM
+TOSS_LIMP_V = phys.TOSS_LIMP_V
+DRIVE_CUTOFF_V = phys.DRIVE_CUTOFF_V
+V_MAX_GOVERNED_MPS = phys.V_MAX_GOVERNED_MPS
+MU_ROLL = phys.MU_ROLL_COURT
+WING_SPAN_M = phys.WING_SPAN_M
+TRACK_WIDTH_M = phys.TRACK_WIDTH_M
 
 
 def load_spec() -> dict:
-    with SPEC_PATH.open("r", encoding="utf-8") as fh:
-        return json.load(fh)
+    return phys.load_spec()
 
 
 def _wrap_angle(rad: float) -> float:
@@ -72,11 +88,11 @@ def _mat3_inv(m: List[List[float]]) -> List[List[float]]:
 
 @dataclass(frozen=True)
 class Rev4CameraModel:
-    """Exact pinhole camera mounted on the Rev 7 Z14 open-skeleton frame (alias kept for compatibility)."""
+    """Exact pinhole camera mounted on the Rev 7.1 Z14 open-skeleton frame (alias kept for compatibility)."""
 
     x_m: float = 0.0772         # +77.2 mm in pod midpoint frame (-22.8 mm behind +100 mm drive axle)
-    y_m: float = 0.0540         # +54.0 mm lateral lens offset on Z14 skeleton mount (Rev 7!)
-    z_m: float = 0.2930         # 293.0 mm above court surface (Rev 7!)
+    y_m: float = 0.0540         # +54.0 mm lateral lens offset on Z14 skeleton mount (Rev 7.1!)
+    z_m: float = 0.2930         # 293.0 mm above court surface (Rev 7.1!)
     pitch_down_deg: float = 31.0
     width_px: int = 640
     height_px: int = 480
@@ -151,14 +167,19 @@ class Rev4CameraModel:
         return _mat3_inv(self.ground_to_image_homography(plane_z_m=plane_z_m))
 
     def project_body_point(
-        self, x_b: float, y_b: float, z_b: float = DEFAULT_BALL_RADIUS_M
+        self,
+        x_b: float,
+        y_b: float,
+        z_b: float = DEFAULT_BALL_RADIUS_M,
+        pitch_offset_deg: float = 0.0,
     ) -> Optional[Tuple[float, float, float]]:
         """Project body-frame point to (u, v, z_cam). Returns None if behind camera or out of frame."""
         dx = x_b - self.x_m
         dy = y_b - self.y_m
         dz = z_b - self.z_m
-        sp = math.sin(self.pitch_rad)
-        cp = math.cos(self.pitch_rad)
+        pitch = self.pitch_rad + math.radians(pitch_offset_deg)
+        sp = math.sin(pitch)
+        cp = math.cos(pitch)
 
         x_c = -dy
         y_c = -sp * dx - cp * dz
@@ -197,8 +218,9 @@ class Rev4CameraModel:
         rng: Optional[random.Random] = None,
         add_noise: bool = True,
         z_b: float = DEFAULT_BALL_RADIUS_M,
+        pitch_shake_deg: float = 0.0,
     ) -> Dict[str, object]:
-        """Simulate camera detection + homography unprojection for a ball in body frame."""
+        """Simulate camera detection + homography unprojection (with optional uncompensated pitch shake)."""
         dx_cam = x_b - self.x_m
         horiz_dist = math.hypot(dx_cam, y_b - self.y_m)
         if dx_cam < self.blind_spot_m:
@@ -206,13 +228,14 @@ class Rev4CameraModel:
         if horiz_dist > self.max_range_m:
             return {"visible": False, "reason": "out_of_range", "dx_cam_m": dx_cam}
 
-        proj = self.project_body_point(x_b, y_b, z_b=z_b)
+        proj = self.project_body_point(x_b, y_b, z_b=z_b, pitch_offset_deg=pitch_shake_deg)
         if proj is None:
             return {"visible": False, "reason": "out_of_fov", "dx_cam_m": dx_cam}
         u, v, z_c = proj
         if add_noise and rng is not None and self.pixel_noise_sigma_px > 0.0:
             u = _clamp(u + rng.gauss(0.0, self.pixel_noise_sigma_px), 0.0, self.width_px - 1.0)
             v = _clamp(v + rng.gauss(0.0, self.pixel_noise_sigma_px), 0.0, self.height_px - 1.0)
+        # Unproject using NOMINAL pitch (so pitch_shake_deg injects true uncompensated ground-plane distortion!)
         est = self.unproject_pixel_to_plane(u, v, plane_z_m=z_b)
         if est is None:
             return {"visible": False, "reason": "above_horizon", "dx_cam_m": dx_cam}
@@ -230,14 +253,14 @@ class Rev4CameraModel:
 
 @dataclass(frozen=True)
 class Rev4Chassis:
-    drive_axle_x_m: float = 0.100
-    rear_caster_x_m: float = -0.100
-    track_width_m: float = 0.211
-    wheel_diameter_m: float = 0.065
-    wing_span_m: float = 0.220
-    funnel_width_m: float = 0.122
+    drive_axle_x_m: float = float(_HW["drive_axle_x_mm"]) / 1000.0
+    rear_caster_x_m: float = float(_HW["rear_caster_x_mm"]) / 1000.0
+    track_width_m: float = float(_HW["track_width_mm"]) / 1000.0       # 0.211 m (211 mm)
+    wheel_diameter_m: float = float(_HW["wheel_diameter_mm"]) / 1000.0 # 0.065 m (65 mm)
+    wing_span_m: float = float(_HW["wing_span_mm"]) / 1000.0           # 0.248 m (248 mm Rev 7.1!)
+    funnel_width_m: float = float(_HW["funnel_width_mm"]) / 1000.0     # 0.122 m (122 mm)
     capture_envelope_half_m: float = 0.070
-    open_bottom_slot_m: float = 0.044
+    open_bottom_slot_m: float = float(_HW["open_bottom_slot_mm"]) / 1000.0
     intake_capture_x_m: float = 0.045
 
 
@@ -645,11 +668,24 @@ def simulate_blind_spot_approach(
     chassis: Optional[Rev4Chassis] = None,
     seed: int = 101,
     record_trace: bool = False,
+    distractors_world: Optional[List[Tuple[float, float]]] = None,
+    occlude_frame_indices: Optional[Tuple[int, ...]] = None,
+    pitch_shake_deg: float = 0.0,
+    yaw_odom_bias_rad_s: float = 0.0,
 ) -> dict:
-    """Closed-loop visual servoing from 1.80 m into the < 15 cm blind spot and final capture."""
+    """Closed-loop visual servoing from 1.80 m into the < 15 cm blind spot and final capture.
+
+    Optional adversarial perturbations:
+      - distractors_world: list of bright yellow-shoe false-positive detections in world (x, y)
+      - occlude_frame_indices: vision frame indices dropped by sagging net-mesh occlusion
+      - pitch_shake_deg: uncompensated +-deg camera pitch shake during projection
+      - yaw_odom_bias_rad_s: systematic gyro/wheel yaw odometry drift (rad/s)
+    """
     cam = cam or Rev4CameraModel()
     chassis = chassis or Rev4Chassis()
     rng = random.Random(seed + int(round(y_offset_mm)))
+    occlude_set = set(occlude_frame_indices or ())
+    assoc_gate_m = 0.28  # spatial association gate rejects yellow-shoe false positives!
 
     dt = 0.005
     vision_period_s = 1.0 / 15.0  # 15 Hz active dart
@@ -663,16 +699,21 @@ def simulate_blind_spot_approach(
     bx = start_dist_m
     by = y_offset_mm / 1000.0
 
-    # Odometry estimate (slightly noisy)
+    # Odometry estimate (with optional realistic systematic yaw drift)
     est_x, est_y, est_theta = 0.0, 0.0, 0.0
     target_world_est: Optional[Tuple[float, float]] = None
     last_vision_t = -1.0
-    pending_obs: Optional[Tuple[float, float, float, float, float]] = None  # (deliver_t, est_x_b, est_y_b, obs_rx, obs_ry)
+    vision_tick_idx = 0
+    pending_obs: Optional[Tuple[float, List[Tuple[float, float, bool]], float, float, float]] = None
     phase = "VISUAL_SERVO"
     blind_entry_dist_m: Optional[float] = None
     blind_entry_t: Optional[float] = None
     blind_frames_count = 0
     visual_frames_count = 0
+    occluded_frames_count = 0
+    distractors_injected = 0
+    distractors_rejected = 0
+    distractors_accepted = 0
     trace: List[dict] = []
 
     # Controller gains
@@ -702,41 +743,97 @@ def simulate_blind_spot_approach(
         # Trigger camera frame at 15 Hz
         if t - last_vision_t >= vision_period_s - 1e-9:
             last_vision_t = t
-            obs = cam.observe_ball_body(b_xb, b_yb, rng=rng, add_noise=True)
-            if obs["visible"]:
-                visual_frames_count += 1
-                deliver_t = t + vision_latency_s
-                pending_obs = (
-                    deliver_t,
-                    float(obs["x_est_m"]),
-                    float(obs["y_est_m"]),
-                    est_x,
-                    est_y,
-                    est_theta,
-                )
-            elif obs["reason"] == "blind_spot":
-                blind_frames_count += 1
-                if phase == "VISUAL_SERVO":
-                    phase = "BLIND_DEAD_RECKON"
-                    blind_entry_dist_m = float(obs["dx_cam_m"])
-                    blind_entry_t = t
+            frame_idx = vision_tick_idx
+            vision_tick_idx += 1
 
-        # Deliver delayed vision homography estimate -> fuse into world target estimate
+            # Uncompensated chassis pitch shake (+-pitch_shake_deg sinusoidal)
+            inst_pitch_shake = (
+                pitch_shake_deg * math.sin(2.0 * math.pi * 4.5 * t)
+                if pitch_shake_deg > 0.0
+                else 0.0
+            )
+
+            candidates_body: List[Tuple[float, float, bool]] = []
+            # Check real ball (subject to optional net-mesh occlusion)
+            if frame_idx in occlude_set and (b_xb - cam.x_m) >= cam.blind_spot_m:
+                occluded_frames_count += 1
+            else:
+                obs = cam.observe_ball_body(
+                    b_xb, b_yb, rng=rng, add_noise=True, pitch_shake_deg=inst_pitch_shake
+                )
+                if obs["visible"]:
+                    visual_frames_count += 1
+                    candidates_body.append((float(obs["x_est_m"]), float(obs["y_est_m"]), False))
+                elif obs["reason"] == "blind_spot":
+                    blind_frames_count += 1
+                    if phase == "VISUAL_SERVO":
+                        phase = "BLIND_DEAD_RECKON"
+                        blind_entry_dist_m = float(obs["dx_cam_m"])
+                        blind_entry_t = t
+
+            # Inject false-positive yellow-shoe detections visible in the camera frame
+            if distractors_world:
+                for dx_d_w, dy_d_w in distractors_world:
+                    ddx = dx_d_w - rx
+                    ddy = dy_d_w - ry
+                    d_xb = ct * ddx + st * ddy
+                    d_yb = -st * ddx + ct * ddy
+                    d_obs = cam.observe_ball_body(
+                        d_xb, d_yb, rng=rng, add_noise=True, pitch_shake_deg=inst_pitch_shake
+                    )
+                    if d_obs["visible"]:
+                        distractors_injected += 1
+                        candidates_body.append((float(d_obs["x_est_m"]), float(d_obs["y_est_m"]), True))
+
+            if candidates_body:
+                deliver_t = t + vision_latency_s
+                pending_obs = (deliver_t, candidates_body, est_x, est_y, est_theta)
+
+        # Deliver delayed vision homography candidates -> spatial-gated association (controller blind to truth label!)
         if pending_obs is not None and t >= pending_obs[0]:
-            _, ex_b, ey_b, o_x, o_y, o_th = pending_obs
+            _, cands_body, o_x, o_y, o_th = pending_obs
             pending_obs = None
             c_o = math.cos(o_th)
             s_o = math.sin(o_th)
-            wx_new = o_x + c_o * ex_b - s_o * ey_b
-            wy_new = o_y + s_o * ex_b + c_o * ey_b
+            cands_world = [
+                (o_x + c_o * ex_b - s_o * ey_b, o_y + s_o * ex_b + c_o * ey_b, is_dist)
+                for ex_b, ey_b, is_dist in cands_body
+            ]
+
+            chosen: Optional[Tuple[float, float, bool]] = None
             if target_world_est is None:
-                target_world_est = (wx_new, wy_new)
+                # Initial lock: select candidate closest to centerline corridor (|y| <= 0.22 m)
+                corridor = [pt for pt in cands_world if abs(pt[1]) <= 0.22]
+                pool = corridor if corridor else cands_world
+                chosen = min(pool, key=lambda pt: abs(pt[1]) + 0.1 * pt[0])
             else:
-                alpha = 0.45
-                target_world_est = (
-                    (1.0 - alpha) * target_world_est[0] + alpha * wx_new,
-                    (1.0 - alpha) * target_world_est[1] + alpha * wy_new,
-                )
+                # Nearest-neighbor Euclidean association gate around tracked ball
+                in_gate = [
+                    pt for pt in cands_world
+                    if math.hypot(pt[0] - target_world_est[0], pt[1] - target_world_est[1]) <= assoc_gate_m
+                ]
+                if in_gate:
+                    chosen = min(
+                        in_gate,
+                        key=lambda pt: math.hypot(pt[0] - target_world_est[0], pt[1] - target_world_est[1]),
+                    )
+
+            for pt in cands_world:
+                if pt[2]:  # ground-truth distractor telemetry only
+                    if chosen is pt:
+                        distractors_accepted += 1
+                    else:
+                        distractors_rejected += 1
+
+            if chosen is not None:
+                if target_world_est is None:
+                    target_world_est = (chosen[0], chosen[1])
+                else:
+                    alpha = 0.45
+                    target_world_est = (
+                        (1.0 - alpha) * target_world_est[0] + alpha * chosen[0],
+                        (1.0 - alpha) * target_world_est[1] + alpha * chosen[1],
+                    )
 
         # Compute control command from fused world estimate + odometry
         if target_world_est is not None:
@@ -758,7 +855,7 @@ def simulate_blind_spot_approach(
             hdg_err = math.atan2(e_yb, max(0.10, e_xb))
             omega_cmd = _clamp(k_hdg * hdg_err + k_lat * _clamp(e_yb, -0.25, 0.25), -2.2, 2.2)
 
-        # Differential drive wheel kinematics (180 mm track, Ø 65 mm wheels)
+        # Differential drive wheel kinematics (211 mm Rev 7.1 track, Ø 65 mm wheels)
         v_left_cmd = v_cmd - 0.5 * omega_cmd * chassis.track_width_m
         v_right_cmd = v_cmd + 0.5 * omega_cmd * chassis.track_width_m
         w_l = _clamp(v_left_cmd / wheel_r, -max_wheel_omega_rad_s, max_wheel_omega_rad_s)
@@ -774,9 +871,9 @@ def simulate_blind_spot_approach(
         ry += v_true * math.sin(rtheta) * dt
         rtheta = _wrap_angle(rtheta + omega_true * dt)
 
-        # Wheel encoder odometry (zero-mean drift)
+        # Wheel encoder + gyro odometry (including optional systematic yaw bias!)
         v_odom = 0.5 * (w_l + w_r) * wheel_r * (1.0 + 0.004)
-        omega_odom = ((w_r - w_l) * wheel_r) / chassis.track_width_m
+        omega_odom = ((w_r - w_l) * wheel_r) / chassis.track_width_m + yaw_odom_bias_rad_s
         est_x += v_odom * math.cos(est_theta) * dt
         est_y += v_odom * math.sin(est_theta) * dt
         est_theta = _wrap_angle(est_theta + omega_odom * dt)
@@ -823,10 +920,78 @@ def simulate_blind_spot_approach(
         "blind_duration_s": round((t_capture - blind_entry_t), 3) if (t_capture is not None and blind_entry_t is not None) else 0.0,
         "visual_frames": visual_frames_count,
         "blind_frames": blind_frames_count,
+        "occluded_frames": occluded_frames_count,
+        "distractors_injected": distractors_injected,
+        "distractors_rejected": distractors_rejected,
+        "distractors_accepted": distractors_accepted,
     }
     if record_trace:
         out["trace"] = trace
     return out
+
+
+def simulate_adversarial_visual_servoing(
+    cam: Optional[Rev4CameraModel] = None,
+    chassis: Optional[Rev4Chassis] = None,
+    seed: int = 314,
+) -> dict:
+    """Adversarial stress test combining ALL 4 outdoor court failure modes simultaneously:
+      1) Bright yellow-shoe false-positive distractors flanking the approach corridor
+      2) 3-frame consecutive net-mesh occlusion blackout (200 ms @ 15 Hz)
+      3) +-3.0 deg uncompensated camera pitch shake (court crack / nose-dip)
+      4) Realistic systematic yaw odometry bias (+-0.035 rad/s = +-2.0 deg/s drift)
+    """
+    cam = cam or Rev4CameraModel()
+    chassis = chassis or Rev4Chassis()
+    cases = []
+    # Test off-center approaches with alternating systematic yaw bias signs
+    configs = [
+        (-55.0, [(1.55, 0.42), (1.15, -0.46)], (6, 7, 8), 3.0, +0.035),
+        (0.0, [(1.60, -0.40), (1.10, 0.44)], (8, 9, 10), 3.0, -0.035),
+        (55.0, [(1.50, -0.42), (1.20, 0.48)], (10, 11, 12), 3.0, +0.035),
+    ]
+    for y_off, shoes, occ, shake_deg, yaw_bias in configs:
+        res = simulate_blind_spot_approach(
+            y_offset_mm=y_off,
+            cam=cam,
+            chassis=chassis,
+            seed=seed,
+            distractors_world=shoes,
+            occlude_frame_indices=occ,
+            pitch_shake_deg=shake_deg,
+            yaw_odom_bias_rad_s=yaw_bias,
+        )
+        res["pitch_shake_deg"] = shake_deg
+        res["yaw_odom_bias_rad_s"] = yaw_bias
+        cases.append(res)
+
+    captured_count = sum(1 for c in cases if c["captured"])
+    total_injected = sum(c["distractors_injected"] for c in cases)
+    total_rejected = sum(c["distractors_rejected"] for c in cases)
+    total_accepted = sum(c["distractors_accepted"] for c in cases)
+    min_occluded = min(c["occluded_frames"] for c in cases)
+    max_abs_err = max(c["abs_lat_err_mm"] for c in cases if c["abs_lat_err_mm"] is not None)
+    return {
+        "passed": (
+            captured_count == len(cases)
+            and total_injected > 0
+            and total_accepted == 0
+            and total_rejected == total_injected
+            and min_occluded >= 3
+            and max_abs_err <= chassis.capture_envelope_half_m * 1000.0
+        ),
+        "total_cases": len(cases),
+        "captured_count": captured_count,
+        "distractors_injected": total_injected,
+        "distractors_rejected": total_rejected,
+        "distractors_accepted": total_accepted,
+        "min_occluded_frames": min_occluded,
+        "pitch_shake_deg": 3.0,
+        "yaw_odom_bias_rad_s": 0.035,
+        "max_abs_lat_err_mm": round(max_abs_err, 2),
+        "wing_half_span_mm": round(chassis.wing_span_m * 500.0, 1),
+        "cases": cases,
+    }
 
 
 def simulate_blind_spot_sweep(cam: Optional[Rev4CameraModel] = None, chassis: Optional[Rev4Chassis] = None) -> dict:

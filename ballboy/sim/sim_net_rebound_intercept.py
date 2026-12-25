@@ -9,14 +9,18 @@ scoops the ball on the fly while still rolling, and exits behind PARK_WEST (0.75
 """
 
 import argparse
+import ctypes
 import json
 import math
 import pathlib
 import sys
 
 SIM_DIR = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(SIM_DIR))
+if str(SIM_DIR) not in sys.path:
+    sys.path.insert(0, str(SIM_DIR))
 
+import ballboy_physics as phys  # noqa: E402
+import sim_ballboy_match as match_sim  # noqa: E402
 from sim_net_cluster_sweep import (  # noqa: E402
     ALPHA_MAX,
     A_MAX,
@@ -41,14 +45,16 @@ from sim_net_cluster_sweep import (  # noqa: E402
     TILT_SLEW_DPS,
     TRACK_W,
     V_MAX,
+    WING_SPAN_M,
     wrap_angle,
 )
 
-MU_ROLL = 0.08
-A_ROLL = MU_ROLL * G          # 0.7848 m/s^2
+_SPEC = phys.load_spec()
+MU_ROLL = phys.MU_ROLL_COURT  # 0.06 unified acrylic hardcourt rolling resistance
+A_ROLL = MU_ROLL * G          # 0.5886 m/s^2
 HOP_REST_Z = 0.62             # court hop vertical restitution
 HOP_REST_XY = 0.85            # court hop tangential retention
-REBOUND_FAST_GATE_MPS = 2.50  # safety gate: reject fast net rebounds
+REBOUND_FAST_GATE_MPS = float(_SPEC["vision"]["rally_fast_ball_mps"])  # 2.50 m/s from ballboy_spec.json
 REBOUND_DEEP_GATE_M = 3.20    # safety gate: reject balls projected past x = 3.2 m
 
 
@@ -157,7 +163,7 @@ class NetReboundBall:
 
 
 def predict_intercept_xy(ball: NetReboundBall, rx: float, ry: float,
-                         v_cruise: float = 2.45) -> tuple[float, float]:
+                         v_cruise: float = V_MAX) -> tuple[float, float]:
     """3-iteration predictive moving-intercept point using exact deceleration kinematics."""
     if ball.state == "stopped" or ball.speed < 0.03:
         return (ball.x, ball.y)
@@ -179,7 +185,7 @@ def predict_intercept_xy(ball: NetReboundBall, rx: float, ry: float,
 
 
 class ReboundSimRunner:
-    """200 Hz coupled ball + nonholonomic DiffDriveSim runner exporting 20 Hz frames."""
+    """200 Hz coupled ball + nonholonomic DiffDriveSim runner gated by real C++ libballboy.so."""
 
     def __init__(self, balls: list[NetReboundBall], park_xy: tuple[float, float] = PARK_EAST):
         self.t = 0.0
@@ -195,6 +201,11 @@ class ReboundSimRunner:
         self.frames: list[dict] = []
         self.catch_speeds: list[float] = []
         self.net_snag_mm = 0.0
+        self.brain_triggered_dart = False
+        self.brain_trigger_t: float | None = None
+        self.brain_max_v_cmd = 0.0
+        self.brain_max_w_cmd = 0.0
+        self.brain_step_count = 0
 
     def _step(self, v_cmd: float, w_cmd: float, tilt_target: float, phase: str,
               lead_xy: tuple[float, float] | None = None) -> None:
@@ -226,7 +237,7 @@ class ReboundSimRunner:
         if self.x < 0.12 and self.v != 0.0:
             self.net_snag_mm = max(self.net_snag_mm, (0.12 - self.x) * 1000.0)
 
-        # 3) Forward-mounted camera blind-spot cone (x_cam = +0.068 m, <= 0.150 m)
+        # 3) Forward-mounted camera blind-spot cone (x_cam = +0.0772 m, <= 0.150 m)
         cth, sth = math.cos(self.th), math.sin(self.th)
         xc = self.x + CAM_X_OFFSET * cth
         yc = self.y + CAM_X_OFFSET * sth
@@ -275,6 +286,81 @@ class ReboundSimRunner:
         for _ in range(max(1, int(round(dur_s / DT_SIM)))):
             self._step(0.0, 0.0, tilt_target, phase, lead_xy=None)
 
+    def watch_until_brain_dart(
+        self,
+        max_watch_s: float,
+        *,
+        prewarm_settled_s: float = 0.0,
+        hold_phase: str = "WATCH",
+    ) -> bool:
+        """Feed live 20 Hz BallObs into compiled C++ libballboy.so (bb_step) and obey its real dart/hold decision."""
+        lib = match_sim._load_lib()
+        h = lib.bb_create()
+        try:
+            cfg = match_sim.BallBoyConfig()
+            lib.bb_default_config(ctypes.byref(cfg))
+            lib.bb_reset(h, ctypes.byref(cfg))
+            lib.bb_set_park_pose(h, self.x, self.y, self.th)
+
+            vision_dt = DT_SIM * EXPORT_STRIDE  # 0.05 s (20 Hz)
+            brain_t = 0.0
+
+            # Optional pre-warm for balls that were ALREADY sitting motionless at the net before t=0
+            if prewarm_settled_s > 0.0:
+                n_pre = int(round(prewarm_settled_s / vision_dt))
+                for _ in range(n_pre):
+                    brain_t += vision_dt
+                    pre_obs = [
+                        match_sim.BallObs(b.x, b.y, math.hypot(b.x - self.x, b.y - self.y))
+                        for b in self.balls
+                        if b.state == "stopped"
+                    ]
+                    b_arr = (match_sim.BallObs * len(pre_obs))(*pre_obs) if pre_obs else None
+                    inp = match_sim.BallBoyInput(
+                        t=brain_t, dt=vision_dt, dv=0.0, dth=0.0,
+                        ball_count=self.caught, mode=match_sim.MODE_MATCH_SAFE,
+                        clicker_event=0, remote_cmd=match_sim.REMOTE_NONE,
+                        secs_since_racket_hit=6.0, actual_rpm=0, exit_confirmed=0,
+                        last_feed_seq_ack=0, jam_latched=0, limp_11v1=0,
+                        balls=b_arr, n_balls=len(pre_obs), players=None, n_players=0,
+                    )
+                    lib.bb_step(h, ctypes.byref(inp))
+
+            n_steps = max(1, int(round(max_watch_s / DT_SIM)))
+            for _ in range(n_steps):
+                if self.tick % EXPORT_STRIDE == 0:
+                    brain_t += vision_dt
+                    live_obs = [
+                        match_sim.BallObs(b.x, b.y, math.hypot(b.x - self.x, b.y - self.y))
+                        for b in self.balls
+                        if b.state != "captured"
+                    ]
+                    b_arr = (match_sim.BallObs * len(live_obs))(*live_obs) if live_obs else None
+                    inp = match_sim.BallBoyInput(
+                        t=brain_t, dt=vision_dt, dv=0.0, dth=0.0,
+                        ball_count=self.caught, mode=match_sim.MODE_MATCH_SAFE,
+                        clicker_event=0, remote_cmd=match_sim.REMOTE_CLEAR_OR_CANCEL,
+                        secs_since_racket_hit=6.0, actual_rpm=0, exit_confirmed=0,
+                        last_feed_seq_ack=0, jam_latched=0, limp_11v1=0,
+                        balls=b_arr, n_balls=len(live_obs), players=None, n_players=0,
+                    )
+                    out = lib.bb_step(h, ctypes.byref(inp))
+                    self.brain_step_count += 1
+                    self.brain_max_v_cmd = max(self.brain_max_v_cmd, abs(float(out.v_cmd)))
+                    self.brain_max_w_cmd = max(self.brain_max_w_cmd, abs(float(out.w_cmd)))
+                    if (
+                        out.phase == match_sim.PHASE_DART_OUT
+                        or abs(out.v_cmd) > 1e-4
+                        or abs(out.w_cmd) > 1e-4
+                    ):
+                        self.brain_triggered_dart = True
+                        self.brain_trigger_t = round(self.t, 2)
+                        return True
+                self._step(0.0, 0.0, 0.0, hold_phase, lead_xy=None)
+            return False
+        finally:
+            lib.bb_destroy(h)
+
     def _try_capture(self, b: NetReboundBall) -> bool:
         if b.state in ("captured", "incoming"):
             return False
@@ -283,7 +369,7 @@ class ReboundSimRunner:
         rel_x = (b.x - self.x) * math.cos(self.th) + (b.y - self.y) * math.sin(self.th)
         rel_y = -(b.x - self.x) * math.sin(self.th) + (b.y - self.y) * math.cos(self.th)
         d = math.hypot(b.x - self.x, b.y - self.y)
-        if d <= 0.12 and abs(rel_y) <= 0.068 and rel_x >= 0.0:
+        if d <= 0.12 and abs(rel_y) <= min(0.068, WING_SPAN_M * 0.5) and rel_x >= 0.0:
             b.catch_speed = b.speed
             self.catch_speeds.append(round(b.speed, 2))
             b.state = "captured"
@@ -344,12 +430,13 @@ class ReboundSimRunner:
             self._step(0.0, max(-OMEGA_MAX, min(OMEGA_MAX, 5.5 * err)), 0.0, "CROSS_EXIT", lead_xy=None)
 
 
-def _compute_metrics(runner: ReboundSimRunner, rejected: bool) -> dict:
+def _compute_metrics(runner: ReboundSimRunner) -> dict:
     moving = [i for i, fr in enumerate(runner.frames) if fr["spd"] > 0.05 or fr["phase"] not in ("WATCH", "PARKED", "HOLD_FAST")]
     cross_time = round(runner.frames[moving[-1]]["t"] - runner.frames[moving[0]]["t"], 2) if moving else 0.0
     peak_spd = max((fr["spd"] for fr in runner.frames), default=0.0)
     hops = max((b.hops for b in runner.balls), default=0)
     max_z = max((b.max_z_after_net for b in runner.balls), default=0.0)
+    rejected = not runner.brain_triggered_dart
     return {
         "cross_time_s": cross_time,
         "peak_robot_mps": round(peak_spd, 2),
@@ -359,88 +446,94 @@ def _compute_metrics(runner: ReboundSimRunner, rejected: bool) -> dict:
         "balls_cleared": runner.caught,
         "net_snag_mm": round(runner.net_snag_mm, 1),
         "rejected": rejected,
+        "brain_triggered_dart": runner.brain_triggered_dart,
+        "brain_trigger_t_s": runner.brain_trigger_t,
+        "brain_max_v_cmd": round(runner.brain_max_v_cmd, 3),
+        "brain_max_w_cmd": round(runner.brain_max_w_cmd, 3),
+        "brain_steps_evaluated": runner.brain_step_count,
     }
 
 
 def build_scenarios() -> dict:
-    # 1) net_drop_slow_roll: hits net at (0.0, +1.8, 0.72 m), 2 hops, slow roll back into +x
+    # 1) net_drop_slow_roll: hits net at (0.0, +3.10, 0.72 m), 2 hops, slow roll back into +x (x_stop <= 3.2 m)
     b1 = NetReboundBall(
-        1, x=2.6, y=1.80, z=0.95, vx=-13.0, vy=0.0, vz=-0.1,
-        state="incoming", rebound_vx=2.10, rebound_vy=0.0, rebound_vz=1.60,
+        1, x=2.6, y=3.10, z=0.95, vx=-13.0, vy=0.0, vz=-0.1,
+        state="incoming", rebound_vx=1.75, rebound_vy=0.0, rebound_vz=1.20,
     )
     r1 = ReboundSimRunner([b1], PARK_EAST)
-    r1.hold(0.30, "WATCH")  # net hit at t ~ 0.20 s, 100 ms reaction -> sprints out while ball hops/rolls
-    r1.intercept_ball(b1, "INTERCEPT")
-    r1.sprint_to_exit(PARK_WEST)
-    r1.hold(0.20, "PARKED")
+    if r1.watch_until_brain_dart(2.40, hold_phase="WATCH"):
+        r1.intercept_ball(b1, "INTERCEPT")
+        r1.sprint_to_exit(PARK_WEST)
+        r1.hold(0.20, "PARKED")
 
-    # 2) angled_cord_rebound: crosscourt shot clips cord at (0.0, +2.6, 0.91 m), diagonal rebound (+x, -y)
+    # 2) angled_cord_rebound: crosscourt shot clips cord at (0.0, +4.05, 0.91 m), diagonal rebound (+x, -y) inside 3.2 m
     b2 = NetReboundBall(
-        1, x=2.8, y=3.15, z=1.10, vx=-14.0, vy=-2.75, vz=-0.05,
-        state="incoming", rebound_vx=2.05, rebound_vy=-1.10, rebound_vz=1.55,
+        1, x=2.8, y=4.60, z=1.10, vx=-14.0, vy=-2.75, vz=-0.05,
+        state="incoming", rebound_vx=1.65, rebound_vy=-0.95, rebound_vz=1.20,
     )
     r2 = ReboundSimRunner([b2], PARK_EAST)
-    r2.hold(0.30, "WATCH")
-    r2.intercept_ball(b2, "INTERCEPT")
-    r2.sprint_to_exit(PARK_WEST)
-    r2.hold(0.20, "PARKED")
+    if r2.watch_until_brain_dart(2.40, hold_phase="WATCH"):
+        r2.intercept_ball(b2, "INTERCEPT")
+        r2.sprint_to_exit(PARK_WEST)
+        r2.hold(0.20, "PARKED")
 
     # 3) deep_rebound_reject: hard serve rebounds briskly (>2.5 m/s, rolls deep past x=3.5 m)
+    # Driven through REAL libballboy.so (bb_step) — ZERO hardcoded hold/rejected=True!
     b3 = NetReboundBall(
         1, x=3.0, y=1.10, z=1.05, vx=-15.0, vy=0.0, vz=-0.2,
         state="incoming", rebound_vx=3.10, rebound_vy=0.0, rebound_vz=1.80,
     )
     r3 = ReboundSimRunner([b3], PARK_EAST)
-    r3.hold(2.40, "HOLD_FAST")  # stays 100% parked while fast rebound blasts deep into court!
+    if r3.watch_until_brain_dart(2.40, hold_phase="HOLD_FAST"):
+        r3.intercept_ball(b3, "INTERCEPT")
+        r3.sprint_to_exit(PARK_WEST)
+        r3.hold(0.20, "PARKED")
 
     # 4) double_net_intercept: stopped ball (0.25, +3.80) + rolling net rebound at (0.0, -0.35, 0.75 m)
     b4_dead = NetReboundBall(1, x=0.25, y=3.80, z=R_BALL, vx=0.0, vy=0.0, vz=0.0, state="stopped")
     b4_roll = NetReboundBall(
-        2, x=5.8, y=-0.35, z=0.80, vx=-3.8, vy=0.0, vz=0.0,
+        2, x=5.8, y=-0.35, z=1.00, vx=-3.8, vy=0.0, vz=7.3,
         state="incoming", rebound_vx=2.10, rebound_vy=0.0, rebound_vz=1.60,
     )
-    # Wait: keep incoming serve flat enough to strike the net at ~0.75 m height
-    b4_roll.z = 1.00
-    b4_roll.vz = 7.3  # arcs cleanly over service box and hits net around t=1.52 s at z~0.75 m!
     r4 = ReboundSimRunner([b4_dead, b4_roll], PARK_EAST)
-    r4.hold(0.15, "WATCH")
-    r4.intercept_ball(b4_dead, "SCOOP_DEAD")
-    r4.intercept_ball(b4_roll, "INTERCEPT")
-    r4.sprint_to_exit(PARK_WEST)
-    r4.hold(0.20, "PARKED")
+    if r4.watch_until_brain_dart(2.40, prewarm_settled_s=1.60, hold_phase="WATCH"):
+        r4.intercept_ball(b4_dead, "SCOOP_DEAD")
+        r4.intercept_ball(b4_roll, "INTERCEPT")
+        r4.sprint_to_exit(PARK_WEST)
+        r4.hold(0.20, "PARKED")
 
     return {
         "net_drop_slow_roll": {
             "title": "Net Drop & Slow Roll (Moving Intercept)",
             "duration_s": round(r1.frames[-1]["t"], 2),
             "park_xy": list(PARK_EAST),
-            "exit_park_xy": list(PARK_WEST),
+            "exit_park_xy": list(PARK_WEST if r1.brain_triggered_dart else PARK_EAST),
             "frames": r1.frames,
-            "metrics": _compute_metrics(r1, rejected=False),
+            "metrics": _compute_metrics(r1),
         },
         "angled_cord_rebound": {
             "title": "Angled Cord Rebound (Diagonal Lead Intercept)",
             "duration_s": round(r2.frames[-1]["t"], 2),
             "park_xy": list(PARK_EAST),
-            "exit_park_xy": list(PARK_WEST),
+            "exit_park_xy": list(PARK_WEST if r2.brain_triggered_dart else PARK_EAST),
             "frames": r2.frames,
-            "metrics": _compute_metrics(r2, rejected=False),
+            "metrics": _compute_metrics(r2),
         },
         "deep_rebound_reject": {
             "title": "Fast Rebound — Hold (Safety Lock >2.5 m/s)",
             "duration_s": round(r3.frames[-1]["t"], 2),
             "park_xy": list(PARK_EAST),
-            "exit_park_xy": list(PARK_EAST),
+            "exit_park_xy": list(PARK_WEST if r3.brain_triggered_dart else PARK_EAST),
             "frames": r3.frames,
-            "metrics": _compute_metrics(r3, rejected=True),
+            "metrics": _compute_metrics(r3),
         },
         "double_net_intercept": {
             "title": "Stopped + Rolling Pair (2/2 East → West)",
             "duration_s": round(r4.frames[-1]["t"], 2),
             "park_xy": list(PARK_EAST),
-            "exit_park_xy": list(PARK_WEST),
+            "exit_park_xy": list(PARK_WEST if r4.brain_triggered_dart else PARK_EAST),
             "frames": r4.frames,
-            "metrics": _compute_metrics(r4, rejected=False),
+            "metrics": _compute_metrics(r4),
         },
     }
 

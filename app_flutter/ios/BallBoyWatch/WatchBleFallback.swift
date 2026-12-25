@@ -13,8 +13,15 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
   static let launchCmdUUID = CBUUID(string: "4f540005-9c2d-4a12-8b3e-1f6c7d8e9a01")
   static let launchTelemUUID = CBUUID(string: "4f540006-9c2d-4a12-8b3e-1f6c7d8e9a01")
 
+  private static let watchdogMs: Int = 250
+  private static let minArmMs: Int = 700
   private static let checksumXor: UInt8 = 0xA5
   private static let rpmWireScale: Int = 50
+
+  // 10 Hz keepalive (< 250 ms firmware watchdog) so armed shots survive 700 ms min_arm_ms + spinup + exit confirm
+  private static let keepaliveIntervalSec: TimeInterval = 0.10
+  private static let armedKeepaliveDurationSec: TimeInterval = 2.8
+  private static let intakeKeepaliveDurationSec: TimeInterval = 12.0
 
   // Launch mode flags from ballboy_spec.json
   private static let flagArm: UInt8 = 1
@@ -24,8 +31,17 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
   private static let flagIntakePull: UInt8 = 16
 
   // Launch status flags from ballboy_spec.json
+  private static let statusArmed: UInt8 = 1
+  private static let statusTiltedUp: UInt8 = 2
+  private static let statusExitOk: UInt8 = 4
   private static let statusJam: UInt8 = 8
   private static let statusLimp11v1: UInt8 = 16
+  private static let statusDriveMutex: UInt8 = 32
+
+  private enum KeepaliveKind: Equatable {
+    case armed(feedSeq: UInt8)
+    case intakePull
+  }
 
   @Published private(set) var connected: Bool = false
   @Published private(set) var scanning: Bool = false
@@ -41,6 +57,15 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
   private var feedSeq: UInt8 = 0
   private var wantConnected: Bool = false
 
+  private var keepaliveTimer: Timer?
+  private var activeKeepaliveData: Data?
+  private var activeKeepaliveKind: KeepaliveKind?
+  private var keepaliveDeadline: Date?
+
+  deinit {
+    stopKeepalive()
+  }
+
   func start() {
     wantConnected = true
     if central == nil {
@@ -51,6 +76,7 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
   }
 
   func stop() {
+    stopKeepalive()
     wantConnected = false
     scanning = false
     central?.stopScan()
@@ -70,7 +96,50 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
     ])
   }
 
-  /// Encodes a 4-byte `LAUNCH_CMD` packet matching `ballboy_spec.json` (`[rpm_div50_u8, feed_seq, mode_flags, xor_chk]`).
+  private func startKeepalive(data: Data, kind: KeepaliveKind, durationSec: TimeInterval) {
+    stopKeepalive()
+    activeKeepaliveData = data
+    activeKeepaliveKind = kind
+    keepaliveDeadline = Date().addingTimeInterval(durationSec)
+    let timer = Timer(timeInterval: Self.keepaliveIntervalSec, repeats: true) { [weak self] _ in
+      self?.onKeepaliveTick()
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    keepaliveTimer = timer
+  }
+
+  private func stopKeepalive() {
+    keepaliveTimer?.invalidate()
+    keepaliveTimer = nil
+    activeKeepaliveData = nil
+    activeKeepaliveKind = nil
+    keepaliveDeadline = nil
+  }
+
+  private func onKeepaliveTick() {
+    guard connected,
+          let p = peripheral,
+          let char = launchCmdChar,
+          let data = activeKeepaliveData,
+          let deadline = keepaliveDeadline
+    else {
+      stopKeepalive()
+      return
+    }
+    if Date() >= deadline {
+      stopKeepalive()
+      let disarm = Self.encodeLaunchCmd(targetRpm: 0, feedSeq: feedSeq, modeFlags: 0)
+      if p.canSendWriteWithoutResponse {
+        p.writeValue(disarm, for: char, type: .withoutResponse)
+      }
+      return
+    }
+    if p.canSendWriteWithoutResponse {
+      p.writeValue(data, for: char, type: .withoutResponse)
+    }
+  }
+
+  /// Encodes a 4-byte `LAUNCH_CMD` packet matching `ballboy_spec.json` (`[rpm_wire, feed_seq, mode_flags, checksum]`).
   static func encodeLaunchCmd(targetRpm: Int, feedSeq: UInt8, modeFlags: UInt8) -> Data {
     let clamped = max(0, min(7800, targetRpm))
     let scaled = min(255, (clamped + (rpmWireScale / 2)) / rpmWireScale)
@@ -81,26 +150,40 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
 
   func sendBall(closeRoll: Bool = false) -> Bool {
     guard connected, let char = launchCmdChar, let p = peripheral else { return false }
+    if jamLatched { return false }
     if ballCount == 0 {
       return sendIntakeDart()
     }
+    if limp11v1 { return false }
     feedSeq = feedSeq &+ 1
     let rpm = closeRoll ? 1800 : 6500
     let flags: UInt8 = Self.flagArm | (closeRoll ? Self.flagRollMode : Self.flagTiltUp) | Self.flagFanOn
     let data = Self.encodeLaunchCmd(targetRpm: rpm, feedSeq: feedSeq, modeFlags: flags)
     p.writeValue(data, for: char, type: .withoutResponse)
+    startKeepalive(
+      data: data,
+      kind: .armed(feedSeq: feedSeq),
+      durationSec: Self.armedKeepaliveDurationSec
+    )
     return true
   }
 
   func sendIntakeDart() -> Bool {
     guard connected, let char = launchCmdChar, let p = peripheral else { return false }
+    if jamLatched || limp11v1 || ballCount >= 3 { return false }
     let flags: UInt8 = Self.flagIntakePull | Self.flagFanOn
     let data = Self.encodeLaunchCmd(targetRpm: 1150, feedSeq: feedSeq, modeFlags: flags)
     p.writeValue(data, for: char, type: .withoutResponse)
+    startKeepalive(
+      data: data,
+      kind: .intakePull,
+      durationSec: Self.intakeKeepaliveDurationSec
+    )
     return true
   }
 
   func sendFreezeStop() -> Bool {
+    stopKeepalive()
     guard connected, let char = launchCmdChar, let p = peripheral else { return false }
     let data = Self.encodeLaunchCmd(targetRpm: 0, feedSeq: feedSeq, modeFlags: 0)
     p.writeValue(data, for: char, type: .withoutResponse)
@@ -113,6 +196,7 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
     if central.state == .poweredOn && wantConnected {
       beginScan()
     } else {
+      stopKeepalive()
       connected = false
       scanning = false
     }
@@ -140,6 +224,7 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
     didDisconnectPeripheral peripheral: CBPeripheral,
     error: Error?
   ) {
+    stopKeepalive()
     connected = false
     launchCmdChar = nil
     if wantConnected {
@@ -183,12 +268,30 @@ final class WatchBleFallback: NSObject, ObservableObject, CBCentralManagerDelega
     else { return }
     // Layout: [rpm_lo, rpm_hi, ball_count, last_feed_seq_ack, status_flags, seq]
     let count = min(3, max(0, Int(data[2])))
+    let lastFeedSeqAck = data[3]
     let flags = data[4]
+    let exitOk = (flags & Self.statusExitOk) != 0
     let jam = (flags & Self.statusJam) != 0
     let limp = (flags & Self.statusLimp11v1) != 0
     ballCount = count
     jamLatched = jam
     limp11v1 = limp
+
+    if jam || limp {
+      stopKeepalive()
+    } else if let kind = activeKeepaliveKind {
+      switch kind {
+      case .armed(let seq):
+        if exitOk && lastFeedSeqAck == seq {
+          stopKeepalive()
+        }
+      case .intakePull:
+        if count >= 3 {
+          stopKeepalive()
+        }
+      }
+    }
+
     onTelemetry?(count, jam, limp)
   }
 }
