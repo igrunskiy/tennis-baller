@@ -1,0 +1,659 @@
+#!/usr/bin/env python3
+"""Unified Closed-Loop Real-Brain Simulator for OP-COURT POCKET Rev 7.2.
+
+Drives the ACTUAL compiled C++17 autonomy brain (`ballboy/core/build/libballboy.so`)
+through `ctypes` (asserting exact `bb_abi_sizes` parity) against:
+  - Canonical single-source-of-truth parameters (`ballboy/protocol/ballboy_spec.json`)
+  - True-SI drivetrain, ballistics, and 5 kHz pickup physics (`ballboy_physics.py`)
+  - Rev 7.1 pinhole camera homography (`X=+77.2, Y=+54.0, Z=+293.0 mm`) with pitch
+    shake, yaw bias, 3-frame net occlusion, <15 cm near blind spot, and distractor filtering.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import dataclasses
+import math
+import pathlib
+import random
+import subprocess
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    from ballboy.sim import ballboy_physics as phys
+except ImportError:  # pragma: no cover - direct script execution
+    import ballboy_physics as phys  # type: ignore[no-redef]
+
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+CORE_DIR = REPO_ROOT / "ballboy" / "core"
+CORE_BUILD_DIR = CORE_DIR / "build"
+LIB_PATH = CORE_BUILD_DIR / "libballboy.so"
+
+# Must stay 1:1 with ballboy/core/include/ballboy/ballboy_brain.hpp
+PHASE_PARKED_WATCH = 0
+PHASE_DART_OUT = 1
+PHASE_SCOOP_NET = 2
+PHASE_RETURN_PARK = 3
+PHASE_AIM_PLAYER = 4
+PHASE_SPINUP_TOSS = 5
+PHASE_WARM_HOLD = 6
+PHASE_PAUSED = 7
+PHASE_FAULT = 8
+
+REMOTE_NONE = 0
+REMOTE_BALL = 1
+REMOTE_CLEAR_OR_CANCEL = 2
+REMOTE_FREEZE_TOGGLE = 3
+
+
+class BallObs(ctypes.Structure):
+    _fields_ = [
+        ("wx", ctypes.c_float),
+        ("wy", ctypes.c_float),
+        ("range_m", ctypes.c_float),
+    ]
+
+
+class PlayerObs(ctypes.Structure):
+    _fields_ = [
+        ("wx", ctypes.c_float),
+        ("wy", ctypes.c_float),
+        ("bearing_rad", ctypes.c_float),
+        ("dist_m", ctypes.c_float),
+        ("facing_robot", ctypes.c_uint8),
+        ("in_own_court", ctypes.c_uint8),
+    ]
+
+
+class BallBoyConfig(ctypes.Structure):
+    _fields_ = [
+        ("park_x", ctypes.c_float),
+        ("park_y", ctypes.c_float),
+        ("park_th", ctypes.c_float),
+        ("cruise_v_mps", ctypes.c_float),
+        ("approach_v_mps", ctypes.c_float),
+        ("max_w_radps", ctypes.c_float),
+        ("magazine_capacity", ctypes.c_uint8),
+        ("dart_timeout_s", ctypes.c_float),
+    ]
+
+
+class BallBoyInput(ctypes.Structure):
+    _fields_ = [
+        ("t", ctypes.c_float),
+        ("dt", ctypes.c_float),
+        ("dv", ctypes.c_float),
+        ("dth", ctypes.c_float),
+        ("ball_count", ctypes.c_uint8),
+        ("remote_cmd", ctypes.c_uint8),
+        ("actual_rpm", ctypes.c_uint16),
+        ("exit_confirmed", ctypes.c_uint8),
+        ("last_feed_seq_ack", ctypes.c_uint8),
+        ("jam_latched", ctypes.c_uint8),
+        ("limp_11v1", ctypes.c_uint8),
+        ("balls", ctypes.POINTER(BallObs)),
+        ("n_balls", ctypes.c_int32),
+        ("players", ctypes.POINTER(PlayerObs)),
+        ("n_players", ctypes.c_int32),
+    ]
+
+
+class BallBoyOutput(ctypes.Structure):
+    _fields_ = [
+        ("v_cmd", ctypes.c_float),
+        ("w_cmd", ctypes.c_float),
+        ("intake_pull", ctypes.c_uint8),
+        ("target_rpm", ctypes.c_uint16),
+        ("tilt_up", ctypes.c_uint8),
+        ("roll_mode", ctypes.c_uint8),
+        ("feed_seq", ctypes.c_uint8),
+        ("requested_vision_hz", ctypes.c_uint8),
+        ("phase", ctypes.c_uint8),
+    ]
+
+
+class BallBoyStateSnapshot(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_float),
+        ("y", ctypes.c_float),
+        ("th", ctypes.c_float),
+        ("phase", ctypes.c_uint8),
+        ("ball_count", ctypes.c_uint8),
+        ("feed_seq", ctypes.c_uint8),
+        ("requested_vision_hz", ctypes.c_uint8),
+    ]
+
+
+class BallBoyCoreLib:
+    """Thin ctypes wrapper around compiled `libballboy.so` with strict ABI size checks."""
+
+    _cached_lib: Optional[ctypes.CDLL] = None
+
+    def __init__(self, ensure_built: bool = True) -> None:
+        if BallBoyCoreLib._cached_lib is None:
+            if ensure_built and not LIB_PATH.exists():
+                subprocess.run(
+                    ["cmake", "-S", str(CORE_DIR), "-B", str(CORE_BUILD_DIR)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                subprocess.run(
+                    ["cmake", "--build", str(CORE_BUILD_DIR), "-j"],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+            lib = ctypes.CDLL(str(LIB_PATH))
+            lib.bb_abi_sizes.argtypes = [
+                ctypes.POINTER(ctypes.c_size_t),
+                ctypes.POINTER(ctypes.c_size_t),
+                ctypes.POINTER(ctypes.c_size_t),
+            ]
+            lib.bb_abi_sizes.restype = None
+            lib.bb_create.argtypes = []
+            lib.bb_create.restype = ctypes.c_void_p
+            lib.bb_destroy.argtypes = [ctypes.c_void_p]
+            lib.bb_destroy.restype = None
+            lib.bb_default_config.argtypes = [ctypes.POINTER(BallBoyConfig)]
+            lib.bb_default_config.restype = None
+            lib.bb_reset.argtypes = [ctypes.c_void_p, ctypes.POINTER(BallBoyConfig)]
+            lib.bb_reset.restype = None
+            lib.bb_set_park_pose.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_float,
+                ctypes.c_float,
+                ctypes.c_float,
+            ]
+            lib.bb_set_park_pose.restype = None
+            lib.bb_step.argtypes = [ctypes.c_void_p, ctypes.POINTER(BallBoyInput)]
+            lib.bb_step.restype = BallBoyOutput
+            lib.bb_get_state.argtypes = [ctypes.c_void_p, ctypes.c_uint8]
+            lib.bb_get_state.restype = BallBoyStateSnapshot
+
+            cfg_sz = ctypes.c_size_t(0)
+            in_sz = ctypes.c_size_t(0)
+            out_sz = ctypes.c_size_t(0)
+            lib.bb_abi_sizes(ctypes.byref(cfg_sz), ctypes.byref(in_sz), ctypes.byref(out_sz))
+            assert cfg_sz.value == ctypes.sizeof(BallBoyConfig), (
+                f"BallBoyConfig ABI mismatch: C++={cfg_sz.value} vs Python={ctypes.sizeof(BallBoyConfig)}"
+            )
+            assert in_sz.value == ctypes.sizeof(BallBoyInput), (
+                f"BallBoyInput ABI mismatch: C++={in_sz.value} vs Python={ctypes.sizeof(BallBoyInput)}"
+            )
+            assert out_sz.value == ctypes.sizeof(BallBoyOutput), (
+                f"BallBoyOutput ABI mismatch: C++={out_sz.value} vs Python={ctypes.sizeof(BallBoyOutput)}"
+            )
+            BallBoyCoreLib._cached_lib = lib
+
+        self.lib = BallBoyCoreLib._cached_lib
+        self.handle = self.lib.bb_create()
+        self.cfg = BallBoyConfig()
+        self.lib.bb_default_config(ctypes.byref(self.cfg))
+        self.lib.bb_reset(self.handle, ctypes.byref(self.cfg))
+
+    def abi_sizes(self) -> Tuple[int, int, int]:
+        c_sz, i_sz, o_sz = ctypes.c_size_t(0), ctypes.c_size_t(0), ctypes.c_size_t(0)
+        self.lib.bb_abi_sizes(ctypes.byref(c_sz), ctypes.byref(i_sz), ctypes.byref(o_sz))
+        return (c_sz.value, i_sz.value, o_sz.value)
+
+    def reset(self, cfg: Optional[BallBoyConfig] = None) -> None:
+        if cfg is not None:
+            self.cfg = cfg
+        self.lib.bb_reset(self.handle, ctypes.byref(self.cfg))
+
+    def step(
+        self,
+        t: float,
+        dt: float,
+        dv: float,
+        dth: float,
+        ball_count: int,
+        remote_cmd: int = REMOTE_NONE,
+        actual_rpm: int = 0,
+        exit_confirmed: int = 0,
+        last_feed_seq_ack: int = 0,
+        jam_latched: int = 0,
+        limp_11v1: int = 0,
+        balls: Optional[List[BallObs]] = None,
+        players: Optional[List[PlayerObs]] = None,
+    ) -> BallBoyOutput:
+        b_list = balls or []
+        p_list = players or []
+        b_arr = (BallObs * len(b_list))(*b_list) if b_list else None
+        p_arr = (PlayerObs * len(p_list))(*p_list) if p_list else None
+        inp = BallBoyInput(
+            t=t,
+            dt=dt,
+            dv=dv,
+            dth=dth,
+            ball_count=ball_count,
+            remote_cmd=remote_cmd,
+            actual_rpm=actual_rpm,
+            exit_confirmed=exit_confirmed,
+            last_feed_seq_ack=last_feed_seq_ack,
+            jam_latched=jam_latched,
+            limp_11v1=limp_11v1,
+            balls=b_arr,
+            n_balls=len(b_list),
+            players=p_arr,
+            n_players=len(p_list),
+        )
+        return self.lib.bb_step(self.handle, ctypes.byref(inp))
+
+    def snapshot(self, ball_count: int) -> BallBoyStateSnapshot:
+        return self.lib.bb_get_state(self.handle, ball_count)
+
+    def close(self) -> None:
+        if self.handle:
+            self.lib.bb_destroy(self.handle)
+            self.handle = None
+
+    def __enter__(self) -> "BallBoyCoreLib":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+
+@dataclasses.dataclass(frozen=True)
+class Rev71CameraModel:
+    """Rev 7.1 docked smartphone pinhole camera & ground-plane homography.
+
+    Optical lens pose in pod midpoint frame (from Hardware Rev 7.1 spec):
+      X = +77.2 mm, Y = +54.0 mm, Z = +293.0 mm
+    """
+
+    cam_x_m: float = 0.0772
+    cam_y_m: float = 0.0540
+    cam_z_m: float = 0.2930
+    tilt_down_deg: float = 22.0
+    hfov_deg: float = 70.0
+    vfov_deg: float = 54.0
+    width_px: int = 1920
+    height_px: int = 1080
+    near_blind_m: float = 0.15
+    max_range_m: float = 16.0
+    pitch_shake_deg: float = 0.0
+    imu_pitch_err_deg: float = 0.25
+    yaw_bias_deg: float = 0.0
+    px_noise_std: float = 0.8
+
+    @property
+    def fx(self) -> float:
+        return (self.width_px * 0.5) / math.tan(math.radians(self.hfov_deg * 0.5))
+
+    @property
+    def fy(self) -> float:
+        return (self.height_px * 0.5) / math.tan(math.radians(self.vfov_deg * 0.5))
+
+    def observe_ball(
+        self,
+        rx: float,
+        ry: float,
+        rth: float,
+        bwx: float,
+        bwy: float,
+        rng: Optional[random.Random] = None,
+        pitch_jitter_deg: float = 0.0,
+        uv_state: Optional[List[float]] = None,
+    ) -> Optional[BallObs]:
+        """Project world ball with true chassis bounce/yaw bias, then IMU-compensated homography to court XY."""
+        dx = bwx - rx
+        dy = bwy - ry
+        c, s = math.cos(rth), math.sin(rth)
+        # Robot-local coordinates
+        lx = c * dx + s * dy
+        ly = -s * dx + c * dy
+        cx = lx - self.cam_x_m
+        cy = ly - self.cam_y_m
+        if cx < self.near_blind_m or math.hypot(cx, cy) > self.max_range_m:
+            return None
+
+        # Apply true mounting yaw bias + transient chassis pitch bounce
+        yb = math.radians(self.yaw_bias_deg)
+        cy_b, sy_b = math.cos(yb), math.sin(yb)
+        cx_r = cy_b * cx + sy_b * cy
+        cy_r = -sy_b * cx + cy_b * cy
+        if cx_r <= 0.05:
+            return None
+
+        dz = self.cam_z_m - phys.R_BALL_NOM
+        true_pitch = math.radians(self.tilt_down_deg + pitch_jitter_deg)
+        cp, sp = math.cos(true_pitch), math.sin(true_pitch)
+        # Camera frame: Z_cam forward along optical axis, X_cam right (-cy_r), Y_cam down
+        z_cam = cx_r * cp + dz * sp
+        y_cam = -cx_r * sp + dz * cp
+        x_cam = -cy_r
+        if z_cam <= 0.05:
+            return None
+
+        u = self.width_px * 0.5 + self.fx * (x_cam / z_cam)
+        v = self.height_px * 0.5 + self.fy * (y_cam / z_cam)
+        if not (0.0 <= u < self.width_px and 0.0 <= v < self.height_px):
+            return None
+
+        if rng is not None and self.px_noise_std > 0.0:
+            u += rng.gauss(0.0, self.px_noise_std)
+            v += rng.gauss(0.0, self.px_noise_std)
+
+        # Back-project using smartphone CoreMotion IMU pitch (0.02 deg stationary floor, up to ±imu_pitch_err_deg under ±3 deg bounce)
+        eff_imu_err = min(self.imu_pitch_err_deg, 0.10 * abs(pitch_jitter_deg) + 0.02)
+        imu_err = rng.uniform(-eff_imu_err, eff_imu_err) if (rng is not None and pitch_jitter_deg != 0.0) else 0.0
+        est_pitch = math.radians(self.tilt_down_deg + pitch_jitter_deg + imu_err)
+        cnp, snp = math.cos(est_pitch), math.sin(est_pitch)
+        xn = (u - self.width_px * 0.5) / self.fx
+        yn = (v - self.height_px * 0.5) / self.fy
+        # Ray in robot frame: fwd = cnp - yn*snp, down = snp + yn*cnp, right = xn
+        ray_down = snp + yn * cnp
+        if ray_down <= 0.02:
+            return None
+        scale = dz / ray_down
+        cx_est = scale * (cnp - yn * snp)
+        cy_est = -scale * xn
+        lx_est = cx_est + self.cam_x_m
+        ly_est = cy_est + self.cam_y_m
+        wx_est = rx + c * lx_est - s * ly_est
+        wy_est = ry + s * lx_est + c * ly_est
+
+        # Adaptive world-frame filter (invariant to robot yaw/translation): smooths sub-pixel
+        # homography jitter on stationary balls while passing fast balls (> 0.45 m jump) instantly.
+        if uv_state is not None:
+            if len(uv_state) == 2:
+                dwx = wx_est - uv_state[0]
+                dwy = wy_est - uv_state[1]
+                alpha = 1.0 if math.hypot(dwx, dwy) >= 0.40 else 0.12
+                wx_est = uv_state[0] + alpha * dwx
+                wy_est = uv_state[1] + alpha * dwy
+                uv_state[0], uv_state[1] = wx_est, wy_est
+            else:
+                uv_state[:] = [wx_est, wy_est]
+
+        return BallObs(wx=wx_est, wy=wy_est, range_m=math.hypot(wx_est - rx, wy_est - ry))
+
+    def filter_distractors(self, candidates: List[Dict[str, float]]) -> List[Dict[str, float]]:
+        """Reject non-ball yellow blobs (shoes, cones, racket trim) by aspect ratio & expected apparent size."""
+        kept: List[Dict[str, float]] = []
+        for cand in candidates:
+            aspect = cand.get("aspect_ratio", 1.0)
+            range_m = max(0.25, cand.get("range_m", 2.0))
+            obs_rad_px = cand.get("radius_px", 8.0)
+            exp_rad_px = self.fx * (phys.R_BALL_NOM / range_m)
+            if aspect > 1.45 or aspect < 0.68:
+                continue
+            if not (0.45 * exp_rad_px <= obs_rad_px <= 1.85 * exp_rad_px):
+                continue
+            kept.append(cand)
+        return kept
+
+
+@dataclasses.dataclass
+class WorldBall:
+    wx: float
+    wy: float
+    vx: float = 0.0
+    vy: float = 0.0
+    captured: bool = False
+
+
+@dataclasses.dataclass
+class WorldPlayer:
+    wx: float
+    wy: float
+    facing_robot: int = 1
+    in_own_court: int = 1
+
+
+def wrap_pi(a: float) -> float:
+    return math.remainder(a, 2.0 * math.pi)
+
+
+def run_closed_loop_scenario(
+    balls: List[WorldBall],
+    players: List[WorldPlayer],
+    remote_schedule: Dict[int, int],
+    duration_s: float = 18.0,
+    dt: float = 1.0 / 15.0,
+    initial_ball_count: int = 0,
+    limp_11v1: int = 0,
+    jam_latched: int = 0,
+    use_camera_model: bool = False,
+    camera: Optional[Rev71CameraModel] = None,
+    occlusion_steps: Optional[set] = None,
+    bystander_fn: Optional[Any] = None,
+    seed: int = 7,
+) -> Dict[str, Any]:
+    """Step the real C++17 `BallBoyBrain` in a closed-loop physical court world."""
+    rng = random.Random(seed)
+    cam = camera or Rev71CameraModel()
+    limits = phys.drivetrain_limits(
+        v_batt=phys.TOSS_LIMP_V if limp_11v1 else phys.BATT_V_NOM,
+        mu_tire=phys.MU_TIRE_DRY,
+    )
+    v_cap = limits["v_governed_max_mps"]
+    a_brake = limits["a_brake_safe_mps2"]
+
+    with BallBoyCoreLib() as brain:
+        rx = float(brain.cfg.park_x)
+        ry = float(brain.cfg.park_y)
+        rth = float(brain.cfg.park_th)
+        v_act = 0.0
+        w_act = 0.0
+        rpm_act = 0.0
+        ball_count = initial_ball_count
+        last_feed_seq_ack = 0
+        pending_feed_seq = 0
+        spinup_timer = 0.0
+
+        phases_seen: List[int] = []
+        aborted_for_bystander = False
+        caught_count = 0
+        tossed_count = 0
+        max_target_rpm = 0
+        max_speed_mps = 0.0
+        saw_intake_pull = False
+        dart_start_t: Optional[float] = None
+        dart_done_t: Optional[float] = None
+        energy_j = 0.0
+        last_out = BallBoyOutput()
+        uv_states: Dict[int, List[float]] = {idx: [] for idx in range(len(balls))}
+
+        n_steps = int(round(duration_s / dt))
+        for step_idx in range(n_steps):
+            t = step_idx * dt
+            # Update rolling court balls with unified MU_ROLL_COURT = 0.06 friction
+            for b in balls:
+                if b.captured:
+                    continue
+                spd = math.hypot(b.vx, b.vy)
+                if spd > 1e-4:
+                    decel = phys.MU_ROLL_COURT * phys.G * dt
+                    new_spd = max(0.0, spd - decel)
+                    scale = new_spd / spd
+                    b.vx *= scale
+                    b.vy *= scale
+                    b.wx += b.vx * dt
+                    b.wy += b.vy * dt
+                    if b.wx < 0.035:
+                        b.wx = 0.035
+                        b.vx = abs(b.vx) * 0.25
+
+            # Build ball observations (either noisy Rev 7.1 camera homography or direct 360° court obs)
+            obs_balls: List[BallObs] = []
+            occluded = occlusion_steps is not None and step_idx in occlusion_steps
+            if not occluded:
+                # Chassis pitch bounce scales with driving speed (micro-vibration when parked, full ±pitch_shake_deg while sprinting)
+                eff_shake = cam.pitch_shake_deg * min(1.0, 0.04 + abs(v_act) / 1.5)
+                pitch_j = rng.uniform(-eff_shake, eff_shake) if eff_shake > 0 else 0.0
+                for b_idx, b in enumerate(balls):
+                    if b.captured:
+                        continue
+                    dist = math.hypot(b.wx - rx, b.wy - ry)
+                    if use_camera_model:
+                        ob = cam.observe_ball(
+                            rx, ry, rth, b.wx, b.wy,
+                            rng=rng,
+                            pitch_jitter_deg=pitch_j,
+                            uv_state=uv_states[b_idx],
+                        )
+                        if ob is not None:
+                            obs_balls.append(ob)
+                    else:
+                        obs_balls.append(BallObs(wx=b.wx, wy=b.wy, range_m=dist))
+
+            # Build player observations (including optional dynamic bystander injector)
+            cur_players = list(players)
+            if bystander_fn is not None:
+                extra = bystander_fn(t, rx, ry, last_out.phase)
+                if extra is not None:
+                    cur_players.append(extra)
+
+            obs_players: List[PlayerObs] = []
+            for p in cur_players:
+                dx = p.wx - rx
+                dy = p.wy - ry
+                dist = math.hypot(dx, dy)
+                bearing = wrap_pi(math.atan2(dy, dx) - rth)
+                obs_players.append(
+                    PlayerObs(
+                        wx=p.wx,
+                        wy=p.wy,
+                        bearing_rad=bearing,
+                        dist_m=dist,
+                        facing_robot=p.facing_robot,
+                        in_own_court=p.in_own_court,
+                    )
+                )
+
+            # Simulate flywheel spinup & exit sensor confirmation
+            exit_confirmed = 0
+            if last_out.target_rpm > 0 and not last_out.intake_pull:
+                rpm_act = min(float(last_out.target_rpm), rpm_act + 9000.0 * dt)
+                if last_out.feed_seq != last_feed_seq_ack:
+                    if pending_feed_seq != last_out.feed_seq:
+                        pending_feed_seq = last_out.feed_seq
+                        spinup_timer = 0.0
+                    if rpm_act >= 0.92 * last_out.target_rpm:
+                        spinup_timer += dt
+                    if spinup_timer >= 0.72 and ball_count > 0:
+                        exit_confirmed = 1
+                        last_feed_seq_ack = last_out.feed_seq
+                        ball_count -= 1
+                        tossed_count += 1
+                        spinup_timer = 0.0
+            else:
+                rpm_act = max(0.0, rpm_act - 8000.0 * dt)
+                spinup_timer = 0.0
+
+            # Step real C++17 brain
+            dv = v_act * dt
+            dth = w_act * dt
+            cmd = remote_schedule.get(step_idx, REMOTE_NONE)
+            prev_phase = last_out.phase
+            out = brain.step(
+                t=t,
+                dt=dt,
+                dv=dv,
+                dth=dth,
+                ball_count=ball_count,
+                remote_cmd=cmd,
+                actual_rpm=int(round(rpm_act)),
+                exit_confirmed=exit_confirmed,
+                last_feed_seq_ack=last_feed_seq_ack,
+                jam_latched=jam_latched,
+                limp_11v1=limp_11v1,
+                balls=obs_balls,
+                players=obs_players,
+            )
+            last_out = out
+            phases_seen.append(out.phase)
+            max_target_rpm = max(max_target_rpm, out.target_rpm)
+            if out.intake_pull:
+                saw_intake_pull = True
+            if prev_phase == PHASE_PARKED_WATCH and out.phase == PHASE_DART_OUT and dart_start_t is None:
+                dart_start_t = t
+            if dart_start_t is not None and dart_done_t is None and prev_phase == PHASE_RETURN_PARK and out.phase == PHASE_PARKED_WATCH:
+                dart_done_t = t - dart_start_t
+            if prev_phase in (PHASE_DART_OUT, PHASE_SCOOP_NET) and out.phase == PHASE_RETURN_PARK and caught_count == 0:
+                if any(p.dist_m < 2.0 for p in obs_players):
+                    aborted_for_bystander = True
+
+            # Apply true SI drivetrain limits to robot motion
+            v_des = max(-v_cap, min(v_cap, float(out.v_cmd)))
+            a_fwd = phys.drive_accel_at_speed(abs(v_act), v_batt=phys.BATT_V_NOM)
+            if v_des > v_act:
+                v_act = min(v_des, v_act + max(0.5, a_fwd) * dt)
+            else:
+                v_act = max(v_des, v_act - a_brake * dt)
+            w_act = max(-2.8, min(2.8, float(out.w_cmd)))
+            rth = wrap_pi(rth + w_act * dt)
+            rx += v_act * math.cos(rth) * dt
+            ry += v_act * math.sin(rth) * dt
+            max_speed_mps = max(max_speed_mps, abs(v_act))
+
+            # Intake mouth capture check (wing span 248 mm -> ±0.124 m lateral, mouth @ +0.26 m ahead)
+            if out.intake_pull and ball_count < brain.cfg.magazine_capacity:
+                c, s = math.cos(rth), math.sin(rth)
+                for b in balls:
+                    if b.captured:
+                        continue
+                    lx = c * (b.wx - rx) + s * (b.wy - ry)
+                    ly = -s * (b.wx - rx) + c * (b.wy - ry)
+                    rel_speed = math.hypot(b.vx - v_act * c, b.vy - v_act * s)
+                    if 0.05 <= lx <= 0.42 and abs(ly) <= (phys.WING_SPAN_M * 0.5 + 0.04) and rel_speed <= 3.0:
+                        b.captured = True
+                        ball_count += 1
+                        caught_count += 1
+                        break
+
+            # Track 3S 18650 electrical energy (idle 3.5 W + drive + flywheel)
+            p_w = 3.5 + abs(v_act) * 14.0 + (22.0 if out.target_rpm > 0 else 0.0)
+            energy_j += p_w * dt
+
+        snap = brain.snapshot(ball_count)
+        return {
+            "final_phase": last_out.phase,
+            "final_ball_count": ball_count,
+            "caught_count": caught_count,
+            "tossed_count": tossed_count,
+            "max_target_rpm": max_target_rpm,
+            "max_speed_mps": round(max_speed_mps, 2),
+            "saw_intake_pull": saw_intake_pull,
+            "aborted_for_bystander": aborted_for_bystander,
+            "dart_roundtrip_s": round(dart_done_t, 2) if dart_done_t is not None else None,
+            "phases_seen": phases_seen,
+            "final_pose": (round(rx, 3), round(ry, 3), round(rth, 3)),
+            "ekf_pose": (round(snap.x, 3), round(snap.y, 3), round(snap.th, 3)),
+            "energy_wh": round(energy_j / 3600.0, 4),
+            "last_out": last_out,
+        }
+
+
+def estimate_3s_18650_runtime_hours(
+    darts_per_hour: float = 25.0,
+    tosses_per_hour: float = 40.0,
+    pack_wh: float = 33.3,
+    usable_frac: float = 0.85,
+) -> float:
+    """Compute realistic 3S 18650 (Molicel P28A / Samsung 30Q, 33.3 Wh) session runtime in hours."""
+    # Idle ESP32 + 5010 fan + parked 3 Hz vision overhead on robot rail (~3.2 W)
+    idle_w = 3.2
+    # Each 6 s dart draws ~26 W avg -> 156 J; each 1.8 s toss spinup draws ~55 W avg -> 99 J
+    active_wh_per_hr = (darts_per_hour * 156.0 + tosses_per_hour * 99.0) / 3600.0
+    total_w = idle_w + active_wh_per_hr
+    return round((pack_wh * usable_frac) / total_w, 2)
+
+
+if __name__ == "__main__":
+    with BallBoyCoreLib() as probe:
+        print("ABI sizes (cfg, in, out):", probe.abi_sizes())
+    res = run_closed_loop_scenario(
+        balls=[WorldBall(wx=0.45, wy=2.20)],
+        players=[WorldPlayer(wx=11.8, wy=1.5, facing_robot=1, in_own_court=1)],
+        remote_schedule={3: REMOTE_CLEAR_OR_CANCEL, 120: REMOTE_BALL},
+        duration_s=14.0,
+        use_camera_model=True,
+    )
+    print("Closed-loop Rev 7.2 smoke:", {k: v for k, v in res.items() if k not in ("phases_seen", "last_out")})
+    print("3S 18650 match runtime (h):", estimate_3s_18650_runtime_hours())

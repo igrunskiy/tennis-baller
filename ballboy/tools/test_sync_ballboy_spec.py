@@ -105,7 +105,7 @@ class TestSyncBallBoySpec(unittest.TestCase):
             self.assertIn("kPinSledHomeSw", errs[0])
             self.assertIn("kPinChassisBtn", errs[0])
 
-    def test_swift_watch_ble_wire_layout_check(self):
+    def test_swift_ios_ble_uuid_parity_check(self):
         import importlib.util
         import tempfile
 
@@ -116,18 +116,17 @@ class TestSyncBallBoySpec(unittest.TestCase):
         spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
         self.assertEqual(mod.check_swift_parity(spec), [])
 
-        # Mutate WatchBleFallback copy to 5-byte LAUNCH_CMD and swapped status_flags (data[3])
+        # Mutate iOS BLE manager copy with drifted launchCmdUuid and verify failure
         with tempfile.TemporaryDirectory() as td:
-            bad_watch = pathlib.Path(td) / "WatchBleFallback.swift"
-            orig_watch = mod.SWIFT_WATCH_BLE.read_text(encoding="utf-8")
-            mutated = orig_watch.replace(
-                "return Data([b0, feedSeq, modeFlags, chk])",
-                "return Data([lo, hi, feedSeq, modeFlags, chk])",
-            ).replace("let flags = data[4]", "let flags = data[3]")
-            bad_watch.write_text(mutated, encoding="utf-8")
-            errs = mod.check_swift_parity(spec, watch_path=bad_watch)
-            self.assertTrue(any("Data([b0, feedSeq, modeFlags, chk])" in e for e in errs))
-            self.assertTrue(any("let flags = data[4]" in e for e in errs))
+            bad_ios = pathlib.Path(td) / "TennisBotBleManager.swift"
+            orig_ios = mod.SWIFT_IOS_BLE.read_text(encoding="utf-8")
+            mutated = orig_ios.replace(
+                spec["ble"]["launch_cmd_uuid"],
+                "4f549999-9c2d-4a12-8b3e-1f6c7d8e9a01",
+            )
+            bad_ios.write_text(mutated, encoding="utf-8")
+            errs = mod.check_swift_parity(spec, ios_path=bad_ios)
+            self.assertTrue(any(spec["ble"]["launch_cmd_uuid"] in e for e in errs))
 
 
 if __name__ == "__main__":

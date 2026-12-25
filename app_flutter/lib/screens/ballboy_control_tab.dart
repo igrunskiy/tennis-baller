@@ -235,60 +235,6 @@ class BallBoyControlTab extends StatelessWidget {
 
                 const SizedBox(height: 14),
 
-                // Play Mode Toggle (Match-Safe vs Practice-Auto)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: _cardBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _cardBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'PLAY MODE',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                          color: Colors.white60,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _ModeButton(
-                              key: const Key('ballboy_mode_match'),
-                              title: 'MATCH-SAFE',
-                              subtitle: 'Wrist band / Watch',
-                              selected:
-                                  session.playMode == BallBoyPlayMode.matchSafe,
-                              onTap: () =>
-                                  session.setPlayMode(BallBoyPlayMode.matchSafe),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _ModeButton(
-                              key: const Key('ballboy_mode_practice'),
-                              title: 'PRACTICE-AUTO',
-                              subtitle: 'Auto after 4.5s',
-                              selected: session.playMode ==
-                                  BallBoyPlayMode.practiceAuto,
-                              onTap: () => session
-                                  .setPlayMode(BallBoyPlayMode.practiceAuto),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
                 // 2-Button Wrist Band & Docked Screen Mode Card
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -713,57 +659,6 @@ class _AlertBanner extends StatelessWidget {
           ),
           if (trailing != null) trailing!,
         ],
-      ),
-    );
-  }
-}
-
-class _ModeButton extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ModeButton({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0x26CCFF00) : const Color(0xFF0A0C10),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? const Color(0xFFCCFF00) : const Color(0xFF2B313C),
-            width: selected ? 1.8 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: selected ? const Color(0xFFCCFF00) : Colors.white,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: const TextStyle(fontSize: 11, color: Colors.white60),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -15,7 +15,6 @@ OUT_FW_H = REPO_ROOT / "ballboy" / "firmware" / "include" / "ballboy_protocol.h"
 OUT_CORE_HPP = REPO_ROOT / "ballboy" / "core" / "include" / "ballboy" / "ballboy_protocol_consts.hpp"
 OUT_DART = REPO_ROOT / "packages" / "tennisbot_core" / "lib" / "src" / "ballboy_protocol_consts.dart"
 FW_MAIN_CPP = REPO_ROOT / "ballboy" / "firmware" / "src" / "main.cpp"
-SWIFT_WATCH_BLE = REPO_ROOT / "app_flutter" / "ios" / "BallBoyWatch" / "WatchBleFallback.swift"
 SWIFT_IOS_BLE = REPO_ROOT / "app_flutter" / "ios" / "Runner" / "TennisBotBleManager.swift"
 
 _GPIO_PIN_RE = re.compile(r"^\s*constexpr\s+int\s+(kPin[A-Za-z0-9_]+)\s*=\s*(\d+)\s*;")
@@ -45,45 +44,10 @@ def check_firmware_gpio_uniqueness(fw_path: pathlib.Path = FW_MAIN_CPP) -> list[
 
 def check_swift_parity(
     spec: dict,
-    watch_path: pathlib.Path = SWIFT_WATCH_BLE,
     ios_path: pathlib.Path = SWIFT_IOS_BLE,
 ) -> list[str]:
     errors: list[str] = []
     ble = spec["ble"]
-    ln = spec["launcher"]
-    mf = ble["launch_mode_flags"]
-    sf = ble["launch_status_flags"]
-
-    if not watch_path.exists():
-        errors.append(f"DRIFT: missing {watch_path}")
-    else:
-        watch_txt = watch_path.read_text(encoding="utf-8")
-        watch_needles = [
-            f'serviceUUID = CBUUID(string: "{ble["service_uuid"]}")',
-            f'launchCmdUUID = CBUUID(string: "{ble["launch_cmd_uuid"]}")',
-            f'launchTelemUUID = CBUUID(string: "{ble["launch_telem_uuid"]}")',
-            f'watchdogMs: Int = {ble["watchdog_ms"]}',
-            f'minArmMs: Int = {ln["min_arm_ms"]}',
-            f'checksumXor: UInt8 = 0x{ble["launch_cmd_checksum_xor"]:02X}',
-            f'rpmWireScale: Int = {ln["rpm_wire_scale"]}',
-            f'flagArm: UInt8 = {mf["arm"]}',
-            f'flagTiltUp: UInt8 = {mf["tilt_up"]}',
-            f'flagRollMode: UInt8 = {mf["roll_mode"]}',
-            f'flagFanOn: UInt8 = {mf["fan_on"]}',
-            f'flagIntakePull: UInt8 = {mf["intake_pull"]}',
-            f'statusArmed: UInt8 = {sf["armed"]}',
-            f'statusTiltedUp: UInt8 = {sf["tilted_up"]}',
-            f'statusExitOk: UInt8 = {sf["exit_ok"]}',
-            f'statusJam: UInt8 = {sf["jam"]}',
-            f'statusLimp11v1: UInt8 = {sf["limp_11v1"]}',
-            f'statusDriveMutex: UInt8 = {sf["drive_mutex"]}',
-            # Wire-layout parity: 4-byte LAUNCH_CMD + status_flags at LAUNCH_TELEM byte 4
-            'return Data([b0, feedSeq, modeFlags, chk])',
-            'let flags = data[4]',
-        ]
-        for needle in watch_needles:
-            if needle not in watch_txt:
-                errors.append(f"DRIFT: {watch_path} missing canonical '{needle}'")
 
     if not ios_path.exists():
         errors.append(f"DRIFT: missing {ios_path}")
@@ -286,7 +250,7 @@ def main() -> int:
         print(err, file=sys.stderr)
         ok = False
     if ok:
-        print("PASS: ballboy_spec.json == Firmware C++ (unique GPIOs) == Core C++ == Dart == Swift (iOS + Watch)")
+        print("PASS: ballboy_spec.json == Firmware C++ (unique GPIOs) == Core C++ == Dart == Swift (iOS)")
         return 0
     return 1
 

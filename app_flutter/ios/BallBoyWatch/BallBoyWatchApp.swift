@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Entry point for the OP-COURT POCKET Apple Watch companion app.
-/// Supports both paired-iPhone WatchConnectivity control and direct Watch-to-ESP32
-/// CoreBluetooth fallback (for players who dock a spare phone on the robot).
+/// Routes all court commands through paired-iPhone WatchConnectivity so the
+/// docked iPhone's vision safety gates always guard every dart and toss.
 @main
 struct BallBoyWatchApp: App {
   @StateObject private var controller = WatchSessionManager()

@@ -7,8 +7,6 @@ import 'ios_platform_bridge.dart';
 
 enum RobotProfile { picker, ballboy }
 
-enum BallBoyPlayMode { matchSafe, practiceAuto }
-
 /// Semantic 2-button wrist-remote / smartwatch command grammar (zero double-taps).
 enum BallBoyRemoteCmd { none, ball, clearOrCancel, freezeToggle }
 
@@ -17,10 +15,9 @@ enum BallBoyRemoteCmd { none, ball, clearOrCancel, freezeToggle }
 /// the 3-LED top bar + piezo buzzer provide 12 m feedback.
 enum BallBoyDockedScreenMode { coolDimmed, sunlightBeacon }
 
-/// Manages OP-COURT POCKET Rev 6.4 (BallBoy) session state inside the unified Flutter app:
+/// Manages OP-COURT POCKET Rev 7.2 (BallBoy) session state inside the unified Flutter app:
 /// - Picker vs. BallBoy mode toggle
-/// - Match-Safe (wrist-band/watch only) vs. Practice-Auto (acoustic silence auto-dart)
-/// - 2-button non-dominant wrist remote + Apple Watch grammar (BALL / CLEAR-or-Cancel / Hold FREEZE)
+/// - Deterministic wrist-band / Apple Watch trigger grammar (BALL / CLEAR-or-Cancel / Hold FREEZE)
 /// - Cool Dimmed (LED bar) vs. optional Sunlight Beacon docked screen mode
 /// - Adaptive 3 Hz parked watch / 15 Hz active vision cadence
 class BallBoySessionController extends ChangeNotifier {
@@ -38,7 +35,6 @@ class BallBoySessionController extends ChangeNotifier {
   }
 
   RobotProfile _robotProfile = RobotProfile.ballboy;
-  BallBoyPlayMode _playMode = BallBoyPlayMode.matchSafe;
   BallBoyDockedScreenMode _dockedScreenMode =
       BallBoyDockedScreenMode.coolDimmed;
   int _ballCount = 0;
@@ -62,7 +58,6 @@ class BallBoySessionController extends ChangeNotifier {
   String _statusMessage = 'Parked by net • wrist band ready';
 
   RobotProfile get robotProfile => _robotProfile;
-  BallBoyPlayMode get playMode => _playMode;
   BallBoyDockedScreenMode get dockedScreenMode => _dockedScreenMode;
   int get ballCount => _ballCount;
   int get feedSeq => _feedSeq;
@@ -151,7 +146,6 @@ class BallBoySessionController extends ChangeNotifier {
       'paused': _paused,
       'jamLatched': _jamLatched,
       'limp11v1': _limp11v1,
-      'playMode': _playMode == BallBoyPlayMode.matchSafe ? 'MATCH' : 'PRACTICE',
       'statusLabel': label,
       'vbatMv': _lastVbatMv,
       'haptic': _lastHaptic,
@@ -167,15 +161,6 @@ class BallBoySessionController extends ChangeNotifier {
 
   void setRobotProfile(RobotProfile profile) {
     _robotProfile = profile;
-    notifyListeners();
-  }
-
-  void setPlayMode(BallBoyPlayMode mode) {
-    _playMode = mode;
-    _statusMessage = mode == BallBoyPlayMode.matchSafe
-        ? 'Match-Safe: waits for wrist band'
-        : 'Practice-Auto: scoops after 4.5 s silence';
-    _pushWatchState();
     notifyListeners();
   }
 
@@ -314,18 +299,6 @@ class BallBoySessionController extends ChangeNotifier {
       return requestIntakeDart();
     }
     return null;
-  }
-
-  bool canAutoDart({
-    required double secsSinceRacketHit,
-    required bool netBallSettled,
-    bool personNearNet = false,
-  }) {
-    if (_playMode != BallBoyPlayMode.practiceAuto) return false;
-    if (_limp11v1 || _ballCount >= BallBoyProto.magazineCapacity) return false;
-    return netBallSettled &&
-        !personNearNet &&
-        secsSinceRacketHit >= BallBoyProto.racketSilenceMinSec;
   }
 
   LaunchCmd? requestIntakeDart({bool? fanOn}) {

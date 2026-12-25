@@ -34,7 +34,7 @@ class _TestWatchBridge implements WatchBridgeClient {
 }
 
 void main() {
-  testWidgets('BallBoy tab toggles Match/Practice, manages 3-ball magazine, and sends toss/roll/dart',
+  testWidgets('BallBoy tab manages 3-ball magazine, trim, safety gates, and sends toss/roll/dart',
       (WidgetTester tester) async {
     final sent = <LaunchCmd>[];
     final ctrl = BotController(transport: MockBotTransport());
@@ -51,11 +51,6 @@ void main() {
     expect(find.text('OP-COURT POCKET'), findsOneWidget);
     expect(find.text('0 / 3 BALLS'), findsOneWidget);
     expect(find.text('WATCH 3 Hz'), findsOneWidget);
-
-    // Switch to Practice-Auto
-    await tester.tap(find.byKey(const Key('ballboy_mode_practice')));
-    await tester.pump();
-    expect(session.playMode, BallBoyPlayMode.practiceAuto);
 
     // Trigger Intake Dart -> 1150 RPM intakePull, switches to 15 Hz active
     final dartBtn = find.byKey(const Key('ballboy_btn_dart'));

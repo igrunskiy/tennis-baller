@@ -23,3 +23,17 @@ Full shopping list: [`docs/BOM_SHOPPING_LIST.md`](docs/BOM_SHOPPING_LIST.md) · 
 - **Hardware-Store `18× M8` Hex-Nut Flywheels (`$2` vs `$10`!):** `3` stacked `M8` zinc nuts in each of `6` hex pockets @ `R = 20.5 mm` (**`93.6 g` steel/wheel, `I_single = 7.00e-5 kg·m²` — `+7%` MORE inertia than steel sleeves!**), epoxy-potted & static-balanced (`< 0.1 g`, zero `130 Hz` camera jello!) + `sleeve_keeper_ring` → **`11.40 m` 1-bounce baseline toss @ `6,500 RPM`!**
 - **Single `Ø6 mm × 1.2 m` Fiberglass Rod (`$4` vs `$14`) + Printed Braces:** `918 mm` total rod cuts + flat-on-bed printed `x_brace_printed` (×2) & `lock_stay_printed` (×2) + shared **`Rev Z14d` phone holder** + **Net-Post Safe Park** + optional snap-on **`phone_z14_pc_guard`** (`$3` `3 mm` PC!) (`34 mm` living-flex `+Y` snap-latch, trimmed `43 mm` sun brim, dead-center **`5010`** silent fan)!
 - **Motorized `GT2` Indexed Pusher Sled (5 kHz Proven):** `-Y` `JGA25-370 300 RPM` + offset `Y = -10.0 mm` `528 mm` `GT2` belt + `KW11` home switch (`GPIO 35`) → **100% 1-ball launch (`3/3` dry & wet, `+26°` & `0°`, `0%` double-feed, `75–91×` brake retention!)**.
+
+---
+
+## Software Stack & Quick Verification (Rev 7.2 Clean)
+- **Single Trigger Contract:** 2-button wrist remote / paired Apple Watch (`WatchConnectivity` via docked iPhone with `< 2.0 m` vision safety) → `BALL`, `CLEAR / CANCEL`, hold `FREEZE`, plus always-on passive parked `"Feed Me"` catch and net-rebound moving intercept.
+- **2 Real-Brain Simulators (`ballboy/sim/`, `< 2 s` total):**
+  - [`sim_ballboy_closed_loop.py`](sim/sim_ballboy_closed_loop.py) — closed-loop court, camera homography, safety, and 5 kHz Newtonian pickup driving compiled `ballboy/core/build/libballboy.so` + [`ballboy_physics.py`](sim/ballboy_physics.py).
+  - [`sim_ball_feed_physics.py`](sim/sim_ball_feed_physics.py) — 5 kHz motorized GT2 sled + pinch-wheel feed verification (dry, wet `69.5 mm`, worn `65.4 mm` @ `10.5 V` sag).
+
+```bash
+python3 ballboy/tools/sync_ballboy_spec.py --check
+cmake -S ballboy/core -B ballboy/core/build && cmake --build ballboy/core/build -j && ctest --test-dir ballboy/core/build --output-on-failure
+python3 -m unittest discover -s ballboy/sim -p "test_*.py" -v
+```

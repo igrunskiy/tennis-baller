@@ -2,9 +2,8 @@
 """Unified First-Principles True-SI Physics Engine for OP-COURT POCKET Rev 5 (Round 2 Hardened).
 
 Single source of truth imported by:
-  - ballboy/sim/sim_pickup_physics.py
-  - ballboy/sim/sim_ballboy_match.py
-  - ballboy/sim/sim_net_cluster_sweep.py
+  - ballboy/sim/sim_ballboy_closed_loop.py
+  - ballboy/sim/sim_ball_feed_physics.py
   - ballboy/cad/verify_ballboy_cad.py
   - ballboy/tools/build_3d_viewer.py
 

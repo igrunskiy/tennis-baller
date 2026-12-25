@@ -3,16 +3,10 @@ import WatchConnectivity
 import WatchKit
 
 /// Drives the OP-COURT POCKET Apple Watch UI:
-/// - Primary link: WatchConnectivity (`WCSession`) -> docked iPhone Flutter app (<80 ms + rich state)
-/// - Fallback link: Direct BLE (`WatchBleFallback`) -> robot ESP32 when docking a spare phone
+/// - Single deterministic link: WatchConnectivity (`WCSession`) -> docked iPhone Flutter app
+///   (<80 ms latency + full phone-vision bystander safety + rich state sync)
 /// - Rich wrist haptic confirmations so the player feels every lock/catch/block without looking down.
 final class WatchSessionManager: NSObject, ObservableObject, WCSessionDelegate {
-  enum TransportMode: String {
-    case pairedPhone = "Phone"
-    case directBle = "Direct BLE"
-  }
-
-  @Published var transportMode: TransportMode = .pairedPhone
   @Published private(set) var phoneReachable: Bool = false
   @Published private(set) var ballCount: Int = 0
   @Published private(set) var magazineCapacity: Int = 3
@@ -22,51 +16,19 @@ final class WatchSessionManager: NSObject, ObservableObject, WCSessionDelegate {
   @Published private(set) var limp11v1: Bool = false
   @Published private(set) var vbatText: String = "--.-V"
   @Published private(set) var statusLabel: String = "READY"
-  @Published private(set) var playModeLabel: String = "MATCH"
 
-  let directBle = WatchBleFallback()
   private var lastHapticSeq: Int = -1
 
   var isLinkReady: Bool {
-    switch transportMode {
-    case .pairedPhone:
-      return phoneReachable
-    case .directBle:
-      return directBle.connected
-    }
+    phoneReachable
   }
 
   var linkLabel: String {
-    switch transportMode {
-    case .pairedPhone:
-      return phoneReachable ? "Phone OK" : "No Phone"
-    case .directBle:
-      if directBle.connected { return "Robot BLE" }
-      return directBle.scanning ? "Scanning…" : "BLE Off"
-    }
+    phoneReachable ? "Phone OK" : "No Phone"
   }
 
   override init() {
     super.init()
-    directBle.onTelemetry = { [weak self] count, jam, limp in
-      guard let self else { return }
-      let prevCount = self.ballCount
-      self.ballCount = count
-      self.jamLatched = jam
-      self.limp11v1 = limp
-      if jam {
-        self.statusLabel = "JAM"
-        WKInterfaceDevice.current().play(.failure)
-      } else if limp {
-        self.statusLabel = "LOW BATT"
-      } else if count > prevCount {
-        self.statusLabel = "CAUGHT"
-        WKInterfaceDevice.current().play(.success)
-      } else {
-        self.statusLabel = count > 0 ? "READY" : "EMPTY"
-      }
-    }
-
     if WCSession.isSupported() {
       let s = WCSession.default
       s.delegate = self
@@ -74,73 +36,20 @@ final class WatchSessionManager: NSObject, ObservableObject, WCSessionDelegate {
     }
   }
 
-  func toggleTransportMode() {
-    if transportMode == .pairedPhone {
-      transportMode = .directBle
-      directBle.start()
-      WKInterfaceDevice.current().play(.directionUp)
-    } else {
-      directBle.stop()
-      transportMode = .pairedPhone
-      sendPhoneCommand("ping")
-      WKInterfaceDevice.current().play(.directionDown)
-    }
-  }
-
   // MARK: - 2-Button Zero-Confusion Court Commands
 
   func tapBall() {
     WKInterfaceDevice.current().play(.click)
-    if transportMode == .directBle {
-      if paused {
-        WKInterfaceDevice.current().play(.failure)
-        return
-      }
-      if directBle.sendBall() {
-        statusLabel = ballCount > 0 ? "TOSSING" : "SCOOPING"
-      } else {
-        WKInterfaceDevice.current().play(.failure)
-      }
-      return
-    }
     sendPhoneCommand("ball")
   }
 
   func tapClearOrCancel() {
     WKInterfaceDevice.current().play(.click)
-    if transportMode == .directBle {
-      if paused {
-        WKInterfaceDevice.current().play(.failure)
-        return
-      }
-      if dartActive {
-        _ = directBle.sendFreezeStop()
-        dartActive = false
-        statusLabel = "CANCELLED"
-      } else if directBle.sendIntakeDart() {
-        dartActive = true
-        statusLabel = "SCOOPING"
-      } else {
-        WKInterfaceDevice.current().play(.failure)
-      }
-      return
-    }
     sendPhoneCommand("clear_or_cancel")
   }
 
   func holdFreezeToggle() {
     WKInterfaceDevice.current().play(.stop)
-    if transportMode == .directBle {
-      paused.toggle()
-      if paused {
-        _ = directBle.sendFreezeStop()
-        dartActive = false
-        statusLabel = "FROZEN"
-      } else {
-        statusLabel = ballCount > 0 ? "READY" : "EMPTY"
-      }
-      return
-    }
     sendPhoneCommand("freeze_toggle")
   }
 
@@ -181,7 +90,6 @@ final class WatchSessionManager: NSObject, ObservableObject, WCSessionDelegate {
     if let p = payload["paused"] as? Bool { paused = p }
     if let j = payload["jamLatched"] as? Bool { jamLatched = j }
     if let l = payload["limp11v1"] as? Bool { limp11v1 = l }
-    if let mode = payload["playMode"] as? String { playModeLabel = mode }
     if let mv = payload["vbatMv"] as? Int, mv > 0 {
       vbatText = String(format: "%.1fV", Double(mv) / 1000.0)
     }

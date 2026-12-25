@@ -31,17 +31,11 @@ class _MockWatchBridge implements WatchBridgeClient {
 }
 
 void main() {
-  test('BallBoySessionController defaults to Match mode and 3 Hz parked watch', () {
+  test('BallBoySessionController defaults to 3 Hz parked watch and cool dimmed docked mode', () {
     final s = BallBoySessionController();
-    expect(s.playMode, BallBoyPlayMode.matchSafe);
     expect(s.requestedVisionHz, BallBoyProto.watchVisionHz);
-    expect(s.canAutoDart(secsSinceRacketHit: 10.0, netBallSettled: true), isFalse);
-  });
-
-  test('Practice mode requires >= 4.5 s silence before auto-dart', () {
-    final s = BallBoySessionController()..setPlayMode(BallBoyPlayMode.practiceAuto);
-    expect(s.canAutoDart(secsSinceRacketHit: 2.0, netBallSettled: true), isFalse);
-    expect(s.canAutoDart(secsSinceRacketHit: 4.6, netBallSettled: true), isTrue);
+    expect(s.dockedScreenMode, BallBoyDockedScreenMode.coolDimmed);
+    expect(s.ballCount, 0);
   });
 
   test('Clicker single toss increments feedSeq, activates 15 Hz, and respects close roll', () {

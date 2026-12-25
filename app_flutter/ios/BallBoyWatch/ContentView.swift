@@ -7,7 +7,7 @@ import SwiftUI
 ///   so you can summon a ball completely hands-free while holding your racket!
 /// - Bottom Half (Safety Orange / Charcoal): `CLEAR` tap (scoop net or cancel mid-run)
 ///   and `0.8 s` long-press = instant `FREEZE / E-STOP`.
-/// - Top Slim Header: tap to switch between `Phone` (WCSession) and `Direct BLE` (spare phone mode).
+/// - Top Slim Header: paired iPhone WatchConnectivity link status (`Phone OK` / `No Phone`) + robot state.
 struct ContentView: View {
   @ObservedObject var controller: WatchSessionManager
   @State private var holdingClear: Bool = false
@@ -18,29 +18,24 @@ struct ContentView: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      // Slim status header (tap to switch Phone <-> Direct BLE)
-      Button {
-        controller.toggleTransportMode()
-      } label: {
-        HStack(spacing: 5) {
-          Circle()
-            .fill(controller.isLinkReady ? opticYellow : dangerRed)
-            .frame(width: 7, height: 7)
-          Text(controller.linkLabel)
-            .font(.system(size: 11, weight: .bold))
-            .lineLimit(1)
-          Spacer()
-          Text(controller.statusLabel)
-            .font(.system(size: 11, weight: .heavy))
-            .foregroundColor(statusColor)
-            .lineLimit(1)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Color.white.opacity(0.08))
-        .clipShape(Capsule())
+      // Slim paired-iPhone status header
+      HStack(spacing: 5) {
+        Circle()
+          .fill(controller.isLinkReady ? opticYellow : dangerRed)
+          .frame(width: 7, height: 7)
+        Text(controller.linkLabel)
+          .font(.system(size: 11, weight: .bold))
+          .lineLimit(1)
+        Spacer()
+        Text(controller.statusLabel)
+          .font(.system(size: 11, weight: .heavy))
+          .foregroundColor(statusColor)
+          .lineLimit(1)
       }
-      .buttonStyle(.plain)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 3)
+      .background(Color.white.opacity(0.08))
+      .clipShape(Capsule())
 
       // TOP HALF: Giant BALL button (knuckle-tap + watchOS 11 Double-Tap finger pinch!)
       ballButton
