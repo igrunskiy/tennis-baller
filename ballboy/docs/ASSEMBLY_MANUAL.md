@@ -3,7 +3,7 @@
 > **Goal:** Get a real, safe, working 3-ball net ball boy onto a tennis court **in one weekend afternoon (~4.5–5.5 hrs hands-on)** — skipping fancy polish until you prove real pickup, tossing, and phone/Watch control on court!  
 > **Parts List:** [`BOM_SHOPPING_LIST.md`](./BOM_SHOPPING_LIST.md) | **Print Files (23 STLs):** [`../cad/stl_rev7/`](../cad/stl_rev7/)
 
-![OP-COURT POCKET Rev 7.1 — Pickup Mode](./renders/op_court_pocket_pickup.jpg)
+![OP-COURT POCKET — Bare-Bones Flat-Deck Pilot #1 on Court](./renders/pilot_step4_complete_on_court.jpg)
 
 ---
 
@@ -74,76 +74,72 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ![Mechanical Side Cutaway, Rod Cut Guide & Flywheel Stack](./diagrams/pilot_02_mechanical_assembly.png)
 
-### Step 1 — Cut the 5 Rods, Prep Tilt Link & Press Inserts *(30 min)*
-1. Cut **ONE `Ø6 mm × 1.2 m` aluminum rod** with a mini tubing cutter into **5 straight pieces** (`918 mm` used, `282 mm` spare):
+### Step 1 — Drill the Flat Plywood/HDPE Deck, Bolt Brackets & Wheels *(40 min)*
+
+![Step 1 — Drilled Flat Birch Deck, Bought Rubber Wheels, Brackets & Servo](./renders/pilot_step1_deck_and_drive.jpg)
+*(Note: mount the rear `CY-16A` steel caster **ball-side pointing down** through the `Ø25 mm` hole so the ball rolls on the court!)*
+
+1. Cut one **`240 × 192 × 6 mm`** piece of 1/4" Baltic birch plywood or a \$5 HDPE cutting board.
+2. Tape [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pdf) (printed at **100% Actual Size**) straight onto the board, center-punch every crosshair, and drill:
+   - `1× Ø25 mm` (1" spade bit) + `2× Ø3.5 mm` holes for the rear **`CY-16A` steel caster** (bolt ball-down!).
+   - `14× Ø4.4 mm` (`M4`) holes for **`pilot_trunnion_block` (×2)**, **`pilot_servo_mount` (×1)**, and **`pilot_mast_foot_rear/front` (×4)**.
+3. Bolt your two bought **`25GA-370` metal L-brackets + `65 mm` rubber wheels** onto the front left & right edges (aligning motor shafts on the orange `X = +100 mm` line so wheel axles sit at exact `32.5 mm` height!).
+4. Bolt the **`DS3218 20 kg` tilt servo** into `pilot_servo_mount` (`4× M3` screws). **Wait until Step 6 (`0° Park`) before attaching the servo horn and `66.0 mm` RC turnbuckle!**
+5. Cut **ONE `1/4"` (`6.35 mm`) × 48" aluminum rod** with a mini tubing cutter into **5 straight pieces** (`1,178 mm` total):
    - **1× `306 mm`** (barrel top spine rod)
-   - **2× `185 mm`** (rear mast legs)
-   - **2× `121 mm`** (front mast legs)
-2. Twist your **\$2 M2 RC adjustable turnbuckle** to **`66.0 mm` exact hole-to-hole** (no wire bending!).
-3. Press **`M3 × 5 × 4.6 mm` brass heat-set inserts** (`~215 °C` PETG / `~245 °C` ASA) into:
-   - `base_pod` (6 lid bosses + 4 barrel trunnion bosses = `10×`)
-   - `barrel_front` / `barrel_rear` mating flanges + `phone_z14_mast_adapter` (`2×`).
+   - **2× `238 mm`** (rear rigid mast legs)
+   - **2× `198 mm`** (front rigid mast legs)
 
-### Step 2 — Build & Match the Two Weighted Flywheels *(35 min)*
-1. Stack **3 steel M8 hex nuts** (`18` nuts per wheel = `93.6 g` steel) and wrap **1 thin turn of masking/electrical tape** around each 3-nut stack if loose, then press firmly into each of the 6 pockets of `spoked_wheel_tpu`. *(Zero epoxy mess or cure wait for Pilot #1! Once proven on court, you can optionally dab epoxy in Phase 2.)*
-2. Weigh both wheels on a `0.1 g` scale — swap nuts between wheels so they match within **`0.1–0.2 g`**.
-3. Bolt **`sleeve_keeper_ring`** onto each wheel face (`3× M3 × 10` bolts) to lock all 18 nuts solidly.
-4. Superglue **2 tiny `Ø4 × 2 mm` magnets 180° apart** on the left flywheel hub (for the speed sensor).
-5. Press **`4× 608-2RS`** bearings into the intake cowls and slide in the **`2× Ø8 × 60 mm` D-flat shafts** with a **`16T GT2` (Ø8 mm bore)** pulley on the bottom end of each shaft.
+### Step 2 — Build Flywheels, 3-Ball Barrel & Motorized Pusher Sled *(1.6 hr)*
 
-### Step 3 — Assemble the 3-Ball Barrel, Belts & Motorized Sled *(1.3 hr)*
-1. Bolt `barrel_front` and `barrel_rear` together cleanly; roll a tennis ball through by hand to confirm zero seam snag.
-2. Drop **`pusher_sled`** onto the top track and slide the **`306 mm` aluminum spine rod** through both end brackets and sled bushings. Confirm effortless one-finger sliding.
-3. Mount the **`JGA25-370 300 RPM`** sled motor on the `-Y` left side of `barrel_front`, fit **`2× 20T GT2`** pulleys + **`528 mm GT2`** belt clamped into the sled grip slot, and mount the **`KW11` home limit switch** at the rear stop so the sled flag clicks it cleanly.
-4. Seat both **`RS-390`** launcher motors **inverted** inside `intake_cowl_lower_left/right` with **`16T GT2` (Ø2.3 mm bore)** pulleys, loop the **`2× 132 mm GT2`** belts onto the flywheel pulleys, and bolt down `intake_cowl_upper_left/right`. Spin both wheels by hand to confirm zero rub.
-5. Mount the **3 required barrel sensors** (intake IR beam just behind flywheels, exit IR beam just ahead of flywheels, `SS41` Hall sensor facing the left flywheel magnets).
-6. Snap **`funnel_tpu`** onto the barrel mouth and bolt on the flared 2-link wings (`wing_link1_tpu` + `wing_link2_tpu`, `M3 × 42` bolts + PTFE washers).
+![Step 2 — 3-Ball Barrel, Horizontal Nut-Weighted Flywheels, GT2 Belts & Pusher Sled](./renders/pilot_step2_barrel_and_sled.jpg)
+*(Shown with upper white motor cowl covers removed so you can see the exact horizontal flywheel & `132 mm GT2` belt layout before closing the covers!)*
 
-### Step 4 — Assemble the Base Pod, Direct-Drive Wheels & Tilt Servo *(40 min)*
-1. Bolt the sealed steel **`CY-16A`** rear ball caster into the bottom rear pocket of `base_pod` (`2× M3` thru-bolts, `38 mm` spacing).
-2. Slide both **`JGA25-370 1000 RPM`** wheel motors transversely into the front cheek bays, bolt faceplates flush to the outer walls (`2× M3`, `17 mm` pitch), and press **`drive_wheel` (×2)** directly onto the D-flat shafts.
-3. Bolt the **`DS3218 20 kg`** tilt servo into the rear bay (`49.5 mm` pitch). **Wait until Step 6 (powered at `0° Park`) before attaching the `14 mm` horn and `66.0 mm` RC turnbuckle!**
+1. **Weighted flywheels (`×2`):** Stack **3 steel M8 hex nuts** (`18` nuts/wheel = `93.6 g` steel), wrap **1 thin turn of masking/electrical tape** around each stack for a zero-epoxy snug fit inside the 6 pockets of `spoked_wheel_tpu`, match the two wheels within `0.1–0.2 g` on a gram scale, and bolt on **`sleeve_keeper_ring`** (`3× M3 × 10`). Superglue **2 tiny `Ø4 × 2 mm` magnets 180° apart** on the left flywheel hub.
+2. **Join barrel & spine sled:** Bolt `barrel_front` and `barrel_rear` together (roll a ball through to verify smooth seam), drop **`pusher_sled`** on top, and slide the **`306 mm` aluminum spine rod** through both end brackets and sled bushings.
+3. **Motorized sled drive (`-Y` left side):** Bolt the `JGA25-370 300 RPM` motor onto `barrel_front`, fit `2× 20T GT2` pulleys, loop **open-ended `GT2 6 mm` belt** around both pulleys (cut to length & clamp both ends cleanly into `pusher_sled`'s belt slot!), and mount the **`KW11` home switch** at the rear stop.
+4. **Horizontal flywheels & inverted `RS-390` motors:** Press **`4× 608-2RS`** bearings into the white intake cowls, seat both `RS-390` motors vertically (inverted) inside `intake_cowl_lower_left/right` with `16T GT2` pulleys, fit both horizontal flywheels on `Ø8 × 60 mm` shafts with `16T GT2` pulleys + **`2× 132 mm GT2`** belts, and bolt on `intake_cowl_upper_left/right`. Spin by hand to confirm zero rub.
+5. **Sensors & front funnel/wings:** Clip in the **3 plug-in barrel sensors** (intake IR beam behind flywheels, exit IR beam ahead of flywheels, `3144` Hall tach facing left flywheel magnets), snap **`funnel_tpu`** onto the mouth, and bolt/tape your **2 cut plastic-folder wings** onto the front brackets!
 
 ---
 
-## 6. Zero-Solder Electronics & Wiring (~1.1 Hours)
+## 6. Exposed Zero-Solder Electronics & Wiring (~1.0 Hour)
+
+![Step 3 — Exposed Zero-Solder Wiring with Wago 221 Lever-Nuts & ESP32 Screw Shield](./renders/pilot_step3_open_wiring.jpg)
 
 ![Zero-Solder Pilot #1 Wiring & Power Bus Schematic](./diagrams/pilot_03_wiring_schematic.png)
 
-### Step 5 — Snap Together the Power Bus & Screw-Terminal Signals
-1. **Power safety chain (`20 AWG` silicone wire):** Wire `3S 18650 XT60` pigtail → **`15 A` mini blade fuse** → **Main Rocker E-Stop Switch** → **Wago 221 5-port lever-nut (`+11.1 V`)**. Tie battery `-` to a second **Wago 221 5-port lever-nut (`GND`)**.
-2. **Snap power feeds into the two Wago buses:**
-   - `XY-160D` launcher driver (`+11.1 V` / `GND` screw terminals)
-   - `MDD3A` dual wheel driver (`+11.1 V` / `GND` screw terminals) — *press its built-in manual test buttons right now to verify both front wheels spin smoothly!*
-   - `DRV8871` sled driver (`VM` / `GND`, `R_ILIM = 120 kΩ` → `0.53 A` cap)
-   - `6 V 5 A` buck converter & `5 V 3 A` buck converter
-3. **MANDATORY MULTIMETER CHECK:** Flip power ON *(with ESP32 & servo UNPLUGGED!)* and verify **`6.00 V`** on the servo buck and **`5.00 V`** on the logic buck. Flip power OFF.
-4. **Connect motors:**
-   - **Left & Right `RS-390` → `XY-160D`:** **PHYSICALLY REVERSE MOTOR B (`+` / `-`) LEADS** so both flywheels spin outward together!
-   - **Left & Right `JGA25-370 1000 RPM` → `MDD3A`** screw terminals.
-   - **Sled `JGA25-370 300 RPM` → `DRV8871`** motor outputs.
+### Step 3 — Velcro Modules on the Open Deck & Snap Together the Power Bus
+1. **Mount cleanly in the 2 open zones** (keep the center barrel swing zone clear of tall parts!):
+   - **Left open zone:** `3S 2200 mAh XT60` RC LiPo battery (Velcro strap), inline **`15 A` mini blade fuse**, **Main Rocker E-Stop**, and **ESP32 inside its `\$3` green screw-terminal shield**.
+   - **Right open zone:** **2× Wago 221 5-port lever-nuts** (`+11.1 V` & `GND`), **`MDD3A`** dual wheel driver *(or `L298N` overnight fallback)*, **`XY-160D`** dual launcher driver, **`DRV8871`** sled driver, and both **`6 V` & `5 V` buck converters**.
+2. **MANDATORY MULTIMETER CHECK:** Flip power ON *(with ESP32 & servo UNPLUGGED!)* and verify **`6.00 V`** on the servo buck and **`5.00 V`** on the logic buck. Flip power OFF.
+3. **Connect motors:**
+   - **Left & Right `RS-390` → `XY-160D`:** **PHYSICALLY REVERSE MOTOR B (`+` / `-`) LEADS** so both flywheels throw balls outward!
+   - **Left & Right `25GA-370` wheels → `MDD3A`** screw terminals *(press its built-in thumb test buttons right now to verify both wheels spin!)*.
+   - **Sled `JGA25-370 300 RPM` → `DRV8871`** outputs (`R_ILIM = 120 kΩ`).
    - **`DS3218` servo** power → **`6.00 V` buck** (NOT 5 V!), signal → `GPIO 17`.
-5. **Screw signal wires into the `\$3` ESP32 Screw-Terminal Breakout Shield** (following the color-coded diagram above):
-   - Drive (`MDD3A`): `GPIO 25, 26` (Left) and `GPIO 27, 14` (Right)
+4. **Screw signal wires into the ESP32 Screw-Terminal Shield** (exact pin map in schematic above):
+   - Drive: `GPIO 25, 26` (Left) / `GPIO 27, 14` (Right)
    - Launcher (`XY-160D`): `GPIO 13` (`ENA`), `GPIO 32` (`ENB`), `GPIO 16` (`IN1/IN3`), `GPIO 33` (`IN2/IN4`)
-   - Sled (`DRV8871`): `GPIO 18, 4` + **`KW11` home switch** on `GPIO 35` *(include one `10 kΩ` pull-up resistor between `GPIO 35` and `3.3 V`!)*
-   - Required sensors: **Intake IR** (`GPIO 22`), **Exit IR** (`GPIO 19`), **Hall Tach** (`GPIO 21`), **`5:1` Voltage Module** (`GPIO 34`)
+   - Sled: `GPIO 18, 4` + **`KW11` home switch** on `GPIO 35` *(add one `10 kΩ` pull-up resistor between `GPIO 35` and `3.3 V`!)*
+   - Required plug-in sensors: **Intake IR** (`GPIO 22`), **Exit IR** (`GPIO 19`), **Hall Tach** (`GPIO 21`), **`5:1` Voltage Module** (`GPIO 34`)
    - **Skip for Pilot #1:** Leave `GPIO 23` (fan), `GPIO 5` (LED), `GPIO 15` (piezo), and `GPIO 36` (rear button) empty — zero firmware changes needed!
 
 ---
 
-## 7. Final Mate, Flash & First Court Pilot (~50 min)
+## 7. Final Mate, Flash & First Court Pilot (~45 min)
 
-![OP-COURT POCKET Rev 7.1 — Launch Mode](./renders/op_court_pocket_launch.jpg)
+![Step 4 — Finished Flat-Deck Pilot #1 Scooping a Ball at the Tennis Net](./renders/pilot_step4_complete_on_court.jpg)
 
-### Step 6 — Seat Barrel, Rigid Mast & Phone Clamp
-1. Route barrel wires right through the trunnion centerline (so they flex gently across `-8° .. +26°`), seat the barrel, and bolt on **`trunnion_cap` (×2)** + **`pod_lid_u`** (`6× M3 × 10`).
-2. Assemble the **rigid Pilot #1 mast**: insert the `2× 185 mm` rear rods and `2× 121 mm` front rods into the base yokes and top crossbar, tighten bolts snug (and add 2 diagonal zip-ties if you skipped `x_brace_printed` for instant zero-wobble stiffness!).
-3. Clamp **`phone_z14_mast_adapter`**, bolt **`phone_z14_skeleton_frame`**, and clip on **`phone_z14_sun_brim`**. Snap your phone straight into the side spring-latch!
+### Step 4 — Seat Barrel, Rigid Aluminum Mast & Phone Clamp
+1. Route barrel wires through the trunnion centerline so they flex gently across `-8° .. +26°`, drop the barrel trunnions into **`pilot_trunnion_block` (×2)**, and bolt down **`trunnion_cap` (×2)**.
+2. Slide the **`2× 238 mm`** rear rods and **`2× 198 mm`** front rods into the 4 orange deck sockets, lock each with an `M3` pinch screw, clamp **`phone_z14_mast_adapter`** across the top, and bolt on **`phone_z14_skeleton_frame`** *(or clamp a \$6 bike phone holder straight onto the top bar!)*.
+3. Snap your iPhone/Android phone into the white spring-latch!
 
-### Step 7 — Flash Firmware & 10-Minute Bench Smoke Test *(No Balls First!)*
+### Step 5 — Flash Firmware & 10-Minute Bench Smoke Test *(No Balls First!)*
 1. Flash `ballboy/firmware/` via PlatformIO (`pio run -t upload`).
-2. Power on at `0° Park` (`1186 µs`), **now** slip the `14 mm` horn onto the `DS3218` servo and clip in the **`66.0 mm` RC turnbuckle** with the barrel level!
+2. Power on at `0° Park` (`1186 µs`), **now** slip the `14 mm` horn onto the `DS3218` servo and snap in the **`66.0 mm` RC turnbuckle** with the barrel level!
 3. Open the Flutter app (**BallBoy tab**) and check all 6 points:
    - [ ] Battery reads **`~11.1–12.6 V`** accurately.
    - [ ] Manual drive nudges **forward / left / right** cleanly (swap drive leads on `MDD3A` if reversed).
