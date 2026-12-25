@@ -621,7 +621,28 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
             roi: CGRect(x: 0, y: 0, width: 1, height: 1),
             fromFarStrip: false
           )
-          detections.append(contentsOf: nearDets)
+          let nearKeepouts = nearDets.filter {
+            let c = $0["cls"] as? String
+            return c == "person" || c == "ballBasket"
+          }
+          let filteredNear = nearDets.filter { det in
+            guard (det["cls"] as? String) == "tennisBall",
+                  let bl = det["l"] as? Double, let bt = det["t"] as? Double,
+                  let br = det["r"] as? Double, let bb = det["b"] as? Double else {
+              return true
+            }
+            let bcx = 0.5 * (bl + br)
+            let bcy = 0.5 * (bt + bb)
+            for ko in nearKeepouts {
+              guard let kl = ko["l"] as? Double, let kt = ko["t"] as? Double,
+                    let kr = ko["r"] as? Double, let kb = ko["b"] as? Double else { continue }
+              if bcx >= kl - 0.02 && bcx <= kr + 0.02 && bcy >= kt - 0.02 && bcy <= kb + 0.02 {
+                return false
+              }
+            }
+            return true
+          }
+          detections.append(contentsOf: filteredNear)
 
           // Complement CoreML sports-ball detections with <1.8 ms optic-yellow blobs so tiny/shadowed
           // tennis balls are never missed, while rejecting any yellow blob overlapping a person or bag/basket.
