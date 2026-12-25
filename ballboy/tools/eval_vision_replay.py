@@ -576,24 +576,31 @@ def run_video_tracking_mode(
         8: "FAULT",
     }
 
-    trail_uv: List[Tuple[int, int, str]] = []
-    prev_ball_xy: Optional[Tuple[float, float]] = None
-    ema_vx, ema_vy = 0.0, 0.0
-    have_vel = False
+    # Multi-ball tracker for visual trails & per-ball speed (mirrors C++ NetBallTracker 1.10 m assoc)
+    tracks: Dict[int, Dict[str, Any]] = {}
+    next_tid = 0
+    trail_colors = [
+        (0, 220, 255),   # T0 cyan
+        (255, 175, 40),  # T1 amber
+        (255, 90, 220),  # T2 magenta
+        (120, 255, 120), # T3 lime
+    ]
 
     frame_logs: List[Dict[str, Any]] = []
-    n_detected = 0
+    n_frames_any_det = 0
+    total_gt_ground_balls = 0
+    total_gt_ground_matched = 0
     n_yolox_hits = 0
     n_ycbcr_hits = 0
     n_false_pos = 0
     pos_errs_m: List[float] = []
     spd_errs_mps: List[float] = []
-    rolling_frames = 0
-    rolling_detected = 0
     fast_frames_rejected = True
     dart_triggered_frame: Optional[int] = None
     dart_triggered_t: Optional[float] = None
-    dart_ball_wx: Optional[float] = None
+    dart_target_summary: Optional[str] = None
+    gt_id_to_tid: Dict[str, int] = {}
+    id_swaps = 0
 
     with core_sim.BallBoyCoreLib() as brain:
         rx, ry, rth = float(brain.cfg.park_x), float(brain.cfg.park_y), float(brain.cfg.park_th)
@@ -609,6 +616,7 @@ def run_video_tracking_mode(
             ball_dets = [d for d in accepted if d.cls == "tennisBall"]
             person_dets = [d for d in accepted if d.cls == "person"]
 
+            proj_balls: List[Detection] = []
             for d in ball_dets:
                 proj = (
                     project_via_homography(H_inv, d, w, h, rx, ry, rth)
@@ -618,6 +626,7 @@ def run_video_tracking_mode(
                 if proj is not None:
                     d.wx, d.wy, d.dist_m, d.bearing_rad = proj
                     ball_obs.append(core_sim.BallObs(wx=d.wx, wy=d.wy, range_m=d.dist_m))
+                    proj_balls.append(d)
 
             for d in person_dets:
                 proj = (
@@ -638,37 +647,74 @@ def run_video_tracking_mode(
                         )
                     )
 
-            # Primary tracked ball (highest confidence)
-            primary_ball = max(ball_dets, key=lambda d: d.conf) if ball_dets else None
-            est_spd: Optional[float] = None
-            if primary_ball is not None and primary_ball.wx is not None and primary_ball.wy is not None:
-                n_detected += 1
-                if primary_ball.source == "yolox":
+            # Expire stale tracks (> 1.5 s)
+            for tid in list(tracks.keys()):
+                if (t - tracks[tid]["last_t"]) > 1.50:
+                    del tracks[tid]
+
+            # Greedy nearest-neighbor multi-ball association (prevents swapping close stationary & moving balls)
+            if proj_balls:
+                n_frames_any_det += 1
+            used_tids = set()
+            det_to_tid: Dict[int, int] = {}
+            pairs: List[Tuple[float, int, int]] = []
+            for di, d in enumerate(proj_balls):
+                assert d.wx is not None and d.wy is not None
+                for tid, tr in tracks.items():
+                    dist_tr = math.hypot(d.wx - tr["wx"], d.wy - tr["wy"])
+                    max_gate = max(0.85, 10.0 * max(dt, t - tr["last_t"]))
+                    if dist_tr < max_gate:
+                        pairs.append((dist_tr, di, tid))
+            pairs.sort(key=lambda p: p[0])
+            for _, di, tid in pairs:
+                if di in det_to_tid or tid in used_tids:
+                    continue
+                det_to_tid[di] = tid
+                used_tids.add(tid)
+
+            for di, d in enumerate(proj_balls):
+                assert d.wx is not None and d.wy is not None
+                if d.source == "yolox":
                     n_yolox_hits += 1
                 else:
                     n_ycbcr_hits += 1
-                if len(ball_dets) > 1:
-                    n_false_pos += (len(ball_dets) - 1)
-                cx_px = int(round(0.5 * (primary_ball.l + primary_ball.r) * w))
-                cy_px = int(round(0.5 * (primary_ball.t + primary_ball.b) * h))
-                trail_uv.append((cx_px, cy_px, primary_ball.source))
-                if prev_ball_xy is not None:
-                    ivx = (primary_ball.wx - prev_ball_xy[0]) / dt
-                    ivy = (primary_ball.wy - prev_ball_xy[1]) / dt
-                    if not have_vel:
-                        ema_vx, ema_vy = ivx, ivy
-                        have_vel = True
+                cx_px = int(round(0.5 * (d.l + d.r) * w))
+                cy_px = int(round(0.5 * (d.t + d.b) * h))
+                if di in det_to_tid:
+                    tid = det_to_tid[di]
+                    tr = tracks[tid]
+                    dt_tr = max(dt, t - tr["last_t"])
+                    ivx = (d.wx - tr["wx"]) / dt_tr
+                    ivy = (d.wy - tr["wy"]) / dt_tr
+                    if tr["obs"] <= 1:
+                        tr["vx"], tr["vy"] = ivx, ivy
                     else:
-                        ema_vx = 0.55 * ema_vx + 0.45 * ivx
-                        ema_vy = 0.55 * ema_vy + 0.45 * ivy
-                    est_spd = math.hypot(ema_vx, ema_vy)
-                prev_ball_xy = (primary_ball.wx, primary_ball.wy)
-            else:
-                prev_ball_xy = None
-                have_vel = False
+                        tr["vx"] = 0.55 * tr["vx"] + 0.45 * ivx
+                        tr["vy"] = 0.55 * tr["vy"] + 0.45 * ivy
+                    tr["wx"], tr["wy"] = d.wx, d.wy
+                    tr["last_t"] = t
+                    tr["obs"] += 1
+                    tr["trail"].append((cx_px, cy_px, d.source))
+                else:
+                    tid = next_tid
+                    next_tid += 1
+                    det_to_tid[di] = tid
+                    tracks[tid] = {
+                        "wx": d.wx,
+                        "wy": d.wy,
+                        "vx": 0.0,
+                        "vy": 0.0,
+                        "last_t": t,
+                        "obs": 1,
+                        "trail": [(cx_px, cy_px, d.source)],
+                    }
 
-            # Step the real compiled C++17 BallBoyBrain (with CLEAR pressed at trigger_frame, or continuously tested)
-            cmd = core_sim.REMOTE_CLEAR_OR_CANCEL if (trigger_frame >= 0 and idx >= trigger_frame and dart_triggered_frame is None) else core_sim.REMOTE_NONE
+            # Step the REAL compiled C++17 BallBoyBrain with ALL detected balls!
+            cmd = (
+                core_sim.REMOTE_CLEAR_OR_CANCEL
+                if (trigger_frame >= 0 and idx >= trigger_frame and dart_triggered_frame is None)
+                else core_sim.REMOTE_NONE
+            )
             out = brain.step(
                 t=t,
                 dt=dt,
@@ -680,78 +726,104 @@ def run_video_tracking_mode(
                 players=player_obs,
             )
 
+            # Score against multi-ball or single-ball ground truth
             gt = gt_by_frame.get(idx)
             if gt is not None:
-                if gt.get("phase_gt") == "slow_roll":
-                    rolling_frames += 1
-                    if primary_ball is not None:
-                        rolling_detected += 1
                 if gt.get("phase_gt") == "incoming_hit" and out.phase == core_sim.PHASE_DART_OUT:
                     fast_frames_rejected = False
-                if primary_ball is not None and primary_ball.wx is not None and primary_ball.wy is not None:
-                    # Only score ground-plane XY error when ball is rolling on the court (wz <= 0.06 m)
-                    if gt.get("wz", 0.0) <= 0.06:
-                        pos_errs_m.append(math.hypot(primary_ball.wx - gt["wx"], primary_ball.wy - gt["wy"]))
-                        if est_spd is not None:
-                            spd_errs_mps.append(abs(est_spd - gt["speed_mps"]))
+                gt_balls_list = gt.get("balls")
+                if gt_balls_list is None and "wx" in gt:
+                    gt_balls_list = [{"id": "rebound", "wx": gt["wx"], "wy": gt["wy"], "wz": gt.get("wz", 0.03), "speed_mps": gt.get("speed_mps", 0.0)}]
+                if gt_balls_list is not None:
+                    matched_dets = set()
+                    for gb in gt_balls_list:
+                        if gb.get("wz", 0.0) <= 0.06:
+                            total_gt_ground_balls += 1
+                            best_di = None
+                            best_err = 0.45
+                            for di, d in enumerate(proj_balls):
+                                if di in matched_dets or d.wx is None or d.wy is None:
+                                    continue
+                                err = math.hypot(d.wx - gb["wx"], d.wy - gb["wy"])
+                                if err < best_err:
+                                    best_err = err
+                                    best_di = di
+                            if best_di is not None:
+                                matched_dets.add(best_di)
+                                total_gt_ground_matched += 1
+                                pos_errs_m.append(best_err)
+                                tid = det_to_tid[best_di]
+                                tr = tracks[tid]
+                                if tr["obs"] >= 2:
+                                    spd_errs_mps.append(abs(math.hypot(tr["vx"], tr["vy"]) - gb.get("speed_mps", 0.0)))
+                                gid = gb["id"]
+                                if gid in gt_id_to_tid and gt_id_to_tid[gid] != tid:
+                                    id_swaps += 1
+                                gt_id_to_tid[gid] = tid
+                    extra_fp = max(0, len(proj_balls) - len(gt_balls_list))
+                    n_false_pos += extra_fp
 
             if dart_triggered_frame is None and out.phase == core_sim.PHASE_DART_OUT:
                 dart_triggered_frame = idx
                 dart_triggered_t = round(t, 2)
-                dart_ball_wx = round(primary_ball.wx, 2) if (primary_ball and primary_ball.wx is not None) else None
+                dart_target_summary = f"v={out.v_cmd:.2f}m/s w={out.w_cmd:.2f}rad/s ({len(proj_balls)} balls visible)"
 
-            # Render crisp annotated tracking frame
+            # Render crisp annotated multi-ball tracking frame
             ann = im.copy()
             draw = ImageDraw.Draw(ann)
             bar_h = 44
             draw.rectangle([(0, 0), (w, bar_h)], fill=(12, 16, 22))
             p_name = phase_names.get(int(out.phase), str(out.phase))
-            spd_txt = f"{est_spd:.2f}m/s" if est_spd is not None else "--"
-            gt_txt = f" | GT: {gt['phase_gt']} x={gt['wx']:.2f}m v={gt['speed_mps']:.2f}m/s" if gt else ""
-            hud = (
-                f"t={t:4.2f}s (f{idx:02d})  |  BRAIN: {p_name} (v={out.v_cmd:.1f}m/s)  |  "
-                f"TRACK: x={primary_ball.wx:.2f}m " if (primary_ball and primary_ball.wx is not None) else
-                f"t={t:4.2f}s (f{idx:02d})  |  BRAIN: {p_name} (v={out.v_cmd:.1f}m/s)  |  TRACK: NONE "
+            tr_summary = " ".join(
+                f"T{tid}:({tracks[tid]['wx']:.1f}m,{math.hypot(tracks[tid]['vx'], tracks[tid]['vy']):.1f}m/s)"
+                for tid in sorted(tracks.keys())
             )
-            hud += f"v={spd_txt}{gt_txt}"
+            hud = f"t={t:4.2f}s (f{idx:02d}) | BRAIN: {p_name} (v={out.v_cmd:.1f}) | {tr_summary or 'NO TRACKS'}"
             hud_col = (120, 255, 60) if out.phase == core_sim.PHASE_DART_OUT else (204, 255, 0)
-            draw.text((12, 14), hud, fill=hud_col)
+            draw.text((12, 14), hud[:155], fill=hud_col)
 
-            # Draw cyan tracking trail
-            for k in range(1, len(trail_uv)):
-                x0, y0, _ = trail_uv[k - 1]
-                x1, y1, _ = trail_uv[k]
-                draw.line([(x0, y0), (x1, y1)], fill=(0, 220, 255), width=3)
-            for tx, ty, src in trail_uv[-20:]:
-                c_dot = (120, 255, 40) if src == "yolox" else (255, 220, 0)
-                draw.ellipse((tx - 3, ty - 3, tx + 3, ty + 3), fill=c_dot)
+            # Draw each track's colored breadcrumb trail
+            for tid, tr in tracks.items():
+                col = trail_colors[tid % len(trail_colors)]
+                pts = tr["trail"]
+                for k in range(1, len(pts)):
+                    draw.line([(pts[k - 1][0], pts[k - 1][1]), (pts[k][0], pts[k][1])], fill=col, width=3)
+                for tx, ty, _ in pts[-12:]:
+                    draw.ellipse((tx - 2, ty - 2, tx + 2, ty + 2), fill=col)
 
-            # Draw active detection boxes
-            for d in accepted:
+            # Draw active detection boxes with track ID + speed
+            for di, d in enumerate(proj_balls):
+                tid = det_to_tid[di]
+                tr = tracks[tid]
+                col = trail_colors[tid % len(trail_colors)]
                 x0, y0, x1, y1 = int(d.l * w), int(d.t * h), int(d.r * w), int(d.b * h)
-                col = (255, 220, 0) if (d.cls == "tennisBall" and d.source == "ycbcr") else (120, 255, 40)
-                if d.cls == "person":
-                    col = (255, 60, 60)
                 draw.rectangle([(x0 - 2, y0 - 2), (x1 + 2, y1 + 2)], outline=col, width=3)
-                tag = f"{d.source} {d.conf:.2f}" + (f" x={d.wx:.1f}m" if d.wx is not None else "")
-                draw.text((max(4, x0 - 10), max(bar_h + 4, y0 - 18)), tag, fill=col)
+                spd_tr = math.hypot(tr["vx"], tr["vy"])
+                tag = f"T{tid} {d.source} x={d.wx:.1f}m {spd_tr:.1f}m/s"
+                draw.text((max(4, x0 - 12), max(bar_h + 4, y0 - 18)), tag, fill=col)
+
+            for d in person_dets:
+                x0, y0, x1, y1 = int(d.l * w), int(d.t * h), int(d.r * w), int(d.b * h)
+                draw.rectangle([(x0, y0), (x1, y1)], outline=(255, 60, 60), width=3)
 
             ann.save(ann_dir / f"track_{idx:04d}.jpg", quality=90)
             frame_logs.append({
                 "frame": idx,
                 "t": round(t, 3),
-                "detected": primary_ball is not None,
-                "source": primary_ball.source if primary_ball else None,
-                "conf": round(primary_ball.conf, 3) if primary_ball else None,
-                "wx": round(primary_ball.wx, 3) if (primary_ball and primary_ball.wx is not None) else None,
-                "wy": round(primary_ball.wy, 3) if (primary_ball and primary_ball.wy is not None) else None,
-                "est_speed_mps": round(est_spd, 3) if est_spd is not None else None,
+                "n_balls_det": len(proj_balls),
+                "active_tracks": {
+                    str(tid): {
+                        "wx": round(tr["wx"], 3),
+                        "wy": round(tr["wy"], 3),
+                        "speed_mps": round(math.hypot(tr["vx"], tr["vy"]), 3),
+                    }
+                    for tid, tr in tracks.items()
+                },
                 "brain_phase": int(out.phase),
                 "brain_v_cmd": round(float(out.v_cmd), 2),
-                "gt": gt,
+                "brain_w_cmd": round(float(out.w_cmd), 2),
             })
 
-    # Encode annotated MP4 replay if ffmpeg is installed
     out_mp4 = out_dir / "annotated_tracking_replay.mp4"
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
@@ -762,11 +834,10 @@ def run_video_tracking_mode(
             str(out_mp4),
         ], check=True, capture_output=True, text=True)
 
-    # Save 2x2 keyframe visual contact sheet (impact, bounce, intercept/mid-roll, near service line)
     if len(frames) >= 4:
         picks = [
             min(len(frames) - 1, 6),
-            min(len(frames) - 1, 16),
+            min(len(frames) - 1, 18),
             min(len(frames) - 1, dart_triggered_frame if dart_triggered_frame is not None else len(frames) // 2),
             len(frames) - 1,
         ]
@@ -780,19 +851,20 @@ def run_video_tracking_mode(
     summary = {
         "total_frames": len(frames),
         "fps": fps,
-        "detected_frames": n_detected,
-        "detection_rate_pct": round(100.0 * n_detected / max(1, len(frames)), 1),
+        "frames_with_ball_det": n_frames_any_det,
+        "ground_ball_instances_gt": total_gt_ground_balls,
+        "ground_ball_instances_matched": total_gt_ground_matched,
+        "ground_ball_recall_pct": round(100.0 * total_gt_ground_matched / max(1, total_gt_ground_balls), 1) if total_gt_ground_balls else None,
         "yolox_hits": n_yolox_hits,
         "ycbcr_fallback_hits": n_ycbcr_hits,
         "false_positives": n_false_pos,
-        "rolling_frames": rolling_frames,
-        "rolling_detection_rate_pct": round(100.0 * rolling_detected / max(1, rolling_frames), 1) if rolling_frames else None,
+        "track_id_swaps": id_swaps,
         "pos_mae_cm": round(100.0 * float(np.mean(pos_errs_m)), 1) if pos_errs_m else None,
         "speed_mae_mps": round(float(np.mean(spd_errs_mps)), 2) if spd_errs_mps else None,
         "fast_incoming_rejected": fast_frames_rejected,
         "dart_triggered_frame": dart_triggered_frame,
         "dart_triggered_t": dart_triggered_t,
-        "dart_ball_wx_m": dart_ball_wx,
+        "dart_target_summary": dart_target_summary,
         "annotated_mp4": str(out_mp4) if out_mp4.exists() else None,
         "keyframe_strip": str(out_dir / "tracking_keyframe_strip.jpg"),
     }

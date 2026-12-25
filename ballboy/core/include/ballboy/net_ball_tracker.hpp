@@ -58,97 +58,124 @@ class NetBallTracker {
       return (wx >= 0.0f && wx <= kReboundDeepGateM && std::fabs(wy) <= 5.60f);
     };
 
-    for (int32_t j = 0; j < n_obs; ++j) {
+    // 1-to-1 globally greedy nearest-pair matching so two balls < 1.10 m apart near the net
+    // NEVER overwrite the same track on the same frame or ping-pong into a fake >2.5 m/s speed spike.
+    constexpr int32_t kMaxObsFrame = 32;
+    const int32_t count = (n_obs > kMaxObsFrame) ? kMaxObsFrame : n_obs;
+    bool obs_valid[kMaxObsFrame]{};
+    bool obs_matched[kMaxObsFrame]{};
+    bool track_matched[kMaxTracks]{};
+
+    for (int32_t j = 0; j < count; ++j) {
       const BallObs& b = obs[j];
       if (!std::isfinite(b.wx) || !std::isfinite(b.wy) || !std::isfinite(b.range_m)) continue;
       if (b.range_m < 0.0f || b.range_m > kMaxTrackRangeM) continue;
+      obs_valid[j] = true;
+    }
 
-      int best = -1;
+    // Repeatedly lock the globally closest valid (obs, active track) pair within gate.
+    for (int iter = 0; iter < kMaxTracks; ++iter) {
+      int best_j = -1;
+      int best_i = -1;
       float best_d = 1e9f;
-      for (int i = 0; i < kMaxTracks; ++i) {
-        if (!tracks_[i].active) continue;
-        const float dt = t - tracks_[i].last_seen_t;
-        const float max_assoc = (dt > 0.02f) ? std::max(kAssocDistM, 12.0f * dt) : kAssocDistM;
-        const float d = std::hypot(b.wx - tracks_[i].wx, b.wy - tracks_[i].wy);
-        if (d < max_assoc && d < best_d) {
-          best_d = d;
-          best = i;
+      for (int32_t j = 0; j < count; ++j) {
+        if (!obs_valid[j] || obs_matched[j]) continue;
+        const BallObs& b = obs[j];
+        for (int i = 0; i < kMaxTracks; ++i) {
+          if (!tracks_[i].active || track_matched[i]) continue;
+          const float dt = t - tracks_[i].last_seen_t;
+          const float max_assoc = (dt > 0.02f) ? std::max(kAssocDistM, 12.0f * dt) : kAssocDistM;
+          const float d = std::hypot(b.wx - tracks_[i].wx, b.wy - tracks_[i].wy);
+          if (d < max_assoc && d < best_d) {
+            best_d = d;
+            best_j = j;
+            best_i = i;
+          }
         }
       }
+      if (best_j < 0 || best_i < 0) break;
 
-      if (best >= 0) {
-        NetBallTrack& tr = tracks_[best];
-        const float dt = t - tr.last_seen_t;
-        if (dt > 0.02f) {
-          const float ivx = (b.wx - tr.wx) / dt;
-          const float ivy = (b.wy - tr.wy) / dt;
-          if (std::isfinite(ivx) && std::isfinite(ivy)) {
-            if (tr.obs_count <= 1) {
-              // Immediate velocity estimate on 2nd sample so 4 m/s+ shots are rejected on frame 1.
-              tr.vx = ivx;
-              tr.vy = ivy;
-            } else {
-              tr.vx = 0.5f * tr.vx + 0.5f * ivx;
-              tr.vy = 0.5f * tr.vy + 0.5f * ivy;
-            }
+      obs_matched[best_j] = true;
+      track_matched[best_i] = true;
+      const BallObs& b = obs[best_j];
+      NetBallTrack& tr = tracks_[best_i];
+      const float dt = t - tr.last_seen_t;
+      if (dt > 0.02f) {
+        const float ivx = (b.wx - tr.wx) / dt;
+        const float ivy = (b.wy - tr.wy) / dt;
+        if (std::isfinite(ivx) && std::isfinite(ivy)) {
+          if (tr.obs_count <= 1) {
+            // Immediate velocity estimate on 2nd sample so 4 m/s+ shots are rejected on frame 1.
+            tr.vx = ivx;
+            tr.vy = ivy;
+          } else {
+            tr.vx = 0.5f * tr.vx + 0.5f * ivx;
+            tr.vy = 0.5f * tr.vy + 0.5f * ivy;
           }
         }
-        tr.wx = b.wx;
-        tr.wy = b.wy;
-        tr.last_seen_t = t;
-        tr.obs_count++;
-        const float spd = std::hypot(tr.vx, tr.vy);
-        if (spd > proto::kRallyFastBallMps + 1e-3f) {
-          last_fast_ball_t_ = t;
-          tr.first_settled_t = -1.0f;
-        } else if (spd < proto::kBallSettledSpeedMps) {
-          if (tr.first_settled_t < 0.0f) tr.first_settled_t = t;
-        } else {
-          tr.first_settled_t = -1.0f;
-        }
+      }
+      tr.wx = b.wx;
+      tr.wy = b.wy;
+      tr.last_seen_t = t;
+      tr.obs_count++;
+      const float spd = std::hypot(tr.vx, tr.vy);
+      if (spd > proto::kRallyFastBallMps + 1e-3f) {
+        last_fast_ball_t_ = t;
+        tr.first_settled_t = -1.0f;
+      } else if (spd < proto::kBallSettledSpeedMps) {
+        if (tr.first_settled_t < 0.0f) tr.first_settled_t = t;
       } else {
-        int slot = -1;
+        tr.first_settled_t = -1.0f;
+      }
+    }
+
+    // Spawn new tracks for unmatched valid observations.
+    for (int32_t j = 0; j < count; ++j) {
+      if (!obs_valid[j] || obs_matched[j]) continue;
+      const BallObs& b = obs[j];
+      int slot = -1;
+      for (int i = 0; i < kMaxTracks; ++i) {
+        if (!tracks_[i].active) {
+          slot = i;
+          break;
+        }
+      }
+      // Priority eviction when full: prevent >16 out-of-zone / 1-frame noisy distractors
+      // from starving real net-zone or near-robot balls.
+      if (slot < 0) {
+        const bool incoming_priority = is_net_zone(b.wx, b.wy) || (b.range_m <= 2.50f);
+        int victim = -1;
+        int best_rank = -1;
+        float oldest_seen = 1e30f;
         for (int i = 0; i < kMaxTracks; ++i) {
-          if (!tracks_[i].active) {
-            slot = i;
-            break;
+          if (track_matched[i]) continue;
+          const NetBallTrack& tr = tracks_[i];
+          const bool tr_net = is_net_zone(tr.wx, tr.wy);
+          const bool tr_stale_noise = ((t - tr.last_seen_t) > 0.05f) && (tr.obs_count <= 1);
+          int rank = -1;
+          if (incoming_priority && !tr_net && tr.obs_count <= 2) {
+            rank = (tr.obs_count <= 1) ? 3 : 2;
+          } else if (tr_stale_noise && (!tr_net || incoming_priority)) {
+            rank = !tr_net ? 2 : 1;
+          }
+          if (rank > best_rank || (rank == best_rank && rank >= 0 && tr.last_seen_t < oldest_seen)) {
+            best_rank = rank;
+            oldest_seen = tr.last_seen_t;
+            victim = i;
           }
         }
-        // Priority eviction when full: prevent >16 out-of-zone / 1-frame noisy distractors
-        // from starving real net-zone or near-robot balls.
-        if (slot < 0) {
-          const bool incoming_priority = is_net_zone(b.wx, b.wy) || (b.range_m <= 2.50f);
-          int victim = -1;
-          int best_rank = -1;
-          float oldest_seen = 1e30f;
-          for (int i = 0; i < kMaxTracks; ++i) {
-            const NetBallTrack& tr = tracks_[i];
-            const bool tr_net = is_net_zone(tr.wx, tr.wy);
-            const bool tr_stale_noise = ((t - tr.last_seen_t) > 0.05f) && (tr.obs_count <= 1);
-            int rank = -1;
-            if (incoming_priority && !tr_net && tr.obs_count <= 2) {
-              rank = (tr.obs_count <= 1) ? 3 : 2;
-            } else if (tr_stale_noise && (!tr_net || incoming_priority)) {
-              rank = !tr_net ? 2 : 1;
-            }
-            if (rank > best_rank || (rank == best_rank && rank >= 0 && tr.last_seen_t < oldest_seen)) {
-              best_rank = rank;
-              oldest_seen = tr.last_seen_t;
-              victim = i;
-            }
-          }
-          slot = victim;
-        }
-        if (slot >= 0) {
-          tracks_[slot].active = true;
-          tracks_[slot].wx = b.wx;
-          tracks_[slot].wy = b.wy;
-          tracks_[slot].vx = 0.0f;
-          tracks_[slot].vy = 0.0f;
-          tracks_[slot].first_settled_t = t;
-          tracks_[slot].last_seen_t = t;
-          tracks_[slot].obs_count = 1;
-        }
+        slot = victim;
+      }
+      if (slot >= 0) {
+        track_matched[slot] = true;
+        tracks_[slot].active = true;
+        tracks_[slot].wx = b.wx;
+        tracks_[slot].wy = b.wy;
+        tracks_[slot].vx = 0.0f;
+        tracks_[slot].vy = 0.0f;
+        tracks_[slot].first_settled_t = t;
+        tracks_[slot].last_seen_t = t;
+        tracks_[slot].obs_count = 1;
       }
     }
   }

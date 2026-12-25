@@ -1078,6 +1078,28 @@ static void test_adversarial_bystander_muzzle_fire_block_and_abort() {
   std::printf("PASS: test_adversarial_bystander_muzzle_fire_block_and_abort\n");
 }
 
+static void test_multi_ball_close_net_cluster_plus_rebound_no_merge() {
+  ballboy::NetBallTracker tracker;
+  tracker.reset();
+
+  // Two stationary balls sitting only 0.35 m apart near the net (< 1.10 m assoc gate!)
+  // PLUS a slow rolling rebound passing nearby -> must NEVER merge, ping-pong, or trigger fast-rally lock!
+  for (int i = 0; i < 30; ++i) {
+    const float t = i * 0.1f;
+    ballboy::BallObs obs[3] = {
+        {0.25f, 2.50f, 3.60f},
+        {0.30f, 2.85f, 3.30f},
+        {0.30f + 0.09f * i, 3.25f, 3.10f},  // rolling slowly at 0.90 m/s
+    };
+    tracker.update(t, obs, 3);
+  }
+  assert(!tracker.saw_fast_rally_ball(2.9f, 2.0f));
+  const auto* settled = tracker.best_settled_net_ball(2.9f);
+  assert(settled != nullptr);
+  assert(settled->wx >= 0.20f && settled->wx <= 0.35f);
+  std::printf("PASS: test_multi_ball_close_net_cluster_plus_rebound_no_merge\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_explicit_remote_dart_only();
@@ -1102,6 +1124,7 @@ int main() {
   test_adversarial_far_net_y_minus_5_2_reachability();
   test_abi_sizes_export();
   test_adversarial_bystander_muzzle_fire_block_and_abort();
-  std::printf("ALL 23 BALLBOY BRAIN TESTS PASSED!\n");
+  test_multi_ball_close_net_cluster_plus_rebound_no_merge();
+  std::printf("ALL 24 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }
