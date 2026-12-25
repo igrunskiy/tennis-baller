@@ -115,13 +115,106 @@ module pilot_mast_foot(tilt_x_deg = 34.0) {
   }
 }
 
-// Import EXACT Rev 7.1 printable barrel, flywheels, cowls, sled, funnel, caps & Rev Z14d phone holder (zero duplication!)
+// --- 5. Rock-Solid 4-Corner Roll-Cage Phone Holder (Prints Flat Upright on Z=0, ZERO Supports!) ---
+// Seated at X_back = 42..63, Y = -85..+85 (170 mm wide), Z = 193..281 (phone sits 40 mm LOWER than lollipop stem!)
+// Front 2 rods (Y=±78) plug directly into bottom outer corners; Rear 2 rods (Y=±66) brace TOP-back corners!
+module pilot_phone_cage_world() {
+  difference() {
+    union() {
+      // Rigid 5 mm thick backplate spanning Y=-84..+84, Z=193..279
+      translate([44.5, 0, 236.0]) cube([5.0, 168.0, 86.0], center = true);
+      // Thick 6 mm bottom shelf + left/right side walls wrapping phone tightly (X=42..63, Z_min=193.0 flat!)
+      translate([52.5, 0, 196.0]) cube([21.0, 170.0, 6.0], center = true);
+      for (sy = [-1, 1]) {
+        translate([52.5, sy * 82.0, 236.0]) cube([21.0, 6.0, 86.0], center = true);
+        // Front retaining corner lips (cannot fall forward, leaves full screen & camera clear!)
+        translate([61.5, sy * 76.0, 210.0]) cube([3.0, 14.0, 28.0], center = true);
+        translate([61.5, sy * 76.0, 266.0]) cube([3.0, 14.0, 24.0], center = true);
+        // Top shoulder M4 clamp ears for screw-down top jaw (Y=±82, Z=272.5..284.5)
+        translate([52.5, sy * 82.0, 278.5]) cube([18.0, 10.0, 12.0], center = true);
+        // Bottom-outer front rod socket @ (X=54, Y=±78, Z=193..217) angled -3.7 deg toward front deck foot (66, ±78, 15.5)
+        intersection() {
+          hull() {
+            translate([54.0, sy * 78.0, 204.0]) rotate([0, -3.7, 0]) cylinder(h = 24.0, d = 15.0, center = true, $fn = 24);
+            translate([52.0, sy * 78.0, 205.0]) cube([16.0, 15.0, 22.0], center = true);
+          }
+          translate([54.0, sy * 78.0, 250.0]) cube([40.0, 30.0, 114.0], center = true); // strictly Z >= 193.0 flat bed!
+        }
+        // Top-back rear rod socket @ (X=38, Y=±66, Z=264) angled +24.2 deg toward rear deck foot (-74, ±66, 15.5)
+        hull() {
+          translate([38.0, sy * 66.0, 264.0]) rotate([0, 24.2, 0]) cylinder(h = 24.0, d = 15.0, center = true, $fn = 24);
+          translate([44.0, sy * 66.0, 265.0]) cube([8.0, 15.0, 24.0], center = true);
+        }
+      }
+      // Front bottom retaining lip across center (locks phone bottom tight!)
+      translate([61.5, 0, 198.5]) cube([3.0, 160.0, 11.0], center = true);
+    }
+    // Full rear touchscreen tap window (Y=-64..+64, Z=212..264 -> tap screen from behind w/ thick 14 mm structural frame!)
+    translate([44.5, 0, 238.0]) cube([12.0, 128.0, 52.0], center = true);
+    // 4x Ø6.6 mm deep rod bores + M3 pinch screws
+    for (sy = [-1, 1]) {
+      translate([54.0, sy * 78.0, 204.0]) rotate([0, -3.7, 0]) translate([0, 0, -14.0]) cylinder(h = 26.0, d = 6.6, $fn = 24);
+      translate([54.0, sy * 78.0, 202.0]) rotate([90, 0, 0]) cylinder(h = 22.0, d = 3.2, center = true, $fn = 16);
+      translate([38.0, sy * 66.0, 264.0]) rotate([0, 24.2, 0]) translate([0, 0, -16.0]) cylinder(h = 30.0, d = 6.6, $fn = 24);
+      translate([36.0, sy * 66.0, 259.0]) rotate([90, 0, 0]) cylinder(h = 22.0, d = 3.2, center = true, $fn = 16);
+      // M4 clamp bores in top ears (adjusts 65..86 mm phone height cleanly!)
+      translate([52.5, sy * 82.0, 278.5]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
+    }
+  }
+}
+
+// --- 6. Screw-Down Top Clamp Jaw + Integrated 34 mm Sun Visor Hood (Prints Flat on Z=0!) ---
+module pilot_phone_top_jaw_world() {
+  difference() {
+    union() {
+      // Main clamping bar resting solidly on top edge of phone (Z=277.5..284.5)
+      translate([53.5, 0, 281.0]) cube([22.0, 174.0, 7.0], center = true);
+      // Integrated 34 mm forward sun/glare visor hood (top flush @ Z=284.5!)
+      translate([71.0, 0, 282.5]) cube([26.0, 166.0, 4.0], center = true);
+      // Left & right side clamp flanges flush w/ top face (Z=272.5..284.5 -> zero overhang on print bed!)
+      for (sy = [-1, 1]) {
+        translate([52.5, sy * 88.5, 278.5]) cube([18.0, 4.0, 12.0], center = true);
+      }
+      // Front upper retaining lip (locks phone top edge against forward pop-out!)
+      translate([62.5, 0, 275.5]) cube([3.0, 152.0, 6.0], center = true);
+    }
+    for (sy = [-1, 1]) {
+      translate([52.5, sy * 88.5, 278.5]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
+    }
+  }
+}
+
+// --- 7. Rigid Rear Diagonal X-Brace (Upper Span: +22 mm Clear of Barrel @ +26°! Prints Flat on Z=0!) ---
+module pilot_rear_x_brace_local() {
+  w_y = 132.0; // center-to-center between rear rods (Y = ±66)
+  h_s = 70.0;  // span along upper rear rod axis (s=175..245 mm -> +22 mm clear of barrel!)
+  difference() {
+    union() {
+      hull() { translate([-w_y/2, -h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); translate([ w_y/2,  h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); }
+      hull() { translate([-w_y/2,  h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); translate([ w_y/2, -h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); }
+      hull() { translate([-w_y/2, -h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); translate([ w_y/2, -h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); }
+      hull() { translate([-w_y/2,  h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); translate([ w_y/2,  h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); }
+      for (sy = [-1, 1], sz = [-1, 1]) {
+        translate([sy * w_y/2, sz * h_s/2, 0]) cylinder(h = 11.0, d = 15.0, $fn = 20);
+      }
+    }
+    for (sy = [-1, 1], sz = [-1, 1]) {
+      translate([sy * w_y/2, sz * h_s/2, 8.5]) rotate([90, 0, 0]) cylinder(h = 20.0, d = 6.6, center = true, $fn = 20);
+      translate([sy * (w_y/2 - 11.0), sz * h_s/2, -1.0]) cylinder(h = 14.0, d = 3.4, $fn = 16);
+    }
+  }
+}
+
+// Import EXACT Rev 7.2 proud-mouth printable barrel, flywheels, cowls, sled, funnel & caps (zero duplication!)
 use <ballboy_pocket_3ball.scad>
 
 if (PART == "pilot_trunnion_block")  pilot_trunnion_block_print();
 if (PART == "pilot_servo_mount")     pilot_servo_mount_print();
-if (PART == "pilot_mast_foot_rear")  pilot_mast_foot(34.2);   // atan2(134, 197) = 34.2 deg forward lean!
-if (PART == "pilot_mast_foot_front") pilot_mast_foot(-1.7);   // atan2(-6, 197)  = -1.7 deg nearly vertical!
+if (PART == "pilot_mast_foot_rear")  pilot_mast_foot(24.2);   // atan2(112, 248.5) = 24.2 deg -> braces TOP of phone cage!
+if (PART == "pilot_mast_foot_front") pilot_mast_foot(-3.7);   // atan2(-12, 185.5) = -3.7 deg -> supports BOTTOM corners!
+if (PART == "pilot_phone_cage")      translate([0, 0, -193.0]) pilot_phone_cage_world();
+if (PART == "pilot_phone_top_jaw")   translate([0, 0, 284.5]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
+if (PART == "pilot_rear_x_brace")    pilot_rear_x_brace_local();
 
 // --- Helper sub-assemblies for 100% CAD-true 3D renders of all 4 build steps ---
 module pilot_birch_deck() {
@@ -169,8 +262,8 @@ module pilot_bought_drive_and_caster() {
 module pilot_deck_brackets_and_servo() {
   for (sy = [-1, 1]) {
     color([0.24, 0.27, 0.32]) translate([-16, sy * 46.5, DECK_Z_TOP]) pilot_trunnion_block_upright();
-    color([0.96, 0.42, 0.10]) translate([-74, sy * 66.0, DECK_Z_TOP]) pilot_mast_foot(34.2);
-    color([0.96, 0.42, 0.10]) translate([ 66, sy * 78.0, DECK_Z_TOP]) pilot_mast_foot(-1.7);
+    color([0.96, 0.42, 0.10]) translate([-74, sy * 66.0, DECK_Z_TOP]) pilot_mast_foot(24.2);
+    color([0.96, 0.42, 0.10]) translate([ 66, sy * 78.0, DECK_Z_TOP]) pilot_mast_foot(-3.7);
   }
   color([0.24, 0.27, 0.32]) translate([-101, 35.5, DECK_Z_TOP]) pilot_servo_mount_upright();
   // Blue/black DS3218 20kg tilt servo seated in cradle (shaft @ X=-101, Y=+23.5, Z=64.0)
@@ -202,10 +295,10 @@ module pilot_exposed_electronics() {
 }
 
 module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
-  // Exact Rev 7.1 barrel coordinate frame (local +Z = along tube u = 0..310 mm, local -X = UP!)
+  // Exact Rev 7.2 proud-mouth barrel coordinate frame (u = 0..294 mm -> Ø60 rollers u=244..304 POP 10 mm proud!)
   color([0.94, 0.94, 0.92]) {
     barrel_half_rev6(155.0, false);
-    translate([0, 0, 155.0]) barrel_half_rev6(155.0, true);
+    translate([0, 0, 155.0]) barrel_half_rev6(139.0, true);
     intake_cowl_lower_side(1);
     intake_cowl_lower_side(-1);
     if (show_upper_cowls) {
@@ -213,8 +306,8 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
       intake_cowl_upper_side(-1);
     }
   }
-  // 306 mm Ø6 mm silver aluminum top spine rod
-  color([0.78, 0.80, 0.84]) translate([-47.5, 0, 2]) cylinder(h = 306.0, d = 6.0, $fn = 24);
+  // 290 mm Ø6 mm silver aluminum top spine rod
+  color([0.78, 0.80, 0.84]) translate([-47.5, 0, 2]) cylinder(h = 290.0, d = 6.0, $fn = 24);
   // Motorized JGA25-370 300 RPM sled motor on -Y side + 20T pulleys + open GT2 belt + pusher_sled
   color([0.24, 0.27, 0.32]) {
     translate([-48.5, -45.0, 254.0]) rotate([90, 0, 0]) cylinder(h = 50.0, d = 25.0, center = true, $fn = 24);
@@ -228,13 +321,12 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
   }
   color([0.28, 0.32, 0.38]) translate([0, 0, 19.0]) pusher_sled();
 
-  // Horizontal nut-weighted TPU flywheels (18x M8 hex nuts each!), inverted RS-390 motors & 132 mm GT2 belts!
+  // Proud horizontal nut-weighted TPU flywheels (18x M8 hex nuts each!) popping 10 mm out the front mouth!
   for (sy = [-1, 1]) {
     color([0.62, 0.65, 0.70]) translate([2.75, sy * 60.0, 224.0]) rotate([0, 90, 0]) cylinder(h = 46.5, d = 27.7, center = true, $fn = 24);
     color([0.12, 0.13, 0.15]) translate([-28.0, sy * 60.0, 249.0]) cube([6.0, 16.0, 62.0], center = true);
     translate([0, sy * 60.0, 274.0]) rotate([0, 90, 0]) {
       color([0.14, 0.15, 0.18]) translate([0, 0, -13.0]) spoked_wheel_tpu();
-      // 6x silver M8 steel nut stacks visible inside flywheel pockets!
       color([0.84, 0.86, 0.90]) for (k = [0 : 5]) {
         rotate([0, 0, k * 60]) translate([20.5, 0, 2.5]) cylinder(h = 21.0, d = 13.0, $fn = 6, center = true);
       }
@@ -244,12 +336,12 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
       color([0.82, 0.85, 0.88]) translate([0, 0, -5.0]) cylinder(h = 60.0, d = 8.0, center = true, $fn = 20);
     }
   }
-  // Orange TPU front entry funnel + simple flat cut plastic-sheet Pilot #1 wings bolted directly to cowl hinge ears!
-  color([0.96, 0.42, 0.10]) translate([0, 0, 306.0]) funnel_lip_tpu();
+  // Slim upper orange TPU brow arch (leaves rollers 100% exposed & proud!) + simple cut plastic-folder wings
+  color([0.96, 0.42, 0.10]) translate([0, 0, 290.0]) funnel_lip_tpu();
   color([0.98, 0.52, 0.14]) for (sy = [-1, 1]) {
     hull() {
       translate([6.0, sy * 102.0, 282.0]) cube([30.0, 3.0, 6.0], center = true);
-      translate([6.0, sy * 120.0, 386.0]) cube([30.0, 3.0, 6.0], center = true);
+      translate([6.0, sy * 120.0, 366.0]) cube([30.0, 3.0, 6.0], center = true);
     }
   }
   if (show_balls) {
@@ -262,28 +354,26 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
 }
 
 module pilot_rigid_mast_and_phone() {
-  top_x = 60.0;
-  top_z = 222.0;
-  // Exact 4 straight silver aluminum rods (2x 238 mm rear + 2x 198 mm front) seated in orange deck sockets!
+  // 4-Corner Full-Height Triangulated Roll-Cage Mast (2x 272 mm rear rods to TOP + 2x 186 mm front rods to BOTTOM!)
   color([0.78, 0.81, 0.86]) {
     for (sy = [-1, 1]) {
-      leg_strut([-74.0, sy * 66.0, 20.0], [top_x, sy * 60.0, top_z], 6.35);
-      leg_strut([ 66.0, sy * 78.0, 20.0], [top_x, sy * 60.0, top_z], 6.35);
-    }
-    translate([top_x, 0, top_z]) rotate([90, 0, 0]) cylinder(h = 148.0, d = 13.0, center = true, $fn = 24);
-  }
-  // Shared Rev Z14d white open-skeleton phone clamp + sun brim + landscape smartphone
-  translate([top_x, 0, top_z]) {
-    color([0.24, 0.27, 0.32]) phone_z14_mast_adapter();
-    translate([0, 0, 53.0]) {
-      color([0.94, 0.95, 0.96]) {
-        phone_z14_skeleton_frame();
-        phone_z14_sun_brim();
-      }
-      color([0.10, 0.11, 0.15]) translate([2, 0, 0]) cube([11, 154, 78], center = true);
-      color([0.24, 0.27, 0.32]) translate([8.5, 54, 18]) cube([2.2, 34, 34], center = true);
+      leg_strut([-74.0, sy * 66.0, 20.0], [38.0, sy * 66.0, 264.0], 6.35);
+      leg_strut([ 66.0, sy * 78.0, 20.0], [54.0, sy * 78.0, 201.0], 6.35);
     }
   }
+  // Rigid diagonal rear X-brace mounted on UPPER rear rods (s=175..245 mm -> +22 mm clear of barrel @ +26°!)
+  color([0.24, 0.27, 0.32])
+    translate([12.3, 0, 207.0]) rotate([0, 24.2, 0]) rotate([0, -90, 0]) rotate([0, 0, 90]) translate([0, 0, -8.5])
+      pilot_rear_x_brace_local();
+  // Rock-solid 4-corner wrap-around phone roll-cage + screw-down top clamp jaw w/ sun visor + M4 thumbscrews!
+  color([0.94, 0.95, 0.96]) pilot_phone_cage_world();
+  color([0.96, 0.42, 0.10]) pilot_phone_top_jaw_world();
+  for (sy = [-1, 1]) {
+    color([0.22, 0.24, 0.28]) translate([52.5, sy * 93.0, 278.5]) rotate([90, 0, 0]) cylinder(h = 6.0, d = 12.0, center = true, $fn = 16);
+  }
+  // Docked landscape smartphone locked tight inside all 4 sides (rear camera facing +X court, screen accessible from -X!)
+  color([0.10, 0.11, 0.15]) translate([53.5, 0, 238.0]) cube([11.0, 154.0, 76.0], center = true);
+  color([0.26, 0.29, 0.34]) translate([59.5, 52.0, 256.0]) cube([2.0, 32.0, 32.0], center = true);
 }
 
 // --- 4 Progressive Exact-CAD Render Targets for the Assembly Manual ---
@@ -294,7 +384,7 @@ if (PART == "step1_deck") {
 }
 
 if (PART == "step2_barrel") {
-  // Detached barrel on bench with upper motor cowls removed so horizontal nut-weighted flywheels & GT2 belts are 100% clear!
+  // Detached barrel on bench with upper motor cowls removed so proud horizontal flywheels & GT2 belts are 100% clear!
   rotate([0, 90, 0]) pilot_barrel_subassembly(show_upper_cowls = false, show_balls = true);
 }
 
@@ -306,9 +396,9 @@ if (PART == "step3_wiring") {
 }
 
 if (PART == "step4_complete" || PART == "assembly") {
-  // Complete Flat-Deck Pilot #1 at -8° Pickup tilt scooping a tennis ball on court!
+  // Complete Flat-Deck Pilot #1 at -8° Pickup tilt scooping a tennis ball with proud biting rollers!
   color([0.18, 0.38, 0.56]) translate([60, 0, -2.0]) cube([620, 420, 4.0], center = true);
-  color([0.95, 0.96, 0.98]) translate([295, 0, 0.2]) cube([10, 420, 1.0], center = true); // court net line
+  color([0.95, 0.96, 0.98]) translate([282, 0, 0.2]) cube([10, 420, 1.0], center = true); // court net line
   pilot_birch_deck();
   pilot_bought_drive_and_caster();
   pilot_deck_brackets_and_servo();
@@ -322,6 +412,6 @@ if (PART == "step4_complete" || PART == "assembly") {
     pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true);
   }
   pilot_rigid_mast_and_phone();
-  // Court tennis ball right in front of the orange funnel & wings!
-  color([0.82, 0.94, 0.18]) translate([268, 0, 33.5]) sphere(d = 67.0, $fn = 28);
+  // Court tennis ball right at first bite against the proud spinning rubber rollers!
+  color([0.82, 0.94, 0.18]) translate([244, 0, 33.5]) sphere(d = 67.0, $fn = 28);
 }

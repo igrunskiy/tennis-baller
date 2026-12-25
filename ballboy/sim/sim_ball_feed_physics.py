@@ -29,7 +29,7 @@ DT = 0.0002  # 5 kHz explicit symplectic Euler (0.2 ms step)
 
 # Canonical barrel & pinch-wheel geometry (meters, synced with ballboy_spec.json)
 U_PINCH = phys.U_PINCH_M
-U_EXIT_IR = 0.298
+U_EXIT_IR = 0.290
 R_WHEEL = phys.R_PINCH_WHEEL_M
 GAP_NOM = phys.GAP_NOM_M          # 0.060 m (60 mm nominal gap)
 GAP_WET_FLEX = phys.GAP_WET_FLEX_M  # 0.064 m (64 mm TPU flex gap for wet swollen balls)

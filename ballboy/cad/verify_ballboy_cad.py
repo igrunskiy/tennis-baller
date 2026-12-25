@@ -244,10 +244,11 @@ def verify() -> dict:
                 assert not _overlap(items[i][1], items[j][1]), f"OVERLAP {items[i][0]} vs {items[j][0]}"
         checks += 1
 
-    # 9. Real STL checks: funnel clearance @ -8°, LOW wing bottom, folded wing OUTSIDE 111.5 mm tire, 132 mm GT2!
+    # 9. Real STL checks: proud-mouth funnel clearance @ -8°, LOW wing bottom, folded wing OUTSIDE tire, 132 mm GT2!
     a_pick = math.radians(scad["PICKUP_TILT_DEG"])
+    funnel_u0 = scad["BARREL_LEN_MM"] - 4.0
     z_funnel_stl = min(
-        pz + (306.0 + uz - pu) * math.sin(a_pick) - lx * math.cos(a_pick)
+        pz + (funnel_u0 + uz - pu) * math.sin(a_pick) - lx * math.cos(a_pick)
         for t in stl_cache["funnel_tpu"] for lx, _, uz in t
     )
     assert z_funnel_stl >= 3.5
@@ -266,7 +267,8 @@ def verify() -> dict:
     checks += 5
 
     # 10. Folded bbox & 18x M8 flywheel inertia toss proof!
-    folded_l = (306.0 + scad["FUNNEL_DEPTH_MM"] - pu + px) - scad["POD_X_MIN_MM"]
+    nose_u_max = max(funnel_u0 + scad["FUNNEL_DEPTH_MM"], scad["PINCH_U_MM"] + 32.0)  # outer cowl bumper @ u=306!
+    folded_l = (nose_u_max - pu + px) - scad["POD_X_MIN_MM"]
     folded_w = max(2.0 * (y_r + l2_mm * math.sin(math.radians(5.5)) + 3.25), (tire_outer + 0.5) * 2.0)
     folded_h = folded_top_z + 25.0
     assert abs(folded_l - hw["folded_mm"][0]) <= 4.0

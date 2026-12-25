@@ -23,8 +23,8 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ![1:1 Printable Plywood Deck Drill Template](./diagrams/pilot_05_drill_template_preview.png)
 
-- **Flat-Deck Pilot #1 Printing:** **Just 2 quick plates (~5–6 hours total at `0.28 mm` Draft!)** — Plate 1 PETG (~4 hrs: barrel, cowls, sled, 4 tiny deck brackets, phone clamp) + Plate 2 TPU (~1.5 hrs: 2 weighted flywheels + front funnel).
-- **Flat-Deck Rod Cuts (from ONE `1/4"` × 48" Home Depot aluminum rod):** `1× 306 mm` (spine) + `2× 238 mm` (rear rigid mast legs) + `2× 198 mm` (front rigid mast legs) = `1,178 mm` total! *(Fits inside one `1,219 mm` 48" rod!)*
+- **Flat-Deck Pilot #1 Printing:** **Just 2 quick plates (~6 hours total at `0.28 mm` Draft!)** — Plate 1 PETG (~4.5 hrs: proud-mouth barrel, cowls, sled, 4 deck brackets, 4-corner phone roll-cage, top jaw, rear X-brace) + Plate 2 TPU (~1.5 hrs: 2 weighted flywheels + upper mouth brow arch).
+- **Flat-Deck Rod Cuts (from ONE `1/4"` × 48" Home Depot aluminum rod):** `1× 290 mm` (barrel spine) + `2× 272 mm` (rear legs to TOP of phone cage) + `2× 186 mm` (front legs to BOTTOM outer corners) = `1,206 mm` total! *(Fits inside one `1,219 mm` 48" rod!)*
 
 ---
 
@@ -84,21 +84,21 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
    - `14× Ø4.4 mm` (`M4`) holes for **`pilot_trunnion_block` (×2)**, **`pilot_servo_mount` (×1)**, and **`pilot_mast_foot_rear/front` (×4)**.
 3. Bolt your two bought **`25GA-370` metal L-brackets + `65 mm` rubber wheels** onto the front left & right edges (aligning motor shafts on the orange `X = +100 mm` line so wheel axles sit at exact `32.5 mm` height!).
 4. Bolt the **`DS3218 20 kg` tilt servo** into `pilot_servo_mount` (`4× M3` screws). **Wait until Step 5 (`0° Park`) before attaching the servo horn and `66.0 mm` RC turnbuckle!**
-5. Cut **ONE `1/4"` (`6.35 mm`) × 48" aluminum rod** with a mini tubing cutter into **5 straight pieces** (`1,178 mm` total):
-   - **1× `306 mm`** (barrel top spine rod)
-   - **2× `238 mm`** (rear rigid mast legs)
-   - **2× `198 mm`** (front rigid mast legs)
+5. Cut **ONE `1/4"` (`6.35 mm`) × 48" aluminum rod** with a mini tubing cutter into **5 straight pieces** (`1,206 mm` total):
+   - **1× `290 mm`** (barrel top spine rod)
+   - **2× `272 mm`** (rear mast legs bracing the TOP of the phone cage)
+   - **2× `186 mm`** (front mast legs supporting the BOTTOM outer corners of the phone cage)
 
 ### Step 2 — Build Flywheels, 3-Ball Barrel & Motorized Pusher Sled *(1.6 hr)*
 
-![Step 2 — Exact 3D CAD: 3-Ball Barrel, Horizontal Nut-Weighted Flywheels, GT2 Belts & Pusher Sled](./renders/pilot_cad_step2_barrel.png)
-*(Exact 3D CAD shown with upper white motor cowl covers removed so you can see the horizontal flywheels, inverted `RS-390` motors, `132 mm GT2` belts, and `-Y` sled drive before closing the covers!)*
+![Step 2 — Exact 3D CAD: Proud-Mouth 3-Ball Barrel, Horizontal Nut-Weighted Flywheels, GT2 Belts & Pusher Sled](./renders/pilot_cad_step2_barrel.png)
+*(Exact 3D CAD shown with upper white motor cowl covers removed: notice how both spinning rubber rollers pop `10 mm` proud right out of the front barrel mouth for instant ball bite, while the smooth outer cowl walls guard the sides against the tennis net!)*
 
 1. **Weighted flywheels (`×2`):** Stack **3 steel M8 hex nuts** (`18` nuts/wheel = `93.6 g` steel), wrap **1 thin turn of masking/electrical tape** around each stack for a zero-epoxy snug fit inside the 6 pockets of `spoked_wheel_tpu`, match the two wheels within `0.1–0.2 g` on a gram scale, and bolt on **`sleeve_keeper_ring`** (`3× M3 × 10`). Superglue **2 tiny `Ø4 × 2 mm` magnets 180° apart** on the left flywheel hub.
-2. **Join barrel & spine sled:** Bolt `barrel_front` and `barrel_rear` together (roll a ball through to verify smooth seam), drop **`pusher_sled`** on top, and slide the **`306 mm` aluminum spine rod** through both end brackets and sled bushings.
+2. **Join barrel & spine sled:** Bolt `barrel_front` and `barrel_rear` together (roll a ball through to verify smooth seam), drop **`pusher_sled`** on top, and slide the **`290 mm` aluminum spine rod** through both end brackets and sled bushings.
 3. **Motorized sled drive (`-Y` left side):** Bolt the `JGA25-370 300 RPM` motor onto `barrel_front`, fit `2× 20T GT2` pulleys, loop **open-ended `GT2 6 mm` belt** around both pulleys (cut to length & clamp both ends cleanly into `pusher_sled`'s belt slot!), and mount the **`KW11` home switch** at the rear stop.
 4. **Horizontal flywheels & inverted `RS-390` motors:** Press **`4× 608-2RS`** bearings into the white intake cowls, seat both `RS-390` motors vertically (inverted) inside `intake_cowl_lower_left/right` with `16T GT2` pulleys, fit both horizontal flywheels on `Ø8 × 60 mm` shafts with `16T GT2` pulleys + **`2× 132 mm GT2`** belts, and bolt on `intake_cowl_upper_left/right`. Spin by hand to confirm zero rub.
-5. **Sensors & front funnel/wings:** Clip in the **3 plug-in barrel sensors** (intake IR beam behind flywheels, exit IR beam ahead of flywheels, `3144` Hall tach facing left flywheel magnets), snap **`funnel_tpu`** onto the mouth, and bolt/tape your **2 cut plastic-folder wings** onto the front brackets!
+5. **Sensors & front brow/wings:** Clip in the **3 plug-in barrel sensors** (intake IR beam behind flywheels, exit IR beam ahead of flywheels, `3144` Hall tach facing left flywheel magnets), snap the slim orange **`funnel_tpu`** upper brow arch onto the mouth, and bolt/tape your **2 cut plastic-folder wings** onto the front brackets!
 
 ---
 
@@ -129,12 +129,15 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ## 7. Final Mate, Flash & First Court Pilot (~45 min)
 
-![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 Scooping a Ball on Court](./renders/pilot_cad_step4_complete.png)
+![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 with Proud Rollers & 4-Corner Phone Roll-Cage](./renders/pilot_cad_step4_complete.png)
 
-### Step 4 — Seat Barrel, Rigid Aluminum Mast & Phone Clamp
+![Step 4 Rear View — 4-Corner Phone Roll-Cage, Upper Rear X-Brace & Touchscreen Access Window](./renders/pilot_cad_step4_rear.png)
+
+### Step 4 — Seat Barrel, 4-Corner Roll-Cage Mast & Screw-Down Phone Clamp
 1. Route barrel wires through the trunnion centerline so they flex gently across `-8° .. +26°`, drop the barrel trunnions into **`pilot_trunnion_block` (×2)**, and bolt down **`trunnion_cap` (×2)**.
-2. Slide the **`2× 238 mm`** rear rods and **`2× 198 mm`** front rods into the 4 orange deck sockets, lock each with an `M3` pinch screw, clamp **`phone_z14_mast_adapter`** across the top, and bolt on **`phone_z14_skeleton_frame`** *(or clamp a \$6 bike phone holder straight onto the top bar!)*.
-3. Snap your iPhone/Android phone into the white spring-latch!
+2. Slide the **`2× 272 mm`** rear rods into `pilot_mast_foot_rear` and the **`2× 186 mm`** front rods into `pilot_mast_foot_front`, lock each with an `M3` pinch screw, and plug all 4 top ends directly into **`pilot_phone_cage`** (front rods into the bottom outer corners, rear rods into the top-back corners!).
+3. Zip-tie or bolt **`pilot_rear_x_brace`** across the upper half of the two rear rods (`+22 mm` clear above the tilted barrel) — zero sideways sway!
+4. Set your iPhone/Android phone inside **`pilot_phone_cage`** (rear camera facing forward toward the court, touchscreen accessible through the rear window), slide **`pilot_phone_top_jaw`** down onto the top edge, and tighten both **`M4` thumbscrews**!
 
 ### Step 5 — Flash Firmware & 10-Minute Bench Smoke Test *(No Balls First!)*
 1. Flash `ballboy/firmware/` via PlatformIO (`pio run -t upload`).

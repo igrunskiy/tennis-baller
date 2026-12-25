@@ -30,7 +30,7 @@
   },
   "hardware": {
     "magazine_capacity": 3,
-    "folded_mm": [380, 260, 190],
+    "folded_mm": [362, 260, 190],
     "max_printed_part_mm": 240,
     "track_width_mm": 211,
     "drive_axle_x_mm": 100.0,
@@ -42,7 +42,7 @@
     "pinch_gap_nominal_mm": 60.0,
     "pinch_gap_wet_flex_mm": 64.0,
     "funnel_width_mm": 122.0,
-    "intake_lip_mm": 18.0,
+    "intake_lip_mm": 12.0,
     "wing_span_mm": 248.0,
     "wing_len_mm": 84.0,
     "open_bottom_slot_mm": 44.0,

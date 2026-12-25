@@ -11,11 +11,12 @@ MAGAZINE_CAPACITY  = 3;
 BARREL_ID_MM       = 72.0;
 BARREL_WALL_MM     = 3.0;
 BARREL_OD_MM       = BARREL_ID_MM + 2 * BARREL_WALL_MM;  // 78.0 mm
-BARREL_LEN_MM      = 310.0;
-BARREL_HALF_LEN_MM = BARREL_LEN_MM / 2;                  // 155.0 mm
+BARREL_LEN_MM      = 294.0;                              // Trimmed 16 mm nose -> Ø60 flywheels (u=244..304) POP 10 mm proud!
+BARREL_HALF_LEN_MM = 155.0;                              // Rear half u=0..155 (keeps exact 3-ball magazine & 528 mm sled belt!)
+BARREL_FRONT_LEN_MM = BARREL_LEN_MM - BARREL_HALF_LEN_MM; // Front half u=155..294 (139.0 mm)
 
 PIVOT_X_MM         = -16.0;
-PIVOT_Z_MM         = 82.5;    // pod local Z = 70.5 mm (+4.86 mm funnel clearance @ -8 deg!)
+PIVOT_Z_MM         = 82.5;    // pod local Z = 70.5 mm (+5.8 mm funnel clearance @ -8 deg!)
 PIVOT_U_MM         = 50.0;
 PICKUP_TILT_DEG    = -8.0;
 LAUNCH_TILT_DEG    = 26.0;
@@ -58,18 +59,18 @@ COWL_SPLIT_LX      = -15.5;   // 31.0 mm wheel well (-15.5..+15.5) -> fits 26 wh
 RS390_U_MM         = 224.0;   // Parallel lx axis, 50.0 mm behind PINCH_U=274 (16T->16T GT2 132 mm belt!)
 RS390_Y_MM         = 60.0;
 
-// Funnel & LOW Ground-Skimming Closed Ski-Tip Wings (Y_REAR=114.5 clears 111.5 mm direct-drive tire folded!)
+// Proud-Mouth Scalloped TPU Guard + Ground-Skimming Wings (rollers pop 10 mm proud of tube; outer bumpers @ u=306 guard net!)
 FUNNEL_WIDTH_MM    = 122.0;
-FUNNEL_DEPTH_MM    = 18.0;
+FUNNEL_DEPTH_MM    = 12.0;
 WING_SPAN_MM       = 248.0;
 WING_LEN_MM        = 84.0;
 WING_H_MM          = 32.0;
 WING_LX_MM         = 0.0;
 WING_U_REAR        = 280.0;
 WING_Y_REAR        = 118.0;   // Inner face 114.75 -> +1.25 mm clear outside 113.5 mm tire folded!
-WING_U_TIP         = 394.0;
+WING_U_TIP         = 374.0;
 WING_Y_TIP         = 124.0;   // +6.0 mm positive outward flare beyond WING_Y_REAR (zero toe-in!)
-WING_U_LATCH       = 318.0;
+WING_U_LATCH       = 297.0;
 WING_Y_LATCH       = 65.5;
 WING_L1            = sqrt(pow(WING_U_TIP - WING_U_REAR, 2) + pow(WING_Y_TIP - WING_Y_REAR, 2));
 WING_L2            = sqrt(pow(WING_U_LATCH - WING_U_TIP, 2) + pow(WING_Y_LATCH - WING_Y_TIP, 2));
@@ -291,15 +292,13 @@ module barrel_half_rev6(len_mm = BARREL_HALF_LEN_MM, is_front = false) {
       }
       translate([SPINE_LX_MM - 1.0, -48.0, SLED_PULLEY_U_MM - BARREL_HALF_LEN_MM])
         rotate([90, 0, 0]) cylinder(h = 28.0, d = 25.4, $fn = 28, center = true);
-      translate([BARREL_OD_MM / 2 - 10, 0, len_mm - 21]) cube([34, 44, 46], center = true);
+      translate([BARREL_OD_MM / 2 - 10, 0, len_mm - 16]) cube([34, 44, 36], center = true);
+      // Wide-open front roller windows reaching past the barrel rim (u=250..294) so Ø60 flywheels POP 10 mm proud!
       for (sy = [-1, 1]) {
-        translate([0, sy * (BARREL_OD_MM / 2), PINCH_U_MM - BARREL_HALF_LEN_MM])
-          hull() {
-            cube([34, 16, 48], center = true);
-            translate([0, 0, 26]) cube([10, 16, 2], center = true);
-          }
+        translate([0, sy * (BARREL_OD_MM / 2), PINCH_U_MM - BARREL_HALF_LEN_MM + 4.0])
+          cube([34, 22, 54], center = true);
       }
-      for (u_ir = [248.0, 298.0]) {
+      for (u_ir = [248.0, 290.0]) {
         translate([0, 0, u_ir - BARREL_HALF_LEN_MM])
           rotate([90, 0, 0]) cylinder(h = BARREL_OD_MM + 6, d = 5.2, $fn = 16, center = true);
       }
@@ -327,26 +326,26 @@ module pusher_sled() {
   }
 }
 
-// --- 6. Parallel-Axis GT2 Cowled Pinch Head (31 mm Well, Shared Split lx=-15.5, NO Wheel/Spine/IR Clash!) ---
+// --- 6. Parallel-Axis GT2 Cowled Pinch Head (Proud Rollers + Slim Outer Net-Bumper Skis @ u=306!) ---
 module intake_cowl_lower_side(side = 1) {
   y_w = Y_WHEEL_MM;
   difference() {
     intersection() {
       union() {
-        // Half-collar clamp ring gripping barrel_front Ø78 mm OD
+        // Half-collar clamp ring gripping barrel_front Ø78 mm OD cleanly up to u=294 nose
         intersection() {
-          translate([0, 0, 248]) cylinder(h = 52, d = BARREL_OD_MM + 8.0);
-          translate([0, side > 0 ? 0 : -50, 247]) cube([50, 50, 54]);
+          translate([0, 0, 248]) cylinder(h = 46, d = BARREL_OD_MM + 8.0);
+          translate([0, side > 0 ? 0 : -50, 247]) cube([50, 50, 48]);
         }
         // Lower 9.0 mm 608 plate (lx = +15.5..+24.5 -> 31 mm wheel gap!)
         hull() {
           translate([20.0, side * 37.5, 256]) cube([9, 8, 36], center = true);
           translate([20.0, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 9, d = 28, center = true);
-          translate([20.0, side * 86.0, PINCH_U_MM]) cube([9, 8, 46], center = true);
+          translate([20.0, side * 86.0, PINCH_U_MM + 4.5]) cube([9, 8, 55], center = true);
         }
-        // Bumper wall rising strictly up to split plane lx = -15.5 mm
-        translate([4.5, side * 87.0, PINCH_U_MM]) cube([40.0, 9.6, 46], center = true);
-        // Lower wing clevis ear straddling blade at lx=+16..+20 (Y=±110.5 -> +1.25 mm clear outside drive wheel!)
+        // Slim outer net-bumper wall rising up to split plane lx=-15.5, extending to u=306 (+2 mm proud of outer roller rim!)
+        translate([4.5, side * 87.0, PINCH_U_MM + 4.5]) cube([40.0, 9.6, 55], center = true);
+        // Lower wing clevis ear straddling blade at lx=+16..+20 (Y=±118 -> +1.25 mm clear outside drive wheel!)
         hull() {
           translate([18.5, side * 88.0, WING_U_REAR]) cube([4.0, 8.0, 10.0], center = true);
           translate([18.5, side * WING_Y_REAR, WING_U_REAR]) rotate([0, 90, 0]) cylinder(h = 4.0, d = 9.0, center = true);
@@ -355,12 +354,12 @@ module intake_cowl_lower_side(side = 1) {
       // Strictly clipped to lx >= -15.5 AND lx <= +24.5 (flat bed face!)
       translate([COWL_SPLIT_LX, -125, 180]) cube([40.0, 250, 140]);
     }
-    translate([0, 0, 246]) cylinder(h = 56, d = BARREL_OD_MM + 0.3);
+    translate([0, 0, 246]) cylinder(h = 52, d = BARREL_OD_MM + 0.3);
     translate([0, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 31.0, d = 64.0, center = true);
-    translate([0, 0, 298]) rotate([90, 0, 0]) cylinder(h = 110, d = 6.0, $fn = 16, center = true);
+    translate([0, 0, 290]) rotate([90, 0, 0]) cylinder(h = 110, d = 6.0, $fn = 16, center = true);
     translate([20.0, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 14, d = 8.4, center = true);
     translate([19.1, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 7.4, d = 22.2, center = true);
-    for (uz = [254, 286]) translate([-11.0, side * 87.0, uz]) rotate([0, 90, 0]) cylinder(h = 9.5, d = 4.0, $fn = 16, center = true);
+    for (uz = [254, 296]) translate([-11.0, side * 87.0, uz]) rotate([0, 90, 0]) cylinder(h = 9.5, d = 4.0, $fn = 16, center = true);
     translate([18.5, side * WING_Y_REAR, WING_U_REAR]) rotate([0, 90, 0]) cylinder(h = 10, d = 3.2, $fn = 16, center = true);
   }
 }
@@ -372,17 +371,17 @@ module intake_cowl_upper_side(side = 1) {
     intersection() {
       union() {
         intersection() {
-          translate([0, 0, 248]) cylinder(h = 52, d = BARREL_OD_MM + 8.0);
-          translate([-50, side > 0 ? 0 : -50, 247]) cube([50, 50, 54]);
+          translate([0, 0, 248]) cylinder(h = 46, d = BARREL_OD_MM + 8.0);
+          translate([-50, side > 0 ? 0 : -50, 247]) cube([50, 50, 48]);
         }
         hull() {
           translate([-20.0, side * 37.5, 256]) cube([9, 8, 36], center = true);
           translate([-20.0, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 9, d = 28, center = true);
           translate([-20.0, side * y_w, RS390_U_MM]) rotate([0, 90, 0]) cylinder(h = 9, d = 33, center = true);
-          translate([-20.0, side * 86.0, PINCH_U_MM]) cube([9, 8, 46], center = true);
+          translate([-20.0, side * 86.0, PINCH_U_MM + 4.5]) cube([9, 8, 55], center = true);
         }
-        translate([-20.0, side * 87.0, PINCH_U_MM]) cube([9.0, 9.6, 46], center = true);
-        // Upper wing clevis ear strictly OUTSIDE blade at lx=-20..-16 (ZERO blade clash, Y=±110.5!)
+        translate([-20.0, side * 87.0, PINCH_U_MM + 4.5]) cube([9.0, 9.6, 55], center = true);
+        // Upper wing clevis ear strictly OUTSIDE blade at lx=-20..-16 (ZERO blade clash, Y=±118!)
         hull() {
           translate([-18.5, side * 88.0, WING_U_REAR]) cube([4.0, 8.0, 10.0], center = true);
           translate([-18.5, side * WING_Y_REAR, WING_U_REAR]) rotate([0, 90, 0]) cylinder(h = 4.0, d = 9.0, center = true);
@@ -391,9 +390,9 @@ module intake_cowl_upper_side(side = 1) {
       // Strictly clipped to lx <= -15.5 AND lx >= -24.5 (flat bed face!)
       translate([-24.5, -125, 180]) cube([9.0, 250, 140]);
     }
-    translate([0, 0, 246]) cylinder(h = 56, d = BARREL_OD_MM + 0.3);
+    translate([0, 0, 246]) cylinder(h = 52, d = BARREL_OD_MM + 0.3);
     translate([-42, 0, 274]) cube([24, 18, 60], center = true);
-    translate([0, 0, 298]) rotate([90, 0, 0]) cylinder(h = 110, d = 6.0, $fn = 16, center = true);
+    translate([0, 0, 290]) rotate([90, 0, 0]) cylinder(h = 110, d = 6.0, $fn = 16, center = true);
     translate([-20.0, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 14, d = 8.4, center = true);
     translate([-19.1, side * y_w, PINCH_U_MM]) rotate([0, 90, 0]) cylinder(h = 7.4, d = 22.2, center = true);
     translate([-20.0, side * RS390_Y_MM, RS390_U_MM]) rotate([0, 90, 0]) cylinder(h = 14, d = 10.4, center = true);
@@ -403,33 +402,37 @@ module intake_cowl_upper_side(side = 1) {
       translate([-20.0, side * RS390_Y_MM, RS390_U_MM + su]) rotate([0, 90, 0]) cylinder(h = 14, d = 2.8, $fn = 16, center = true);
     }
     translate([-20.0, side * (y_w - 15), PINCH_U_MM]) cube([14, 6, 8], center = true);
-    for (uz = [254, 286]) translate([-20.0, side * 87.0, uz]) rotate([0, 90, 0]) cylinder(h = 16, d = 3.2, $fn = 16, center = true);
+    for (uz = [254, 296]) translate([-20.0, side * 87.0, uz]) rotate([0, 90, 0]) cylinder(h = 16, d = 3.2, $fn = 16, center = true);
     translate([-18.5, side * WING_Y_REAR, WING_U_REAR]) rotate([0, 90, 0]) cylinder(h = 10, d = 3.2, $fn = 16, center = true);
   }
 }
 
-// --- 7. Funnel w/ Physical Detent Pegs + Ground-Skimming Wings (5.5 deg fold clearance!) ---
+// --- 7. Slim Single-Shell Upper TPU Brow Arch (Leaves Both Spinning Rubber Rollers 100% Exposed & Proud!) ---
 module funnel_lip_tpu() {
   union() {
     difference() {
       hull() {
-        cylinder(h = 6, d = BARREL_OD_MM + 6.0);
+        cylinder(h = 5, d = BARREL_OD_MM + 6.0);
         translate([0, 0, FUNNEL_DEPTH_MM - 2])
           scale([1.02, FUNNEL_WIDTH_MM / (BARREL_OD_MM + 6.0), 1.0])
             cylinder(h = 2, d = BARREL_OD_MM + 6.0);
       }
-      translate([0, 0, -1]) cylinder(h = 7.1, d = BARREL_OD_MM + 0.4);
-      translate([0, 0, 6.0]) cylinder(h = 3.5, d1 = BARREL_OD_MM + 0.4, d2 = BARREL_ID_MM);
-      translate([0, 0, 9.4]) hull() {
+      translate([0, 0, -1]) cylinder(h = 6.1, d = BARREL_OD_MM + 0.4);
+      translate([0, 0, 5.0]) cylinder(h = 2.5, d1 = BARREL_OD_MM + 0.4, d2 = BARREL_ID_MM);
+      translate([0, 0, 7.4]) hull() {
         cylinder(h = 1.0, d = BARREL_ID_MM);
-        translate([0, 0, FUNNEL_DEPTH_MM - 7.9])
+        translate([0, 0, FUNNEL_DEPTH_MM - 5.9])
           scale([1.02, (FUNNEL_WIDTH_MM - 8) / BARREL_ID_MM, 1.0]) cylinder(h = 2, d = BARREL_ID_MM);
       }
-      translate([BARREL_OD_MM / 2 - 4, 0, FUNNEL_DEPTH_MM / 2]) cube([36, 44, FUNNEL_DEPTH_MM + 6], center = true);
+      // Trim below lx = -16.5 mm so the entire front mouth & both spinning Ø60 rollers sit 100% wide open & proud!
+      translate([30.0, 0, FUNNEL_DEPTH_MM / 2]) cube([93.0, 150.0, FUNNEL_DEPTH_MM + 6], center = true);
     }
     for (sy = [-1, 1]) {
-      translate([0, sy * 62.5, 11.0]) cube([10, 8, 12], center = true);
-      translate([0, sy * WING_Y_LATCH, 11.0]) cylinder(h = 14, d = 6.0, center = true);
+      hull() {
+        translate([-22.0, sy * 44.0, 7.0]) cube([8, 8, 8], center = true);
+        translate([-22.0, sy * WING_Y_LATCH, 7.0]) cylinder(h = 8, d = 6.0, center = true);
+      }
+      translate([-22.0, sy * WING_Y_LATCH, 7.0]) cylinder(h = 10, d = 6.0, center = true);
     }
   }
 }
@@ -817,7 +820,7 @@ module assembly_rev6(fold_param = 0.0) {
   translate([PIVOT_X_MM, 0, PIVOT_Z_MM]) rotate([0, -tilt, 0]) translate([-PIVOT_U_MM, 0, 0]) rotate([0, 90, 0]) {
     color([0.93, 0.93, 0.91]) {
       barrel_half_rev6(BARREL_HALF_LEN_MM, false);
-      translate([0, 0, BARREL_HALF_LEN_MM]) barrel_half_rev6(BARREL_HALF_LEN_MM, true);
+      translate([0, 0, BARREL_HALF_LEN_MM]) barrel_half_rev6(BARREL_FRONT_LEN_MM, true);
       intake_cowl_lower_side(1);
       intake_cowl_lower_side(-1);
       intake_cowl_upper_side(1);
@@ -870,7 +873,7 @@ module assembly_rev6(fold_param = 0.0) {
 // Standalone Zero-Mirror X1C Flat-on-Bed Export Targets (ALL 22 REV 7 STLs, Z_min = 0.00 mm, <= 240 mm!)
 if (PART == "assembly_open")            assembly_rev6(FOLD_T);
 if (PART == "assembly_folded")          assembly_rev6(1.0);
-if (PART == "barrel_front")             barrel_half_rev6(BARREL_HALF_LEN_MM, true);
+if (PART == "barrel_front")             barrel_half_rev6(BARREL_FRONT_LEN_MM, true);
 if (PART == "barrel_rear")              barrel_half_rev6(BARREL_HALF_LEN_MM, false);
 if (PART == "base_pod")                 base_pod_rev6();
 if (PART == "pod_lid_u")                pod_lid_u_printable();
