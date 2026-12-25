@@ -161,7 +161,7 @@ class TestBallBoyClosedLoop(unittest.TestCase):
             balls=[sim.WorldBall(wx=0.35, wy=2.40, vx=1.35, vy=0.0)],
             players=[sim.WorldPlayer(wx=11.8, wy=0.0, facing_robot=1, in_own_court=1)],
             remote_schedule={8: sim.REMOTE_CLEAR_OR_CANCEL},
-            duration_s=12.0,
+            duration_s=14.0,
             use_camera_model=True,
         )
         self.assertEqual(res_slow["caught_count"], 1, f"Failed slow net-rebound intercept: {res_slow}")

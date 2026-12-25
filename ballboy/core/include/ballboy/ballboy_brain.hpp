@@ -95,11 +95,11 @@ struct BallBoyStateSnapshot {
 
 inline void default_config(BallBoyConfig* cfg) {
   if (!cfg) return;
-  // Net-post safe park right beside the +Y net post (+0.35 m into court, outside doubles sideline +5.485 m),
-  // angled -61.9° (28.1° into our court) so 1x 70° HFOV covers the entire 11 m net + service box + center baseline!
-  cfg->park_x = 0.35f;
-  cfg->park_y = 5.85f;
-  cfg->park_th = -1.08f;
+  // Net-post safe park beside the +Y ITF post (Y=6.40 m): 0.30 m inside post, 0.615 m outside doubles line (5.485 m),
+  // angled -59.0° (-1.03 rad) so 1x 70° HFOV keeps all net balls (+4..-5.2 m, u<=0.98) and baseline center (u>=0.05) in frame!
+  cfg->park_x = 0.25f;
+  cfg->park_y = 6.10f;
+  cfg->park_th = -1.03f;
   cfg->cruise_v_mps = 2.20f;
   cfg->approach_v_mps = 0.45f;
   cfg->max_w_radps = 2.40f;
@@ -458,14 +458,14 @@ class BallBoyBrain {
       }
 
       case kBbReturnPark: {
-        // Anti-net-snag reverse pull-out: if nose is near the net (x < 0.55 m) and facing the net,
-        // back straight out into the safe lane BEFORE turning parallel toward park!
-        if (ekf.x < 0.55f && std::cos(ekf.th) < -0.25f) {
+        const float dp = std::hypot(cfg.park_x - ekf.x, cfg.park_y - ekf.y);
+        // Anti-net-snag reverse pull-out: if nose is near the net (x < 0.55 m) and facing the net
+        // while still away from the park spot, back straight out into the safe lane BEFORE turning!
+        if (dp > 0.30f && ekf.x < 0.55f && std::cos(ekf.th) < -0.25f) {
           out.v_cmd = -0.35f;
           out.w_cmd = 0.0f;
           break;
         }
-        const float dp = std::hypot(cfg.park_x - ekf.x, cfg.park_y - ekf.y);
         if (dp <= 0.25f) {
           const float dth = wrap_pi(cfg.park_th - ekf.th);
           if (std::fabs(dth) <= 0.12f) {
@@ -589,9 +589,12 @@ class BallBoyBrain {
     float py = tr.wy;
     if (spd >= 0.10f && spd <= NetBallTracker::kReboundMaxSpeedMps &&
         tr.wx <= proto::kNetZoneMaxXM) {
-      if (spd <= 0.65f && tr.vx <= NetBallTracker::kReboundMinVxMps) {
-        px = tr.wx + tr.vx * 0.35f;
-        py = tr.wy + tr.vy * 0.35f;
+      if (tr.vx <= NetBallTracker::kReboundMinVxMps) {
+        // Net-parallel motion (not rebounding into court): cap short lead so radial pitch-bias
+        // shrinkage while closing from 11 m never throws target_wy into empty air!
+        const float lead_d = std::min(0.25f, spd * 0.35f);
+        px = tr.wx + (tr.vx / spd) * lead_d;
+        py = tr.wy + (tr.vy / spd) * lead_d;
       } else {
         const float ux = tr.vx / spd;
         const float uy = tr.vy / spd;
@@ -612,7 +615,7 @@ class BallBoyBrain {
   }
 
   void refresh_lead_target(float t) {
-    const NetBallTrack* tr = tracker.find_nearest_track(t, target_wx, target_wy, 1.00f);
+    const NetBallTrack* tr = tracker.find_nearest_track(t, target_wx, target_wy, 2.20f);
     if (!tr) return;
     predict_decel_intercept(*tr, ekf.x, ekf.y, cfg.cruise_v_mps, &target_wx, &target_wy);
   }

@@ -72,6 +72,7 @@ class NetBallTracker {
       const BallObs& b = obs[j];
       if (!std::isfinite(b.wx) || !std::isfinite(b.wy) || !std::isfinite(b.range_m)) continue;
       if (b.range_m < 0.0f || b.range_m > kMaxTrackRangeM) continue;
+      if (b.wx < -1.0f || b.wx > 14.5f || std::fabs(b.wy) > 6.80f) continue;
       obs_valid[j] = true;
     }
 
@@ -137,9 +138,10 @@ class NetBallTracker {
               tr.vx = ivx;
               tr.vy = ivy;
             }
-          } else if (raw_disp >= std::max(0.45f, 2.5f * jitter_step) &&
+          } else if ((!is_moving || b.range_m <= 4.5f) &&
+                     raw_disp >= std::max(0.45f, 2.5f * jitter_step) &&
                      std::hypot(raw_vx, raw_vy) > (is_moving ? 5.0f : 3.5f)) {
-            // Sudden high-speed rally shot entering track: respond quickly without far-range jitter false trips
+            // Sudden high-speed rally shot entering track: respond quickly without far-range driving-bounce false trips
             tr.vx = 0.5f * tr.vx + 0.5f * raw_vx;
             tr.vy = 0.5f * tr.vy + 0.5f * raw_vy;
           } else {
