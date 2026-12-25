@@ -3,7 +3,7 @@
 > **Goal:** Get a real, safe, working 3-ball net ball boy onto a tennis court **in one weekend afternoon (~4.5–5.5 hrs hands-on)** — skipping fancy polish until you prove real pickup, tossing, and phone/Watch control on court!  
 > **Parts List:** [`BOM_SHOPPING_LIST.md`](./BOM_SHOPPING_LIST.md) | **Print Files (23 STLs):** [`../cad/stl_rev7/`](../cad/stl_rev7/)
 
-![OP-COURT POCKET — Bare-Bones Flat-Deck Pilot #1 on Court](./renders/pilot_step4_complete_on_court.jpg)
+![OP-COURT POCKET — Verified 3D CAD of Bare-Bones Flat-Deck Pilot #1 on Court](./renders/pilot_cad_step4_complete.png)
 
 ---
 
@@ -76,15 +76,14 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ### Step 1 — Drill the Flat Plywood/HDPE Deck, Bolt Brackets & Wheels *(40 min)*
 
-![Step 1 — Drilled Flat Birch Deck, Bought Rubber Wheels, Brackets & Servo](./renders/pilot_step1_deck_and_drive.jpg)
-*(Note: mount the rear `CY-16A` steel caster **ball-side pointing down** through the `Ø25 mm` hole so the ball rolls on the court!)*
+![Step 1 — Exact 3D CAD: Drilled Flat Birch Deck, Bought Rubber Wheels, Brackets & Servo](./renders/pilot_cad_step1_deck.png)
 
 1. Cut one **`240 × 192 × 6 mm`** piece of 1/4" Baltic birch plywood or a \$5 HDPE cutting board.
 2. Tape [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pdf) (printed at **100% Actual Size**) straight onto the board, center-punch every crosshair, and drill:
    - `1× Ø25 mm` (1" spade bit) + `2× Ø3.5 mm` holes for the rear **`CY-16A` steel caster** (bolt ball-down!).
    - `14× Ø4.4 mm` (`M4`) holes for **`pilot_trunnion_block` (×2)**, **`pilot_servo_mount` (×1)**, and **`pilot_mast_foot_rear/front` (×4)**.
 3. Bolt your two bought **`25GA-370` metal L-brackets + `65 mm` rubber wheels** onto the front left & right edges (aligning motor shafts on the orange `X = +100 mm` line so wheel axles sit at exact `32.5 mm` height!).
-4. Bolt the **`DS3218 20 kg` tilt servo** into `pilot_servo_mount` (`4× M3` screws). **Wait until Step 6 (`0° Park`) before attaching the servo horn and `66.0 mm` RC turnbuckle!**
+4. Bolt the **`DS3218 20 kg` tilt servo** into `pilot_servo_mount` (`4× M3` screws). **Wait until Step 5 (`0° Park`) before attaching the servo horn and `66.0 mm` RC turnbuckle!**
 5. Cut **ONE `1/4"` (`6.35 mm`) × 48" aluminum rod** with a mini tubing cutter into **5 straight pieces** (`1,178 mm` total):
    - **1× `306 mm`** (barrel top spine rod)
    - **2× `238 mm`** (rear rigid mast legs)
@@ -92,8 +91,8 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ### Step 2 — Build Flywheels, 3-Ball Barrel & Motorized Pusher Sled *(1.6 hr)*
 
-![Step 2 — 3-Ball Barrel, Horizontal Nut-Weighted Flywheels, GT2 Belts & Pusher Sled](./renders/pilot_step2_barrel_and_sled.jpg)
-*(Shown with upper white motor cowl covers removed so you can see the exact horizontal flywheel & `132 mm GT2` belt layout before closing the covers!)*
+![Step 2 — Exact 3D CAD: 3-Ball Barrel, Horizontal Nut-Weighted Flywheels, GT2 Belts & Pusher Sled](./renders/pilot_cad_step2_barrel.png)
+*(Exact 3D CAD shown with upper white motor cowl covers removed so you can see the horizontal flywheels, inverted `RS-390` motors, `132 mm GT2` belts, and `-Y` sled drive before closing the covers!)*
 
 1. **Weighted flywheels (`×2`):** Stack **3 steel M8 hex nuts** (`18` nuts/wheel = `93.6 g` steel), wrap **1 thin turn of masking/electrical tape** around each stack for a zero-epoxy snug fit inside the 6 pockets of `spoked_wheel_tpu`, match the two wheels within `0.1–0.2 g` on a gram scale, and bolt on **`sleeve_keeper_ring`** (`3× M3 × 10`). Superglue **2 tiny `Ø4 × 2 mm` magnets 180° apart** on the left flywheel hub.
 2. **Join barrel & spine sled:** Bolt `barrel_front` and `barrel_rear` together (roll a ball through to verify smooth seam), drop **`pusher_sled`** on top, and slide the **`306 mm` aluminum spine rod** through both end brackets and sled bushings.
@@ -105,7 +104,7 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ## 6. Exposed Zero-Solder Electronics & Wiring (~1.0 Hour)
 
-![Step 3 — Exposed Zero-Solder Wiring with Wago 221 Lever-Nuts & ESP32 Screw Shield](./renders/pilot_step3_open_wiring.jpg)
+![Step 3 — Exact 3D CAD: Exposed Flat-Deck Electronics Layout](./renders/pilot_cad_step3_wiring.png)
 
 ![Zero-Solder Pilot #1 Wiring & Power Bus Schematic](./diagrams/pilot_03_wiring_schematic.png)
 
@@ -130,7 +129,7 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ## 7. Final Mate, Flash & First Court Pilot (~45 min)
 
-![Step 4 — Finished Flat-Deck Pilot #1 Scooping a Ball at the Tennis Net](./renders/pilot_step4_complete_on_court.jpg)
+![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 Scooping a Ball on Court](./renders/pilot_cad_step4_complete.png)
 
 ### Step 4 — Seat Barrel, Rigid Aluminum Mast & Phone Clamp
 1. Route barrel wires through the trunnion centerline so they flex gently across `-8° .. +26°`, drop the barrel trunnions into **`pilot_trunnion_block` (×2)**, and bolt down **`trunnion_cap` (×2)**.
@@ -148,7 +147,7 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
    - [ ] **Close Roll (`1,800 RPM`)** spins **both** flywheels **outward** with live tach RPM; Pickup spins both **inward**.
    - [ ] Feed 1 dry tennis ball → pulls into tube → test **Close Roll** on carpet → aim into a net/curtain for **Return Toss** (`6,500 RPM`, ~11 m 1-bounce)!
 
-### Step 8 — Take It to the Court! (Pilot #1 Test Script)
+### Step 6 — Take It to the Court! (Pilot #1 Test Script)
 1. **Park behind the net post** (`~30 cm` clear) so stray rallies can't hit the phone.
 2. **Test 1 (Static Net Scoop):** Drop 3 balls against the net tape; tap **Dart / Scoop** — verify clean pickup with zero net snag.
 3. **Test 2 (1-Bounce Return):** Stand at the service line / baseline; tap **Ball** on your Apple Watch (or phone) — verify clean 1-ball feed, zero double-feeds, and dial in distance with the **±12% Wind/Damp Trim** slider.
