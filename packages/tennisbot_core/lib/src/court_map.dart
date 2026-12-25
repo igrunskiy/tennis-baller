@@ -247,7 +247,7 @@ class CourtMapTracker {
     required VisionFrame frame,
     required CameraPose pose,
     BrainStateSnapshot? brainSnap,
-    double cameraForwardFromAxleM = 0.18,
+    double cameraForwardFromAxleM = 0.330,
     double minBallConf = 0.35,
     double minNetConf = 0.40,
     double minBasketConf = 0.40,

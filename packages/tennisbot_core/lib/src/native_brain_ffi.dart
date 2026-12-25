@@ -227,11 +227,11 @@ class BrainStepResult {
   });
 
   /// Convert (v_cmd m/s, w_cmd rad/s, roller_pwm) into a 4-byte ESP32 BLE CmdPacket
-  /// for Rev Q/R 200-220 RPM drive motors (1.10 m/s max, 0.380 m track width).
+  /// for Rev Z11/Z15 gearless hub wheels (1.50 m/s max, 0.320 m track width).
   /// Guarantees `|leftPct|, |rightPct| <= driveMaxSpeedPct` even when linear + yaw combine.
   CmdPacket toCmdPacket({
-    double maxLinearMps = 1.10,
-    double trackWidthM = 0.380,
+    double maxLinearMps = 1.50,
+    double trackWidthM = 0.320,
     int driveMaxSpeedPct = 100,
     int maxIntakePct = 100,
     int flags = BleSpec.cmdFlagAutoUnjamEn,

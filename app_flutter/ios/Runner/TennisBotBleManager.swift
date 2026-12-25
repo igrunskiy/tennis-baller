@@ -32,6 +32,8 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
 
   private var eventSink: FlutterEventSink?
   private var pendingConnectResult: FlutterResult?
+  private var scanTimeoutWorkItem: DispatchWorkItem?
+  private var userDisconnected = false
   private var negotiatedProtoVer: Int?
 
   // 1-slot latest-wins conflation buffers (drive CMD + BallBoy LAUNCH_CMD)
@@ -53,6 +55,7 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     case "connect":
       queue.async { [weak self] in
         guard let self = self else { return }
+        self.userDisconnected = false
         self.pendingConnectResult = result
         if self.central == nil {
           self.central = CBCentralManager(delegate: self, queue: self.queue)
@@ -63,6 +66,9 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     case "disconnect":
       queue.async { [weak self] in
         guard let self = self else { return }
+        self.userDisconnected = true
+        self.cancelScanTimeout()
+        self.central?.stopScan()
         if let p = self.peripheral {
           self.central?.cancelPeripheralConnection(p)
         }
@@ -106,11 +112,30 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     }
   }
 
+  private func cancelScanTimeout() {
+    scanTimeoutWorkItem?.cancel()
+    scanTimeoutWorkItem = nil
+  }
+
   private func startScan() {
+    cancelScanTimeout()
     central?.scanForPeripherals(
       withServices: [Self.serviceUuid],
       options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
     )
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self, self.peripheral == nil else { return }
+      self.central?.stopScan()
+      self.emitEvent(["type": "state", "connected": false, "reason": "scan_timeout"])
+      if let cb = self.pendingConnectResult {
+        self.pendingConnectResult = nil
+        DispatchQueue.main.async {
+          cb(FlutterError(code: "SCAN_TIMEOUT", message: "TennisBot not found within 10 s — check robot power switch", details: nil))
+        }
+      }
+    }
+    scanTimeoutWorkItem = work
+    queue.asyncAfter(deadline: .now() + 10.0, execute: work)
   }
 
   private func enqueueLatestWrite(_ data: Data) {
@@ -187,6 +212,7 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     advertisementData: [String: Any],
     rssi RSSI: NSNumber
   ) {
+    cancelScanTimeout()
     central.stopScan()
     self.peripheral = peripheral
     peripheral.delegate = self
@@ -202,6 +228,7 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
     didFailToConnect peripheral: CBPeripheral,
     error: Error?
   ) {
+    cancelScanTimeout()
     cleanupPeripheral()
     emitEvent(["type": "state", "connected": false])
     if let cb = pendingConnectResult {
@@ -219,6 +246,13 @@ final class TennisBotBleManager: NSObject, CBCentralManagerDelegate, CBPeriphera
   ) {
     cleanupPeripheral()
     emitEvent(["type": "state", "connected": false])
+    if !userDisconnected && central.state == .poweredOn {
+      queue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+        guard let self = self, !self.userDisconnected, self.peripheral == nil,
+              self.central?.state == .poweredOn else { return }
+        self.startScan()
+      }
+    }
   }
 
   // MARK: - CBPeripheralDelegate

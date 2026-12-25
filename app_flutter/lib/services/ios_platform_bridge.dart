@@ -181,6 +181,8 @@ class NativeVisionEvent {
           bottom: b.clamp(0.0, 1.0),
           confidence: conf.clamp(0.0, 1.0),
           fromFarStrip: _asBool(item['far']) ?? false,
+          isColorOnly: (_asBool(item['colorOnly']) ?? false) ||
+              (item['source'] == 'ycbcr'),
         ));
       }
     }

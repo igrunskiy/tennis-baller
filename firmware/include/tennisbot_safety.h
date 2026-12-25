@@ -175,6 +175,17 @@ class SafetyController {
     basket_full_ = (ball_count_ >= basket_capacity_);
   }
 
+  /// Sets virtual bumper motor-current threshold (default 5500 mA for legacy MDD3A/INA219;
+  /// 12000 mA for Rev Z11/Z15 Dual Mini VESC motor phase-current sum).
+  void set_drive_bump_ma(uint16_t ma) { drive_bump_ma_ = ma; }
+  uint16_t drive_bump_ma() const { return drive_bump_ma_; }
+
+  /// True only when an active hard safety fault/interlock demands emergency braking (not normal idle pause).
+  bool is_hard_safety_stop() const {
+    return estop_latched_ || watchdog_stop_ || low_batt_latched_ ||
+           ((last_switch_mask_ & kSwBasketOrStandOpen) != 0);
+  }
+
   /// Sets ball count explicitly (e.g. manual load/sync in BallBoy mode).
   void set_ball_count(uint8_t count) {
     ball_count_ = count;
@@ -218,9 +229,9 @@ class SafetyController {
 
   /// Steps safety logic and returns safe motor outputs.
   /// `intake_ma = 0` indicates no INA219 intake sensor present.
-  /// `total_ma >= 5500` sustained for >= 250 ms or `enc_stall_bump` (V10 Hall encoders)
+  /// `total_ma >= drive_bump_ma_` sustained for >= 250 ms or `enc_stall_bump` (V10 Hall encoders)
   /// sets virtual bumper `kSwCurrentBump` (bit 5).
-  /// When `radar_uart_live` is true, `radar_dist_cm` (from HLK-LD2410C UART2) + `tof_l_cm`/`tof_r_cm`
+  /// When `radar_uart_live` is true, `radar_dist_cm` (from HLK-LD2410C UART) + `tof_l_cm`/`tof_r_cm`
   /// distinguish see-through tennis nets (<=38 cm with no ToF echo) from solid fences so wall sweeps
   /// run at full speed while nets still get zero-latency stealth-clamp / hard-cut.
   MotorOut step(uint32_t now_ms, uint16_t vbat_mv, uint8_t switch_mask,
@@ -247,8 +258,8 @@ class SafetyController {
     const bool eff_left = left_arm_.update(raw_left, now_ms);
     const bool eff_right = right_arm_.update(raw_right, now_ms);
 
-    // 0b. Virtual drive bump: INA219 (>= 5500 mA for >= 250 ms) OR V10 Hall wheel stall -> kSwCurrentBump
-    if (total_ma >= 5500) {
+    // 0b. Virtual drive bump: motor current (>= drive_bump_ma_ for >= 250 ms) OR Hall wheel stall -> kSwCurrentBump
+    if (total_ma >= drive_bump_ma_) {
       if (!drive_bump_active_) {
         drive_bump_active_ = true;
         drive_bump_start_ms_ = now_ms;
@@ -680,6 +691,7 @@ class SafetyController {
 
   ArmSwitchGuard left_arm_{};
   ArmSwitchGuard right_arm_{};
+  uint16_t drive_bump_ma_ = 5500;
   bool drive_bump_active_ = false;
   uint32_t drive_bump_start_ms_ = 0;
 

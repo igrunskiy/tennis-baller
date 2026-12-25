@@ -253,8 +253,8 @@ def build_yolox_tiny_pytorch(depth: float = 0.33, width: float = 0.375, num_clas
 def convert_pth_to_coreml(
     pth_path: Path,
     out_path: Path,
-    input_w: int = 416,
-    input_h: int = 416,
+    input_w: int = 512,
+    input_h: int = 384,
     fp16: bool = True,
 ) -> None:
     try:
@@ -350,8 +350,8 @@ def main() -> int:
         default=Path("app_flutter/ios/Runner/TennisBotDetector.mlpackage"),
         help="Output Core ML .mlpackage path",
     )
-    ap.add_argument("--width", type=int, default=416, help="Model input width (multiple of 32, default 416)")
-    ap.add_argument("--height", type=int, default=416, help="Model input height (multiple of 32, default 416)")
+    ap.add_argument("--width", type=int, default=512, help="Model input width (multiple of 32, default 512)")
+    ap.add_argument("--height", type=int, default=384, help="Model input height (multiple of 32, default 384)")
     ap.add_argument("--fp32", action="store_true", help="Export FP32 instead of FP16")
     ap.add_argument(
         "--dry-run",
@@ -363,14 +363,16 @@ def main() -> int:
     errors = audit_license(CODE_LICENSE, WEIGHTS_LICENSE)
     if args.dry_run:
         grids_416 = build_yolox_grids(416, 416)
+        grids_512 = build_yolox_grids(512, 384)
         grids_640 = build_yolox_grids(640, 480)
         assert len(grids_416) == 3549, f"Expected 3549 cells for 416x416, got {len(grids_416)}"
+        assert len(grids_512) == 4032, f"Expected 4032 cells for 512x384, got {len(grids_512)}"
         assert len(grids_640) == 6300, f"Expected 6300 cells for 640x480, got {len(grids_640)}"
         if errors:
             print("LICENSE AUDIT FAILED:", errors)
             return 1
         print(
-            f"Dry-run OK: Apache-2.0 verified, 416x416={len(grids_416)} cells, 640x480={len(grids_640)} cells."
+            f"Dry-run OK: Apache-2.0 verified, 512x384={len(grids_512)} cells, 416x416={len(grids_416)} cells, 640x480={len(grids_640)} cells."
         )
         return 0
 

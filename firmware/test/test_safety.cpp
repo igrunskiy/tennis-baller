@@ -817,6 +817,38 @@ int main() {
     assert(vesc.wheel_stalled());
   }
 
-  std::printf("ESP32 SafetyController C++ tests: ALL 20 SUITES PASSED\n");
+  // 21. Rev Z15 VESC 12A virtual-bump threshold + hard-safety-stop vs normal idle pause
+  {
+    SafetyController sc_z15(false, kV10BasketCapacity);
+    sc_z15.configure_battery_pack(13100, true);
+    sc_z15.set_drive_bump_ma(12000);
+    assert(sc_z15.drive_bump_ma() == 12000);
+
+    // Normal idle pause (0, 0, 0) with live BLE heartbeat is NOT a hard safety stop
+    send_cmd(sc_z15, 0, 0, 0, kCmdFlagAutoUnjamEn, 1000);
+    sc_z15.step(1050, 13100, 0, 0, 0);
+    assert(!sc_z15.is_hard_safety_stop());
+
+    // 8500 mA loaded acceleration for 400 ms must NOT false-trip virtual bumper on VESC
+    send_cmd(sc_z15, 80, 80, 100, kCmdFlagAutoUnjamEn, 1100);
+    sc_z15.step(1150, 13100, 0, 0, 8500);
+    send_cmd(sc_z15, 80, 80, 100, kCmdFlagAutoUnjamEn, 1300);
+    sc_z15.step(1550, 13100, 0, 0, 8500);
+    assert((sc_z15.build_telemetry().switch_mask & kSwCurrentBump) == 0);
+
+    // Sustained 12500 mA for >= 250 ms MUST trip virtual bumper
+    send_cmd(sc_z15, 80, 80, 100, kCmdFlagAutoUnjamEn, 1600);
+    sc_z15.step(1600, 13100, 0, 0, 12500);
+    send_cmd(sc_z15, 80, 80, 100, kCmdFlagAutoUnjamEn, 1800);
+    sc_z15.step(1860, 13100, 0, 0, 12500);
+    assert((sc_z15.build_telemetry().switch_mask & kSwCurrentBump) != 0);
+
+    // BLE E-stop latch IS a hard safety stop (commands 8A emergency VESC brake)
+    send_cmd(sc_z15, 0, 0, 0, kCmdFlagEstopLatch, 1900);
+    sc_z15.step(1910, 13100, 0, 0, 0);
+    assert(sc_z15.is_hard_safety_stop());
+  }
+
+  std::printf("ESP32 SafetyController C++ tests: ALL 21 SUITES PASSED\n");
   return 0;
 }

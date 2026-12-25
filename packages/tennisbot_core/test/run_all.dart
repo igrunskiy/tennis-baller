@@ -1261,7 +1261,7 @@ void main() {
     const pose = CameraPose.v10Low();
     const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
     const geom = CourtGeometry(pose);
-    const camAxleOffset = 0.18;
+    const camAxleOffset = 0.330;
 
     // Exact inverse pinhole helper: right-handed robot axle (+lx forward, +ly LEFT) -> normalized pixel
     ({double x, double y}) toPx(double lx, double ly) {
@@ -1329,7 +1329,7 @@ void main() {
     try {
       const pose = CameraPose.v10Low();
       const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
-      const camAxleOffset = 0.18;
+      const camAxleOffset = 0.330;
 
       // True robot pose facing diagonally into court; EKF starts with 0.36 m / 4 deg error!
       const trueX = 3.20;
@@ -1477,7 +1477,7 @@ void main() {
 
     // Helper: robot-local (+lx fwd, +ly left) -> pixel
     ({double x, double y}) toPx(double lx, double ly) {
-      final forwardCam = lx - 0.18;
+      final forwardCam = lx - 0.330;
       final lateralRight = -ly;
       final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
       final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
@@ -1594,7 +1594,7 @@ void main() {
     const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
 
     ({double x, double y}) toPx(double lx, double ly) {
-      final forwardCam = lx - 0.18;
+      final forwardCam = lx - 0.330;
       final lateralRight = -ly;
       final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
       final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
@@ -1675,7 +1675,7 @@ void main() {
     const imu = ImuAttitude(pitchDownDeg: 27.0, rollDeg: 0.0);
 
     ({double x, double y}) toPx(double lx, double ly) {
-      final forwardCam = lx - 0.18;
+      final forwardCam = lx - 0.330;
       final lateralRight = -ly;
       final u = (lateralRight + pose.intakeLateralOffsetM) / forwardCam;
       final cx = 0.5 + u / (2.0 * pose.tanHalfHfov);
@@ -2163,6 +2163,79 @@ void main() {
       ) == null,
       'session cap blocks captures past maxCapturesPerSession',
     );
+  });
+
+  test('Rev Z15 P0 fixes: nativeBrainActive prevents 13.2s scan kill & net hijack + 1.50 m/s FFI defaults', () {
+    final fsm = BallChaseFsm(pose: const CameraPose.v10Low());
+    fsm.startAutonomous(0);
+    const telem = TelemPacket(
+      vbatMv: 13100,
+      switchMask: 0,
+      ballCount: 0,
+      statusFlags: 0,
+      seq: 1,
+    );
+    // 1. Run 25 seconds (well past legacy 13.2 s 24-step scan timeout) with zero balls visible
+    FsmTickOutput? last;
+    for (int t = 100; t <= 25000; t += 200) {
+      last = fsm.tick(FsmTickInput(
+        nowMs: t,
+        bleConnected: true,
+        latestTelem: telem,
+        latestTelemMs: t,
+        latestVision: VisionFrame(
+          seq: t ~/ 200,
+          timestampMs: t,
+          imu: const ImuAttitude(pitchDownDeg: 27.0),
+          detections: const [],
+        ),
+        nativeBrainActive: true,
+      ));
+    }
+    expect(last!.state == BotState.scan,
+        'nativeBrainActive stays in BotState.scan past 25 s (got ${last.state}, note=${last.note})');
+    expect(last.note == 'native_brain_scan',
+        'nativeBrainActive reports native_brain_scan (got ${last.note})');
+
+    // 2. Tennis net inside 0.65 m MUST NOT hijack V60Brain into netStealth or avoidObstacle
+    final netOut = fsm.tick(FsmTickInput(
+      nowMs: 25200,
+      bleConnected: true,
+      latestTelem: telem,
+      latestTelemMs: 25200,
+      latestVision: VisionFrame(
+        seq: 999,
+        timestampMs: 25200,
+        imu: const ImuAttitude(pitchDownDeg: 27.0),
+        detections: const [
+          Detection(
+            cls: DetectionClass.tennisNet,
+            left: 0.1,
+            top: 0.45,
+            right: 0.9,
+            bottom: 0.88,
+            confidence: 0.90,
+          ),
+        ],
+      ),
+      nativeBrainActive: true,
+    ));
+    expect(netOut.state == BotState.scan,
+        'nativeBrainActive owns net control without FSM netStealth/avoidObstacle hijack (got ${netOut.state})');
+
+    // 3. Rev Z15 FFI toCmdPacket defaults (1.50 m/s max, 0.320 m track)
+    const step = BrainStepResult(
+      vCmdMps: 0.75,
+      wCmdRadps: 0.0,
+      rollerPwm: 80,
+      planEpoch: 1,
+      phase: BrainStepResult.phaseCollect,
+      chkEvent: 0,
+      chkMatched: 0,
+    );
+    final cmd = step.toCmdPacket();
+    expect(cmd.leftPct == 50 && cmd.rightPct == 50,
+        '0.75 m/s at 1.50 m/s Rev Z15 max maps to 50% drive (got L=${cmd.leftPct}, R=${cmd.rightPct})');
   });
 
   stdout.writeln('\nSummary: $_passed passed, $_failed failed.');

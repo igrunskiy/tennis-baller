@@ -851,6 +851,10 @@ class BotController extends ChangeNotifier {
     tickNow();
   }
 
+  /// Starts Fast Clear reactive collection immediately without requiring ITF painted court lines
+  /// (ideal for public hard courts with overlaid pickleball lines or faded paint).
+  void startFastClear() => startAuto(requireSelfLocalize: false);
+
   /// Moves the draft robot starting position/heading when the human taps the court map.
   void updateOperatorDraftPose({
     double? xM,

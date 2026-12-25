@@ -34,6 +34,9 @@ class Detection {
   /// True when produced by the far-field horizon-strip pass (heading hint only).
   final bool fromFarStrip;
 
+  /// True when produced by classical YCbCr color-blob fallback (non-neural; must not spawn persistent tracks).
+  final bool isColorOnly;
+
   const Detection({
     required this.cls,
     required this.left,
@@ -42,6 +45,7 @@ class Detection {
     required this.bottom,
     required this.confidence,
     this.fromFarStrip = false,
+    this.isColorOnly = false,
   });
 
   double get cx => 0.5 * (left + right);

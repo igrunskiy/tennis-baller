@@ -457,7 +457,7 @@ class TestTools(unittest.TestCase):
         v10 = sep.load_hardware_variant_json(v10_path)
         self.assertEqual(v10.name, "V10-Low-Fixed")
         self.assertAlmostEqual(v10.axle_cad_x, -0.150, places=4)
-        self.assertAlmostEqual(v10.p1_z, 0.092, places=4)
+        self.assertAlmostEqual(v10.p1_z, 0.088, places=4)
         g = sep.analyze_static_geometry(v10)
         self.assertLessEqual(g["parallel_wall_miss_mm"], 0.0)
         self.assertTrue(g["kw11_triggers_on_wall"])

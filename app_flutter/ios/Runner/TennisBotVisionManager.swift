@@ -21,6 +21,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private let captureQueue = DispatchQueue(label: "com.tennisbot.vision.capture", qos: .userInitiated)
   private let motionManager = CMMotionManager()
   private let speech = AVSpeechSynthesizer()
+  private var savedScreenBrightness: CGFloat?
   private let ciContext = CIContext()
   private var session: AVCaptureSession?
   private var videoOutput: AVCaptureVideoDataOutput?
@@ -183,6 +184,18 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
           if hint == "scan_pause" {
             self.scanPauseBurstDone = false
           }
+          let activeAutonomous = (hint == "chase" || hint == "scan_turn" || hint == "scan_pause" || hint == "avoid")
+          DispatchQueue.main.async {
+            if activeAutonomous {
+              if self.savedScreenBrightness == nil {
+                self.savedScreenBrightness = UIScreen.main.brightness
+              }
+              UIScreen.main.brightness = 0.06
+            } else if let prev = self.savedScreenBrightness {
+              UIScreen.main.brightness = prev
+              self.savedScreenBrightness = nil
+            }
+          }
         }
         DispatchQueue.main.async { result(true) }
       }
@@ -195,6 +208,9 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     case "speak":
       if let text = call.arguments as? String, !text.isEmpty {
         DispatchQueue.main.async { [weak self] in
+          let session = AVAudioSession.sharedInstance()
+          try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+          try? session.setActive(true)
           let utt = AVSpeechUtterance(string: text)
           utt.rate = AVSpeechUtteranceDefaultSpeechRate
           self?.speech.speak(utt)
@@ -928,6 +944,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         "b": Double(maxY + 1) / Double(gridH),
         "conf": conf,
         "far": false,
+        "colorOnly": true,
+        "source": "ycbcr",
       ])
     }
 

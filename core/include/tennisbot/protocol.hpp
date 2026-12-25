@@ -6,12 +6,12 @@
 
 namespace tb {
 
-// ---- Frozen v5.1 Rev Q Hardware Constants (synced with protocol/hardware_v10_low.json) ----
-constexpr float kMaxSpeedMps       = 1.10f;  // 200-220 RPM JGB37-520
-constexpr float kCruiseSpeedMps    = 0.95f;  // Open-court & recon cruise
-constexpr float kApproachCapMps    = 0.74f;  // Mandatory Rev Q cap within 0.8 m of ball/net/fence
+// ---- v5.1 Rev Z15 Hardware Constants (synced with protocol/hardware_v10_low.json) ----
+constexpr float kMaxSpeedMps       = 1.50f;  // Ø115 mm gearless BLDC hub wheels
+constexpr float kCruiseSpeedMps    = 1.15f;  // Open-court & recon cruise
+constexpr float kApproachCapMps    = 0.74f;  // Mandatory cap within 0.8 m of ball/net/fence
 constexpr float kMaxOmegaRadps     = 2.60f;  // Hardware yaw rate limit
-constexpr float kHalfTrackM        = 0.19f;  // Wheel half-track (190 mm)
+constexpr float kHalfTrackM        = 0.16f;  // Wheel half-track (160 mm -> 0.320 m track)
 constexpr float kBlindXM           = 0.495f; // 27.0 deg pitch near blind zone
 constexpr float kChuteHalfWidthM   = 0.046f; // 92 mm chute aperture
 constexpr float kBasketRadiusM     = 0.28f;  // Standing basket radius

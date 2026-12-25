@@ -664,8 +664,9 @@ class BallChaseFsm {
     final armHit = input.nativeBrainActive ? bothHitRaw : (leftHitRaw || rightHitRaw);
 
     // Can we safely run Net-Stealth for a valid ball on OUR side of the net?
-    // (Behind/inside-net balls are already rejected by isBallBeyondOrInsideNet.)
-    final canEnterNetStealth = netInAvoidBand &&
+    // When native V60Brain is active, it owns its own analytic Net CBF + Mode A/B net control.
+    final canEnterNetStealth = !input.nativeBrainActive &&
+        netInAvoidBand &&
         !netEmergencyClose &&
         !armHit &&
         balls.isNotEmpty &&
@@ -714,7 +715,8 @@ class BallChaseFsm {
             note: 'bumper_funnel_dwell');
       }
       return zeroOutput(note: bothHit ? 'avoid_corner_enter' : 'avoid_wall_enter');
-    } else if (((netInAvoidBand && (balls.isEmpty || _state == BotState.returningHome) && _state != BotState.netStealth) ||
+    } else if (!input.nativeBrainActive &&
+        ((netInAvoidBand && (balls.isEmpty || _state == BotState.returningHome) && _state != BotState.netStealth) ||
             (netEmergencyClose && _state != BotState.netStealth)) &&
         _state != BotState.avoidObstacle) {
       if (_lastChasedBall != null) {
@@ -1018,6 +1020,10 @@ class BallChaseFsm {
           _farHintExpiresMs = nowMs + 900;
         } else if (nowMs > _farHintExpiresMs) {
           _pendingFarBearingRad = null;
+        }
+        if (input.nativeBrainActive) {
+          return _drive(0, 0, 0, dtSec, buildFlags(),
+              note: 'native_brain_scan');
         }
         return _runStopAndLookScan(nowMs, speedCap, dtSec, buildFlags());
 

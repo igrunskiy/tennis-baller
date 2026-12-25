@@ -76,7 +76,7 @@ class VisionToBrainAdapter {
     int maxIntakePct = 100,
     bool autoUnjamEn = true,
     bool resetEpochBit = false,
-    double cameraForwardFromAxleM = 0.18,
+    double cameraForwardFromAxleM = 0.330,
     double minBallConf = 0.35,
     double minNetConf = 0.40,
     double minBasketConf = 0.40,
@@ -184,7 +184,7 @@ class VisionToBrainAdapter {
         balls.add(BrainBallObs(
           pt.lxM,
           pt.lyM,
-          isFar: d.fromFarStrip ? 2 : 0,
+          isFar: d.fromFarStrip ? 2 : (d.isColorOnly ? 1 : 0),
         ));
       }
 

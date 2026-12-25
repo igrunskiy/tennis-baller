@@ -77,11 +77,21 @@ static HardwareSerial& g_radar_serial = Serial2;
 constexpr int kPinRadarOut = 13;  // Digital OUT hardware veto (HIGH = close obstacle <= 0.60 m)
 #endif
 
-// Bumper switches (KW11-3Z NC/NO active-LOW), Throat IR, VBAT ADC
+// Bumper switches (Rev Z15 KW11-3Z wired NC to GND -> HIGH = hit or broken wire fail-safe!)
 constexpr int kPinSwLeftArm = 32;
 constexpr int kPinSwRightArm = 33;
 constexpr int kPinThroatIr = 22;
 constexpr int kPinVbatAdc = 34;
+#ifdef TENNISBOT_KW11_NC
+constexpr int kKw11ActiveLevel = HIGH;
+#else
+constexpr int kKw11ActiveLevel = LOW;
+#endif
+#ifdef TENNISBOT_DRIVE_VESC
+// Rev Z15: ESP32-switched 5V USB-C phone-charging buck EN (freed from deleted Cytron MDD3A).
+// Defaults LOW (charging OFF in hot sun -> -35-40% phone heat).
+constexpr int kPinUsbChargeEn = 27;
+#endif
 
 #ifdef TENNISBOT_USB_BENCH
 constexpr bool kUsbBenchMode = true;
@@ -90,6 +100,8 @@ constexpr bool kUsbBenchMode = false;
 #endif
 
 static SafetyController g_safety(kUsbBenchMode, kBasketCap);
+// Cross-core spinlock guarding g_safety between Core 0 (NimBLE callbacks) and Core 1 (loop()).
+static portMUX_TYPE g_safety_mux = portMUX_INITIALIZER_UNLOCKED;
 static NimBLECharacteristic* g_telem_char = nullptr;
 static bool g_ble_connected = false;
 static uint32_t g_last_telem_ms = 0;
@@ -194,20 +206,47 @@ static uint16_t read_vbat_mv() {
 }
 
 #ifndef TENNISBOT_HW_V8
+static bool ld2410c_send_cmd_ack(const uint8_t* cmd, size_t len, uint32_t timeout_ms = 120) {
+  while (g_radar_serial.available() > 0) {
+    (void)g_radar_serial.read();
+  }
+  g_radar_serial.write(cmd, len);
+  const uint32_t start = millis();
+  uint8_t hdr[4] = {0, 0, 0, 0};
+  while ((millis() - start) < timeout_ms) {
+    while (g_radar_serial.available() > 0) {
+      hdr[0] = hdr[1];
+      hdr[1] = hdr[2];
+      hdr[2] = hdr[3];
+      hdr[3] = static_cast<uint8_t>(g_radar_serial.read());
+      if (hdr[0] == 0xFD && hdr[1] == 0xFC && hdr[2] == 0xFB && hdr[3] == 0xFA) {
+        delay(5);
+        while (g_radar_serial.available() > 0) {
+          (void)g_radar_serial.read();
+        }
+        return true;
+      }
+    }
+    delay(2);
+  }
+  return false;
+}
+
 static void init_ld2410c_radar() {
   pinMode(kPinRadarOut, INPUT_PULLDOWN);
   g_radar_serial.begin(kLd2410Baud, SERIAL_8N1, kPinRadarRx, kPinRadarTx);
-  delay(50);
+  delay(100);  // Allow HLK-LD2410C cold-boot stabilization
 
-  // Configure 0.20 m fine-gate mode + 0.60 m (3-gate) digital OUT hardware veto
-  g_radar_serial.write(kLd2410CmdEnableConfig, sizeof(kLd2410CmdEnableConfig));
-  delay(25);
-  g_radar_serial.write(kLd2410CmdSetFineGate020m, sizeof(kLd2410CmdSetFineGate020m));
-  delay(25);
-  g_radar_serial.write(kLd2410CmdSetVeto060m, sizeof(kLd2410CmdSetVeto060m));
-  delay(25);
-  g_radar_serial.write(kLd2410CmdEndConfig, sizeof(kLd2410CmdEndConfig));
-  delay(25);
+  // Configure 0.20 m fine-gate mode + 0.60 m (3-gate) digital OUT hardware veto with ACK retry
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (ld2410c_send_cmd_ack(kLd2410CmdEnableConfig, sizeof(kLd2410CmdEnableConfig))) {
+      (void)ld2410c_send_cmd_ack(kLd2410CmdSetFineGate020m, sizeof(kLd2410CmdSetFineGate020m));
+      (void)ld2410c_send_cmd_ack(kLd2410CmdSetVeto060m, sizeof(kLd2410CmdSetVeto060m));
+      (void)ld2410c_send_cmd_ack(kLd2410CmdEndConfig, sizeof(kLd2410CmdEndConfig));
+      break;
+    }
+    delay(50);
+  }
   while (g_radar_serial.available() > 0) {
     (void)g_radar_serial.read();
   }
@@ -438,12 +477,14 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   }
   void onDisconnect(NimBLEServer*) override {
     g_ble_connected = false;
+    taskENTER_CRITICAL(&g_safety_mux);
     g_safety.on_ble_disconnect();
+    taskEXIT_CRITICAL(&g_safety_mux);
 #ifndef TENNISBOT_HW_V8
 #ifndef TENNISBOT_DRIVE_VESC
     g_vel_pi.reset();
-#endif
     g_drive_slew.reset();
+#endif
     g_applied_left_pct = 0;
     g_applied_right_pct = 0;
 #endif
@@ -455,7 +496,10 @@ class CmdCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* ch) override {
     const std::string& val = ch->getValue();
     if (val.size() >= 4) {
-      g_safety.on_ble_cmd(reinterpret_cast<const uint8_t*>(val.data()), millis());
+      const uint32_t ts = millis();
+      taskENTER_CRITICAL(&g_safety_mux);
+      g_safety.on_ble_cmd(reinterpret_cast<const uint8_t*>(val.data()), ts);
+      taskEXIT_CRITICAL(&g_safety_mux);
     }
   }
 };
@@ -479,10 +523,14 @@ void setup() {
   }
 #else
 #ifdef TENNISBOT_DRIVE_VESC
-  // Rev Z11: DRV8871 intake uses 20 kHz PWM on GPIO 18/19; Dual Mini VESC drives hubs over UART2
+  // Rev Z15: DRV8871 reversible 25GA-370 intake uses 20 kHz PWM on GPIO 18/19;
+  // Dual Mini VESC drives silent hubs over UART2; USB-C charging buck EN (GPIO 27) defaults OFF in sun.
+  pinMode(kPinUsbChargeEn, OUTPUT);
+  digitalWrite(kPinUsbChargeEn, LOW);
   pwm_init(kPinIntakeIn1, 4);
   pwm_init(kPinIntakeIn2, 5);
   init_vesc_uart2();
+  g_safety.set_drive_bump_ma(12000);
 #else
   const int pins[6] = {
       kPinDriveL1, kPinDriveL2, kPinDriveR1, kPinDriveR2, kPinIntakeIn1, kPinIntakeIn2};
@@ -503,8 +551,10 @@ void setup() {
 #ifndef TENNISBOT_MVP_DAY1
   init_ina219();
   init_bno085_wire0();
+#ifndef TENNISBOT_REV_Z15_NO_WIRE1
   init_dual_tof_wire1();
   init_rev_r_wing_flex_wire1();
+#endif
 #endif
 #endif
 
@@ -533,8 +583,8 @@ void loop() {
   const uint32_t now = millis();
   uint8_t sw = 0;
 #ifndef TENNISBOT_MVP_DAY1
-  if (digitalRead(kPinSwLeftArm) == LOW) sw |= kSwLeftArm;
-  if (digitalRead(kPinSwRightArm) == LOW) sw |= kSwRightArm;
+  if (digitalRead(kPinSwLeftArm) == kKw11ActiveLevel) sw |= kSwLeftArm;
+  if (digitalRead(kPinSwRightArm) == kKw11ActiveLevel) sw |= kSwRightArm;
   if (digitalRead(kPinThroatIr) == LOW) sw |= kSwThroatIr;
 #endif
 
@@ -573,11 +623,13 @@ void loop() {
   }
 
 #ifndef TENNISBOT_MVP_DAY1
-  // Non-blocking sensor polls (10 ms I2C timeouts guarantee 100 Hz safety loop never stalls)
+#ifndef TENNISBOT_REV_Z15_NO_WIRE1
+  // Legacy V10 Wire1 polls (disabled in Rev Z15 where VL53L1X + AS5600/PCA9546A are deleted)
   poll_dual_tof();
   poll_rev_r_wing_flex();
+#endif
 #ifdef TENNISBOT_INA219_MAIN_BUS
-  // Optional 0.05-ohm main 12V bus shunt: feeds 5500 mA virtual drive bump without false 1800 mA intake stalls
+  // Optional 0.05-ohm main 12V bus shunt: feeds virtual drive bump without false 1800 mA intake stalls
   total_ma = static_cast<uint16_t>(min<uint32_t>(65535u, static_cast<uint32_t>(read_ina219_ma()) * 2u));
 #else
   // Default stock 0.1-ohm INA219 on DRV8871 intake rail (0..3.2 A): feeds v5.0 ball counter, leaf-on-IR & stall (>=1800 mA)
@@ -587,27 +639,36 @@ void loop() {
 #endif
 
   const uint16_t vbat_mv = read_vbat_mv();
+  MotorOut out{};
+  bool safety_hard_stop = false;
+  taskENTER_CRITICAL(&g_safety_mux);
 #ifndef TENNISBOT_HW_V8
-  const MotorOut out = g_safety.step(
+  out = g_safety.step(
       now, vbat_mv, sw, intake_ma, total_ma, enc_stall_bump,
       radar_dist_cm, g_tof_l_cm, g_tof_r_cm, radar_uart_live,
       g_ld2410.is_closing(now));
 #else
-  const MotorOut out = g_safety.step(now, vbat_mv, sw, intake_ma, total_ma, enc_stall_bump);
+  out = g_safety.step(now, vbat_mv, sw, intake_ma, total_ma, enc_stall_bump);
 #endif
+  safety_hard_stop = g_safety.is_hard_safety_stop();
+  taskEXIT_CRITICAL(&g_safety_mux);
 
 #ifdef TENNISBOT_HW_V8
   write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, out.left_pct);
   write_pwm_bridge(kPinDriveR1, 2, kPinDriveR2, 3, out.right_pct);
   write_intake_tb6612(out.intake_pct);
 #elif defined(TENNISBOT_DRIVE_VESC)
-  // Rev Z11: smooth 200 ms accel / 50 ms brake slew -> Dual Mini VESC FOC ERPM + active brake over UART2
-  const bool safety_cut = (out.left_pct == 0 && out.right_pct == 0 && out.intake_pct == 0);
-  g_drive_slew.step(out.left_pct, out.right_pct, dt_ms, safety_cut, g_applied_left_pct, g_applied_right_pct);
+  // Rev Z15: SafetyController owns drive slew (no double slew lag). Emergency 8 A brake fires
+  // ONLY on actual safety faults or VESC fault codes; normal pauses use smooth 4 A active brake.
+  const bool vesc_fault = g_vesc.any_vesc_fault();
+  const bool hard_stop = safety_hard_stop || vesc_fault;
+  g_applied_left_pct = vesc_fault ? 0 : out.left_pct;
+  g_applied_right_pct = vesc_fault ? 0 : out.right_pct;
+  const int8_t eff_intake_pct = vesc_fault ? 0 : out.intake_pct;
 
   uint8_t vesc_tx[32];
   const size_t drive_len = g_vesc.build_drive_frames(
-      g_applied_left_pct, g_applied_right_pct, safety_cut, now, vesc_tx, sizeof(vesc_tx));
+      g_applied_left_pct, g_applied_right_pct, hard_stop, now, vesc_tx, sizeof(vesc_tx));
   if (drive_len > 0) {
     Serial2.write(vesc_tx, drive_len);
   }
@@ -616,7 +677,7 @@ void loop() {
   if (poll_len > 0) {
     Serial2.write(vesc_poll, poll_len);
   }
-  write_pwm_bridge(kPinIntakeIn1, 4, kPinIntakeIn2, 5, out.intake_pct);
+  write_pwm_bridge(kPinIntakeIn1, 4, kPinIntakeIn2, 5, eff_intake_pct);
 #else
   // Legacy MDD3A: Closed-loop velocity PI trim + 200 ms accel / 50 ms brake PWM slew ramp
   const bool enc_live = g_enc.has_encoder_feedback();
@@ -624,7 +685,7 @@ void loop() {
       out.left_pct, g_enc.last_signed_left(), dt_ms, enc_live, enc_stall_bump, true);
   const int8_t pi_r = g_vel_pi.step_channel(
       out.right_pct, g_enc.last_signed_right(), dt_ms, enc_live, enc_stall_bump, false);
-  const bool safety_cut = (out.left_pct == 0 && out.right_pct == 0 && out.intake_pct == 0);
+  const bool safety_cut = safety_hard_stop || (out.left_pct == 0 && out.right_pct == 0 && out.intake_pct == 0);
   g_drive_slew.step(pi_l, pi_r, dt_ms, safety_cut, g_applied_left_pct, g_applied_right_pct);
 
   write_pwm_bridge(kPinDriveL1, 0, kPinDriveL2, 1, g_applied_left_pct);
@@ -634,10 +695,17 @@ void loop() {
 
   const uint32_t since_telem = now - g_last_telem_ms;
   const bool send_periodic = since_telem >= kTelemPeriodMs;
-  const bool send_urgent = g_safety.has_urgent_telem() && since_telem >= 25;
+  bool urgent_pending = false;
+  taskENTER_CRITICAL(&g_safety_mux);
+  urgent_pending = g_safety.has_urgent_telem();
+  taskEXIT_CRITICAL(&g_safety_mux);
+  const bool send_urgent = urgent_pending && since_telem >= 25;
   if (g_ble_connected && (send_periodic || send_urgent)) {
     g_last_telem_ms = now;
-    const TelemState ts = g_safety.build_telemetry();
+    TelemState ts{};
+    taskENTER_CRITICAL(&g_safety_mux);
+    ts = g_safety.build_telemetry();
+    taskEXIT_CRITICAL(&g_safety_mux);
 #ifndef TENNISBOT_HW_V8
     int16_t enc_dl = 0;
     int16_t enc_dr = 0;
