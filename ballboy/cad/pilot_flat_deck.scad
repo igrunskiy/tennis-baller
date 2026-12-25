@@ -115,50 +115,40 @@ module pilot_mast_foot(tilt_x_deg = 34.0) {
   }
 }
 
-// --- 5. Rock-Solid 4-Corner Roll-Cage Phone Holder (Prints Flat Upright on Z=0, ZERO Supports!) ---
-// Seated at X_back = 42..63, Y = -85..+85 (170 mm wide), Z = 193..281 (phone sits 40 mm LOWER than lollipop stem!)
-// Front 2 rods (Y=±78) plug directly into bottom outer corners; Rear 2 rods (Y=±66) brace TOP-back corners!
+// --- 5. Pivotable Wrap-Around Phone Cage (0° to -30° Tilt Between Rigid Dual Side Yokes! Prints Flat on Z=0!) ---
+// Pivot center: (X=54, Z=249); cage outer width Y=-85..+85 (170 mm); M4 pivot @ (54, 249) + M4 arc lock @ (54, 217)!
+PHONE_PIVOT_X = 54.0;
+PHONE_PIVOT_Z = 249.0;
+PHONE_LOCK_R  = 32.0;   // Lower M4 arc-lock radius (32 mm lever arm on BOTH sides -> zero slip!)
+PHONE_TILT_DEG = 15.0;  // Default court-testing downward pitch in CAD preview (adjustable 0..-30 deg!)
+
 module pilot_phone_cage_world() {
+  // Built upright @ 0 deg tilt (Z_min = 203.0 flat bed!); rotate([0, tilt_deg, 0]) around (PHONE_PIVOT_X, 0, PHONE_PIVOT_Z)
   difference() {
     union() {
-      // Rigid 5 mm thick backplate spanning Y=-84..+84, Z=193..279
-      translate([44.5, 0, 236.0]) cube([5.0, 168.0, 86.0], center = true);
-      // Thick 6 mm bottom shelf + left/right side walls wrapping phone tightly (X=42..63, Z_min=193.0 flat!)
-      translate([52.5, 0, 196.0]) cube([21.0, 170.0, 6.0], center = true);
+      // Rigid 5 mm thick backplate spanning Y=-85..+85, Z=203..285
+      translate([44.5, 0, 244.0]) cube([5.0, 170.0, 82.0], center = true);
+      // Thick 6 mm bottom shelf + left/right side walls (X=42..63, Z_min=203.0 flat!)
+      translate([52.5, 0, 206.0]) cube([21.0, 170.0, 6.0], center = true);
       for (sy = [-1, 1]) {
-        translate([52.5, sy * 82.0, 236.0]) cube([21.0, 6.0, 86.0], center = true);
-        // Front retaining corner lips (cannot fall forward, leaves full screen & camera clear!)
-        translate([61.5, sy * 76.0, 210.0]) cube([3.0, 14.0, 28.0], center = true);
-        translate([61.5, sy * 76.0, 266.0]) cube([3.0, 14.0, 24.0], center = true);
-        // Top shoulder M4 clamp ears for screw-down top jaw (Y=±82, Z=272.5..284.5)
-        translate([52.5, sy * 82.0, 278.5]) cube([18.0, 10.0, 12.0], center = true);
-        // Bottom-outer front rod socket @ (X=54, Y=±78, Z=193..217) angled -3.7 deg toward front deck foot (66, ±78, 15.5)
-        intersection() {
-          hull() {
-            translate([54.0, sy * 78.0, 204.0]) rotate([0, -3.7, 0]) cylinder(h = 24.0, d = 15.0, center = true, $fn = 24);
-            translate([52.0, sy * 78.0, 205.0]) cube([16.0, 15.0, 22.0], center = true);
-          }
-          translate([54.0, sy * 78.0, 250.0]) cube([40.0, 30.0, 114.0], center = true); // strictly Z >= 193.0 flat bed!
-        }
-        // Top-back rear rod socket @ (X=38, Y=±66, Z=264) angled +24.2 deg toward rear deck foot (-74, ±66, 15.5)
-        hull() {
-          translate([38.0, sy * 66.0, 264.0]) rotate([0, 24.2, 0]) cylinder(h = 24.0, d = 15.0, center = true, $fn = 24);
-          translate([44.0, sy * 66.0, 265.0]) cube([8.0, 15.0, 24.0], center = true);
-        }
+        translate([52.5, sy * 82.0, 244.0]) cube([21.0, 6.0, 82.0], center = true);
+        // Front retaining corner lips (cannot fall forward, leaves camera & front clear!)
+        translate([61.5, sy * 76.0, 218.0]) cube([3.0, 14.0, 26.0], center = true);
+        translate([61.5, sy * 76.0, 272.0]) cube([3.0, 14.0, 22.0], center = true);
+        // Top shoulder M4 clamp ears for screw-down top jaw (Y=±82, Z=279..291)
+        translate([52.5, sy * 82.0, 285.0]) cube([18.0, 10.0, 12.0], center = true);
       }
       // Front bottom retaining lip across center (locks phone bottom tight!)
-      translate([61.5, 0, 198.5]) cube([3.0, 160.0, 11.0], center = true);
+      translate([61.5, 0, 208.5]) cube([3.0, 160.0, 11.0], center = true);
     }
-    // Full rear touchscreen tap window (Y=-64..+64, Z=212..264 -> tap screen from behind w/ thick 14 mm structural frame!)
-    translate([44.5, 0, 238.0]) cube([12.0, 128.0, 52.0], center = true);
-    // 4x Ø6.6 mm deep rod bores + M3 pinch screws
+    // Full rear touchscreen tap window (Y=-64..+64, Z=218..270 -> tap screen from behind!)
+    translate([44.5, 0, 244.0]) cube([12.0, 128.0, 52.0], center = true);
     for (sy = [-1, 1]) {
-      translate([54.0, sy * 78.0, 204.0]) rotate([0, -3.7, 0]) translate([0, 0, -14.0]) cylinder(h = 26.0, d = 6.6, $fn = 24);
-      translate([54.0, sy * 78.0, 202.0]) rotate([90, 0, 0]) cylinder(h = 22.0, d = 3.2, center = true, $fn = 16);
-      translate([38.0, sy * 66.0, 264.0]) rotate([0, 24.2, 0]) translate([0, 0, -16.0]) cylinder(h = 30.0, d = 6.6, $fn = 24);
-      translate([36.0, sy * 66.0, 259.0]) rotate([90, 0, 0]) cylinder(h = 22.0, d = 3.2, center = true, $fn = 16);
-      // M4 clamp bores in top ears (adjusts 65..86 mm phone height cleanly!)
-      translate([52.5, sy * 82.0, 278.5]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
+      // M4 top-jaw clamp bores
+      translate([52.5, sy * 82.0, 285.0]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
+      // M4 pivot bore @ (54, 249) + M4 arc-lock bore @ (54, 217) through BOTH side walls!
+      translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
+      translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z - PHONE_LOCK_R]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
     }
   }
 }
@@ -167,27 +157,80 @@ module pilot_phone_cage_world() {
 module pilot_phone_top_jaw_world() {
   difference() {
     union() {
-      // Main clamping bar resting solidly on top edge of phone (Z=277.5..284.5)
-      translate([53.5, 0, 281.0]) cube([22.0, 174.0, 7.0], center = true);
-      // Integrated 34 mm forward sun/glare visor hood (top flush @ Z=284.5!)
-      translate([71.0, 0, 282.5]) cube([26.0, 166.0, 4.0], center = true);
-      // Left & right side clamp flanges flush w/ top face (Z=272.5..284.5 -> zero overhang on print bed!)
+      // Main clamping bar resting solidly on top edge of phone (Z=284..291)
+      translate([53.5, 0, 287.5]) cube([22.0, 174.0, 7.0], center = true);
+      // Integrated forward sun/glare visor hood (top flush @ Z=291.0!)
+      translate([71.0, 0, 289.0]) cube([26.0, 166.0, 4.0], center = true);
       for (sy = [-1, 1]) {
-        translate([52.5, sy * 88.5, 278.5]) cube([18.0, 4.0, 12.0], center = true);
+        translate([52.5, sy * 88.5, 285.0]) cube([18.0, 4.0, 12.0], center = true);
       }
-      // Front upper retaining lip (locks phone top edge against forward pop-out!)
-      translate([62.5, 0, 275.5]) cube([3.0, 152.0, 6.0], center = true);
+      translate([62.5, 0, 282.0]) cube([3.0, 152.0, 6.0], center = true);
     }
     for (sy = [-1, 1]) {
-      translate([52.5, sy * 88.5, 278.5]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
+      translate([52.5, sy * 88.5, 285.0]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
     }
   }
 }
 
-// --- 7. Rigid Rear Diagonal X-Brace (Upper Span: +22 mm Clear of Barrel @ +26°! Prints Flat on Z=0!) ---
+// --- 6b. Dual Rigid Side Tilt-Yoke Brackets (0° to -30° Curved Lock Slot + Rod Sockets! Prints Flat on Z=0!) ---
+// Outer face @ |Y| = 94.0 mm is dead flat (bed face!); inner face @ |Y| = 86.0 mm (+1.0 mm clear of phone cage!)
+// Steps cleanly inward below/behind cage to capture front rod (58, ±78, 198) & rear rod (16, ±66, 262)!
+module pilot_tilt_yoke_world(side = 1) {
+  y_in = side * 86.0;
+  y_out = side * 94.0;
+  y_mid = side * 90.0;
+  difference() {
+    union() {
+      // Rigid 8 mm structural triangular side plate joining pivot, arc slot, front rod, and rear rod
+      hull() {
+        translate([PHONE_PIVOT_X, y_mid, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 22.0, center = true, $fn = 24);
+        translate([58.0, y_mid, 198.0]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 20.0, center = true, $fn = 24);
+        translate([16.0, y_mid, 262.0]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 20.0, center = true, $fn = 24);
+        translate([36.0, y_mid, 217.0]) rotate([90, 0, 0]) cylinder(h = 8.0, d = 20.0, center = true, $fn = 24);
+      }
+      // Inward step boss for front aluminum rod @ (58, ±78, 198), flush to |Y|=94 flat bed face!
+      hull() {
+        translate([58.0, side * 82.0, 198.0]) cube([18.0, 24.0, 18.0], center = true);
+        translate([58.0, side * 78.0, 196.0]) rotate([0, -2.5, 0]) cylinder(h = 22.0, d = 15.0, center = true, $fn = 24);
+      }
+      // Inward step boss for rear aluminum rod @ (16, ±66, 262), flush to |Y|=94 flat bed face!
+      hull() {
+        translate([16.0, side * 76.0, 262.0]) cube([18.0, 36.0, 18.0], center = true);
+        translate([16.0, side * 66.0, 260.0]) rotate([0, 20.1, 0]) cylinder(h = 24.0, d = 15.0, center = true, $fn = 24);
+      }
+    }
+    // Keep outer face strictly flat at |Y| = 94.0 mm (clean Z=0 print bed face!)
+    translate([40.0, side * 114.0, 230.0]) cube([120.0, 40.0, 140.0], center = true);
+    // Keep inner cage sweep space strictly clear (|Y| <= 86.0 mm around cage!)
+    translate([54.0, side * 43.0, 245.0]) cube([62.0, 86.0, 92.0], center = true);
+    // Main M4 pivot bolt hole @ (54, 249)
+    translate([PHONE_PIVOT_X, y_mid, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 20.0, d = 4.4, center = true, $fn = 20);
+    // Curved 0° to -30° M4 locking arc slot (R = 32.0 mm below pivot!)
+    for (deg = [0 : 2 : 30]) {
+      hull() {
+        translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(deg), y_mid, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(deg)])
+          rotate([90, 0, 0]) cylinder(h = 20.0, d = 4.6, center = true, $fn = 16);
+        translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(min(30, deg + 2)), y_mid, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(min(30, deg + 2))])
+          rotate([90, 0, 0]) cylinder(h = 20.0, d = 4.6, center = true, $fn = 16);
+      }
+    }
+    // Engraved 10-deg visual angle ticks (0°, -10°, -20°, -30°) on outer face!
+    for (deg = [0, 10, 20, 30]) {
+      translate([PHONE_PIVOT_X - (PHONE_LOCK_R + 6.5) * sin(deg), y_out, PHONE_PIVOT_Z - (PHONE_LOCK_R + 6.5) * cos(deg)])
+        rotate([90, 0, 0]) cylinder(h = 2.4, d = 2.0, center = true, $fn = 12);
+    }
+    // Front & rear Ø6.6 mm deep aluminum rod bores + M3 pinch screws
+    translate([58.0, side * 78.0, 196.0]) rotate([0, -2.5, 0]) translate([0, 0, -16.0]) cylinder(h = 26.0, d = 6.6, $fn = 24);
+    translate([58.0, side * 78.0, 194.0]) rotate([0, 90, 0]) cylinder(h = 26.0, d = 3.2, center = true, $fn = 16);
+    translate([16.0, side * 66.0, 260.0]) rotate([0, 20.1, 0]) translate([0, 0, -18.0]) cylinder(h = 30.0, d = 6.6, $fn = 24);
+    translate([16.0, side * 66.0, 256.0]) rotate([0, 90, 0]) cylinder(h = 26.0, d = 3.2, center = true, $fn = 16);
+  }
+}
+
+// --- 7. Rigid Rear Diagonal X-Brace (Upper Span: +25 mm Clear of Barrel @ +26°! Prints Flat on Z=0!) ---
 module pilot_rear_x_brace_local() {
   w_y = 132.0; // center-to-center between rear rods (Y = ±66)
-  h_s = 70.0;  // span along upper rear rod axis (s=175..245 mm -> +22 mm clear of barrel!)
+  h_s = 70.0;  // span along upper rear rod axis (s=165..235 mm -> +25 mm clear of barrel!)
   difference() {
     union() {
       hull() { translate([-w_y/2, -h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); translate([ w_y/2,  h_s/2, 0]) cylinder(h = 6.0, d = 14.0, $fn = 20); }
@@ -210,10 +253,12 @@ use <ballboy_pocket_3ball.scad>
 
 if (PART == "pilot_trunnion_block")  pilot_trunnion_block_print();
 if (PART == "pilot_servo_mount")     pilot_servo_mount_print();
-if (PART == "pilot_mast_foot_rear")  pilot_mast_foot(24.2);   // atan2(112, 248.5) = 24.2 deg -> braces TOP of phone cage!
-if (PART == "pilot_mast_foot_front") pilot_mast_foot(-3.7);   // atan2(-12, 185.5) = -3.7 deg -> supports BOTTOM corners!
-if (PART == "pilot_phone_cage")      translate([0, 0, -193.0]) pilot_phone_cage_world();
-if (PART == "pilot_phone_top_jaw")   translate([0, 0, 284.5]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
+if (PART == "pilot_mast_foot_rear")  pilot_mast_foot(20.1);   // atan2(90, 246.5) = 20.1 deg -> meets rear yoke socket!
+if (PART == "pilot_mast_foot_front") pilot_mast_foot(-2.5);   // atan2(-8, 182.5) = -2.5 deg -> meets front yoke socket!
+if (PART == "pilot_phone_cage")      translate([0, 0, -203.0]) pilot_phone_cage_world();
+if (PART == "pilot_phone_top_jaw")   translate([0, 0, 291.0]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
+if (PART == "pilot_tilt_yoke_left")  translate([0, 0, 94.0]) rotate([-90, 0, 0]) pilot_tilt_yoke_world(1);
+if (PART == "pilot_tilt_yoke_right") translate([0, 0, 94.0]) rotate([ 90, 0, 0]) pilot_tilt_yoke_world(-1);
 if (PART == "pilot_rear_x_brace")    pilot_rear_x_brace_local();
 
 // --- Helper sub-assemblies for 100% CAD-true 3D renders of all 4 build steps ---
@@ -262,8 +307,8 @@ module pilot_bought_drive_and_caster() {
 module pilot_deck_brackets_and_servo() {
   for (sy = [-1, 1]) {
     color([0.24, 0.27, 0.32]) translate([-16, sy * 46.5, DECK_Z_TOP]) pilot_trunnion_block_upright();
-    color([0.96, 0.42, 0.10]) translate([-74, sy * 66.0, DECK_Z_TOP]) pilot_mast_foot(24.2);
-    color([0.96, 0.42, 0.10]) translate([ 66, sy * 78.0, DECK_Z_TOP]) pilot_mast_foot(-3.7);
+    color([0.96, 0.42, 0.10]) translate([-74, sy * 66.0, DECK_Z_TOP]) pilot_mast_foot(20.1);
+    color([0.96, 0.42, 0.10]) translate([ 66, sy * 78.0, DECK_Z_TOP]) pilot_mast_foot(-2.5);
   }
   color([0.24, 0.27, 0.32]) translate([-101, 35.5, DECK_Z_TOP]) pilot_servo_mount_upright();
   // Blue/black DS3218 20kg tilt servo seated in cradle (shaft @ X=-101, Y=+23.5, Z=64.0)
@@ -354,26 +399,43 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
 }
 
 module pilot_rigid_mast_and_phone() {
-  // 4-Corner Full-Height Triangulated Roll-Cage Mast (2x 272 mm rear rods to TOP + 2x 186 mm front rods to BOTTOM!)
+  // 4-Corner Triangulated Roll-Cage Mast (2x 262 mm rear rods @ 20.1° + 2x 183 mm front rods @ -2.5°!)
   color([0.78, 0.81, 0.86]) {
     for (sy = [-1, 1]) {
-      leg_strut([-74.0, sy * 66.0, 20.0], [38.0, sy * 66.0, 264.0], 6.35);
-      leg_strut([ 66.0, sy * 78.0, 20.0], [54.0, sy * 78.0, 201.0], 6.35);
+      leg_strut([-74.0, sy * 66.0, 20.0], [16.0, sy * 66.0, 262.0], 6.35);
+      leg_strut([ 66.0, sy * 78.0, 20.0], [58.0, sy * 78.0, 198.0], 6.35);
     }
   }
-  // Rigid diagonal rear X-brace mounted on UPPER rear rods (s=175..245 mm -> +22 mm clear of barrel @ +26°!)
+  // Rigid diagonal rear X-brace mounted on UPPER rear rods (s=165..235 mm -> +25 mm clear of barrel @ +26°!)
   color([0.24, 0.27, 0.32])
-    translate([12.3, 0, 207.0]) rotate([0, 24.2, 0]) rotate([0, -90, 0]) rotate([0, 0, 90]) translate([0, 0, -8.5])
+    translate([-5.3, 0, 203.0]) rotate([0, 20.1, 0]) rotate([0, -90, 0]) rotate([0, 0, 90]) translate([0, 0, -8.5])
       pilot_rear_x_brace_local();
-  // Rock-solid 4-corner wrap-around phone roll-cage + screw-down top clamp jaw w/ sun visor + M4 thumbscrews!
-  color([0.94, 0.95, 0.96]) pilot_phone_cage_world();
-  color([0.96, 0.42, 0.10]) pilot_phone_top_jaw_world();
-  for (sy = [-1, 1]) {
-    color([0.22, 0.24, 0.28]) translate([52.5, sy * 93.0, 278.5]) rotate([90, 0, 0]) cylinder(h = 6.0, d = 12.0, center = true, $fn = 16);
+  // Dual rigid side tilt-yoke brackets (0° to -30° curved locking slot + visual 10° ticks!)
+  color([0.24, 0.27, 0.32]) {
+    pilot_tilt_yoke_world(1);
+    pilot_tilt_yoke_world(-1);
   }
-  // Docked landscape smartphone locked tight inside all 4 sides (rear camera facing +X court, screen accessible from -X!)
-  color([0.10, 0.11, 0.15]) translate([53.5, 0, 238.0]) cube([11.0, 154.0, 76.0], center = true);
-  color([0.26, 0.29, 0.34]) translate([59.5, 52.0, 256.0]) cube([2.0, 32.0, 32.0], center = true);
+  // 4x M4 knurled tilt-lock thumbscrews (2x pivot + 2x arc-lock @ PHONE_TILT_DEG = -15 deg!)
+  for (sy = [-1, 1]) {
+    color([0.14, 0.16, 0.20]) {
+      translate([PHONE_PIVOT_X, sy * 97.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 6.0, d = 13.0, center = true, $fn = 18);
+      translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(PHONE_TILT_DEG), sy * 97.0, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(PHONE_TILT_DEG)])
+        rotate([90, 0, 0]) cylinder(h = 6.0, d = 13.0, center = true, $fn = 18);
+    }
+  }
+  // Tiltable wrap-around phone cage + screw-down orange top jaw + docked phone tilted cleanly at -15 deg!
+  translate([PHONE_PIVOT_X, 0, PHONE_PIVOT_Z])
+    rotate([0, PHONE_TILT_DEG, 0])
+      translate([-PHONE_PIVOT_X, 0, -PHONE_PIVOT_Z]) {
+        color([0.94, 0.95, 0.96]) pilot_phone_cage_world();
+        color([0.96, 0.42, 0.10]) pilot_phone_top_jaw_world();
+        for (sy = [-1, 1]) {
+          color([0.22, 0.24, 0.28]) translate([52.5, sy * 92.5, 285.0]) rotate([90, 0, 0]) cylinder(h = 5.0, d = 10.0, center = true, $fn = 16);
+        }
+        // Docked landscape smartphone locked tight inside all 4 sides (rear camera facing +X court, screen accessible from -X!)
+        color([0.10, 0.11, 0.15]) translate([53.5, 0, 244.0]) cube([11.0, 154.0, 76.0], center = true);
+        color([0.26, 0.29, 0.34]) translate([59.5, 52.0, 262.0]) cube([2.0, 32.0, 32.0], center = true);
+      }
 }
 
 // --- 4 Progressive Exact-CAD Render Targets for the Assembly Manual ---

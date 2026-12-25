@@ -23,8 +23,8 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ![1:1 Printable Plywood Deck Drill Template](./diagrams/pilot_05_drill_template_preview.png)
 
-- **Flat-Deck Pilot #1 Printing:** **Just 2 quick plates (~6 hours total at `0.28 mm` Draft!)** — Plate 1 PETG (~4.5 hrs: proud-mouth barrel, cowls, sled, 4 deck brackets, 4-corner phone roll-cage, top jaw, rear X-brace) + Plate 2 TPU (~1.5 hrs: 2 weighted flywheels + upper mouth brow arch).
-- **Flat-Deck Rod Cuts (from ONE `1/4"` × 48" Home Depot aluminum rod):** `1× 290 mm` (barrel spine) + `2× 272 mm` (rear legs to TOP of phone cage) + `2× 186 mm` (front legs to BOTTOM outer corners) = `1,206 mm` total! *(Fits inside one `1,219 mm` 48" rod!)*
+- **Flat-Deck Pilot #1 Printing:** **Just 2 quick plates (~6–6.5 hours total at `0.28 mm` Draft!)** — Plate 1 PETG (~5 hrs: proud-mouth barrel, cowls, sled, 4 deck brackets, 2 side tilt yokes, pivotable phone cage, top jaw, rear X-brace) + Plate 2 TPU (~1.5 hrs: 2 weighted flywheels + upper mouth brow arch).
+- **Flat-Deck Rod Cuts (from ONE `1/4"` × 48" Home Depot aluminum rod):** `1× 290 mm` (barrel spine) + `2× 262 mm` (rear legs) + `2× 183 mm` (front legs) = `1,180 mm` total! *(Fits inside one `1,219 mm` 48" rod with `39 mm` spare!)*
 
 ---
 
@@ -84,10 +84,10 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
    - `14× Ø4.4 mm` (`M4`) holes for **`pilot_trunnion_block` (×2)**, **`pilot_servo_mount` (×1)**, and **`pilot_mast_foot_rear/front` (×4)**.
 3. Bolt your two bought **`25GA-370` metal L-brackets + `65 mm` rubber wheels** onto the front left & right edges (aligning motor shafts on the orange `X = +100 mm` line so wheel axles sit at exact `32.5 mm` height!).
 4. Bolt the **`DS3218 20 kg` tilt servo** into `pilot_servo_mount` (`4× M3` screws). **Wait until Step 5 (`0° Park`) before attaching the servo horn and `66.0 mm` RC turnbuckle!**
-5. Cut **ONE `1/4"` (`6.35 mm`) × 48" aluminum rod** with a mini tubing cutter into **5 straight pieces** (`1,206 mm` total):
+5. Cut **ONE `1/4"` (`6.35 mm`) × 48" aluminum rod** with a mini tubing cutter into **5 straight pieces** (`1,180 mm` total — `39 mm` spare!):
    - **1× `290 mm`** (barrel top spine rod)
-   - **2× `272 mm`** (rear mast legs bracing the TOP of the phone cage)
-   - **2× `186 mm`** (front mast legs supporting the BOTTOM outer corners of the phone cage)
+   - **2× `262 mm`** (rear mast legs into the rear tilt-yoke sockets)
+   - **2× `183 mm`** (front mast legs into the front tilt-yoke sockets)
 
 ### Step 2 — Build Flywheels, 3-Ball Barrel & Motorized Pusher Sled *(1.6 hr)*
 
@@ -129,15 +129,16 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ## 7. Final Mate, Flash & First Court Pilot (~45 min)
 
-![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 with Proud Rollers & 4-Corner Phone Roll-Cage](./renders/pilot_cad_step4_complete.png)
+![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 with Proud Rollers & Dual-Sided 0° to -30° Tilt Phone Yoke (Shown at -15°)](./renders/pilot_cad_step4_complete.png)
 
-![Step 4 Rear View — 4-Corner Phone Roll-Cage, Upper Rear X-Brace & Touchscreen Access Window](./renders/pilot_cad_step4_rear.png)
+![Step 4 Rear View — Dual-Sided Tilt Yokes, Curved 0° to -30° Locking Slot, Upper Rear X-Brace & Touchscreen Window](./renders/pilot_cad_step4_rear.png)
 
-### Step 4 — Seat Barrel, 4-Corner Roll-Cage Mast & Screw-Down Phone Clamp
+### Step 4 — Seat Barrel, Dual-Sided `0° .. -30°` Tilt Yoke & Phone Cage
 1. Route barrel wires through the trunnion centerline so they flex gently across `-8° .. +26°`, drop the barrel trunnions into **`pilot_trunnion_block` (×2)**, and bolt down **`trunnion_cap` (×2)**.
-2. Slide the **`2× 272 mm`** rear rods into `pilot_mast_foot_rear` and the **`2× 186 mm`** front rods into `pilot_mast_foot_front`, lock each with an `M3` pinch screw, and plug all 4 top ends directly into **`pilot_phone_cage`** (front rods into the bottom outer corners, rear rods into the top-back corners!).
-3. Zip-tie or bolt **`pilot_rear_x_brace`** across the upper half of the two rear rods (`+22 mm` clear above the tilted barrel) — zero sideways sway!
-4. Set your iPhone/Android phone inside **`pilot_phone_cage`** (rear camera facing forward toward the court, touchscreen accessible through the rear window), slide **`pilot_phone_top_jaw`** down onto the top edge, and tighten both **`M4` thumbscrews**!
+2. Slide the **`2× 262 mm`** rear rods into `pilot_mast_foot_rear` and **`2× 183 mm`** front rods into `pilot_mast_foot_front`, lock each with an `M3` pinch screw, and plug the tops into **`pilot_tilt_yoke_left` & `pilot_tilt_yoke_right`** (lock with `M3` pinch screws).
+3. Zip-tie or bolt **`pilot_rear_x_brace`** across the upper half of the two rear rods (`+25 mm` clear above the tilted barrel) — zero sideways sway!
+4. Mount **`pilot_phone_cage`** between the two side tilt yokes using **4× `M4` thumbscrews** (2 pivot bolts + 2 lower curved-slot locking bolts). Dial any downward pitch from **`0°` to `-30°`** using the engraved `10°` dots (`-15°` is a great starting point!) and tighten all 4 thumbscrews.
+5. Set your iPhone/Android phone inside the cage (rear camera facing forward toward the court, touchscreen accessible through the rear window), slide **`pilot_phone_top_jaw`** down onto the top edge, and tighten both top `M4` thumbscrews!
 
 ### Step 5 — Flash Firmware & 10-Minute Bench Smoke Test *(No Balls First!)*
 1. Flash `ballboy/firmware/` via PlatformIO (`pio run -t upload`).
