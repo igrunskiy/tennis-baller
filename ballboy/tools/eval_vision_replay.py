@@ -205,7 +205,13 @@ class HybridVisionDetector:
         return nms(dets, iou_thresh=0.45)
 
     def _run_ycbcr_yellow(self, img: Image.Image) -> List[Detection]:
-        """Exact mirror of `detectOpticYellowBalls` (320x240 BT.601 YCbCr connected components)."""
+        """Mirror of `detectOpticYellowBalls` (320x240 BT.601 YCbCr) with court-adaptive auto mode.
+
+        In `auto` mode, adapts luminance & Cb thresholds to the frame's live lower-court
+        (court_y, court_cb) and requires each candidate blob to be at least 12 Cb units
+        yellower than its immediate surrounding background ring — catching backlit, shadowed,
+        and twilight balls while rejecting wide warm sunlight patches and lens flare.
+        """
         grid_w, grid_h = 320, 240
         small = img.resize((grid_w, grid_h), Image.BILINEAR)
         rgb = np.asarray(small, dtype=np.float32)
@@ -216,7 +222,25 @@ class HybridVisionDetector:
         cb = np.clip(128.0 - 0.168736 * r_ch - 0.331264 * g_ch + 0.5 * b_ch, 0, 255).astype(np.uint8)
         cr = np.clip(128.0 + 0.5 * r_ch - 0.418688 * g_ch - 0.081312 * b_ch, 0, 255).astype(np.uint8)
 
-        min_y, max_cb, min_cr, max_cr = YCBCR_PRESETS.get(self.yellow_preset, YCBCR_PRESETS["normal"])
+        require_ring_contrast = False
+        if self.yellow_preset == "auto":
+            court_y = float(y[grid_h // 2 :, :].mean())
+            court_cb = float(np.median(cb[grid_h // 2 :, :]))
+            if court_y < 78.0:
+                # Dim overcast / twilight dusk: cool blue shift raises Cb & lowers Y
+                min_y = 58
+                max_cb = int(min(118, max(106, round(court_cb - 14.0))))
+                min_cr, max_cr = 112, 140
+            else:
+                # Bright / backlit / dappled shadows: allow veiled & shadowed balls,
+                # guarded by strict roundness (0.62..1.58) & local ring-contrast
+                min_y = 74
+                max_cb = int(min(112, max(100, round(court_cb - 14.0))))
+                min_cr, max_cr = 112, 142
+            require_ring_contrast = True
+        else:
+            min_y, max_cb, min_cr, max_cr = YCBCR_PRESETS.get(self.yellow_preset, YCBCR_PRESETS["normal"])
+
         mask = (y >= min_y) & (cb <= max_cb) & (cr >= min_cr) & (cr <= max_cr)
         visited = np.zeros_like(mask, dtype=bool)
         ys, xs = np.nonzero(mask)
@@ -230,9 +254,13 @@ class HybridVisionDetector:
             min_x = max_x = start_x
             min_y_b = max_y_b = start_y
             count = 0
+            cb_sum = 0.0
+            cr_sum = 0.0
             while q:
                 cx, cy = q.popleft()
                 count += 1
+                cb_sum += float(cb[cy, cx])
+                cr_sum += float(cr[cy, cx])
                 if cx < min_x:
                     min_x = cx
                 if cx > max_x:
@@ -248,14 +276,36 @@ class HybridVisionDetector:
 
             bw = max_x - min_x + 1
             bh = max_y_b - min_y_b + 1
-            if count < 2 or bw > 96 or bh > 96:
+            max_dim = 28 if require_ring_contrast else 96
+            if count < 3 or bw > max_dim or bh > max_dim:
                 continue
             aspect = bw / float(max(1, bh))
-            if aspect < 0.45 or aspect > 2.2:
+            if require_ring_contrast:
+                if aspect < 0.62 or aspect > 1.58:
+                    continue
+            elif aspect < 0.45 or aspect > 2.2:
                 continue
             fill_ratio = count / float(bw * bh)
-            if fill_ratio < 0.35:
+            if fill_ratio < 0.42:
                 continue
+
+            if require_ring_contrast:
+                # Verify blob is genuinely yellower (lower Cb) than its immediate 3-cell border ring
+                # (rejects warm golden-hour sunlight patches, dry grass, & lens-flare haze).
+                rx0, rx1 = max(0, min_x - 3), min(grid_w, max_x + 4)
+                ry0, ry1 = max(0, min_y_b - 3), min(grid_h, max_y_b + 4)
+                ring_mask = np.ones((ry1 - ry0, rx1 - rx0), dtype=bool)
+                ring_mask[(min_y_b - ry0) : (max_y_b + 1 - ry0), (min_x - rx0) : (max_x + 1 - rx0)] = False
+                ring_cb = cb[ry0:ry1, rx0:rx1][ring_mask]
+                if ring_cb.size < 4:
+                    continue
+                blob_cb = cb_sum / float(count)
+                blob_cr = cr_sum / float(count)
+                cb_drop = float(np.median(ring_cb)) - blob_cb
+                # Reject warm orange/amber sunlight highlights (Cr > 136 with weak Cb contrast)
+                if cb_drop < 12.0 or (blob_cr > 135.0 and cb_drop < 22.0):
+                    continue
+
             conf = min(0.95, 0.50 + 0.45 * fill_ratio)
             results.append(
                 Detection(
@@ -523,7 +573,13 @@ def project_via_homography(
 ) -> Optional[Tuple[float, float, float, float]]:
     """Map detection bottom-center pixel -> court (wx, wy, dist_m, bearing_rad) using calibrated 3x3 H_inv."""
     u = 0.5 * (det.l + det.r) * img_w
-    v = det.b * img_h
+    bw_px = (det.r - det.l) * img_w
+    bh_px = (det.b - det.t) * img_h
+    # A spherical tennis ball cannot be taller than wide; extra bottom pixels are its backlit forward shadow.
+    if det.cls == "tennisBall" and bh_px > 1.20 * bw_px:
+        v = det.t * img_h + 1.10 * bw_px
+    else:
+        v = det.b * img_h
     p = H_inv @ np.array([u, v, 1.0], dtype=np.float64)
     if abs(p[2]) < 1e-6:
         return None
@@ -881,7 +937,7 @@ def main() -> int:
     parser.add_argument("inputs", nargs="+", help="Image files, folders, or .mp4/.mov iPhone videos")
     parser.add_argument("--model", type=pathlib.Path, default=DEFAULT_MODEL_CACHE, help="Path to yolox_tiny.onnx")
     parser.add_argument("--out-dir", type=pathlib.Path, required=True, help="Directory for annotated proof frames & report.json")
-    parser.add_argument("--preset", choices=("sun", "normal", "shade"), default="normal")
+    parser.add_argument("--preset", choices=("auto", "sun", "normal", "shade"), default="auto")
     parser.add_argument("--tilt-deg", type=float, default=16.0, help="Camera pitch down angle in degrees")
     parser.add_argument("--fps", type=float, default=15.0, help="Frame sampling FPS for video inputs")
     parser.add_argument("--max-frames", type=int, default=180, help="Max video frames to evaluate")

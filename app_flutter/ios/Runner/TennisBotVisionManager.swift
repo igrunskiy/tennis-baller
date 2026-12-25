@@ -38,7 +38,7 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
   private var vnModel: VNCoreMLModel?
   private var useUltraWide: Bool = true
   private var detectorMode: String = "auto" // "auto" (hybrid CoreML+YCbCr) | "coreml" | "optic_yellow"
-  private var yellowPreset: String = "normal" // "sun" | "normal" | "shade"
+  private var yellowPreset: String = "auto" // "auto" (court-adaptive) | "sun" | "normal" | "shade"
 
   // State-aware & thermal-governed inference scheduler (sim_model_efficiency.py verified)
   // Modes: "court_test" | "idle" | "chase" | "scan_turn" | "scan_pause" | "avoid" | "person_alert"
@@ -848,19 +848,49 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
     let yPtr = yBase.assumingMemoryBound(to: UInt8.self)
     let uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
 
-    // Calibrated full-range BT.601 YCbCr presets: catches sunlit/weathered/shaded optic-yellow
-    // while rejecting green grass (Cr<=111), blue/green court, white lines (Cb~128), & skin/clay (Cr>=149).
+    // Calibrated full-range BT.601 YCbCr presets:
+    // - "auto" (default): adapts to backlit glare, golden-hour dappled shadows, and overcast dusk
+    //   using live lower-court (courtY, courtCb) plus local ring-contrast verification.
     let minY: UInt8
     let maxCb: UInt8
     let minCr: UInt8
     let maxCr: UInt8
+    let requireRingContrast: Bool
     switch yellowPreset {
     case "sun":
-      minY = 150; maxCb = 94; minCr = 116; maxCr = 142
+      minY = 150; maxCb = 94; minCr = 116; maxCr = 142; requireRingContrast = false
     case "shade":
-      minY = 82; maxCb = 106; minCr = 114; maxCr = 148
+      minY = 82; maxCb = 106; minCr = 114; maxCr = 148; requireRingContrast = false
+    case "normal":
+      minY = 115; maxCb = 100; minCr = 115; maxCr = 145; requireRingContrast = false
     default:
-      minY = 115; maxCb = 100; minCr = 115; maxCr = 145
+      // Measure live lower-court luminance & Cb on a fast stride (zero allocations)
+      var sumY = 0
+      var sumCb = 0
+      var nCourt = 0
+      for gy in stride(from: gridH / 2, to: gridH, by: 4) {
+        let py = min(yHeight - 1, gy * stepY)
+        let yRow = py * yStride
+        let uvRow = (py >> 1) * uvStride
+        for gx in stride(from: 0, to: gridW, by: 4) {
+          let px = min(yWidth - 1, gx * stepX)
+          sumY += Int(yPtr[yRow + px])
+          sumCb += Int(uvPtr[uvRow + ((px >> 1) << 1)])
+          nCourt += 1
+        }
+      }
+      let courtY = nCourt > 0 ? (sumY / nCourt) : 115
+      let courtCb = nCourt > 0 ? (sumCb / nCourt) : 130
+      if courtY < 78 {
+        minY = 58
+        maxCb = UInt8(max(106, min(118, courtCb - 14)))
+        minCr = 112; maxCr = 140
+      } else {
+        minY = 74
+        maxCb = UInt8(max(100, min(112, courtCb - 14)))
+        minCr = 112; maxCr = 142
+      }
+      requireRingContrast = true
     }
 
     for gy in 0..<gridH {
@@ -895,6 +925,8 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
       var minY = idx / gridW
       var maxY = minY
       var count = 0
+      var cbSum = 0
+      var crSum = 0
       var head = 0
 
       while head < queue.count {
@@ -903,6 +935,13 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
         count += 1
         let cx = cur % gridW
         let cy = cur / gridW
+        if requireRingContrast {
+          let py = min(yHeight - 1, cy * stepY)
+          let px = min(yWidth - 1, cx * stepX)
+          let uvIdx = (py >> 1) * uvStride + ((px >> 1) << 1)
+          cbSum += Int(uvPtr[uvIdx])
+          crSum += Int(uvPtr[uvIdx + 1])
+        }
         if cx < minX { minX = cx }
         if cx > maxX { maxX = cx }
         if cy < minY { minY = cy }
@@ -928,12 +967,40 @@ final class TennisBotVisionManager: NSObject, AVCaptureVideoDataOutputSampleBuff
 
       let bw = maxX - minX + 1
       let bh = maxY - minY + 1
-      // Filter 1-cell noise, giant walls/shirts (>30% width), & elongated streaks
-      if count < 2 || bw > 96 || bh > 96 { continue }
+      let maxDim = requireRingContrast ? 28 : 96
+      if count < (requireRingContrast ? 3 : 2) || bw > maxDim || bh > maxDim { continue }
       let aspect = Double(bw) / Double(max(1, bh))
-      if aspect < 0.45 || aspect > 2.2 { continue }
+      if requireRingContrast {
+        if aspect < 0.62 || aspect > 1.58 { continue }
+      } else if aspect < 0.45 || aspect > 2.2 {
+        continue
+      }
       let fillRatio = Double(count) / Double(bw * bh)
-      if fillRatio < 0.35 { continue }
+      if fillRatio < (requireRingContrast ? 0.42 : 0.35) { continue }
+
+      if requireRingContrast {
+        // Verify candidate blob is genuinely yellower (lower Cb) than its 3-cell border ring
+        let rx0 = max(0, minX - 3), rx1 = min(gridW - 1, maxX + 3)
+        let ry0 = max(0, minY - 3), ry1 = min(gridH - 1, maxY + 3)
+        var ringCbSum = 0
+        var ringCount = 0
+        for gy in ry0...ry1 {
+          let py = min(yHeight - 1, gy * stepY)
+          let uvRow = (py >> 1) * uvStride
+          for gx in rx0...rx1 {
+            if gx >= minX && gx <= maxX && gy >= minY && gy <= maxY { continue }
+            let px = min(yWidth - 1, gx * stepX)
+            ringCbSum += Int(uvPtr[uvRow + ((px >> 1) << 1)])
+            ringCount += 1
+          }
+        }
+        if ringCount < 4 { continue }
+        let blobCb = Double(cbSum) / Double(max(1, count))
+        let blobCr = Double(crSum) / Double(max(1, count))
+        let ringCb = Double(ringCbSum) / Double(ringCount)
+        let cbDrop = ringCb - blobCb
+        if cbDrop < 12.0 || (blobCr > 135.0 && cbDrop < 22.0) { continue }
+      }
 
       let conf = min(0.95, 0.50 + 0.45 * fillRatio)
       results.append([
