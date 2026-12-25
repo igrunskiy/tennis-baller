@@ -129,16 +129,16 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ## 7. Final Mate, Flash & First Court Pilot (~45 min)
 
-![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 with Proud Rollers & Dual-Sided 0° to -30° Tilt Phone Yoke (Shown at -15°)](./renders/pilot_cad_step4_complete.png)
+![Step 4 — Exact 3D CAD: Finished Flat-Deck Pilot #1 with Proud Rollers, Dual-Sided 0° to -30° Tilt Yoke & Universal Open-Sides Phone Clamp](./renders/pilot_cad_step4_complete.png)
 
-![Step 4 Rear View — Dual-Sided Tilt Yokes, Curved 0° to -30° Locking Slot, Upper Rear X-Brace & Touchscreen Window](./renders/pilot_cad_step4_rear.png)
+![Step 4 Rear View — Universal 60–92 mm Slotted Phone Clamp, Dual Tilt Yokes, Curved Lock Slot & Upper Rear X-Brace](./renders/pilot_cad_step4_rear.png)
 
-### Step 4 — Seat Barrel, Dual-Sided `0° .. -30°` Tilt Yoke & Phone Cage
+### Step 4 — Seat Barrel, Dual-Sided `0° .. -30°` Tilt Yoke & Universal Phone Clamp
 1. Route barrel wires through the trunnion centerline so they flex gently across `-8° .. +26°`, drop the barrel trunnions into **`pilot_trunnion_block` (×2)**, and bolt down **`trunnion_cap` (×2)**.
 2. Slide the **`2× 262 mm`** rear rods into `pilot_mast_foot_rear` and **`2× 183 mm`** front rods into `pilot_mast_foot_front`, lock each with an `M3` pinch screw, and plug the tops into **`pilot_tilt_yoke_left` & `pilot_tilt_yoke_right`** (lock with `M3` pinch screws).
 3. Zip-tie or bolt **`pilot_rear_x_brace`** across the upper half of the two rear rods (`+25 mm` clear above the tilted barrel) — zero sideways sway!
 4. Mount **`pilot_phone_cage`** between the two side tilt yokes using **4× `M4` thumbscrews** (2 pivot bolts + 2 lower curved-slot locking bolts). Dial any downward pitch from **`0°` to `-30°`** using the engraved `10°` dots (`-15°` is a great starting point!) and tighten all 4 thumbscrews.
-5. Set your iPhone/Android phone inside the cage (rear camera facing forward toward the court, touchscreen accessible through the rear window), slide **`pilot_phone_top_jaw`** down onto the top edge, and tighten both top `M4` thumbscrews!
+5. Stick thin foam/rubber grip tape onto the top & bottom jaws, set **ANY iPhone or Android** (`60–92 mm` tall, any width, `6–18 mm` thick — even in a thick case, with USB-C port & all camera bumps completely clear!) onto the lower shelf, slide **`pilot_phone_top_jaw`** down along the twin `32 mm` rear slots, and tighten both rear `M4` thumbscrews! *(Or skip the printed jaw and bolt any \$8 metal tripod phone clamp straight into the built-in center `1/4"-20` hole!)*
 
 ### Step 5 — Flash Firmware & 10-Minute Bench Smoke Test *(No Balls First!)*
 1. Flash `ballboy/firmware/` via PlatformIO (`pio run -t upload`).

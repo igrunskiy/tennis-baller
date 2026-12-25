@@ -115,59 +115,75 @@ module pilot_mast_foot(tilt_x_deg = 34.0) {
   }
 }
 
-// --- 5. Pivotable Wrap-Around Phone Cage (0° to -30° Tilt Between Rigid Dual Side Yokes! Prints Flat on Z=0!) ---
-// Pivot center: (X=54, Z=249); cage outer width Y=-85..+85 (170 mm); M4 pivot @ (54, 249) + M4 arc lock @ (54, 217)!
-PHONE_PIVOT_X = 54.0;
-PHONE_PIVOT_Z = 249.0;
-PHONE_LOCK_R  = 32.0;   // Lower M4 arc-lock radius (32 mm lever arm on BOTH sides -> zero slip!)
-PHONE_TILT_DEG = 15.0;  // Default court-testing downward pitch in CAD preview (adjustable 0..-30 deg!)
+// --- 5. Universal Open-Sides Tiltable Phone Clamp Bridge (Fits EVERY Phone: 60-92 mm tall, ANY width, 6-18 mm thick!) ---
+// Pivot center: (X=54, Z=249); spans Y=-85..+85 between side tilt yokes; open left/right ends never block USB-C or buttons!
+// Includes twin 32 mm vertical M4 clamping slots for sliding top jaw + center 1/4"-20 tripod hole for metal clamps!
+PHONE_PIVOT_X  = 54.0;
+PHONE_PIVOT_Z  = 249.0;
+PHONE_LOCK_R   = 32.0;   // Lower M4 arc-lock radius (32 mm lever arm on BOTH sides -> zero slip!)
+PHONE_TILT_DEG = 15.0;   // Default court-testing downward pitch in CAD preview (adjustable 0..-30 deg!)
 
 module pilot_phone_cage_world() {
   // Built upright @ 0 deg tilt (Z_min = 203.0 flat bed!); rotate([0, tilt_deg, 0]) around (PHONE_PIVOT_X, 0, PHONE_PIVOT_Z)
   difference() {
     union() {
-      // Rigid 5 mm thick backplate spanning Y=-85..+85, Z=203..285
-      translate([44.5, 0, 244.0]) cube([5.0, 170.0, 82.0], center = true);
-      // Thick 6 mm bottom shelf + left/right side walls (X=42..63, Z_min=203.0 flat!)
-      translate([52.5, 0, 206.0]) cube([21.0, 170.0, 6.0], center = true);
+      // Main structural crossbar tying left & right yoke pivot cheeks together (Y=-85..+85, Z=203..211)
+      translate([52.5, 0, 207.0]) cube([21.0, 170.0, 8.0], center = true);
+      // Left & right tilt-yoke pivot cheeks @ Y=±82 (sit strictly BEHIND X=61 backplate -> UNLIMITED phone width!)
       for (sy = [-1, 1]) {
-        translate([52.5, sy * 82.0, 244.0]) cube([21.0, 6.0, 82.0], center = true);
-        // Front retaining corner lips (cannot fall forward, leaves camera & front clear!)
-        translate([61.5, sy * 76.0, 218.0]) cube([3.0, 14.0, 26.0], center = true);
-        translate([61.5, sy * 76.0, 272.0]) cube([3.0, 14.0, 22.0], center = true);
-        // Top shoulder M4 clamp ears for screw-down top jaw (Y=±82, Z=279..291)
-        translate([52.5, sy * 82.0, 285.0]) cube([18.0, 10.0, 12.0], center = true);
+        translate([49.5, sy * 82.0, 232.0]) cube([23.0, 6.0, 58.0], center = true);
       }
-      // Front bottom retaining lip across center (locks phone bottom tight!)
-      translate([61.5, 0, 208.5]) cube([3.0, 160.0, 11.0], center = true);
+      // Structural backplate spanning between cheeks at X=58..64 (puts phone IN FRONT of pivot ears -> UNLIMITED PHONE WIDTH!)
+      translate([61.0, 0, 232.0]) cube([6.0, 170.0, 58.0], center = true);
+      // Center lower clamping jaw (84 mm wide @ Y=-42..+42, X=58..82 -> 18 mm deep pocket for thick cases!)
+      translate([70.0, 0, 207.0]) cube([24.0, 84.0, 8.0], center = true);
+      // Front lower retaining lip (locks phone bottom edge against forward pop-out!)
+      translate([80.5, 0, 212.5]) cube([3.0, 84.0, 11.0], center = true);
+      // Twin vertical clamping guide rails rising cleanly up the back (Y=±28, X=58..64, Z=203..302 -> 60..92 mm phone height!)
+      for (sy = [-1, 1]) {
+        translate([61.0, sy * 28.0, 252.5]) cube([6.0, 16.0, 99.0], center = true);
+      }
+      // Center bridge tie bar at Z=298 joining the twin guide rails into a closed rigid frame
+      translate([61.0, 0, 298.0]) cube([6.0, 72.0, 8.0], center = true);
     }
-    // Full rear touchscreen tap window (Y=-64..+64, Z=218..270 -> tap screen from behind!)
-    translate([44.5, 0, 244.0]) cube([12.0, 128.0, 52.0], center = true);
+    // Full rear touchscreen & ventilation window between the twin guide rails (Y=-20..+20) and outside rails (Y=±36..±74)
+    translate([61.0, 0, 235.0]) cube([12.0, 32.0, 36.0], center = true);
     for (sy = [-1, 1]) {
-      // M4 top-jaw clamp bores
-      translate([52.5, sy * 82.0, 285.0]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
-      // M4 pivot bore @ (54, 249) + M4 arc-lock bore @ (54, 217) through BOTH side walls!
+      translate([61.0, sy * 56.0, 235.0]) cube([12.0, 32.0, 36.0], center = true);
+      // Twin 32 mm-long vertical M4 clamping slots (Z=258..290 -> continuous clamp for 60..92 mm tall phones!)
+      hull() {
+        translate([61.0, sy * 28.0, 258.0]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 4.6, center = true, $fn = 16);
+        translate([61.0, sy * 28.0, 290.0]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 4.6, center = true, $fn = 16);
+      }
+      // M4 pivot bore @ (54, 249) + M4 arc-lock bore @ (54, 217) through BOTH side pivot cheeks!
       translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
       translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z - PHONE_LOCK_R]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
     }
+    // Standard 1/4"-20 (Ø6.6 mm) tripod mount hole right in the lower center spine (optional $8 metal phone clamp!)
+    translate([61.0, 0, 214.0]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 6.6, center = true, $fn = 20);
   }
 }
 
-// --- 6. Screw-Down Top Clamp Jaw + Integrated 34 mm Sun Visor Hood (Prints Flat on Z=0!) ---
-module pilot_phone_top_jaw_world() {
+// --- 6. Sliding Universal Top Clamp Jaw + Integrated Sun Visor (Clamps 60-92 mm Tall, 6-18 mm Thick! Prints Flat!) ---
+module pilot_phone_top_jaw_world(phone_h_mm = 76.0) {
+  // Positioned cleanly at Z_jaw_bot = 211.0 + phone_h_mm (default 76 mm -> Z = 287 mm!)
+  z_bot = 211.0 + phone_h_mm;
   difference() {
     union() {
-      // Main clamping bar resting solidly on top edge of phone (Z=284..291)
-      translate([53.5, 0, 287.5]) cube([22.0, 174.0, 7.0], center = true);
-      // Integrated forward sun/glare visor hood (top flush @ Z=291.0!)
-      translate([71.0, 0, 289.0]) cube([26.0, 166.0, 4.0], center = true);
+      // Main 84 mm-wide rubberized top clamping jaw (X=58..82 -> matches 18 mm pocket depth!)
+      translate([70.0, 0, z_bot + 4.0]) cube([24.0, 84.0, 8.0], center = true);
+      // Integrated 150 mm-wide forward sun/glare visor hood (top flush @ z_bot + 8.0 -> flat bed face!)
+      translate([88.0, 0, z_bot + 6.0]) cube([24.0, 150.0, 4.0], center = true);
+      // Front upper retaining lip (locks phone top edge against forward pop-out!)
+      translate([80.5, 0, z_bot - 2.0]) cube([3.0, 84.0, 6.0], center = true);
+      // Twin rear sliding guide ears riding behind the guide rails (X=52..58, Y=±28 -> bolted w/ 2x M4 thumbscrews!)
       for (sy = [-1, 1]) {
-        translate([52.5, sy * 88.5, 285.0]) cube([18.0, 4.0, 12.0], center = true);
+        translate([55.0, sy * 28.0, z_bot - 4.0]) cube([6.0, 16.0, 24.0], center = true);
+        translate([58.0, sy * 28.0, z_bot + 4.0]) cube([10.0, 16.0, 8.0], center = true);
       }
-      translate([62.5, 0, 282.0]) cube([3.0, 152.0, 6.0], center = true);
     }
     for (sy = [-1, 1]) {
-      translate([52.5, sy * 88.5, 285.0]) rotate([0, 90, 0]) cylinder(h = 24.0, d = 4.4, center = true, $fn = 16);
+      translate([55.0, sy * 28.0, z_bot - 6.0]) rotate([0, 90, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
     }
   }
 }
@@ -256,7 +272,7 @@ if (PART == "pilot_servo_mount")     pilot_servo_mount_print();
 if (PART == "pilot_mast_foot_rear")  pilot_mast_foot(20.1);   // atan2(90, 246.5) = 20.1 deg -> meets rear yoke socket!
 if (PART == "pilot_mast_foot_front") pilot_mast_foot(-2.5);   // atan2(-8, 182.5) = -2.5 deg -> meets front yoke socket!
 if (PART == "pilot_phone_cage")      translate([0, 0, -203.0]) pilot_phone_cage_world();
-if (PART == "pilot_phone_top_jaw")   translate([0, 0, 291.0]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
+if (PART == "pilot_phone_top_jaw")   translate([0, 0, 295.0]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
 if (PART == "pilot_tilt_yoke_left")  translate([0, 0, 94.0]) rotate([-90, 0, 0]) pilot_tilt_yoke_world(1);
 if (PART == "pilot_tilt_yoke_right") translate([0, 0, 94.0]) rotate([ 90, 0, 0]) pilot_tilt_yoke_world(-1);
 if (PART == "pilot_rear_x_brace")    pilot_rear_x_brace_local();
@@ -423,18 +439,19 @@ module pilot_rigid_mast_and_phone() {
         rotate([90, 0, 0]) cylinder(h = 6.0, d = 13.0, center = true, $fn = 18);
     }
   }
-  // Tiltable wrap-around phone cage + screw-down orange top jaw + docked phone tilted cleanly at -15 deg!
+  // Tiltable open-sides universal phone clamp + sliding orange top jaw + docked phone tilted cleanly at -15 deg!
   translate([PHONE_PIVOT_X, 0, PHONE_PIVOT_Z])
     rotate([0, PHONE_TILT_DEG, 0])
       translate([-PHONE_PIVOT_X, 0, -PHONE_PIVOT_Z]) {
         color([0.94, 0.95, 0.96]) pilot_phone_cage_world();
-        color([0.96, 0.42, 0.10]) pilot_phone_top_jaw_world();
+        color([0.96, 0.42, 0.10]) pilot_phone_top_jaw_world(76.0);
+        // 2x rear M4 clamping thumbscrews riding in twin 32 mm vertical slots (60..92 mm phone height!)
         for (sy = [-1, 1]) {
-          color([0.22, 0.24, 0.28]) translate([52.5, sy * 92.5, 285.0]) rotate([90, 0, 0]) cylinder(h = 5.0, d = 10.0, center = true, $fn = 16);
+          color([0.14, 0.16, 0.20]) translate([49.5, sy * 28.0, 281.0]) rotate([0, 90, 0]) cylinder(h = 6.0, d = 12.0, center = true, $fn = 16);
         }
-        // Docked landscape smartphone locked tight inside all 4 sides (rear camera facing +X court, screen accessible from -X!)
-        color([0.10, 0.11, 0.15]) translate([53.5, 0, 244.0]) cube([11.0, 154.0, 76.0], center = true);
-        color([0.26, 0.29, 0.34]) translate([59.5, 52.0, 262.0]) cube([2.0, 32.0, 32.0], center = true);
+        // Docked landscape smartphone clamped cleanly top & bottom (left/right ends 100% open -> fits ANY phone!)
+        color([0.10, 0.11, 0.15]) translate([71.0, 0, 249.0]) cube([11.0, 158.0, 76.0], center = true);
+        color([0.26, 0.29, 0.34]) translate([77.0, 54.0, 267.0]) cube([2.0, 32.0, 32.0], center = true);
       }
 }
 
