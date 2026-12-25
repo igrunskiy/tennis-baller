@@ -79,6 +79,35 @@ def emit(message: str | None = None, is_pre_invocation: bool = False) -> None:
     print(json.dumps(out))
 
 
+def run_sync_checks(repo_root: Path) -> list[str]:
+    """Run fast cross-team protocol/GPIO checks; return loud blocker notes only on failure."""
+    blockers: list[str] = []
+    checks = [
+        ("main spec", repo_root / "tools" / "sync_spec.py"),
+        ("ballboy spec/GPIO/Swift", repo_root / "ballboy" / "tools" / "sync_ballboy_spec.py"),
+    ]
+    for label, script in checks:
+        if not script.exists():
+            continue
+        try:
+            res = subprocess.run(
+                [sys.executable, str(script), "--check"],
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                timeout=4,
+            )
+            if res.returncode != 0:
+                detail = (res.stderr or res.stdout).strip().splitlines()
+                first_line = detail[0] if detail else f"exit {res.returncode}"
+                blockers.append(
+                    f"BLOCKER ({label} sync check FAILED): {first_line} — fix or resolve before starting new work!"
+                )
+        except Exception:
+            pass
+    return blockers
+
+
 def main() -> None:
     try:
         raw = sys.stdin.read()
@@ -110,6 +139,7 @@ def main() -> None:
     save_last_sync(state_path, now)
 
     notes: list[str] = []
+    pulled_new = False
 
     try:
         # 1. Fetch latest origin/main without disturbing working tree.
@@ -127,6 +157,7 @@ def main() -> None:
                 if branch == "main" and not dirty:
                     ff_res = run_git(repo_root, "merge", "--ff-only", "origin/main")
                     if ff_res.returncode == 0:
+                        pulled_new = True
                         notes.append(
                             f"Auto-pulled {behind} new commit(s) from origin/main. "
                             "Re-read memory/working.md before continuing."
@@ -141,6 +172,11 @@ def main() -> None:
                         f"origin/main is ahead by {behind} commit(s) (branch={branch}, dirty={dirty}). "
                         "Sync with `git pull --rebase origin main` when safe and re-read memory/working.md."
                     )
+
+        # 1b. Run fast cross-team spec/GPIO/Swift checks whenever new commits land (or on SessionStart).
+        # Silent if clean; loud BLOCKER alert if any pin collision or protocol drift exists.
+        if pulled_new or is_session_start:
+            notes.extend(run_sync_checks(repo_root))
 
         # 2. Check for unpushed/uncommitted memory changes or regular 5-min checkpoint.
         mem_dirty = bool(

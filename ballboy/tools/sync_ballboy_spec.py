@@ -4,6 +4,7 @@
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -13,21 +14,50 @@ MAIN_SPEC_PATH = REPO_ROOT / "protocol" / "tennisbot_spec.json"
 OUT_FW_H = REPO_ROOT / "ballboy" / "firmware" / "include" / "ballboy_protocol.h"
 OUT_CORE_HPP = REPO_ROOT / "ballboy" / "core" / "include" / "ballboy" / "ballboy_protocol_consts.hpp"
 OUT_DART = REPO_ROOT / "packages" / "tennisbot_core" / "lib" / "src" / "ballboy_protocol_consts.dart"
+FW_MAIN_CPP = REPO_ROOT / "ballboy" / "firmware" / "src" / "main.cpp"
 SWIFT_WATCH_BLE = REPO_ROOT / "app_flutter" / "ios" / "BallBoyWatch" / "WatchBleFallback.swift"
 SWIFT_IOS_BLE = REPO_ROOT / "app_flutter" / "ios" / "Runner" / "TennisBotBleManager.swift"
 
+_GPIO_PIN_RE = re.compile(r"^\s*constexpr\s+int\s+(kPin[A-Za-z0-9_]+)\s*=\s*(\d+)\s*;")
 
-def check_swift_parity(spec: dict) -> list[str]:
+
+def check_firmware_gpio_uniqueness(fw_path: pathlib.Path = FW_MAIN_CPP) -> list[str]:
+    """Fail if any two kPin* constants in BallBoy ESP32 firmware share a GPIO number."""
+    if not fw_path.exists():
+        return [f"DRIFT: missing {fw_path}"]
+    seen: dict[int, list[str]] = {}
+    for line in fw_path.read_text(encoding="utf-8").splitlines():
+        code = line.split("//", 1)[0]
+        m = _GPIO_PIN_RE.match(code)
+        if m:
+            name, pin = m.group(1), int(m.group(2))
+            seen.setdefault(pin, []).append(name)
+    if not seen:
+        return [f"DRIFT: no kPin* GPIO definitions found in {fw_path}"]
+    errors: list[str] = []
+    for pin, names in sorted(seen.items()):
+        if len(names) > 1:
+            errors.append(
+                f"GPIO COLLISION in {fw_path.name}: GPIO {pin} assigned to multiple pins ({', '.join(names)})"
+            )
+    return errors
+
+
+def check_swift_parity(
+    spec: dict,
+    watch_path: pathlib.Path = SWIFT_WATCH_BLE,
+    ios_path: pathlib.Path = SWIFT_IOS_BLE,
+) -> list[str]:
     errors: list[str] = []
     ble = spec["ble"]
     ln = spec["launcher"]
     mf = ble["launch_mode_flags"]
     sf = ble["launch_status_flags"]
 
-    if not SWIFT_WATCH_BLE.exists():
-        errors.append(f"DRIFT: missing {SWIFT_WATCH_BLE}")
+    if not watch_path.exists():
+        errors.append(f"DRIFT: missing {watch_path}")
     else:
-        watch_txt = SWIFT_WATCH_BLE.read_text(encoding="utf-8")
+        watch_txt = watch_path.read_text(encoding="utf-8")
         watch_needles = [
             f'serviceUUID = CBUUID(string: "{ble["service_uuid"]}")',
             f'launchCmdUUID = CBUUID(string: "{ble["launch_cmd_uuid"]}")',
@@ -47,15 +77,18 @@ def check_swift_parity(spec: dict) -> list[str]:
             f'statusJam: UInt8 = {sf["jam"]}',
             f'statusLimp11v1: UInt8 = {sf["limp_11v1"]}',
             f'statusDriveMutex: UInt8 = {sf["drive_mutex"]}',
+            # Wire-layout parity: 4-byte LAUNCH_CMD + status_flags at LAUNCH_TELEM byte 4
+            'return Data([b0, feedSeq, modeFlags, chk])',
+            'let flags = data[4]',
         ]
         for needle in watch_needles:
             if needle not in watch_txt:
-                errors.append(f"DRIFT: {SWIFT_WATCH_BLE} missing canonical '{needle}'")
+                errors.append(f"DRIFT: {watch_path} missing canonical '{needle}'")
 
-    if not SWIFT_IOS_BLE.exists():
-        errors.append(f"DRIFT: missing {SWIFT_IOS_BLE}")
+    if not ios_path.exists():
+        errors.append(f"DRIFT: missing {ios_path}")
     else:
-        ios_txt = SWIFT_IOS_BLE.read_text(encoding="utf-8")
+        ios_txt = ios_path.read_text(encoding="utf-8")
         ios_needles = [
             f'serviceUuid = CBUUID(string: "{ble["service_uuid"]}")',
             f'launchCmdUuid = CBUUID(string: "{ble["launch_cmd_uuid"]}")',
@@ -63,7 +96,7 @@ def check_swift_parity(spec: dict) -> list[str]:
         ]
         for needle in ios_needles:
             if needle not in ios_txt:
-                errors.append(f"DRIFT: {SWIFT_IOS_BLE} missing canonical '{needle}'")
+                errors.append(f"DRIFT: {ios_path} missing canonical '{needle}'")
 
     return errors
 
@@ -249,8 +282,11 @@ def main() -> int:
     for err in check_swift_parity(spec):
         print(err, file=sys.stderr)
         ok = False
+    for err in check_firmware_gpio_uniqueness():
+        print(err, file=sys.stderr)
+        ok = False
     if ok:
-        print("PASS: ballboy_spec.json == Firmware C++ == Core C++ == Dart == Swift (iOS + Watch)")
+        print("PASS: ballboy_spec.json == Firmware C++ (unique GPIOs) == Core C++ == Dart == Swift (iOS + Watch)")
         return 0
     return 1
 

@@ -34,6 +34,14 @@ Conversations do not share chat history automatically. Use the git-backed tiered
   - Reusable skills: [`.agents/skills/`](./.agents/skills/)
 - **Tier 4 — Decision Log & Archive:** [`memory/decisions/`](./memory/decisions/) and [`memory/archive/`](./memory/archive/)
 
+## Founder Engineering Guardrails (Always-On)
+- **Plain Everyday English:** Talk like a human in chat replies — short, scannable bullets, lead with the bottom line + next action. Keep raw pin numbers, hex codes, commit hashes, and heavy jargon inside code, specs, and handoff docs.
+- **Problem → Metric → Evidence First:** Before building or redesigning a feature, state the exact real-world problem, the measurable success metric, and how the design proves it.
+- **Zero Bullshit Physics & Real Packaging:** Never fake physics (no magic multipliers, velocity clamps hiding instability, or floating parts). Verify exact millimeter packaging, real motor/battery datasheets, and SI physics *before* generating photorealistic renders. Renders must match CAD 1-to-1 (never AI-hallucinate mechanisms).
+- **Simplify, Cut Cost & Reuse Proven Parts:** Actively eliminate unnecessary gears, servos, bearings, and custom parts. Reuse proven components and code across sibling robots whenever possible.
+- **Tiered Red-Team Gate & Quota Discipline:** Use automated scripts + single-agent self-checks for normal edits. Reserve independent multi-expert red-team reviews (`first-principles-hardware-review` skill) for major architecture changes, new mechanisms, or pre-print sign-off — **max 2 rounds**, with a **git checkpoint after each round**. Use `flash` for routine lookups, doc edits, test runs, and 3D viewer checks; reserve the main model (`inherit`/`pro`) for deep physics, packaging/DFM, and architecture sign-off.
+- **Zero-WebGL Visual Proof:** The AntiGravity app does not support WebGL. Every interactive 3D viewer, cutaway, or simulation embed MUST follow [`tennisbot-replay-rendering`](.agents/skills/tennisbot-replay-rendering/SKILL.md) (pure 2D Canvas / ImageData rendering, compact `<= 440 px`, verified in Chrome DevTools with `0` console errors + visually inspected screenshot).
+
 ## Core Invariants
 - Never commit secrets, API keys, signing certificates, or provisioning profiles.
 - Keep iPhone-side control protocol and robot-side interface documented in `memory/long-term/architecture.md` whenever messages or state machines change.

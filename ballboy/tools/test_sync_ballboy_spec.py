@@ -80,6 +80,55 @@ class TestSyncBallBoySpec(unittest.TestCase):
         finally:
             target.write_text(orig, encoding="utf-8")
 
+    def test_firmware_gpio_uniqueness_detects_collision(self):
+        import importlib.util
+        import tempfile
+
+        spec_mod = importlib.util.spec_from_file_location("sync_ballboy_spec", SYNC_SCRIPT)
+        mod = importlib.util.module_from_spec(spec_mod)
+        spec_mod.loader.exec_module(mod)
+
+        # Real firmware main.cpp must have zero GPIO collisions
+        self.assertEqual(mod.check_firmware_gpio_uniqueness(), [])
+
+        # Synthetic duplicate GPIO 35 must fail loudly
+        with tempfile.TemporaryDirectory() as td:
+            bad_cpp = pathlib.Path(td) / "main.cpp"
+            bad_cpp.write_text(
+                "constexpr int kPinSledHomeSw = 35;\n"
+                "constexpr int kPinChassisBtn = 35;\n",
+                encoding="utf-8",
+            )
+            errs = mod.check_firmware_gpio_uniqueness(bad_cpp)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("GPIO 35", errs[0])
+            self.assertIn("kPinSledHomeSw", errs[0])
+            self.assertIn("kPinChassisBtn", errs[0])
+
+    def test_swift_watch_ble_wire_layout_check(self):
+        import importlib.util
+        import tempfile
+
+        spec_mod = importlib.util.spec_from_file_location("sync_ballboy_spec", SYNC_SCRIPT)
+        mod = importlib.util.module_from_spec(spec_mod)
+        spec_mod.loader.exec_module(mod)
+
+        spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(mod.check_swift_parity(spec), [])
+
+        # Mutate WatchBleFallback copy to 5-byte LAUNCH_CMD and swapped status_flags (data[3])
+        with tempfile.TemporaryDirectory() as td:
+            bad_watch = pathlib.Path(td) / "WatchBleFallback.swift"
+            orig_watch = mod.SWIFT_WATCH_BLE.read_text(encoding="utf-8")
+            mutated = orig_watch.replace(
+                "return Data([b0, feedSeq, modeFlags, chk])",
+                "return Data([lo, hi, feedSeq, modeFlags, chk])",
+            ).replace("let flags = data[4]", "let flags = data[3]")
+            bad_watch.write_text(mutated, encoding="utf-8")
+            errs = mod.check_swift_parity(spec, watch_path=bad_watch)
+            self.assertTrue(any("Data([b0, feedSeq, modeFlags, chk])" in e for e in errs))
+            self.assertTrue(any("let flags = data[4]" in e for e in errs))
+
 
 if __name__ == "__main__":
     unittest.main()
