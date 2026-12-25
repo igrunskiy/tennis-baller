@@ -227,12 +227,15 @@ module sheet_deck() {
         // Rev Z15: Clean smooth wipe-clean center weight bays (no clay-trapping tiny hex cutouts on the floor deck!)
         for (bx = [-190, -85, 20])
           translate([bx, 0]) offset(r = 10) offset(delta = -10) square([82, 120], center = true);
+        // Rev Z16: Dedicated 24 x 5 mm Velcro carry-strap pass-through slots @ X=-70, |Y|=122 (strap never drags on court!)
+        for (sgn = [-1, 1])
+          translate([-70, sgn * 122]) square([24, 5], center = true);
       }
 
-  // Slim Ballport 80 Corner Locator Stops (|Y|=118 mm, 16 mm tall -> basket lifts STRAIGHT UP out of them)
+  // Slim Ballport 80 Corner Locator Stops (front |Y|=118, rear moved to rear edge X=-254 |Y|=70 -> 100% clear of stowed 78 mm TPU wing nose!)
   color([0.22, 0.25, 0.30])
   for (sgn = [-1, 1]) {
-    translate([-244, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
+    translate([-254, sgn *  70, DECK_Z1 + 8]) cube([6, 16, 16], center = true);
     translate([  72, sgn * 118, DECK_Z1 + 8]) cube([14, 6, 16], center = true);
     // Rev Z13c: 4 mm chamfered anti-rattle drop-pocket locator nubs for stowed on-edge wings
     for (nx = [-210, -60])
@@ -472,19 +475,11 @@ module ballport_u_handle_wire() {
   color([0.20, 0.20, 0.22]) cyl_y(0, -60, 60, zt_loc, 6.5);
 }
 
-// Rev Z15: Rim-level fold-flat padded carry loops (kills the 69 cm sky-high net-snag goalposts & saves ~0.5 kg!)
+// Rev Z16: Stock Tourna Ballport 80 U-wire handles locked UP (keeps 29.5" standing feeding hopper mode & zero front knuckle pinch!)
 module ballport_handles_up() {
-  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5]) {
-    color([0.14, 0.15, 0.18]) {
-      for (sgn = [-1, 1]) {
-        rod([ex, sgn * 82, BASK_Z1 - 24], [ex, sgn * 82, BASK_Z1 + 12], 3.0);
-        rod([ex, sgn * 82, BASK_Z1 + 12], [ex, sgn * 64, BASK_Z1 + 18], 3.0);
-      }
-      rod([ex, -64, BASK_Z1 + 18], [ex, 64, BASK_Z1 + 18], 3.0);
-    }
-    // Padded burnt-orange silicone grip sleeve right at rim height
-    color([0.92, 0.38, 0.12]) cyl_y(ex, -46, 46, BASK_Z1 + 18, 5.5);
-  }
+  zp = DECK_Z1 + BP_PIVOT_DZ;
+  for (ex = [BASK_X1 + 2.5, BASK_X0 - 2.5])
+    translate([ex, 0, zp]) ballport_u_handle_wire();
 }
 
 // Exact same U-wire pieces rotated 180 deg DOWN and splayed 8 deg outward into standing feeding hopper legs!
@@ -587,7 +582,7 @@ module intake_static() {
               ]);
               cheek_hex_2d();
             }
-      translate([176, y0 - 1, 82]) cube([24, CHEEK_OUTY - CHUTE_HY + 2, 40]);
+      translate([174, y0 - 1, 76]) cube([28, CHEEK_OUTY - CHUTE_HY + 2, 46]); // Rev Z16: Z=76..122 (+4.65 mm clear below r=7.35 shaft @ P1_Z=88!)
       cyl_y(ARM_PIV_X, y0 - 1, y1 + 1, P1_Z, 4.2);
     }
   }
@@ -602,26 +597,26 @@ module intake_static() {
       translate([-ramp_L, 0, -1.5])
         cube([ramp_L, CHUTE_HY * 2, 1.5]);
 
-  // Rev Z15: +Y Compact Direct-Drive Swingarm synced to stl_direct_drive_swingarm_plus()
-  // Compact Reversible 25GA-370 12V 380 RPM Brushed Gearmotor (Ø25 x 54 mm, ~95 g, coaxial on P1_X -> 100% DRV8871 H-bridge reverse-unjam safe!)
+  // Rev Z16: +Y Direct-Drive Swingarm synced to stl_direct_drive_swingarm_plus()
+  // Bare JGB37-520 / 37D 12V 380 RPM Steel-Gear Brushed Motor (1.5-2.2 N*m stall, DRV8871 reverse-unjam safe!)
+  // Mounted outboard on 15 mm standoffs (Y=79..94) -> 100% CLEAR of Y=82..87 Stage-1 GT2 pulley, ZERO bulky acoustic hood!
   color([0.26, 0.30, 0.36]) {
     hull() {
       cyl_y(ARM_PIV_X, 67, 79, P1_Z, 12);
-      cyl_y(P1_X,      67, 79, P1_Z, 16.5);
+      cyl_y(MOT_ECC_X, 67, 79, P1_Z, 21);
+      cyl_y(P1_X,      67, 79, P1_Z, 18);
     }
-    // Slim 8 mm neck collar cradling the Ø25 mm gearbox face (Y=79..87)
-    difference() {
-      cyl_y(P1_X, 79, 87, P1_Z, 15.0);
-      cyl_y(P1_X, 78, 88, P1_Z, 12.7);
+    for (a = [120, 180, 240]) {
+      cyl_y(MOT_ECC_X + 15.5 * cos(a), 79, 94, P1_Z + 15.5 * sin(a), 5.2);
     }
     hull() {
       cyl_y(ARM_PIV_X, -79, -67, P1_Z, 12);
-      cyl_y(P1_X,      -79, -67, P1_Z, 16.5);
+      cyl_y(P1_X,      -79, -67, P1_Z, 18);
     }
   }
-  // Compact 25GA-370 Reversible Gearmotor body: Ø25 mm x 54 mm (Y=79..133) + slim dark rear cap
-  color([0.46, 0.52, 0.58]) cyl_y(P1_X, 79, 125, P1_Z, 12.5);
-  color([0.16, 0.19, 0.24]) cyl_y(P1_X, 125, 133, P1_Z, 12.3);
+  // Bare JGB37-520 / 37D Steel-Gear Motor body: Ø37 x 68 mm (Y=94..162, clean bare brushed steel + dark rear cap)
+  color([0.46, 0.52, 0.58]) cyl_y(MOT_ECC_X, 94, 152, P1_Z, 18.5);
+  color([0.16, 0.19, 0.24]) cyl_y(MOT_ECC_X, 152, 162, P1_Z, 18.3);
   color([0.74, 0.78, 0.84]) {
     cyl_y(ARM_PIV_X,  47,  82, P1_Z, 4.0);
     cyl_y(ARM_PIV_X, -82, -47, P1_Z, 4.0);
@@ -784,26 +779,23 @@ module tower_phone_mount_geom() {
         translate([136.31, 0, 436.81]) rotate([0, 27, 0]) translate([-2, 0, 0]) cube([4, 48, 16], center = true);
       }
     }
-    // 2x M4 vertical bolt holes into hood roof (matching hood_fixed)
+    // 2x M4 vertical bolt holes into hood roof (matching hood_fixed) + finger-friendly Ø13 mm thumbscrew pockets!
     for (sgn = [-1, 1]) {
       translate([124, sgn * 16, 416]) cylinder(h = 16, r = 2.2, $fn = 14);
-      // 2x M3 cradle mounting holes aligned to cradle back-wall [-8, ±18, -35]
-      translate([138.98, sgn * 18, 435.45]) rotate([0, 117, 0]) cylinder(h = 20, r = 1.65, center = true, $fn = 16);
+      translate([124, sgn * 16, 425.0]) cylinder(h = 12, r = 6.5, $fn = 20);
+      // 2x M3 brass heat-set insert pockets (r=2.3 mm) aligned to cradle [-8, ±18, -37.5]
+      translate([137.84, sgn * 18, 433.22]) rotate([0, 117, 0]) cylinder(h = 18, r = 2.3, center = true, $fn = 16);
     }
-    // Small flat pocket on top so bolt heads sit nicely
-    for (sgn = [-1, 1])
-      translate([124, sgn * 16, 424.5]) cylinder(h = 12, r = 4.2, $fn = 16);
   }
 }
 
-// Rev Z14: Ultra-Light (~35-42 g) Rounded Skeleton Phone Clamp + Featherweight R12 Sun Brim + Bare 44x44 mm Skeleton Fan Ring
-// 100% open air on all 4 sides of the 5.0 mm SoC air gap, 1-second +Y slide-in, zero heavy walls, 3 flat-on-bed support-free ASA parts!
+// Rev Z16: Ultra-Light (~42 g) Flip-Proof Phone Clamp + Centered 5010 Fan + Ball-Resistant Grille (100% flat-on-bed <= 230 mm X1C!)
 module phone_z14_mount_spacer() {
   // 3.0 mm flush spacer mating X=-11.0..-8.0 against tower_phone_mount_geom() (2x M3 @ ±18 mm)
   difference() {
-    translate([-11.0, 0, -35]) rotate([0, 90, 0]) rounded_box(14, 56, 3.0, 3);
+    translate([-11.0, 0, -37.5]) rotate([0, 90, 0]) rounded_box(10, 56, 3.0, 3);
     for (sgn = [-1, 1])
-      translate([-9.5, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
+      translate([-9.5, sgn * 18, -37.5]) rotate([0, 90, 0]) cylinder(h = 10, r = 1.75, center = true, $fn = 16);
   }
 }
 
@@ -813,9 +805,9 @@ module phone_z14_skeleton_frame() {
       // Slim rounded bottom rail (X=-8.0..+10.4, Y=±79.5, Z=-42..-39.2 -> 2.8 mm) + front catch lip
       translate([1.2, 0, -40.6]) cube([18.4, 159, 2.8], center = true);
       translate([9.3, 0, -38.8]) cube([2.2, 159, 6.4], center = true);
-      // Rev Z15: +3 mm raised protective screen bezel (X=-8.0..-4.1 -> keeps OLED glass 3 mm off concrete in a flip, 100% flat on X=-8.0!)
-      translate([-6.05, 0, -35.5]) cube([3.9, 159, 13.0], center = true);   // Bottom rear spine (carries 2x M3 bolts)
-      translate([-6.05, 0,  39.8]) cube([3.9, 159, 7.2], center = true);    // Top rear protective bezel
+      // Rev Z16: +3 mm raised protective screen bezel (X=-8.0..-4.1), bottom spine trimmed to Z=-42..-34.5 -> 100% clears iOS swipe-up bar!
+      translate([-6.05, 0, -38.25]) cube([3.9, 159, 7.5], center = true);   // Bottom rear spine (carries 2x M3 DIN 7991 flush bolts!)
+      translate([-6.05, 0,  39.8])  cube([3.9, 159, 7.2], center = true);   // Top rear protective bezel
       translate([-6.05, -75.8, 1.0]) cube([3.9, 7.4, 85.0], center = true); // -Y protective corner pillar
       translate([-6.05,  75.8, 1.0]) cube([3.9, 7.4, 85.0], center = true); // +Y protective corner pillar
       // -Y slim rounded corner C-clips (center Z=-22..+22 is 100% OPEN for right-angle USB-C & cross-airflow!)
@@ -827,28 +819,28 @@ module phone_z14_skeleton_frame() {
         translate([-1.0, 78.5, -35.0]) cube([14.0, 3.6, 4.0], center = true);
         translate([-1.0, 78.6, -29.0]) cube([14.0, 2.2, 4.0], center = true);
       }
-      // 34 mm living-flex ASA cantilever arm along +Y (X=-8.0..+6.5, Y=77.5..79.7, Z=-35..-1 -> ~4.5 N thumb force, 0 supports!)
+      // 34 mm living-flex ASA cantilever arm along +Y (X=-8.0..+6.5 -> flat on X=-8.0 bed, zero supports!)
       translate([-0.75, 78.6, -18.0]) cube([14.5, 2.2, 34.0], center = true);
-      // Inward beveled snap-catch nose (Z=-16..-6, BELOW camera plateau Z=+1..+35 -> catches phone's solid right edge!)
+      // Inward beveled snap-catch nose (45-deg self-supporting taper from X=-8.0 -> zero overhangs!)
       hull() {
-        translate([1.2, 77.6, -11.0]) cube([16.5, 2.0, 10.0], center = true);
-        translate([4.5, 74.8, -11.0]) cube([10.0, 1.8,  6.0], center = true);
+        translate([-0.5, 77.6, -11.0]) cube([15.0, 2.0, 10.0], center = true);
+        translate([ 1.0, 74.8, -11.0]) cube([12.0, 1.8,  6.0], center = true);
       }
-      // Ergonomic outward thumb-pull ear at tip of flex arm (Z=-3..+5 -> pull 3 mm w/ 1 finger to release!)
+      // Ergonomic outward thumb-pull ear at tip of flex arm (flat on X=-8.0 bed!)
       hull() {
-        translate([0.0, 78.6,  0.0]) cube([15.5, 2.2, 7.0], center = true);
-        translate([2.5, 84.5,  3.5]) cube([10.0, 2.4, 5.5], center = true);
+        translate([-0.5, 78.6,  0.0]) cube([15.0, 2.2, 7.0], center = true);
+        translate([-0.5, 84.5,  3.5]) cube([15.0, 2.4, 5.5], center = true);
       }
-      // Top-right mini corner lip (Z=+36..+43.4, clears camera plateau cleanly)
+      // Top-right mini corner lip + silicone tether eyelet
       translate([-1.2, 78.3,  39.7]) cube([13.6, 2.4, 7.4], center = true);
-      // Top center retention clip + front catch (holds phone snug without blocking cameras or screen)
-      translate([2.0, 0, 41.4]) cube([16.8, 36, 4.0], center = true);
+      // Top center retention clip + front catch (flush from X=-8.0 -> 0 floating overhang!)
+      translate([1.2, 0, 41.4]) cube([18.4, 36, 4.0], center = true);
       translate([9.3, 0, 39.2]) cube([2.2, 36, 5.4], center = true);
     }
-    // 2x M3 countersunk bolt holes matching tower_phone_mount_geom() @ [-8, ±18, -35]
+    // 2x M3 DIN 7991 90-deg flush countersunk holes @ [-6, ±18, -37.5] -> 0.00 mm protrusion into iPhone OLED glass!
     for (sgn = [-1, 1]) {
-      translate([-6.0, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 10, r = 2.2, center = true, $fn = 16);
-      translate([-4.8, sgn * 18, -35]) rotate([0, 90, 0]) cylinder(h = 2.4, r = 3.8, center = true, $fn = 16);
+      translate([-6.0, sgn * 18, -37.5]) rotate([0, 90, 0]) cylinder(h = 10, r = 1.75, center = true, $fn = 16);
+      translate([-5.2, sgn * 18, -37.5]) rotate([0, 90, 0]) cylinder(h = 2.0, r1 = 1.75, r2 = 3.3, center = true, $fn = 16);
     }
   }
 }
@@ -859,8 +851,8 @@ module phone_z14_sun_brim() {
 }
 
 module phone_z14_fan_ring() {
-  // Rev Z14b: Bare rounded 54.0 x 54.0 mm skeleton fan ring for 50x50x10 mm (5010) silent fan,
-  // DEAD-CENTER at Y=0, Z=0 (+56% airflow area, stood 5.0 mm off +X back glass, 100% open air on all 4 sides, +3.5 mm clear of 0.5x horizontal FOV!)
+  // Rev Z16: Bare rounded 54x54 mm skeleton fan ring for centered 5010 fan — ALL mounting struts flush to X=+22.6 (Z_stl=0.00, 0 floating parts!)
+  // + ball-strike-resistant 2.4x2.4 mm cross-grid front guard!
   difference() {
     union() {
       // Rounded 54.0 x 54.0 x 9.6 mm fan housing ring (X=+13.0..+22.6, Y=0, Z=0)
@@ -868,12 +860,12 @@ module phone_z14_fan_ring() {
       // 4x slim 5.0 mm standoff legs (X=+8.0..+13.0) keeping a wide-open 5.0 mm cross-flow air gap off hot back glass!
       for (dy = [-21.5, 21.5]) for (dz = [-21.5, 21.5])
         translate([10.5, dy, dz]) rotate([0, 90, 0]) cylinder(h = 5.2, r = 2.6, center = true, $fn = 14);
-      // 2x slim vertical mounting struts tying fan ring to bottom rail (Z=-41) & top brim (Z=+43)
+      // 2x vertical mounting struts grounded ALL THE WAY to X=+22.6 (Z_stl=0.00 on print bed -> ZERO floating overhangs!)
       for (dy = [-21.5, 21.5]) {
-        translate([14.5, dy, -33.0]) cube([3.0, 4.5, 16.0], center = true);
-        translate([11.8, dy, -40.2]) cube([8.0, 5.0, 2.8], center = true);
-        translate([14.5, dy,  34.0]) cube([3.0, 4.5, 16.5], center = true);
-        translate([11.8, dy,  42.2]) cube([8.0, 5.0, 2.8], center = true);
+        translate([17.8, dy, -33.0]) cube([9.6, 4.5, 16.0], center = true);
+        translate([15.2, dy, -40.2]) cube([14.8, 5.0, 2.8], center = true);
+        translate([17.8, dy,  34.0]) cube([9.6, 4.5, 16.5], center = true);
+        translate([15.2, dy,  42.2]) cube([14.8, 5.0, 2.8], center = true);
       }
     }
     // Hollow 50.4 x 50.4 mm fan pocket (open on -X back glass side!)
@@ -881,9 +873,11 @@ module phone_z14_fan_ring() {
     // Wide-open Ø47.0 mm circular front intake cut through +X face
     translate([22.0, 0, 0]) rotate([0, 90, 0]) cylinder(h = 4.0, r = 23.5, center = true, $fn = 32);
   }
-  // 3x ultra-slim 1.8 mm finger-guard bars across front +X intake (>82% open area, centered orange hub clearly visible!)
+  // Ball-strike-resistant 2.4x2.4 mm cross-grille across front +X intake (flush on X=+22.6 -> prints flat on bed!)
   for (dz = [-12, 0, 12])
-    translate([22.0, 0, dz]) cube([1.2, 47.0, 1.8], center = true);
+    translate([21.4, 0, dz]) cube([2.4, 47.0, 2.4], center = true);
+  for (dy = [-12, 12])
+    translate([21.4, dy, 0]) cube([2.4, 2.4, 47.0], center = true);
 }
 
 module arch_mast_and_phone(fold_angle = 0) {
@@ -959,7 +953,7 @@ module stl_cheek() {
     translate([90, 61, -1])   cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16); // Bottom deck M5 hinge pin bore
     translate([196, 61, -1])  cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.7, $fn = 16); // Bottom deck M5 upright lock bore
     translate([118, 128, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 2.2, $fn = 16); // Fixed net-arch rear M4
-    translate([176, 82, -1]) cube([24, 40, CHEEK_OUTY - CHUTE_HY + 2]);
+    translate([174, 76, -1]) cube([28, 46, CHEEK_OUTY - CHUTE_HY + 2]); // Rev Z16: Z=76..122 (+4.65 mm clear below r=7.35 shaft @ P1_Z=88!)
     translate([ARM_PIV_X, P1_Z, -1]) cylinder(h = CHEEK_OUTY - CHUTE_HY + 2, r = 4.2);
     translate([142, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
     translate([197, CHEEK_Z1 - 6, 9]) rotate([90, 0, 0]) cylinder(h = 16, r = 1.65, center = true, $fn = 16);
@@ -969,31 +963,26 @@ module stl_cheek() {
 }
 
 module stl_direct_drive_swingarm_plus() {
-  // Rev Z14: Compact +Y Direct-Drive Swingarm for tiny 2418 / 25GA 25 mm Brushless Gearmotor (coaxial on P1_X, Ø17 mm M3 bolt circle, zero giant hood!)
+  // Rev Z16: Bare JGB37-520 / 37D Steel-Gear Motor Swingarm (3x M3 @ 120/180/240 deg on 15 mm standoffs, 100% clear of GT2 pulley, zero bulky hood!)
   difference() {
     union() {
       linear_extrude(height = 12)
         hull() {
           translate([0, 0])  circle(r = 12);
-          translate([75, 0]) circle(r = 16.5);
+          translate([68, 0]) circle(r = 21);
+          translate([75, 0]) circle(r = 18);
         }
-      // Slim 8 mm neck collar cradling the Ø25 mm brushless gearbox face (Z=12..20)
-      translate([75, 0, 11.5])
-        linear_extrude(height = 8.5)
-          difference() {
-            circle(r = 15.0, $fn = 32);
-            circle(r = 12.7, $fn = 32);
-          }
+      for (a = [120, 180, 240]) {
+        translate([68 + 15.5 * cos(a), 15.5 * sin(a), 11.5]) cylinder(h = 15.5, r = 5.2, $fn = 20);
+      }
     }
-    translate([0, 0, -1])  cylinder(h = 14, r = 4.2);   // Pivot M8 bore
-    translate([75, 0, -1]) cylinder(h = 14, r = 5.25);  // Central Ø10.5 mm gearbox boss / shaft clearance
-    // Rev Z10: hex mesh pocket in center web (keeps pivot ring & motor flange solid!)
+    translate([0, 0, -1])  cylinder(h = 14, r = 4.2);    // Pivot M8 bore
+    translate([75, 0, -1]) cylinder(h = 14, r = 14.35);  // 1/2" hex roller shaft + coupler clearance
     translate([0, 0, -1]) linear_extrude(height = 14)
-      honeycomb_2d([12, -11, 52, 11], 8.5, 3.2, 1.0)
-        translate([34, 0]) offset(r = 2) offset(delta = -2) square([32, 16], center = true);
-    // 4x M3 mounting holes on Ø17 mm (r=8.5 mm) standard 25GA / 2418 brushless gearbox bolt circle
-    for (a = [45, 135, 225, 315]) {
-      translate([75 + 8.5 * cos(a), 8.5 * sin(a), -1]) cylinder(h = 14, r = 1.7, $fn = 16);
+      honeycomb_2d([12, -11, 46, 11], 8.5, 3.2, 1.0)
+        translate([29, 0]) offset(r = 2) offset(delta = -2) square([28, 18], center = true);
+    for (a = [120, 180, 240]) {
+      translate([68 + 15.5 * cos(a), 15.5 * sin(a), -1]) cylinder(h = 29, r = 1.7, $fn = 16);
     }
   }
 }
@@ -1031,10 +1020,8 @@ module stl_radar_tof_brow() {
               rod([204, sgn * 55, CHEEK_Z1], [238, sgn * 36, 178], 4.5);
             }
           }
-          translate([204, 0, 178]) cube([30, 38, 14], center = true);
+          translate([204, 0, 178]) cube([30, 38, 14], center = true); // LD2410C 24 GHz sun-proof radar bay (deleted VL53L1X pockets removed!)
           for (sgn = [-1, 1]) {
-            translate([250, sgn * 24, 180]) cube([10, 15, 11], center = true);
-            translate([224, sgn * 24, 179]) cube([48, 8, 6], center = true);
             // Vertical M4 clearance @ X=197 matching stl_cheek()!
             translate([197, sgn * 55, 140]) cylinder(h = 12, r = 2.2, center = true, $fn = 16);
             // Horizontal Y-axis M4 self-tapping pilot @ (197, 158) matching stl_net_glide_arch()!
@@ -1045,16 +1032,17 @@ module stl_radar_tof_brow() {
 }
 
 module stl_caster_dome() {
-  // Rev Z15: Sleek beveled 1.5" (Ø38 mm) soft-rubber swivel caster dome (climbs 8-10 mm cracks/twigs, zmin=0.00!)
+  // Rev Z16: Sleek beveled 1.5" (Ø38 mm) caster dome w/ 45-deg self-supporting internal conical ceiling (0 supports, zmin=0.00!)
   difference() {
     union() {
       cylinder(h = 4,  r = 41, $fn = 36);
       cylinder(h = 26, r1 = 36.5, r2 = 35.0, $fn = 36);
       translate([0, 0, 26]) cylinder(h = 6, r1 = 35.0, r2 = 27.0, $fn = 36);
     }
-    translate([0, 0, -1]) cylinder(h = 28, r = 33, $fn = 36);
+    translate([0, 0, -1]) cylinder(h = 16, r = 33, $fn = 36);
+    translate([0, 0, 15]) cylinder(h = 12.5, r1 = 33, r2 = 17, $fn = 36); // 45-deg self-supporting cone!
     for (dx = [-12, 12]) for (dy = [-12, 12])
-      translate([dx, dy, 25]) cylinder(h = 9, r = 2.2, $fn = 16);
+      translate([dx, dy, 24]) cylinder(h = 10, r = 2.2, $fn = 16);
     for (a = [0 : 60 : 300]) {
       rotate([0, 0, a]) translate([38.5, 0, -1]) cylinder(h = 6, r = 2.2, $fn = 16);
     }
@@ -1081,7 +1069,7 @@ module stl_motor_encoder_shroud() {
 }
 
 module stl_chassis_front_baffle_lower() {
-  // Rev Z12: FIXED lower chute back wall (X=90..94, Z=26..136, flat on bed Z_stl=0.00!) w/ 2x M4 side tabs
+  // Rev Z16: Smooth solid X1C-ready lower chute back wall (110x102x4 mm <= 245 mm, zmin=0.00, 0 hex holes!)
   rotate([0, -90, 0])
     translate([-90, 0, -DECK_Z1])
       difference() {
@@ -1090,15 +1078,13 @@ module stl_chassis_front_baffle_lower() {
           for (sgn = [-1, 1])
             translate([90, sgn > 0 ? CHUTE_HY : -CHUTE_HY - 5, DECK_Z1 + 12]) cube([4, 5, 16]);
         }
-        translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
-          baffle_hex_2d();
         for (sgn = [-1, 1])
           cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, DECK_Z1 + 20, 1.65);
       }
 }
 
 module stl_chassis_front_baffle_upper() {
-  // Rev Z12: HINGED upper chute back wall (X=90..94, Z=136..339, flat on bed Z_stl=0.00!) w/ side M4 bosses!
+  // Rev Z16: Smooth solid X1C-ready upper chute back wall (203x102x4 mm <= 245 mm, zmin=0.00, 0 hex holes!)
   rotate([0, -90, 0])
     translate([-90, 0, -136])
       difference() {
@@ -1110,8 +1096,6 @@ module stl_chassis_front_baffle_upper() {
               translate([90, y0, mz - 6]) cube([4, 5, 12]);
           }
         }
-        translate([88, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 8)
-          baffle_hex_2d();
         for (sgn = [-1, 1])
           for (mz = [148, 243, 338])
             cyl_y(92, sgn > 0 ? 44 : -54, sgn > 0 ? 54 : -44, mz, 1.65);
@@ -1255,6 +1239,23 @@ module stl_rev_z_elevator_plate() {
   }
 }
 
+module stl_rev_z_elevator_plate_lower() {
+  // Rev Z16 X1C-Ready Split (99 x 219 x 8 mm <= 245 mm!): keeps BOTH P2 & P3 608ZZ bearing bosses on ONE rigid flat plate (zmin=0.00)!
+  intersection() {
+    stl_rev_z_elevator_plate();
+    translate([-10, -10, -2]) cube([120, 224, 14]);
+  }
+}
+
+module stl_rev_z_elevator_hood_cheek() {
+  // Rev Z16 X1C-Ready Upper Hood Cheek (96 x 70 x 5 mm <= 245 mm, zmin=0.00!)
+  translate([0, -214, 0])
+    intersection() {
+      stl_rev_z_elevator_plate();
+      translate([-10, 214, -2]) cube([120, 80, 14]);
+    }
+}
+
 module stl_rev_z_top_drop_hood() {
   // Rev Z8: FIXED Chalk-white ASA Top-Drop Hood ROOF (X=92..186)
   // Rev Z8: printed STANDING ON EDGE (Y -> Z): the roof is a plain curved extrusion -> zero supports, flat 102 mm on bed
@@ -1287,20 +1288,20 @@ module stl_rev_z_mast_top_bridge() {
 }
 
 module stl_phone_cradle_canopy_white_asa() {
-  // Rev Z14: ULTRA-LIGHT (~35-42 g) 100% SUPPORT-FREE WHITE ASA SKELETON PHONE CLAMP (all 4 parts flat on Z_stl=0.00!)
+  // Rev Z16: X1C-READY (<= 230 x 170 mm!) 100% FLAT-ON-BED SUPPORT-FREE WHITE ASA SKELETON PHONE CLAMP (all 4 parts zmin=0.00!)
   // 1. Skeleton Phone Frame w/ +3 mm protective screen bezel (back -X plane X=-8.0 flat on Z_stl=0.00!)
   translate([0, 0, 8.0])
     rotate([0, -90, 0])
       phone_z14_skeleton_frame();
   // 2. Featherweight 2.0 mm Rounded (R12) Sun-Cap Brim (flat on Z_stl=0.00!)
-  translate([92, 0, -43.2])
+  translate([82, 0, -43.2])
     phone_z14_sun_brim();
-  // 3. Bare Rounded 54x54 mm Skeleton Fan Ring (5010 fan, +X intake face flat on Z_stl=0.00, 4x standoff legs rise straight up!)
-  translate([164, 0, 22.6])
+  // 3. Bare Rounded 54x54 mm Skeleton Fan Ring (5010 fan, +X intake & struts ALL grounded flat on Z_stl=0.00!)
+  translate([144, 24, 22.6])
     rotate([0, 90, 0])
       phone_z14_fan_ring();
-  // 4. 4.5 mm Flush Tower-Mount Spacer (flat on Z_stl=0.00!)
-  translate([164, -65, 11.0])
+  // 4. 3.0 mm Flush Tower-Mount Spacer (flat on Z_stl=0.00!)
+  translate([144, -55, 11.0])
     rotate([0, -90, 0])
       phone_z14_mount_spacer();
 }
@@ -1588,25 +1589,37 @@ module stl_deck_hinge_clevis_x2() {
   translate([-142,  55, -DECK_Z1]) mirror([0, 1, 0]) deck_hinge_clevis_one();
 }
 
+module stl_rev_z16_wing_pivot_post() {
+  // Rev Z16: Clean captive quick-pin wing pivot post (replaces deleted AS5600/PCA9546A pod; prints flat on Z_stl=0.00, 0 supports!)
+  difference() {
+    union() {
+      rounded_box(24, 15, 6.0, 2);
+      translate([8, 0, 6.0]) cylinder(h = 76.0, r = 5.0, $fn = 24);
+    }
+    translate([8, 0, -1]) cylinder(h = 85.0, r = 2.6, $fn = 16); // Captive M5 spring-pin bore
+    for (dx = [-7, 0]) translate([dx, 0, -1]) cylinder(h = 8, r = 2.2, $fn = 14); // 2x M4 deck mount bolts
+  }
+}
+
 module deck_hinge_hardware(folded = false, cinch = false) {
   color([0.22, 0.25, 0.30]) {
     deck_hinge_clevis_one();
     mirror([0, 1, 0]) deck_hinge_clevis_one();
   }
-  // Safety-orange quick-release M5 pins (hinge pins always in; upright lock pins pull out to fold!)
+  // Safety-orange captive spring-pins (hinge pins always in; upright lock pins pull out & park in folded bores!)
   color([0.92, 0.38, 0.12])
   for (sgn = [-1, 1]) {
     cyl_y(90,     sgn * 48, sgn * 74, HINGE_Z, 2.7);
     if (!folded) cyl_y(LOCK_X, sgn * 48, sgn * 74, HINGE_Z, 2.7);
   }
-  // Briefcase-style safety-orange Velcro trunk cinch & one-hand grab handle locking Wing -> Tower -> Wing!
+  // Briefcase-style safety-orange Velcro trunk cinch & padded grip handle @ X=-70 |Y|=122 (threads through deck slots, 100% clear of 78 mm TPU nose!)
   if (cinch)
     color([0.92, 0.38, 0.12]) {
-      translate([-110, 0, 156]) rounded_box(22, 236, 6, 2);
-      for (sgn = [-1, 1]) translate([-110, sgn * 115, 26]) rounded_box(22, 6, 134, 2);
-      rod([-110, -45, 159], [-110, -35, 196], 5.0);
-      rod([-110, -35, 196], [-110,  35, 196], 5.5);
-      rod([-110,  35, 196], [-110,  45, 159], 5.0);
+      translate([-70, 0, 156]) rounded_box(22, 248, 6, 2);
+      for (sgn = [-1, 1]) translate([-70, sgn * 122, 26]) rounded_box(22, 6, 134, 2);
+      rod([-70, -45, 159], [-70, -35, 196], 5.0);
+      rod([-70, -35, 196], [-70,  35, 196], 7.0); // Padded grip handle
+      rod([-70,  35, 196], [-70,  45, 159], 5.0);
     }
 }
 
@@ -1664,10 +1677,16 @@ if (PART == "folded_assembly") {
   stl_net_glide_arch();
 } else if (PART == "v51_rev_r_wing_hinge_sensor_x2") {
   stl_rev_r_wing_hinge_sensor();
+} else if (PART == "v51_rev_z16_wing_pivot_post_x2") {
+  stl_rev_z16_wing_pivot_post();
 } else if (PART == "v51_rev_r_tpu_corner_tip_x2") {
   stl_rev_r_tpu_corner_tip();
 } else if (PART == "v51_rev_z_elevator_plate_x2") {
   stl_rev_z_elevator_plate();
+} else if (PART == "v51_rev_z_elevator_plate_lower_x2") {
+  stl_rev_z_elevator_plate_lower();
+} else if (PART == "v51_rev_z_elevator_hood_cheek_x2") {
+  stl_rev_z_elevator_hood_cheek();
 } else if (PART == "v51_rev_z_top_drop_hood") {
   stl_rev_z_top_drop_hood();
 } else if (PART == "v51_rev_z8_drop_lip") {

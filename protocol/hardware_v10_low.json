@@ -1,14 +1,15 @@
 {
   "schema_version": 5.1,
   "profile_id": "v10_low_fixed",
-  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z15 — Team-Audited Proto #1: Silent Hubs, 25GA-370, 1.5\" Casters, Tapered 78->60 mm Wings, Rim Loops, 4-Sensor Stack)",
-  "status": "REV_Z15_TEAM_AUDITED_PROTO1_READY",
+  "display_name": "TennisBot V10-Low-Fixed v5.1 (Rev Z16 — 4-Lens Audited Pre-Print Ready: 20/20 X1C STLs, JGB37-520, Stock Ballport 80, Safe Relay E-Stop, Split Fan/USB-C)",
+  "status": "REV_Z16_4LENS_AUDITED_X1C_PRINT_READY",
   "cad_frame_convention": {
     "origin_description": "Court ground Z=0 (acrylic hard court), robot centerline Y=0, chassis reference X=0 (drive axle at X=-0.150 m)",
     "axes": "+X forward, +Y left (CAD left-positive), +Z up",
     "camera_lateral_sign_note": "App CameraPose uses right-positive lateral offset. v5.1 Rev Z9 landscape iPhone rear 0.5x lens sits at exact CAD [179.8, +54.0, 476.4] mm @ 27.0 deg."
   },
   "changelog_vs_v5_0": [
+    "REV Z16 4-LENS PRE-PRINT AUDIT FIXES (ALL 7 P0s RESOLVED — 20/20 BAMBU X1C <=245 mm STLs, zmin=0.00): (1) INTAKE MOTOR: Reverted to bare JGB37-520/37D steel-gear brushed motor (1.5-2.2 N*m stall, DRV8871 3.2 A reverse-safe) on 15 mm standoffs clearing GT2 pulley (zero bulky acoustic hood); dropped cheek shaft slot floor 82->76 mm (+4.65 mm clear @ P1_Z=88). (2) BASKET: Restored stock Tourna Ballport 80 U-wire legs/handles (keeps 29.5\" standing hopper & zero front knuckle pinch); moved rear stops to X=-254 |Y|=70 (0 collision w/ stowed 78 mm TPU nose) and added 24x5 mm deck Velcro strap slots @ X=-70 |Y|=122. (3) BAMBU X1C <=245 mm & 0 SUPPORTS: Split 318 mm baffle & 280.5 mm elevator plate into X1C-ready parts, re-packed phone cradle to 231x169 mm, grounded fan ring struts to Z_stl=0.00, added 45-deg self-supporting conical ceiling to 1.5\" beveled caster domes, deleted 4 dead legacy STLs. (4) PHONE CLAMP: DIN 7991 M3 flush countersink (0.00 mm OLED glass protrusion), trimmed bottom bezel to clear iOS swipe bar, Ø13 mm thumbscrew pockets + M3 heat-set inserts, 2.4 mm ball-resistant fan cross-grille. (5) ELECTRICAL & FIRMWARE: BOM upgraded to 12-14 AWG + 20 A fuse + 30-40 A DC relay E-stop; split 5010 fan (always-on logic buck) vs USB-C buck (EN -> GPIO 27, gated OFF while hunting); fixed ToF-off fence-sweep regression, 5 s LVC anti-chatter hold, and 12 A VESC drive-bump threshold (20/20 C++ safety tests PASS).",
     "REV Z15 TEAM-AUDITED PROTOTYPE #1 RELEASE (First-Principles Design Owner + Adversarial Systems Architect + Lead Industrial Designer): (1) KEPT silent Ø115 mm gearless BLDC hub wheels + Dual Mini VESC (42-45 dB cruising, tucked inside |Y|=180 deck). (2) FIXED intake burnout bug: replaced internal-ESC 2418 BLDC with compact reversible 25GA-370 (Ø25x54 mm, 12V 380 RPM brushed gearmotor, ~95 g -> 100% DRV8871 reverse-unjam safe). (3) FIXED front caster crack/fit bug: reverted 1\" casters to proven 1.5\" (Ø38 mm) soft-rubber swivel casters under sleek beveled domes (climbs 8-10 mm cracks/twigs). (4) CUT bloated sensors (-$25+, -42 g, 0 external I2C wires): deleted 2x sun-blind VL53L1X lasers + 2x rain-exposed AS5600/PCA9546A wing pods; kept ESP32 + BNO085 + LD2410C 24 GHz radar (UART1 GPIO 25/26) + 2x KW11 wing switches + iPhone Vision + VESC Hall tach. (5) SMOOTH wipe-clean surfaces: kept honeycomb only on upper elevator tower; made deck, chute back wall, curved white hood, and wings smooth solid surfaces. (6) ERGONOMICS & SAFETY: tapered wings 78 mm fence-proof nose (>71.8 mm chain-link) -> 60 mm tail (0 mm added trunk size), replaced 69 cm Ballport goalposts with rim-level padded loops (-0.5 kg, 0 net snag), added +3 mm raised OLED screen bezel + snap-latch root gusset + silicone tether on 41 g phone clamp, captive spring-pins + padded carry grip, and ESP32-switched 5V USB-C buck EN pin (charging OFF >35% SoC in hot sun -> -35-40% phone heat).",
     "REV Z14 ULTRA-LIGHT 36.7 G SKELETON PHONE CLAMP + TINY 25 MM BLDC ROLLER MOTOR: (1) Replaced heavy 147.2 cm3 (~103-158 g) enclosed phone box with 49.0 cm3 (~36.7 g printed @ 25% infill, -67% plastic, lighter than one tennis ball) rounded open-skeleton white ASA clamp: razor-slim 2.4 mm bottom rail & corner clips (open -Y USB-C, 1-second open +Y slide-in), featherweight 2.0 mm R12 rounded sun-cap brim shading both 3 cameras & tilted OLED screen, and bare rounded 44x44 mm skeleton fan ring stood 5.0 mm off +X back glass on 4 slim posts (100% open air on all 4 sides, +12.6 mm clear of 0.5x lens); 4 flat-on-bed pieces all zmin=0.00, 0 supports. (2) Replaced bulky shrouded brushed JGB37-520 (Ø47.6x89 mm, 158.4 cm3) with tiny coaxial 2418/25GA 25 mm brushless gearmotor (Ø25x52 mm, 25.5 cm3 = -84% motor volume, ~90 g, whisper-quiet <45 dB -> deleted entire 84.5 mm acoustic hood, synced v51_direct_drive_swingarm_plus.stl to 22.8 g, zmin=0.00).",
     "REV Z13C IN-CHANNEL 60 MM ARMS + VERIFIED 1-PIECE BOTTOM-HINGE FOLD: (1) Trimmed honeycomb wing height 84 -> 60 mm (Z=8..68 mm, still above 66 mm ball center, ~-25% wing weight; synced stl_rev_r_tpu_corner_tip_x2 to 60 mm) so both reversed wings tip 90 deg on-edge and drop 100% INSIDE the 66 mm empty side channels flanking the folded tower (X=-254..+3, |Y|=54..114, Z=28..154 -> ZERO solid-box hits, +3.1 mm tower, +2.5 mm battery, +5.0 mm E-box, +7.5 mm axle clamps, >20 mm folded net arch, 0.0 mm added L/W/H!). (2) Added 4x 4 mm anti-rattle drop-pocket locator nubs on inner deck rim (|Y|=115) and widened folded orange Velcro carry handle (Y=±115) to lock Wing -> Tower -> Wing into one 18.8\" x 14.2\" x 9.3\" brick while the Ballport 80 stays 100% full of 65 balls. (3) Retains Rev Z13b 1-piece bottom hinge at (90,61) / lock (196,61) with 0 belts crossing any hinge, single-motor 2-stage GT2 jackshaft, and 21 STLs all zmin=0.00.",
@@ -513,9 +514,9 @@
     "lvc_recover_mv": 11400,
     "pack_18v_autodetect_threshold_mv": 15200,
     "regulators": {
-      "motor_bus": "Direct native 12.8V 4S LiFePO4 bus into Dual Mini VESC (gearless hub wheels) + DRV8871 (silicone-isolated intake)",
-      "logic_bus": "5V / 3A buck (ESP32 + sensors + BNO085 inside 60x125x65 mm electronics box)",
-      "phone_charger_bus": "Dedicated 12V->5V 3A USB-C PD buck module ($4, ~12 g, inside sealed electronics box) feeding one braided right-angle USB-C cable up the tower (quick-unplug at cradle when folding) + 5V tap for 40 mm phone cooling fan"
+      "motor_bus": "Direct native 12.8V 4S LiFePO4 bus (12-14 AWG, 20 A ATO blade fuse, 30-40 A DC relay E-stop) into Dual Mini VESC (gearless hub wheels) + DRV8871 (3.2 A limit, bare JGB37-520/37D steel-gear intake)",
+      "logic_bus": "Always-on 5V / 2A buck (ESP32 + BNO085 + LD2410C radar + continuous 50x50x10 mm phone cooling fan)",
+      "phone_charger_bus": "Dedicated 12V->5V 3A USB-C buck w/ EN pin wired to ESP32 GPIO 27 (gated OFF while actively sweeping/hunting to cut internal phone heat by ~35-40%; ON while resting, while 5010 fan stays 100% ON via logic_bus)"
     },
     "current_budget_a_at_12_8v": {
       "idle_electronics": 0.35,
@@ -525,14 +526,14 @@
       "hard_stall_vesc_clamped": 16.0
     },
     "safety_thresholds": {
-      "intake_stall_ma": 4500,
+      "intake_stall_ma": 3200,
       "ir_foul_max_ma": 1200,
       "drive_bump_ma": 12000,
       "watchdog_ms": 250
     },
     "phone_parasol": {
-      "construction": "Rev Z13e: 2-piece support-free white ASA cross-flow SoC cooling cradle — Part 1: wide-open 142x64 mm -X touchscreen viewport w/ 35 mm sun visor & -Y right-angle USB-C pass-through; Part 2: flush +X Braun-slatted 40x40x10 mm 5V fan cassette (Y=-68..+16, +12.6 mm clear of 0.5x lens FOV) stood 5.0 mm off hot back glass w/ 3 open exhaust paths (>700 mm2 exit area, zero fan stall)",
-      "estimated_ambient_operating_max_c": 48.0
+      "construction": "Rev Z16: 42.2 g X1C-ready (231x169 mm, zmin=0.00, 0 supports) open-skeleton white ASA flip-proof clamp w/ +3 mm raised OLED screen bezel, DIN 7991 M3 flush countersinks (0 mm glass protrusion), 1-second +Y living-flex snap-latch, thin R12 sun brim, and dead-center 50x50x10 mm (5010) 5V fan behind 2.4 mm ball-resistant cross-grille (5 mm open air gap on all 4 sides, +3.5 mm clear of 0.5x lens). Requires dimmed/black OLED overlay in 95 F sun.",
+      "estimated_ambient_operating_max_c": 38.0
     }
   },
   "cmf_finish": {

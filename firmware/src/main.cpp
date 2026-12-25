@@ -77,7 +77,7 @@ static HardwareSerial& g_radar_serial = Serial2;
 constexpr int kPinRadarOut = 13;  // Digital OUT hardware veto (HIGH = close obstacle <= 0.60 m)
 #endif
 
-// Bumper switches (Rev Z15 KW11-3Z wired NC to GND -> HIGH = hit or broken wire fail-safe!)
+// Bumper switches (Rev Z16 KW11-3Z wired NC to GND -> HIGH = hit or broken wire fail-safe!)
 constexpr int kPinSwLeftArm = 32;
 constexpr int kPinSwRightArm = 33;
 constexpr int kPinThroatIr = 22;
@@ -88,8 +88,8 @@ constexpr int kKw11ActiveLevel = HIGH;
 constexpr int kKw11ActiveLevel = LOW;
 #endif
 #ifdef TENNISBOT_DRIVE_VESC
-// Rev Z15: ESP32-switched 5V USB-C phone-charging buck EN (freed from deleted Cytron MDD3A).
-// Defaults LOW (charging OFF in hot sun -> -35-40% phone heat).
+// Rev Z16: ESP32-switched 5V USB-C phone-charging buck EN (freed from deleted Cytron MDD3A).
+// Defaults LOW while actively sweeping/hunting (-35-40% phone heat); 5010 fan stays ON via logic buck!
 constexpr int kPinUsbChargeEn = 27;
 #endif
 
@@ -546,6 +546,11 @@ void setup() {
 #else
   g_safety.configure_battery_pack(read_vbat_mv(), true);
 #endif
+#ifdef TENNISBOT_DRIVE_VESC
+  // Rev Z16: 5 s LiFePO4 LVC anti-chatter hold & lean 4-sensor stack (no VL53L1X/AS5600)
+  g_safety.set_lvc_recover_hold_ms(5000);
+  g_safety.set_tof_installed(false);
+#endif
 
   init_ld2410c_radar();
 #ifndef TENNISBOT_MVP_DAY1
@@ -678,6 +683,11 @@ void loop() {
     Serial2.write(vesc_poll, poll_len);
   }
   write_pwm_bridge(kPinIntakeIn1, 4, kPinIntakeIn2, 5, eff_intake_pct);
+  // Rev Z16 thermal protection: pause USB-C charging while actively sweeping/hunting (-35-40% phone heat);
+  // 5010 cooling fan runs continuously off the separate always-on 5V logic buck!
+  const bool is_idle_resting =
+      (g_applied_left_pct == 0 && g_applied_right_pct == 0 && eff_intake_pct == 0);
+  digitalWrite(kPinUsbChargeEn, is_idle_resting ? HIGH : LOW);
 #else
   // Legacy MDD3A: Closed-loop velocity PI trim + 200 ms accel / 50 ms brake PWM slew ramp
   const bool enc_live = g_enc.has_encoder_feedback();

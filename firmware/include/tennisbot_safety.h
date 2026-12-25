@@ -280,7 +280,7 @@ class SafetyController {
     const bool basket_or_stand_open = (eff_switch_mask & kSwBasketOrStandOpen) != 0;
     const bool radar_close = (eff_switch_mask & kSwRadarClose) != 0;
 
-    // 1. Battery sag dwell (1000 ms) + hysteresis latch (9.9/10.5 V for 3S, 15.5/16.5 V for 18V)
+    // 1. Battery sag dwell (1000 ms) + hysteresis latch + Rev Z16 anti-chatter recovery hold (5 s on VESC/LiFePO4)
     if (!usb_bench_mode_) {
       if (!low_batt_latched_) {
         if (vbat_mv < batt_cutoff_mv_) {
@@ -289,11 +289,13 @@ class SafetyController {
             sag_start_ms_ = now_ms;
           } else if ((now_ms - sag_start_ms_) >= kBatterySagDwellMs) {
             low_batt_latched_ = true;
+            lvc_latched_at_ms_ = now_ms;
           }
         } else {
           sag_active_ = false;
         }
-      } else if (vbat_mv >= batt_recover_mv_) {
+      } else if (vbat_mv >= batt_recover_mv_ &&
+                 (lvc_recover_hold_ms_ == 0 || (now_ms - lvc_latched_at_ms_) >= lvc_recover_hold_ms_)) {
         low_batt_latched_ = false;
         sag_active_ = false;
       }
@@ -482,25 +484,26 @@ class SafetyController {
     //    - Fallback when UART2 is absent/stale (`radar_uart_live == false`): binary GPIO-13 `radar_close`
     //      (<= 60 cm) stealth-creep (<=30% / <=50%) or hard-cut (0 / 0).
     const bool tof_sees_solid =
-        (tof_l_cm > 0 && tof_l_cm < 120) || (tof_r_cm > 0 && tof_r_cm < 120);
+        tof_installed_ && ((tof_l_cm > 0 && tof_l_cm < 120) || (tof_r_cm > 0 && tof_r_cm < 120));
     bool apply_radar_veto = false;
     bool soft_net_clamp_only = false;
     int8_t stealth_drive_cap = 30;
     if (radar_uart_live) {
       const bool net_approach =
-          (radar_dist_cm > 0) && ((radar_dist_cm <= 34 && radar_closing) || radar_dist_cm <= 26);
+          tof_installed_ && (radar_dist_cm > 0) &&
+          ((radar_dist_cm <= 34 && radar_closing) || radar_dist_cm <= 26);
       if (!tof_sees_solid && net_approach) {
         net_close_hold_until_ms_ = now_ms + 450u;
       }
       const bool net_hold_active =
-          (net_close_hold_until_ms_ > 0) && (static_cast<int32_t>(net_close_hold_until_ms_ - now_ms) >= 0);
+          tof_installed_ && (net_close_hold_until_ms_ > 0) &&
+          (static_cast<int32_t>(net_close_hold_until_ms_ - now_ms) >= 0);
       if (!tof_sees_solid && radar_dist_cm > 0 && radar_dist_cm <= 18) {
-        // Imminent <=18 cm open-ToF net collision: full veto (stealth <=22% or hard-cut 0%)
+        // Imminent <=18 cm radar collision: ALWAYS enforce full veto (stealth <=22% or hard-cut 0%)!
         apply_radar_veto = true;
         stealth_drive_cap = 22;
       } else if (!tof_sees_solid && (net_approach || net_hold_active)) {
-        // See-through net zone (closing <=34 cm or <=22 cm + 450 ms hold): instant net-safe stealth clamp
-        // (<=22% = 0.16 m/s < 0.18 m/s snag limit, <=50% intake) without slowing parallel fence sweeps!
+        // See-through net zone (when ToF is installed): instant net-safe stealth clamp (<=22%)
         apply_radar_veto = true;
         soft_net_clamp_only = true;
         stealth_drive_cap = 22;
@@ -694,12 +697,15 @@ class SafetyController {
   uint16_t drive_bump_ma_ = 5500;
   bool drive_bump_active_ = false;
   uint32_t drive_bump_start_ms_ = 0;
+  bool tof_installed_ = true;
 
   bool estop_latched_ = false;
   bool watchdog_stop_ = true;
   bool low_batt_latched_ = false;
   bool sag_active_ = false;
   uint32_t sag_start_ms_ = 0;
+  uint32_t lvc_latched_at_ms_ = 0;
+  uint32_t lvc_recover_hold_ms_ = 0;
 
   bool prev_ir_blocked_ = false;
   bool ir_block_active_ = false;
@@ -736,6 +742,10 @@ class SafetyController {
   uint8_t last_notified_sf_ = 0;
   bool urgent_telem_pending_ = false;
   uint8_t seq_ = 0;
+
+ public:
+  void set_lvc_recover_hold_ms(uint32_t ms) { lvc_recover_hold_ms_ = ms; }
+  void set_tof_installed(bool installed) { tof_installed_ = installed; }
 };
 
 }  // namespace tennisbot
