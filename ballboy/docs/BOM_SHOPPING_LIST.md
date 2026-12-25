@@ -1,7 +1,8 @@
-# OP-COURT POCKET Rev 7.1 — Sub-$180 Pre-Print Safe Parts & Shopping List (BOM)
+# OP-COURT POCKET Rev 7.1 — Pre-Print Safe Parts & Shopping List (BOM)
 
-**Build Target:** Option A (`OP-COURT POCKET Rev 7.1`, 3-ball autonomous net ball boy — **ZERO feature loss + all Red-Team safety fixes!**)  
-**Estimated Total:** **`~$174–178` ALL-IN *INCLUDING* `$6` wall charger & `$20–24` filament!** (`$153.50` hardware incl. optional `$3` PC guard; `$171–175` w/o optional guard!)  
+**Build Target:** Option A (`OP-COURT POCKET Rev 7.1`, 3-ball autonomous net ball boy — **ZERO feature loss + Red-Team safety + 12 m court-feedback kit!**)  
+**Estimated Total:** **`~$179–183` ALL-IN *INCLUDING* `$6` wall charger, `$5.50` court-feedback kit & `$20–24` filament!** (`$159.00` hardware incl. optional `$3` PC guard; **`~$176–180`** w/o optional guard!)  
+**Wrist Control Options:** **`$0`** w/ your **Apple Watch** (native app built, works even w/ a spare docked phone!) — or **`+$12.00`** optional 2-button BLE wrist remote band  
 **Optional Stress-Free Phone Setup:** **`~$90`** used iPhone SE (2nd/3rd gen) or Pixel 6a (keeps your personal phone safe in your pocket)
 
 > Every dimension & rating below matches the **23 watertight zero-mirror STLs** in [`../cad/stl_rev7/`](../cad/stl_rev7/), the Rev 7.1 STL + **5 kHz multi-body Newtonian feed verifier**, and the hardened firmware in [`../firmware/src/main.cpp`](../firmware/src/main.cpp).
@@ -19,7 +20,7 @@
 | 1 | **Pinch Motor Driver** | **`XY-160D`** dual `7 A` cont / `15 A` peak MOSFET H-bridge (`55 × 55 × 16 mm`, `ENA/ENB` PWM + complementary `IN1/IN2` phase!) | $7.00 |
 | 3 | **Drive & Sled Drivers** | **`DRV8871`** single-ch `3.6 A` H-bridge breakout (`24 × 20 × 6 mm`) — **`2×`** drive (`R_ILIM = 29 kΩ` → `2.2 A`) + **`1×`** sled (`R_ILIM = 120 kΩ` → `0.53 A / ~32 N`) | $7.50 |
 | 1 | **Servo Buck** | **`6 V 5 A`** DC-DC buck regulator (`<= 33 × 22 × 18 mm`) for `DS3218` | $3.50 |
-| 1 | **Logic Buck** | **`5 V 3 A`** mini buck (`22 × 17 × 5 mm`) for `ESP32`, sensors & `5010` fan | $2.50 |
+| 1 | **Logic Buck** | **`5 V 3 A`** mini buck (`22 × 17 × 5 mm`) for `ESP32`, sensors, LED bar, piezo & `5010` fan | $2.50 |
 
 ---
 
@@ -50,12 +51,17 @@
 
 ---
 
-## 4. Shared `Rev Z14d` Phone Cooling Fan & Optional Live-Play PC Guard ($8.00)
+## 4. Phone Cooling Fan, 12 m Court-Feedback Kit & Optional Guard ($13.50)
 
 | Qty | Part | Exact Spec | Est. USD |
 |---:|---|---|---:|
 | 1 | **Dead-Center Phone Fan** | **`5010` (`50 × 50 × 10 mm`) `5 V` silent brushless fan** — drops into bare `phone_z14_fan_ring` (`+56%` airflow area, shared w/ older brother `Rev Z14d`!) | $5.00 |
+| 1 | **12 m 3-LED Status Bar + MOSFET** | **Plain `5 V` bright 3-LED strip** (`~45 × 10 mm`, non-addressable — driven via tiny logic MOSFET on **`GPIO 5`**) — zip-ties to front ledge on `phone_z14_sun_brim` facing court | $3.00 |
+| 1 | **`85 dB` Active Piezo Buzzer** | **`5 V` `Ø12 × 9.5 mm` active piezo buzzer** (**`GPIO 15`**) — mounts under `pod_lid_u` rear acoustic grille (`X = -103.5, Y = -30.0`) | $1.50 |
+| 1 | **Chassis `PAUSE / CLEAR JAM` Button** | **`12 mm` waterproof momentary push-button** + `10 kΩ` pull-up (**`GPIO 36 / VP`**, active-LOW) — mounts in `pod_lid_u` rear-left hole (`X = -103.5, Y = -74.0`) | $1.00 |
 | 1 | **Optional Clear `3 mm` PC Sheet** | **`158 × 78 × 3.0 mm` clear polycarbonate** — slides into snap-on **`phone_z14_pc_guard`** during live rallies *(skip if using Net-Post Safe Park or `$90` used phone!)* | $3.00 |
+
+*Optional Non-Watch Remote:* **`+$12.00`** 2-button BLE wrist band (skip if using the built-in `$0` Apple Watch companion app!).
 
 ---
 

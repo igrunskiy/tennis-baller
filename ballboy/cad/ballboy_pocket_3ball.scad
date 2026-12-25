@@ -588,6 +588,17 @@ module pod_lid_u_printable() {
       translate([-115.5, sy > 0 ? 84.0 : -56.0, -1]) cylinder(h = 6, d = 3.2, $fn = 16);
       for (mx = [18, 111]) translate([mx, sy * 88.5, -1]) cylinder(h = 6, d = 3.2, $fn = 16);
     }
+    // Rev 7.1 Court-Feedback Cutouts (100% flat-on-bed, zero supports, clear of servo/bosses/folded barrel!):
+    // 1. 12 mm waterproof PAUSE / CLEAR JAM chassis push-button (GPIO 36 / VP) @ rear-left top deck (-103.5, -74.0)
+    translate([-103.5, -74.0, -1]) cylinder(h = 6, d = 12.4, $fn = 32);
+    // 2. 5V 85 dB active piezo buzzer (GPIO 15, Ø12 x 9.5 mm) upward acoustic grille + 2x zip-tie/flange holes @ (-103.5, -30.0)
+    translate([-103.5, -30.0, -1]) cylinder(h = 6, d = 4.0, $fn = 20);
+    for (ang = [0 : 60 : 300]) {
+      translate([-103.5 + 4.5 * cos(ang), -30.0 + 4.5 * sin(ang), -1]) cylinder(h = 6, d = 2.2, $fn = 16);
+    }
+    for (dy_b = [-8.5, 8.5]) {
+      translate([-103.5, -30.0 + dy_b, -1]) cylinder(h = 6, d = 2.6, $fn = 16);
+    }
   }
 }
 
@@ -663,7 +674,22 @@ module phone_z14_skeleton_frame() {
 
 module phone_z14_sun_brim() {
   // Featherweight 2.0 mm R12 white ASA sun brim (trimmed -X rear edge -33 -> -18 = 43 mm depth -> +8.9 mm clear folded!)
-  translate([3.5, 0, 43.2]) rounded_box(43, 162, 2.0, 12);
+  // + Rev 7.1 court-facing (+X) 5V 3-LED status bar ledge (X<=24.5 -> 0.0 mm folded height penalty, prints flat Z=0!)
+  difference() {
+    union() {
+      translate([3.5, 0, 43.2]) rounded_box(43, 162, 2.0, 12);
+      // Rear backing wall & side retaining cheeks for 45-48 x 10 mm 5V 3-LED status bar facing +X court (12-15 m visibility)
+      translate([18.5, 0, 48.2]) cube([2.4, 52.0, 8.2], center = true);
+      for (sy_l = [-1, 1]) {
+        translate([21.0, sy_l * 25.0, 48.2]) cube([7.0, 2.2, 8.2], center = true);
+      }
+    }
+    // 2x zip-tie slots securing the 3-LED bar cleanly onto the backing wall + rear-left wire routing notch toward mast leg
+    for (dy_z = [-16.0, 16.0]) {
+      translate([18.5, dy_z, 48.2]) cube([6.0, 3.4, 3.2], center = true);
+    }
+    translate([-17.5, -60.0, 43.2]) cube([5.0, 4.5, 6.0], center = true);
+  }
 }
 
 module phone_z14_fan_ring() {

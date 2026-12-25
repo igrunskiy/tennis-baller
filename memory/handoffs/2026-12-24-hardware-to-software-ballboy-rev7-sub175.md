@@ -34,5 +34,8 @@
    - `encodeLaunchCmd()` was emitting **5 bytes** (`[lo, hi, feedSeq, modeFlags, chk]`), which ESP32 `LaunchCmdCallbacks::onWrite()` (`v.size() == 4`) silently dropped! Fixed to the canonical **4-byte** packet `[rpm_div50_u8, feedSeq, modeFlags, chk]`.
    - `didUpdateValueFor` read `status_flags` from `data[3]` (`last_feed_seq_ack`) instead of **`data[4]`** (which would have falsely triggered Jam on toss #8 and Limp on toss #16!). Fixed to `data[4]`.
 3. **Hardware Note on `GPIO 5` (`kPinStatusLed`):** `main.cpp` drives `GPIO 5` with simple `digitalWrite(HIGH/LOW)` blink patterns (no WS2812B serial protocol). Either pair `GPIO 5` with a plain 5 V bright 3-LED bar + tiny MOSFET (`~$1.50`), or let Hardware know if Software wants to add a WS2812B RGB driver.
-4. **Pending Founder Sign-Off for CAD/BOM Update:** Waiting for Founder confirmation on adding the `12 mm` rear `PAUSE / CLEAR JAM` button hole on `pod_lid_u`, LED bar lip clip on `phone_z14_sun_brim`, piezo mount (`+$5.50` total), and whether to list the optional `+$12` 2-button wrist remote alongside the `$0` Apple Watch app.
+4. **DONE — Rev 7.1 CAD/STL/BOM Updated w/ Court-Feedback Kit (`+$5.50` → `~$179–183` ALL-IN, or `~$176–180` w/o optional `$3` PC guard):**
+   - `pod_lid_u`: Added `Ø12.4 mm` rear-left `PAUSE / CLEAR JAM` button hole (`-103.5, -74.0`, `GPIO 36 / VP`) + upward `85 dB` piezo acoustic grille & mount holes (`-103.5, -30.0`, `GPIO 15`) — zero servo/boss/folded-barrel clash, flat support-free print!
+   - `phone_z14_sun_brim`: Added court-facing (`+X`) `5 V` 3-LED status bar ledge w/ zip-tie slots (`X <= 24.5 mm` → `0.0 mm` folded height penalty, `brim_clr` untouched at `+8.9 mm`, prints flat support-free!) + rear-left mast wire notch (`-17.5, -60.0`).
+   - `BOM_SHOPPING_LIST.md`: Updated with `$5.50` court-feedback kit + `$0` Apple Watch / optional `+$12` 2-button wrist remote.
 
