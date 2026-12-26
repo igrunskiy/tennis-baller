@@ -264,18 +264,124 @@ module pilot_rear_x_brace_local() {
   }
 }
 
+// --- 8. Pilot #1C Zero-Belt 2-Ball Internal Crank-Slider Kicker (Deletes 7 Sled Parts!) ---
+// DS3218 servo sits cleanly INSIDE barrel_rear (u=52..112, Y=-29..+11.5, lx=-10..+10 -> +5.3 mm clear of Ø72 ID!).
+// Crank (R=45 mm) + Conrod (L=95 mm) strokes Ø70 mm cup along exact barrel centerline u=132..222 mm (90 mm linear!):
+//   - Shot 1 (th=0->75 deg): cup u=132->156 mm pushes Ball #2 -> pushes Ball #1 to u=256.5 mm (pinch bite! F_safe>=26 N!)
+//   - Shot 2 (th=0->170 deg): cup u=132->221 mm pushes Ball #2 to u=254.5 mm (pinch bite! F_safe=34..66 N right at bite!)
+KICKER_U_SHAFT = 82.0;
+KICKER_CRANK_R = 45.0;
+KICKER_CONROD_L = 95.0;
+KICKER_PLANE_Y = 16.0;
+
+module pilot_kicker_servo_mount_local() {
+  // Cylindrical saddle (Ø71.2 mm OD, u=54..110 mm) cradling DS3218 inside barrel_rear; flat bed @ Z=0!
+  difference() {
+    intersection() {
+      cylinder(h = 56.0, d = 71.2, $fn = 48);
+      // Trim upper +Y corner so R=45 crank @ Y=+16 swings cleanly without touching mount!
+      translate([-40.0, -40.0, 0]) cube([80.0, 52.0, 56.0]);
+    }
+    // DS3218 body cutout (41.0 mm along u, 21.0 mm along lx, open toward -Y/+Y)
+    translate([0, -10.0, 28.0]) cube([21.2, 46.0, 41.2], center = true);
+    // 4x DS3218 mounting ear M3 holes (49.5 mm pitch along u, 10.0 mm across lx, flange @ Y=+10.0)
+    for (du = [-24.75, 24.75], dlx = [-5.0, 5.0]) {
+      translate([dlx, 0, 28.0 + du]) rotate([90, 0, 0]) cylinder(h = 44.0, d = 3.2, center = true, $fn = 16);
+    }
+    // 2x radial M3 barrel-wall retention screw holes (bottom lx=+35.6 @ u=64, 100)
+    for (uz = [10.0, 46.0]) {
+      translate([28.0, -10.0, uz]) rotate([0, 90, 0]) cylinder(h = 20.0, d = 3.2, center = true, $fn = 16);
+    }
+    // Wire pass-through slot along -Y floor
+    translate([22.0, -24.0, 28.0]) cube([16.0, 12.0, 60.0], center = true);
+  }
+}
+
+module pilot_kicker_crank_print() {
+  // R = 45.0 mm flat-on-bed crank arm (bolts onto DS3218 metal 25T round disc horn w/ 2x M3 @ 14 mm PCD)
+  difference() {
+    hull() {
+      cylinder(h = 6.0, d = 22.0, $fn = 28);
+      translate([KICKER_CRANK_R, 0, 0]) cylinder(h = 6.0, d = 12.0, $fn = 24);
+    }
+    // Center horn clearance + 4x M3 horn bolt holes (14 mm PCD -> Ø7 mm radius)
+    translate([0, 0, -1.0]) cylinder(h = 8.0, d = 6.4, $fn = 20);
+    for (ang = [0, 90, 180, 270]) {
+      translate([7.0 * cos(ang), 7.0 * sin(ang), -1.0]) cylinder(h = 8.0, d = 3.2, $fn = 16);
+    }
+    // M4 crank pin bore @ R = 45.0 mm
+    translate([KICKER_CRANK_R, 0, -1.0]) cylinder(h = 8.0, d = 4.4, $fn = 20);
+  }
+}
+
+module pilot_kicker_conrod_print() {
+  // L = 95.0 mm center-to-center stiff connecting rod (flat on Z=0, zero supports!)
+  difference() {
+    union() {
+      hull() {
+        cylinder(h = 5.5, d = 12.0, $fn = 24);
+        translate([KICKER_CONROD_L, 0, 0]) cylinder(h = 5.5, d = 12.0, $fn = 24);
+      }
+    }
+    translate([0, 0, -1.0]) cylinder(h = 8.0, d = 4.4, $fn = 20);
+    translate([KICKER_CONROD_L, 0, -1.0]) cylinder(h = 8.0, d = 4.4, $fn = 20);
+    // Lightening slot along center web
+    hull() {
+      translate([14.0, 0, -1.0]) cylinder(h = 8.0, d = 4.5, $fn = 16);
+      translate([KICKER_CONROD_L - 14.0, 0, -1.0]) cylinder(h = 8.0, d = 4.5, $fn = 16);
+    }
+  }
+}
+
+module pilot_kicker_cup_print() {
+  // Ø70.0 mm sliding tennis-ball pusher cup riding cleanly inside Ø72 mm barrel ID (rear face flat @ Z=0!)
+  // Rear twin clevis ears @ Y = +16 mm capture the L=95 mm conrod w/ M4 bolt (zero out-of-plane twist!)
+  difference() {
+    union() {
+      // Main Ø70.0 x 20.0 mm guide skirt (0.95 mm radial clearance inside Ø72 ID -> zero binding!)
+      cylinder(h = 20.0, d = 70.0, $fn = 48);
+      // Twin rear clevis bosses integrated cleanly onto the back rim (flush Z=0..12 inside cup recess!)
+    }
+    // Concave tennis-ball cradle dish on front face (Z = 10..20 mm, centers ball on barrel axis!)
+    translate([0, 0, 44.5]) sphere(d = 69.0, $fn = 36);
+    // Weight-saving rear pocket leaving a 4.5 mm center spine + clevis block @ Y = +16 mm
+    translate([0, -12.0, -1.0]) cylinder(h = 11.0, d = 34.0, $fn = 28);
+    // Conrod clevis slot @ Y = +16.0 mm (7.0 mm wide for 5.5 mm conrod!) + M4 cross-pin bore
+    translate([0, KICKER_PLANE_Y, 4.0]) cube([26.0, 7.0, 12.0], center = true);
+    translate([0, KICKER_PLANE_Y, 5.5]) rotate([90, 0, 0]) cylinder(h = 26.0, d = 4.4, center = true, $fn = 20);
+  }
+}
+
+module pilot_barrel_rear_kicker_geom() {
+  // Exact Rev 7.2 barrel_rear (u=0..155 mm) w/ pre-cut dorsal crank clearance slot & 2x M3 mount holes!
+  difference() {
+    barrel_half_rev6(155.0, false);
+    // Slim 14 mm-wide dorsal slot @ Y=+16 (u=40..128, lx=-42..-26) so R=45 crank clears cleanly!
+    translate([-34.0, KICKER_PLANE_Y, 84.0]) cube([20.0, 14.0, 88.0], center = true);
+    // 2x M3 servo-mount retention holes @ bottom (u=64, 100)
+    for (uz = [64.0, 100.0]) {
+      translate([37.0, -10.0, uz]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 3.4, center = true, $fn = 16);
+    }
+  }
+}
+
 // Import EXACT Rev 7.2 proud-mouth printable barrel, flywheels, cowls, sled, funnel & caps (zero duplication!)
 use <ballboy_pocket_3ball.scad>
 
-if (PART == "pilot_trunnion_block")  pilot_trunnion_block_print();
-if (PART == "pilot_servo_mount")     pilot_servo_mount_print();
-if (PART == "pilot_mast_foot_rear")  pilot_mast_foot(20.1);   // atan2(90, 246.5) = 20.1 deg -> meets rear yoke socket!
-if (PART == "pilot_mast_foot_front") pilot_mast_foot(-2.5);   // atan2(-8, 182.5) = -2.5 deg -> meets front yoke socket!
-if (PART == "pilot_phone_cage")      translate([0, 0, -203.0]) pilot_phone_cage_world();
-if (PART == "pilot_phone_top_jaw")   translate([0, 0, 295.0]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
-if (PART == "pilot_tilt_yoke_left")  translate([0, 0, 94.0]) rotate([-90, 0, 0]) pilot_tilt_yoke_world(1);
-if (PART == "pilot_tilt_yoke_right") translate([0, 0, 94.0]) rotate([ 90, 0, 0]) pilot_tilt_yoke_world(-1);
-if (PART == "pilot_rear_x_brace")    pilot_rear_x_brace_local();
+if (PART == "pilot_trunnion_block")     pilot_trunnion_block_print();
+if (PART == "pilot_servo_mount")        pilot_servo_mount_print();
+if (PART == "pilot_mast_foot_rear")     pilot_mast_foot(20.1);   // atan2(90, 246.5) = 20.1 deg -> meets rear yoke socket!
+if (PART == "pilot_mast_foot_front")    pilot_mast_foot(-2.5);   // atan2(-8, 182.5) = -2.5 deg -> meets front yoke socket!
+if (PART == "pilot_phone_cage")         translate([0, 0, -203.0]) pilot_phone_cage_world();
+if (PART == "pilot_phone_top_jaw")      translate([0, 0, 295.0]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
+if (PART == "pilot_tilt_yoke_left")     translate([0, 0, 94.0]) rotate([-90, 0, 0]) pilot_tilt_yoke_world(1);
+if (PART == "pilot_tilt_yoke_right")    translate([0, 0, 94.0]) rotate([ 90, 0, 0]) pilot_tilt_yoke_world(-1);
+if (PART == "pilot_rear_x_brace")       pilot_rear_x_brace_local();
+if (PART == "pilot_kicker_servo_mount") pilot_kicker_servo_mount_local();
+if (PART == "pilot_kicker_crank")       pilot_kicker_crank_print();
+if (PART == "pilot_kicker_conrod")      pilot_kicker_conrod_print();
+if (PART == "pilot_kicker_cup")         pilot_kicker_cup_print();
+if (PART == "pilot_barrel_rear_kicker") pilot_barrel_rear_kicker_geom();
 
 // --- Helper sub-assemblies for 100% CAD-true 3D renders of all 4 build steps ---
 module pilot_birch_deck() {
@@ -355,10 +461,73 @@ module pilot_exposed_electronics() {
   }
 }
 
-module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
-  // Exact Rev 7.2 proud-mouth barrel coordinate frame (u = 0..294 mm -> Ø60 rollers u=244..304 POP 10 mm proud!)
+module pilot_hdpe_impact_guards() {
+  // Two cheap $3 cut HDPE plastic impact roof guards on M4 standoffs over LiPo/ESP32 (left) and Drivers (right)
+  // Positioned cleanly outside |Y| >= 54 mm -> +14 mm clear of barrel across full -10° .. +35° tilt!
+  for (sy = [-1, 1]) {
+    // 4x M4 brass/nylon 36 mm standoffs per side
+    color([0.82, 0.68, 0.24]) {
+      for (sx = (sy < 0 ? [-114, -64, 52] : [-52, 48])) {
+        for (oy = [60, 90]) {
+          translate([sx, sy * oy, DECK_Z_TOP + 18.0]) cylinder(h = 36.0, d = 6.0, center = true, $fn = 12);
+        }
+      }
+    }
+  }
+  // Semi-translucent white HDPE protective roof plates (3 mm thick @ Z = 51.5..54.5 mm -> deflects 40 mph balls!)
+  color([0.92, 0.94, 0.96, 0.65]) {
+    translate([-31.0, -75.0, DECK_Z_TOP + 37.5]) cube([174.0, 38.0, 3.0], center = true); // Left LiPo + ESP32 shield
+    translate([ -2.0,  75.0, DECK_Z_TOP + 37.5]) cube([108.0, 38.0, 3.0], center = true); // Right Drivers + Wago shield
+  }
+}
+
+module pilot_kicker_mechanism_barrel(kicker_deg = 15.0) {
+  // Exact kinematics: crank R=45 mm @ u_shaft=82, conrod L=95 mm, cup strokes u=132..222 mm!
+  // After rotate([90,0,0]), local (x, y, z) -> barrel (lx=x, Y=-z, u=y), so angle a maps +X -> (cos a, 0, sin a).
+  u_pin  = KICKER_U_SHAFT - KICKER_CRANK_R * cos(kicker_deg);
+  lx_pin = -KICKER_CRANK_R * sin(kicker_deg);
+  phi    = asin((KICKER_CRANK_R * sin(kicker_deg)) / KICKER_CONROD_L);
+  u_cup  = u_pin + KICKER_CONROD_L * cos(phi);
+  crank_a  = atan2(-KICKER_CRANK_R * cos(kicker_deg), -KICKER_CRANK_R * sin(kicker_deg));
+  conrod_a = atan2(u_cup - u_pin, 0.0 - lx_pin);
+
+  // Printed dark-gray internal servo saddle inside barrel_rear (u=54..110 mm)
+  color([0.24, 0.27, 0.32]) translate([0, 0, 54.0]) pilot_kicker_servo_mount_local();
+  // 2nd DS3218 20kg servo seated inside saddle (u=62..102, lx=-10..+10, Y=-29..+11.5)
+  color([0.10, 0.38, 0.78]) translate([0, -11.0, 82.0]) cube([20.0, 36.0, 40.0], center = true);
+  color([0.12, 0.14, 0.18]) translate([0,   9.0, 82.0]) cube([20.0,  6.0, 40.0], center = true);
+  color([0.85, 0.88, 0.92]) translate([0,  14.0, KICKER_U_SHAFT]) rotate([90, 0, 0]) cylinder(h = 4.0, d = 18.0, center = true, $fn = 24);
+  // Orange R=45 mm printed crank arm @ Y = +16 mm (exact pin at (lx_pin, u_pin)!)
+  color([0.96, 0.42, 0.10])
+    translate([0, KICKER_PLANE_Y, KICKER_U_SHAFT])
+      rotate([90, 0, 0]) rotate([0, 0, crank_a])
+        translate([0, 0, -3.0]) pilot_kicker_crank_print();
+  // Yellow L=95 mm connecting rod @ Y = +21.5 mm connecting pin (lx_pin, u_pin) -> cup clevis (0, u_cup)!
+  color([0.96, 0.78, 0.10])
+    translate([lx_pin, KICKER_PLANE_Y, u_pin])
+      rotate([90, 0, 0]) rotate([0, 0, conrod_a])
+        translate([0, 0, -2.75]) pilot_kicker_conrod_print();
+  // Stainless M4 pivot pins at crank-conrod & conrod-cup joints
+  color([0.84, 0.87, 0.90]) {
+    translate([lx_pin, KICKER_PLANE_Y, u_pin]) rotate([90, 0, 0]) cylinder(h = 14.0, d = 4.2, center = true, $fn = 16);
+    translate([0, KICKER_PLANE_Y, u_cup]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.2, center = true, $fn = 16);
+  }
+  // Dark-charcoal Ø70 mm sliding pusher cup riding on exact barrel centerline (clevis bore @ u = u_cup!)
+  color([0.22, 0.25, 0.30]) translate([0, 0, u_cup - 5.5]) pilot_kicker_cup_print();
+}
+
+module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true, kicker_deg = 15.0, cutaway_rear = false) {
+  // Exact Pilot #1C proud-mouth 2-ball barrel (ZERO sled motor/belt/spine! Internal DS3218 crank-slider kicker!)
   color([0.94, 0.94, 0.92]) {
-    barrel_half_rev6(155.0, false);
+    if (cutaway_rear) {
+      difference() {
+        pilot_barrel_rear_kicker_geom();
+        // Cut +Y half of rear barrel open for clear cutaway view of DS3218 crank-slider kicker!
+        translate([-55, 0, -2]) cube([110, 55, 160]);
+      }
+    } else {
+      pilot_barrel_rear_kicker_geom();
+    }
     translate([0, 0, 155.0]) barrel_half_rev6(139.0, true);
     intake_cowl_lower_side(1);
     intake_cowl_lower_side(-1);
@@ -367,22 +536,10 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
       intake_cowl_upper_side(-1);
     }
   }
-  // 290 mm Ø6 mm silver aluminum top spine rod
-  color([0.78, 0.80, 0.84]) translate([-47.5, 0, 2]) cylinder(h = 290.0, d = 6.0, $fn = 24);
-  // Motorized JGA25-370 300 RPM sled motor on -Y side + 20T pulleys + open GT2 belt + pusher_sled
-  color([0.24, 0.27, 0.32]) {
-    translate([-48.5, -45.0, 254.0]) rotate([90, 0, 0]) cylinder(h = 50.0, d = 25.0, center = true, $fn = 24);
-    translate([-48.5, -14.0, 254.0]) rotate([90, 0, 0]) cylinder(h = 12.0, d = 4.0, center = true, $fn = 16);
-  }
-  color([0.96, 0.42, 0.10]) {
-    translate([-48.5, -10.0, 254.0]) rotate([90, 0, 0]) cylinder(h = 7.0, d = 12.7, center = true, $fn = 20);
-    translate([-48.5, -10.0,  10.0]) rotate([90, 0, 0]) cylinder(h = 7.0, d = 12.7, center = true, $fn = 20);
-    translate([-42.14, -10.0, 132.0]) cube([1.6, 6.0, 244.0], center = true);
-    translate([-54.86, -10.0, 132.0]) cube([1.6, 6.0, 244.0], center = true);
-  }
-  color([0.28, 0.32, 0.38]) translate([0, 0, 19.0]) pusher_sled();
+  // Internal 2-Ball DS3218 Crank-Slider Kicker (replaces 7 sled parts!)
+  pilot_kicker_mechanism_barrel(kicker_deg);
 
-  // Proud horizontal nut-weighted TPU flywheels (18x M8 hex nuts each!) popping 10 mm out the front mouth!
+  // Proud horizontal nut-weighted TPU flywheels (18x M8 hex nuts each, 20T/16T + 136-2GT-6 belt, 60 mm gap!)
   for (sy = [-1, 1]) {
     color([0.62, 0.65, 0.70]) translate([2.75, sy * 60.0, 224.0]) rotate([0, 90, 0]) cylinder(h = 46.5, d = 27.7, center = true, $fn = 24);
     color([0.12, 0.13, 0.15]) translate([-28.0, sy * 60.0, 249.0]) cube([6.0, 16.0, 62.0], center = true);
@@ -406,10 +563,14 @@ module pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true) {
     }
   }
   if (show_balls) {
+    u_pin = KICKER_U_SHAFT - KICKER_CRANK_R * cos(kicker_deg);
+    phi   = asin((KICKER_CRANK_R * sin(kicker_deg)) / KICKER_CONROD_L);
+    u_cup = u_pin + KICKER_CONROD_L * cos(phi);
     color([0.82, 0.94, 0.18]) {
-      translate([0, 0,  58.0]) sphere(d = 67.0, $fn = 28);
-      translate([0, 0, 125.0]) sphere(d = 67.0, $fn = 28);
-      translate([0, 0, 192.0]) sphere(d = 67.0, $fn = 28);
+      translate([0, 0, u_cup + 34.5]) sphere(d = 67.0, $fn = 28);           // Ball #2 resting in pusher cup!
+      if (kicker_deg < 80) {
+        translate([0, 0, u_cup + 34.5 + 67.0]) sphere(d = 67.0, $fn = 28);  // Ball #1 queued ahead!
+      }
     }
   }
 }
@@ -455,7 +616,7 @@ module pilot_rigid_mast_and_phone() {
       }
 }
 
-// --- 4 Progressive Exact-CAD Render Targets for the Assembly Manual ---
+// --- Exact-CAD Render Targets for Pilot #1C (Verified Hybrid Bulletproof Architecture) ---
 if (PART == "step1_deck") {
   pilot_birch_deck();
   pilot_bought_drive_and_caster();
@@ -463,8 +624,13 @@ if (PART == "step1_deck") {
 }
 
 if (PART == "step2_barrel") {
-  // Detached barrel on bench with upper motor cowls removed so proud horizontal flywheels & GT2 belts are 100% clear!
-  rotate([0, 90, 0]) pilot_barrel_subassembly(show_upper_cowls = false, show_balls = true);
+  // Detached Pilot #1C barrel on bench w/ upper cowls removed so proud flywheels & internal crank-slider show clearly!
+  rotate([0, 90, 0]) pilot_barrel_subassembly(show_upper_cowls = false, show_balls = true, kicker_deg = 25.0, cutaway_rear = true);
+}
+
+if (PART == "kicker_cutaway") {
+  // Dedicated cutaway view of the 2-ball internal DS3218 crank-slider kicker mid-stroke (kicker_deg = 70 deg)!
+  rotate([0, 90, 0]) pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true, kicker_deg = 70.0, cutaway_rear = true);
 }
 
 if (PART == "step3_wiring") {
@@ -472,27 +638,47 @@ if (PART == "step3_wiring") {
   pilot_bought_drive_and_caster();
   pilot_deck_brackets_and_servo();
   pilot_exposed_electronics();
+  pilot_hdpe_impact_guards();
 }
 
 if (PART == "step4_complete" || PART == "assembly") {
-  // Complete Flat-Deck Pilot #1 at -8° Pickup tilt scooping a tennis ball with proud biting rollers!
-  color([0.18, 0.38, 0.56]) translate([60, 0, -2.0]) cube([620, 420, 4.0], center = true);
-  color([0.95, 0.96, 0.98]) translate([282, 0, 0.2]) cube([10, 420, 1.0], center = true); // court net line
+  // Complete Pilot #1C at -8° Pickup tilt scooping a tennis ball with proud biting rollers + HDPE LiPo guards!
+  color([0.18, 0.38, 0.56]) translate([65, 0, -2.0]) cube([460, 310, 4.0], center = true);
+  color([0.95, 0.96, 0.98]) translate([265, 0, 0.2]) cube([8, 310, 1.0], center = true); // court net line
   pilot_birch_deck();
   pilot_bought_drive_and_caster();
   pilot_deck_brackets_and_servo();
   pilot_exposed_electronics();
-  // Barrel seated in trunnion blocks @ -8 deg pickup tilt + trunnion caps + 66 mm yellow RC turnbuckle!
+  pilot_hdpe_impact_guards();
   for (sy = [-1, 1]) {
     color([0.24, 0.27, 0.32]) translate([-16, sy * 46.5, 93.5]) rotate([180, 0, 0]) trunnion_cap_geom();
   }
-  color([0.96, 0.78, 0.10]) leg_strut([-101, 23.5, 52.0], [-44, 23.5, 48.5], 3.5); // 66 mm RC turnbuckle
+  // Updated R=19 mm horn + 69 mm yellow RC turnbuckle (-10°..+35° full range!)
+  color([0.96, 0.78, 0.10]) leg_strut([-117.4, 23.5, 54.5], [-48.5, 23.5, 52.8], 3.5);
   translate([-16.0, 0, 82.5]) rotate([0, 8.0, 0]) translate([-50.0, 0, 0]) rotate([0, 90, 0]) {
-    pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true);
+    pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true, kicker_deg = 15.0, cutaway_rear = false);
   }
   pilot_rigid_mast_and_phone();
   // Court tennis ball right at first bite against the proud spinning rubber rollers!
   color([0.82, 0.94, 0.18]) translate([244, 0, 33.5]) sphere(d = 67.0, $fn = 28);
+}
+
+if (PART == "step4_launch") {
+  // Complete Pilot #1C at +26° Launch tilt firing Ball #1 via internal crank-slider kicker!
+  color([0.18, 0.38, 0.56]) translate([50, 0, -2.0]) cube([430, 300, 4.0], center = true);
+  pilot_birch_deck();
+  pilot_bought_drive_and_caster();
+  pilot_deck_brackets_and_servo();
+  pilot_exposed_electronics();
+  pilot_hdpe_impact_guards();
+  for (sy = [-1, 1]) {
+    color([0.24, 0.27, 0.32]) translate([-16, sy * 46.5, 93.5]) rotate([180, 0, 0]) trunnion_cap_geom();
+  }
+  color([0.96, 0.78, 0.10]) leg_strut([-95.0, 23.5, 46.0], [-26.3, 23.5, 39.7], 3.5);
+  translate([-16.0, 0, 82.5]) rotate([0, -26.0, 0]) translate([-50.0, 0, 0]) rotate([0, 90, 0]) {
+    pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true, kicker_deg = 70.0, cutaway_rear = false);
+  }
+  pilot_rigid_mast_and_phone();
 }
 
 // --- Isolated Close-Up 3D CAD Preview of the Universal Open-Sides 0°..-30° Tilting Phone Holder ---

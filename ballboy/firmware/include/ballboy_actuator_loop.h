@@ -10,11 +10,25 @@
 
 namespace ballboy {
 
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+// Pilot #1C updated DS3218 4-bar IK (R_horn=19.0 mm, L_link=69.0 mm -> full -10..+35 deg range!):
+constexpr uint16_t kTiltPickupUs = 946;   // -8 deg barrel -> -149.9 deg servo
+constexpr uint16_t kTiltParkUs = 1176;    //  0 deg barrel -> -129.2 deg servo
+constexpr uint16_t kTiltLaunchUs = 1817;  // +26 deg barrel -> -71.5 deg servo
+#else
 // Exact Rev 6.3/7.1 bounded DS3218 4-bar IK (5.01x @ -8 deg):
 constexpr uint16_t kTiltPickupUs = 843;   // -8 deg barrel -> -159.9 deg servo
 constexpr uint16_t kTiltParkUs = 1186;    //  0 deg barrel -> -129.1 deg servo
 constexpr uint16_t kTiltLaunchUs = 2158;  // +26 deg barrel -> -41.6 deg servo
+#endif
 constexpr int kTiltSettleTolUs = 40;
+
+// Pilot #1C 2-Ball Internal DS3218 Crank-Slider Kicker (R=45 mm, L=95 mm, u=132..222 mm):
+constexpr uint16_t kKickerRestUs  = 667;   //  15 deg -> cup @ u=132.8 mm (2-ball rear stop)
+constexpr uint16_t kKickerShot1Us = 1333;  //  75 deg -> cup @ u=156 mm (feeds Ball #1 -> pinch!)
+constexpr uint16_t kKickerShot2Us = 2389;  // 170 deg -> cup @ u=221 mm (feeds Ball #2 -> pinch!)
+constexpr uint32_t kKickerStrokeMs = 520u;
+constexpr uint32_t kKickerExitSyntheticMs = 460u;
 
 constexpr uint32_t kStallGuardMs = 600u;
 constexpr uint32_t kReversalCoastMs = 150u;
@@ -59,6 +73,7 @@ struct ActuatorOutputs {
   bool tilt_settled = true;
   uint8_t sled_in1 = 0;
   uint8_t sled_in2 = 0;
+  uint16_t kicker_us = kKickerRestUs;
   SledState sled_state = SledState::Idle;
   bool fan_on = false;
   FwBeacon beacon = FwBeacon::Ready;
@@ -126,6 +141,7 @@ class BallBoyActuatorLoop {
     // 1. Bidirectional stall guard (wraparound-safe):
     //    >= 600 ms with |slew_pct_| > 40% (intake OR forward toss/roll) and rpm < 200 -> latch JAM!
     bool intake_stall_fault = false;
+#ifndef BALLBOY_PILOT_CRANK_KICKER
     if (std::fabs(slew_pct_) > 40.0f && in.rpm_est < 200u) {
       if (!stall_active_) {
         stall_active_ = true;
@@ -137,7 +153,22 @@ class BallBoyActuatorLoop {
     } else {
       stall_active_ = false;
     }
+#endif
     out.stall_fault_triggered = intake_stall_fault;
+
+    // Pilot #1C: synthesize open-loop RPM estimate & synthetic exit edge when Hall/Exit-IR are omitted!
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+    const uint16_t eff_rpm =
+        (in.rpm_est > 0u)
+            ? in.rpm_est
+            : static_cast<uint16_t>(std::min<float>(12000.0f, std::fabs(slew_pct_) * 95.0f));
+    const bool eff_exit_ir =
+        in.exit_ir_blocked ||
+        (kicker_active_ && ((in.now_ms - kicker_t0_ms_) >= kKickerExitSyntheticMs));
+#else
+    const uint16_t eff_rpm = in.rpm_est;
+    const bool eff_exit_ir = in.exit_ir_blocked;
+#endif
 
     // 2. Physical chassis button + pre-step tilt target + SafetyController step under lock.
     bool btn_chirp = false;
@@ -169,7 +200,8 @@ class BallBoyActuatorLoop {
     tilt_settled_in = (tilt_err >= -kTiltSettleTolUs && tilt_err <= kTiltSettleTolUs);
 
     // Bugs (b) & (c) fix: pass chassis_paused_ and in.sled_homed directly into step()!
-    ctrl.step(in.now_ms, in.vbat_mv, 0, in.rpm_est, in.exit_ir_blocked, &out.drive_out,
+    const uint8_t bc_before_step = ctrl.safety().ball_count();
+    ctrl.step(in.now_ms, in.vbat_mv, 0, eff_rpm, eff_exit_ir, &out.drive_out,
               &out.launch_out, intake_stall_fault, in.intake_ir_blocked, tilt_settled_in,
               chassis_paused_, in.sled_homed);
     out.launch_status = ctrl.build_launch_telem().status_flags;
@@ -209,7 +241,7 @@ class BallBoyActuatorLoop {
     has_stepped_ = true;
     last_step_ms_ = in.now_ms;
 
-    // 5. Twin RS-390 pinch/toss PI + 450 ms slew + 150 ms XY-160D reversal coast dead-time
+    // 5. Twin RS-390 pinch/toss PI (or open-loop FF on Pilot #1C) + 450 ms slew + 150 ms coast dead-time
     const float vbat_scale = 12000.0f / static_cast<float>(in.vbat_mv < 9500u ? 9500u : in.vbat_mv);
     int8_t req_dir = 0;
     float target_pct = 0.0f;
@@ -218,6 +250,9 @@ class BallBoyActuatorLoop {
     };
     if (out.launch_out.intake_pull_cmd && in.sled_homed) {
       req_dir = -1;
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+      target_pct = -clampf(22.0f * vbat_scale, 15.0f, 35.0f);
+#else
       const float err =
           static_cast<float>(proto::kFlywheelIntakeRpm) - static_cast<float>(in.rpm_est);
       const float pre_cmd = 18.0f * vbat_scale + err * 0.045f + pi_int_;
@@ -226,10 +261,14 @@ class BallBoyActuatorLoop {
                          -15.0f, 30.0f);
       }
       target_pct = -clampf(18.0f * vbat_scale + err * 0.045f + pi_int_, 12.0f, 85.0f);
+#endif
     } else if (out.launch_out.flywheel_rpm_cmd > 0 && !out.launch_out.intake_pull_cmd) {
       req_dir = +1;
       const float ff =
           ((static_cast<float>(out.launch_out.flywheel_rpm_cmd) * 100.0f) / 9500.0f) * vbat_scale;
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+      target_pct = clampf(ff, 12.0f, 100.0f);
+#else
       const float err =
           static_cast<float>(out.launch_out.flywheel_rpm_cmd) - static_cast<float>(in.rpm_est);
       const float pre_cmd = ff + err * 0.012f + pi_int_;
@@ -239,6 +278,7 @@ class BallBoyActuatorLoop {
                          -10.0f, 20.0f);
       }
       target_pct = clampf(ff + err * 0.012f + pi_int_, 12.0f, 100.0f);
+#endif
     } else {
       pi_int_ = 0.0f;
     }
@@ -257,7 +297,7 @@ class BallBoyActuatorLoop {
     if (target_pct == 0.0f || coast_active_) {
       slew_pct_ = 0.0f;
       if (last_spin_dir_ != 0 && (in.now_ms - last_spin_active_ms_) >= kReversalCoastMs &&
-          in.rpm_est < 100u) {
+          eff_rpm < 100u) {
         last_spin_dir_ = 0;
       }
     } else {
@@ -274,7 +314,7 @@ class BallBoyActuatorLoop {
     }
     out.pinch_pct = pinch_pct;
 
-    // 6. Smooth DS3218 20kg 4-bar tilt slew (450 ms, zero boot jump, exact 843 / 1186 / 2158 us)
+    // 6. Smooth DS3218 20kg 4-bar tilt slew (450 ms, zero boot jump)
     uint16_t tilt_tgt = kTiltParkUs;
     if (out.launch_out.intake_pull_cmd) tilt_tgt = kTiltPickupUs;
     else if (out.launch_out.tilt_up_cmd) tilt_tgt = kTiltLaunchUs;
@@ -292,9 +332,24 @@ class BallBoyActuatorLoop {
     }
     out.tilt_us = tilt_us_now_;
 
-    // 7. Motorized GT2 Indexed Pusher Sled (rising-edge Exit IR brake!)
-    const bool exit_rising = has_exit_sample_ && in.exit_ir_blocked && !prev_exit_blocked_;
-    prev_exit_blocked_ = in.exit_ir_blocked;
+    // 7. Pusher Feed: Pilot #1C Internal Crank-Slider DS3218 OR Rev 7.1 Motorized GT2 Sled
+    if (out.launch_out.gate_fire_pulse) {
+      kicker_active_ = true;
+      kicker_t0_ms_ = in.now_ms;
+      kicker_tgt_us_ = (bc_before_step >= 2u) ? kKickerShot1Us : kKickerShot2Us;
+    }
+    if (kicker_active_) {
+      if ((in.now_ms - kicker_t0_ms_) >= kKickerStrokeMs) {
+        kicker_active_ = false;
+        kicker_tgt_us_ = kKickerRestUs;
+      }
+    } else {
+      kicker_tgt_us_ = kKickerRestUs;
+    }
+    out.kicker_us = kicker_tgt_us_;
+
+    const bool exit_rising = has_exit_sample_ && eff_exit_ir && !prev_exit_blocked_;
+    prev_exit_blocked_ = eff_exit_ir;
     has_exit_sample_ = true;
 
     const bool sled_permitted =
@@ -387,6 +442,10 @@ class BallBoyActuatorLoop {
 
   uint16_t tilt_us_now_ = kTiltParkUs;
   uint16_t last_tilt_tgt_ = kTiltParkUs;
+
+  bool kicker_active_ = false;
+  uint32_t kicker_t0_ms_ = 0;
+  uint16_t kicker_tgt_us_ = kKickerRestUs;
 
   SledState sled_st_ = SledState::Idle;
   uint32_t sled_t0_ms_ = 0;

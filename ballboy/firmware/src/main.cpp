@@ -98,7 +98,12 @@ uint16_t read_vbat_mv() {
   for (int i = 0; i < 8; ++i) {
     sum_mv += analogReadMilliVolts(kPinVbatAdc);
   }
-  const float sample = (static_cast<float>(sum_mv) / 8.0f) * 6.6f;  // 56k / 10k divider
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+  constexpr float kVbatDividerScale = 5.0f;  // Off-the-shelf 25V voltage module (30k / 7.5k = 5:1)
+#else
+  constexpr float kVbatDividerScale = 6.6f;  // Rev 7.1 56k / 10k divider
+#endif
+  const float sample = (static_cast<float>(sum_mv) / 8.0f) * kVbatDividerScale;
   if (vbat_ema < 100.0f) vbat_ema = sample;
   else vbat_ema = vbat_ema * 0.85f + sample * 0.15f;
   return static_cast<uint16_t>(vbat_ema + 0.5f);
@@ -207,10 +212,15 @@ void setup() {
     ledcAttachPin(pinch_pwm_pins[i], 4 + i);
     ledcWrite(4 + i, 0);
   }
-  // Tilt servo: LS LEDC ch 8 | Motorized GT2 sled DRV8871: HS LEDC ch 6..7 | Home limit switch
+  // Tilt servo: LS LEDC ch 8 | Pilot #1C Crank-Slider Servo (ch 9) OR Rev 7.1 Motorized GT2 Sled (ch 6..7)
   ledcSetup(8, kServoPwmHz, kServoPwmBits);
   ledcAttachPin(kPinTiltServo, 8);
   write_servo_us(8, ballboy::kTiltParkUs);
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+  ledcSetup(9, kServoPwmHz, kServoPwmBits);
+  ledcAttachPin(kPinSledIn1, 9);
+  write_servo_us(9, ballboy::kKickerRestUs);
+#else
   ledcSetup(6, kMotorPwmHz, kMotorPwmBits);
   ledcAttachPin(kPinSledIn1, 6);
   ledcWrite(6, 0);
@@ -218,6 +228,7 @@ void setup() {
   ledcAttachPin(kPinSledIn2, 7);
   ledcWrite(7, 0);
   pinMode(kPinSledHomeSw, INPUT);
+#endif
 
   g_ctrl.configure_boot_voltage(read_vbat_mv());
 
@@ -265,9 +276,15 @@ void loop() {
   in.vbat_mv = read_vbat_mv();
   in.rpm_est = rpm_est;
   in.intake_ir_blocked = (digitalRead(kPinIntakeIr) == LOW);
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+  in.exit_ir_blocked = false;
+  in.sled_homed = true;
+  in.chassis_btn_pressed = false;
+#else
   in.exit_ir_blocked = (digitalRead(kPinExitIr) == LOW);
   in.sled_homed = (digitalRead(kPinSledHomeSw) == LOW);
   in.chassis_btn_pressed = poll_chassis_button_press(now);
+#endif
 
   const ballboy::ActuatorOutputs out = g_loop.step_locked(
       g_ctrl, in, []() { portENTER_CRITICAL(&g_ctrl_mux); },
@@ -280,8 +297,12 @@ void loop() {
   write_drv8871(2, 3, out.drive_out.right_pct);
   write_xy160d_pair(out.pinch_pct);
   write_servo_us(8, out.tilt_us);
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+  write_servo_us(9, out.kicker_us);
+#else
   ledcWrite(6, out.sled_in1);
   ledcWrite(7, out.sled_in2);
+#endif
   digitalWrite(kPinFanMosfet, out.fan_on ? HIGH : LOW);
 
   // Notify BOTH base TELEM (6 bytes) and LAUNCH_TELEM (6 bytes) strictly at TX time (250 ms)
