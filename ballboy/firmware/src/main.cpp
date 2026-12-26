@@ -41,8 +41,10 @@ constexpr int kPinStatusLed   = 5;   // 3-LED status bar driver (active HIGH)
 constexpr int kPinPiezoBuzzer = 15;  // Active piezo chirp buzzer (active HIGH)
 constexpr int kPinChassisBtn  = 36;  // External PAUSE / CLEAR JAM button (VP input-only, ext 10k pull-up, active LOW; avoids GPIO 35 sled home switch!)
 
+#ifndef BALLBOY_PILOT_CRANK_KICKER
 constexpr uint32_t kTachPpr = 2;
 constexpr uint32_t kTachTimeoutUs = 100000UL;
+#endif
 constexpr int kMotorPwmHz = 20000;
 constexpr int kMotorPwmBits = 8;
 constexpr int kServoPwmHz = 50;
@@ -55,11 +57,13 @@ constexpr bool kUsbBench = false;
 #endif
 
 portMUX_TYPE g_ctrl_mux = portMUX_INITIALIZER_UNLOCKED;
-portMUX_TYPE g_tach_mux = portMUX_INITIALIZER_UNLOCKED;
 ballboy::LauncherSafetyController g_ctrl(kUsbBench);
 ballboy::BallBoyActuatorLoop g_loop;
 NimBLECharacteristic* g_telem_char = nullptr;
 NimBLECharacteristic* g_launch_telem_char = nullptr;
+
+#ifndef BALLBOY_PILOT_CRANK_KICKER
+portMUX_TYPE g_tach_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile uint32_t g_last_tach_us = 0;
 volatile uint32_t g_tach_period_us = 0;
 
@@ -90,6 +94,7 @@ void IRAM_ATTR on_tach_edge() {
   g_last_tach_us = now_us;
   portEXIT_CRITICAL_ISR(&g_tach_mux);
 }
+#endif
 
 uint16_t read_vbat_mv() {
   // Calibrated ADC with 8-sample average + EMA to resolve the 10.2 V limp / 9.9 V cutoff band cleanly!
@@ -195,7 +200,9 @@ void setup() {
   pinMode(kPinPinchRDir, OUTPUT);
   digitalWrite(kPinPinchLDir, LOW);
   digitalWrite(kPinPinchRDir, LOW);
+#ifndef BALLBOY_PILOT_CRANK_KICKER
   attachInterrupt(digitalPinToInterrupt(kPinTach), on_tach_edge, RISING);
+#endif
   analogSetAttenuation(ADC_11db);
 
   // Drive DRV8871: HS LEDC ch 0..3
@@ -259,17 +266,19 @@ void loop() {
   static uint32_t last_telem_ms = 0;
 
   const uint32_t now = millis();
+  uint16_t rpm_est = 0;
+#ifndef BALLBOY_PILOT_CRANK_KICKER
   const uint32_t now_us = micros();
   portENTER_CRITICAL(&g_tach_mux);
   const uint32_t last_edge = g_last_tach_us;
   const uint32_t period_us = g_tach_period_us;
   portEXIT_CRITICAL(&g_tach_mux);
 
-  uint16_t rpm_est = 0;
   if (last_edge != 0 && (now_us - last_edge) < kTachTimeoutUs && period_us > 0) {
     const uint32_t rpm_raw = 60000000UL / (period_us * kTachPpr);
     rpm_est = static_cast<uint16_t>(rpm_raw > 15000UL ? 15000UL : rpm_raw);
   }
+#endif
 
   ballboy::ActuatorInputs in{};
   in.now_ms = now;

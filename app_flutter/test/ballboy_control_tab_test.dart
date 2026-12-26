@@ -374,4 +374,80 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(transport.sentLaunchCmdBytes.length, countAfterStop);
   });
+
+  testWidgets(
+      'Pilot #1C 2-ball profile syncs Watch capacity, ±25% open-loop trim, 2-ball intake cutoff, and BLE Reset 0',
+      (WidgetTester tester) async {
+    final transport = MockBotTransport();
+    final ctrl = BotController(transport: transport);
+    final watch = _TestWatchBridge();
+    addTearDown(ctrl.dispose);
+    addTearDown(watch.dispose);
+
+    await tester.pumpWidget(TennisBotApp(
+      controller: ctrl,
+      watchBridge: watch,
+      initialTabIndex: 3,
+    ));
+    await tester.pump();
+
+    // Connect BLE
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    expect(ctrl.isConnected, isTrue);
+
+    // 1. Switch to Pilot #1C (2-Ball) build profile -> updates Magazine, Watch, BotController & trim range!
+    final pilotChip = find.byKey(const Key('ballboy_profile_pilot1c'));
+    await tester.ensureVisible(pilotChip);
+    await tester.tap(pilotChip);
+    await tester.pump();
+
+    expect(find.text('0 / 2 BALLS'), findsOneWidget);
+    expect(find.text('Open-Loop Speed Trim'), findsOneWidget);
+    expect(ctrl.ballBoyMagazineCapacity, 2);
+    expect(watch.pushed.last['magazineCapacity'], 2);
+
+    // Verify Slider allows ±25% open-loop tuning (e.g. -20% for court tuning)
+    final Slider trimSlider =
+        tester.widget(find.byKey(const Key('ballboy_toss_trim_slider')));
+    expect(trimSlider.min, -25.0);
+    expect(trimSlider.max, 25.0);
+
+    // 2. Start Intake Dart, then inject 2 balls caught -> BotController intake keepalive stops at 2 (not 3)!
+    final dartBtn = find.byKey(const Key('ballboy_btn_dart'));
+    await tester.ensureVisible(dartBtn);
+    await tester.tap(dartBtn);
+    await tester.pump();
+    expect(transport.sentLaunchCmdBytes, isNotEmpty);
+
+    transport.injectLaunchTelemBytes(Uint8List.fromList([
+      2090 & 0xFF,
+      (2090 >> 8) & 0xFF,
+      2, // ball_count = 2 (full for Pilot #1C!)
+      0,
+      0,
+      1,
+    ]));
+    await tester.pump();
+    expect(find.text('2 / 2 BALLS'), findsOneWidget);
+    expect(find.text('2090 RPM (OL)'), findsOneWidget);
+
+    final launchCountAtFull2 = transport.sentLaunchCmdBytes.length;
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(transport.sentLaunchCmdBytes.length, launchCountAtFull2);
+
+    // 3. Tap RESET 0 -> resets local UI & Watch to 0/2 AND transmits real BLE reset_epoch bit!
+    final resetBtn = find.byKey(const Key('ballboy_reset_balls'));
+    await tester.ensureVisible(resetBtn);
+    await tester.tap(resetBtn);
+    await tester.pump();
+
+    expect(find.text('0 / 2 BALLS'), findsOneWidget);
+    expect(watch.pushed.last['ballCount'], 0);
+    expect(watch.pushed.last['magazineCapacity'], 2);
+    final lastDriveWire = transport.lastSentBytes;
+    expect(lastDriveWire, isNotNull);
+    expect(lastDriveWire!.length, 4);
+    expect(lastDriveWire[3] & BleSpec.cmdFlagResetEpoch, isNonZero);
+  });
 }

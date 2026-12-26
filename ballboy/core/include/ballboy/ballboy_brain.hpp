@@ -107,6 +107,13 @@ inline void default_config(BallBoyConfig* cfg) {
   cfg->dart_timeout_s = 12.0f;
 }
 
+inline void pilot1c_config(BallBoyConfig* cfg) {
+  if (!cfg) return;
+  default_config(cfg);
+  // Early Pilot #1C 2-ball internal DS3218 crank-slider kicker magazine capacity.
+  cfg->magazine_capacity = 2;
+}
+
 inline float wrap_pi(float a) {
   if (!std::isfinite(a)) return 0.0f;
   constexpr float kTwoPi = 6.28318530717958647692f;

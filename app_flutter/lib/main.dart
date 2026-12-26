@@ -53,6 +53,7 @@ class _TennisBotAppState extends State<TennisBotApp> {
   }
 
   void _syncBallBoyCamera() {
+    _ctrl.setBallBoyMagazineCapacity(_ballBoySession.magazineCapacity);
     if (_tabIndex != 3) return;
     final driving = _ballBoySession.dartActive;
     if (_lastBallBoyDriving == driving) return;
@@ -71,11 +72,13 @@ class _TennisBotAppState extends State<TennisBotApp> {
     _ballBoySession = widget.ballBoySession ??
         BallBoySessionController(
           onSendLaunchCmd: (cmd) => _ctrl.sendLaunchCmd(cmd.encode()),
+          onResetBallCount: _ctrl.requestBallCountReset,
           watchBridge: widget.watchBridge ??
               (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
                   ? IosWatchBridge()
                   : null),
         );
+    _ctrl.setBallBoyMagazineCapacity(_ballBoySession.magazineCapacity);
     _launchTelemSub =
         _ctrl.launchTelemStream.listen(_ballBoySession.onLaunchTelem);
     _ctrl.addListener(_syncBatteryToBallBoy);

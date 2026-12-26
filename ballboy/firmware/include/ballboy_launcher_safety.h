@@ -39,10 +39,17 @@ enum class TiltTarget : uint8_t {
   Launch = 2,
 };
 
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+// Pilot #1C 2-ball internal crank-slider magazine capacity (keeps 100% BLE wire parity).
+constexpr uint8_t kActiveMagazineCapacity = 2;
+#else
+constexpr uint8_t kActiveMagazineCapacity = proto::kMagazineCapacity;
+#endif
+
 class LauncherSafetyController {
  public:
   explicit LauncherSafetyController(bool usb_bench_mode = false)
-      : safety_(usb_bench_mode, proto::kMagazineCapacity), usb_bench_mode_(usb_bench_mode) {
+      : safety_(usb_bench_mode, kActiveMagazineCapacity), usb_bench_mode_(usb_bench_mode) {
     // Explicit Rev 7.1 3S 18650 Li-ion profile (9900 mV cutoff / 10200 mV limp / 10500 mV recover).
     safety_.configure_battery_pack(11100, /*prefer_lifepo4_12v=*/false);
   }
@@ -85,8 +92,8 @@ class LauncherSafetyController {
     const bool req_roll = (last_launch_.mode_flags & proto::kLaunchFlagRollMode) != 0;
     const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
     if (req_intake && !req_arm) {
-      return (safety_.ball_count() < proto::kMagazineCapacity) ? TiltTarget::Pickup
-                                                               : TiltTarget::Park;
+      return (safety_.ball_count() < kActiveMagazineCapacity) ? TiltTarget::Pickup
+                                                              : TiltTarget::Park;
     }
     if (req_arm && req_tilt) {
       return TiltTarget::Launch;
@@ -100,6 +107,7 @@ class LauncherSafetyController {
     last_drive_ms_ = now_ms;
     has_drive_cmd_ = true;
     safety_.on_ble_cmd(bytes, now_ms);
+    last_ball_count_ = safety_.ball_count();
     if ((bytes[3] & tennisbot::kCmdFlagEstopClear) != 0 &&
         (bytes[3] & tennisbot::kCmdFlagEstopLatch) == 0) {
       jam_latched_ = false;
@@ -197,12 +205,12 @@ class LauncherSafetyController {
     // Count BallBoy pickups ONLY when actively pulling inward with sled_homed & NOT launching!
     const bool intake_active_before = last_intake_pull_ && sled_homed && !jam_latched_ &&
                                       !limp_11v1_latched_ &&
-                                      (safety_.ball_count() < proto::kMagazineCapacity);
+                                      (safety_.ball_count() < kActiveMagazineCapacity);
     const bool intake_debounce_ok =
         !has_intake_counted_ || ((now_ms - last_intake_count_ms_) >= 180u);
     if (intake_rising && intake_active_before && !awaiting_exit_ && intake_debounce_ok) {
       const uint8_t cur_bc = safety_.ball_count();
-      if (cur_bc < proto::kMagazineCapacity) {
+      if (cur_bc < kActiveMagazineCapacity) {
         safety_.set_ball_count(static_cast<uint8_t>(cur_bc + 1u));
         last_intake_count_ms_ = now_ms;
         has_intake_counted_ = true;
@@ -256,12 +264,12 @@ class LauncherSafetyController {
     const bool req_roll = (last_launch_.mode_flags & proto::kLaunchFlagRollMode) != 0;
     const bool req_tilt = (last_launch_.mode_flags & proto::kLaunchFlagTiltUp) != 0 && !req_roll;
 
-    // Intake pull mode tilts to -8 deg at 1150 RPM w/ escapement OPEN; stops cleanly at 3 balls!
+    // Intake pull mode tilts to -8 deg at 1150 RPM w/ escapement OPEN; stops cleanly at kActiveMagazineCapacity!
     // Gate last_intake_pull_ on sled_homed so intake IR never counts balls while sled is still homing!
     if (req_intake && !req_arm) {
       armed_active_ = false;
       tilted_up_ = false;
-      const bool can_pull_more = (safety_.ball_count() < proto::kMagazineCapacity);
+      const bool can_pull_more = (safety_.ball_count() < kActiveMagazineCapacity);
       if (!limp_11v1_latched_ && !jam_latched_ && can_pull_more) {
         out.intake_pull_cmd = true;
         out.gate_open_for_pickup = true;

@@ -260,7 +260,7 @@ class BotController extends ChangeNotifier {
           lt.lastFeedSeqAck == _activeLaunchFeedSeq) {
         _clearActiveLaunchCmd();
       } else if (_activeLaunchIsIntake &&
-          lt.ballCount >= BallBoyProto.magazineCapacity) {
+          lt.ballCount >= _ballBoyMagazineCapacity) {
         _clearActiveLaunchCmd();
       }
     });
@@ -299,6 +299,8 @@ class BotController extends ChangeNotifier {
     );
   }
 
+  int _ballBoyMagazineCapacity = BallBoyProto.magazineCapacity;
+
   bool get isConnected => transport.isConnected;
   int? get negotiatedProtocolVersion => transport.negotiatedProtocolVersion;
   bool get protocolMismatch =>
@@ -306,6 +308,14 @@ class BotController extends ChangeNotifier {
       negotiatedProtocolVersion != BleSpec.protocolVersion;
   TelemPacket? get latestTelem => _latestTelem;
   Stream<LaunchTelem> get launchTelemStream => transport.launchTelemStream;
+  int get ballBoyMagazineCapacity => _ballBoyMagazineCapacity;
+
+  void setBallBoyMagazineCapacity(int capacity) {
+    final clamped = capacity.clamp(1, BallBoyProto.magazineCapacity);
+    if (_ballBoyMagazineCapacity == clamped) return;
+    _ballBoyMagazineCapacity = clamped;
+    notifyListeners();
+  }
 
   void _clearActiveLaunchCmd() {
     _activeLaunchCmdBytes = null;

@@ -93,7 +93,7 @@ static void test_drive_or_shoot_mutex() {
 
 static void test_idempotent_feed_dwell_cooldown_and_exit_ir() {
   ballboy::LauncherSafetyController ctrl;
-  ctrl.set_ball_count(3);
+  ctrl.set_ball_count(ballboy::kActiveMagazineCapacity);
 
   uint8_t drive_pkt[4], launch_pkt[4];
   make_drive_pkt(drive_pkt, 0, 0, 0, 0);
@@ -127,12 +127,12 @@ static void test_idempotent_feed_dwell_cooldown_and_exit_ir() {
   ctrl.step(950, 12800, 0, 6000, false, &drive, &launch);
   assert(!launch.gate_fire_pulse);
 
-  // Exit IR rising edge at 1050 ms (200 ms after fire < 600 ms window) -> ball_count 3 -> 2 + ExitOk!
+  // Exit IR rising edge at 1050 ms (200 ms after fire < 600 ms window) -> ball_count decrements + ExitOk!
   ctrl.on_drive_cmd(drive_pkt, 1050);
   ctrl.on_launch_cmd(launch_pkt, 1050);
   ctrl.step(1050, 12800, 0, 5800, true, &drive, &launch);
   const auto telem = ctrl.build_launch_telem();
-  assert(telem.ball_count == 2);
+  assert(telem.ball_count == static_cast<uint8_t>(ballboy::kActiveMagazineCapacity - 1u));
   assert((telem.status_flags & ballboy::proto::kLaunchStatusExitOk) != 0);
   assert((telem.status_flags & ballboy::proto::kLaunchStatusJam) == 0);
   assert((ctrl.safety().build_telemetry().status_flags & tennisbot::kStatusBasketFull) == 0);
@@ -205,7 +205,7 @@ static void test_lifepo4_mid_session_boot_sag_and_limp_home() {
 
 static void test_stale_drive_watchdog_unlock_and_stationary_wheel_block() {
   ballboy::LauncherSafetyController ctrl;
-  ctrl.set_ball_count(3);
+  ctrl.set_ball_count(ballboy::kActiveMagazineCapacity);
 
   uint8_t drive_pkt[4], launch_pkt[4];
   tennisbot::MotorOut drive{};
@@ -258,7 +258,7 @@ static void test_intake_ir_pickup_counting_without_auto_unjam() {
   assert(ctrl.build_launch_telem().ball_count == 0);
   ctrl.step(100, 12800, 0, 0, false, &drive, &launch, false, false);
 
-  // Active pickup: 4 rising edges spaced >= 250 ms apart -> increments 0->1->2->3 and stops intake_pull at 3!
+  // Active pickup: 4 rising edges spaced >= 250 ms apart -> caps at kActiveMagazineCapacity (2 on Pilot #1C, 3 on Rev 7.2) and stops intake_pull!
   uint32_t t = 150;
   for (int i = 0; i < 4; ++i) {
     assert(ctrl.on_launch_cmd(pick_pkt, t));
@@ -270,8 +270,8 @@ static void test_intake_ir_pickup_counting_without_auto_unjam() {
     ctrl.step(t, 12800, 0, 0, false, &drive, &launch, false, true);
     t += 220;
   }
-  assert(ctrl.build_launch_telem().ball_count == 3);
-  assert(!launch.intake_pull_cmd);  // stops over-stuffing 4th ball!
+  assert(ctrl.build_launch_telem().ball_count == ballboy::kActiveMagazineCapacity);
+  assert(!launch.intake_pull_cmd);  // stops over-stuffing past magazine capacity!
   // Sustained blockage for 2500 ms (leaf debris) MUST NOT freeze drive motors via TennisBot auto_unjam!
   for (int k = 0; k < 25; ++k) {
     t += 100;
@@ -305,7 +305,7 @@ static void test_forward_toss_stall_cutoff() {
 static void test_tilt_settle_order_no_1tick_premature_fire() {
   ballboy::LauncherSafetyController ctrl;
   ctrl.configure_boot_voltage(12600);
-  ctrl.set_ball_count(3);
+  ctrl.set_ball_count(ballboy::kActiveMagazineCapacity);
   ballboy::BallBoyActuatorLoop loop;
 
   uint8_t drive_pkt[4], roll_pkt[4], lob_pkt[4];
@@ -450,6 +450,7 @@ static void test_chassis_pause_no_false_jam_and_estop_preserved() {
   std::printf("PASS: test_chassis_pause_no_false_jam_and_estop_preserved\n");
 }
 
+#ifndef BALLBOY_PILOT_CRANK_KICKER
 static void test_bidirectional_600ms_stall_timer() {
   ballboy::LauncherSafetyController ctrl;
   ctrl.set_ball_count(1);
@@ -528,6 +529,7 @@ static void test_bidirectional_600ms_stall_timer() {
   assert(rev_tripped);
   std::printf("PASS: test_bidirectional_600ms_stall_timer\n");
 }
+#endif
 
 static void test_xy160d_150ms_reversal_coast_dead_time() {
   ballboy::LauncherSafetyController ctrl;
@@ -596,6 +598,7 @@ static void test_xy160d_150ms_reversal_coast_dead_time() {
   std::printf("PASS: test_xy160d_150ms_reversal_coast_dead_time\n");
 }
 
+#ifndef BALLBOY_PILOT_CRANK_KICKER
 static void test_sled_fsm_homing_and_fouled_exit_ir() {
   ballboy::LauncherSafetyController ctrl;
   ctrl.set_ball_count(3);
@@ -768,10 +771,11 @@ static void test_sled_fsm_homing_and_fouled_exit_ir() {
   assert(fouled_adv_started && fouled_jammed);
   std::printf("PASS: test_sled_fsm_homing_and_fouled_exit_ir\n");
 }
+#endif
 
 static void test_uint32_millis_wraparound() {
   ballboy::LauncherSafetyController ctrl;
-  ctrl.set_ball_count(3);
+  ctrl.set_ball_count(ballboy::kActiveMagazineCapacity);
   ballboy::BallBoyActuatorLoop loop;
 
   uint8_t drive_pkt[4], lob_pkt[4], pick_pkt[4];
@@ -880,6 +884,167 @@ static void test_3s_18650_12850mv_boot_never_mislatches_lifepo4() {
   std::printf("PASS: test_3s_18650_12850mv_boot_never_mislatches_lifepo4\n");
 }
 
+static void test_ble_reset_epoch_zeros_ball_count() {
+  ballboy::LauncherSafetyController ctrl;
+  ctrl.set_ball_count(ballboy::kActiveMagazineCapacity);
+  assert(ctrl.build_launch_telem().ball_count == ballboy::kActiveMagazineCapacity);
+
+  // Toggle kCmdFlagResetEpoch (0 -> 1) over standard 4-byte drive CMD packet:
+  // MUST immediately zero safety_.ball_count() AND LAUNCH_TELEM.ball_count!
+  uint8_t reset_pkt[4];
+  make_drive_pkt(reset_pkt, 0, 0, 0, tennisbot::kCmdFlagResetEpoch);
+  ctrl.on_drive_cmd(reset_pkt, 100);
+  assert(ctrl.safety().ball_count() == 0);
+  assert(ctrl.build_launch_telem().ball_count == 0);
+
+  // Subsequent same-epoch packet does NOT re-reset after picking up 1 ball (idempotent!)
+  ctrl.set_ball_count(1);
+  ctrl.on_drive_cmd(reset_pkt, 150);
+  assert(ctrl.build_launch_telem().ball_count == 1);
+
+  // Toggling reset_epoch back (1 -> 0) resets ball_count to 0 again!
+  make_drive_pkt(reset_pkt, 0, 0, 0, 0);
+  ctrl.on_drive_cmd(reset_pkt, 200);
+  assert(ctrl.safety().ball_count() == 0);
+  assert(ctrl.build_launch_telem().ball_count == 0);
+  std::printf("PASS: test_ble_reset_epoch_zeros_ball_count\n");
+}
+
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+static void test_pilot1c_crank_kicker_2ball_open_loop_and_voltage_comp() {
+  assert(ballboy::kActiveMagazineCapacity == 2);
+
+  // Test across fresh 3S pack (12.85 V & worst-case +3% ADC 13.10 V) AND low 3S pack (10.40 V)!
+  // Open-loop eff_rpm MUST NOT drop below 92% wheel_spun_up on fresh packs!
+  const uint16_t pack_voltages[3] = {13100, 12850, 10400};
+  for (uint16_t vbat : pack_voltages) {
+    ballboy::LauncherSafetyController ctrl;
+    ctrl.configure_boot_voltage(vbat);
+    ctrl.set_ball_count(2);
+    ballboy::BallBoyActuatorLoop loop;
+
+    uint8_t drive_pkt[4], shot1_pkt[4], shot2_pkt[4];
+    make_drive_pkt(drive_pkt, 0, 0, 0, 0);
+    make_launch_pkt(shot1_pkt, 6500, 1,
+                    ballboy::proto::kLaunchFlagArm | ballboy::proto::kLaunchFlagTiltUp);
+    make_launch_pkt(shot2_pkt, 6500, 2,
+                    ballboy::proto::kLaunchFlagArm | ballboy::proto::kLaunchFlagTiltUp);
+
+    uint32_t t = 100;
+    bool shot1_fired = false;
+    bool shot1_confirmed = false;
+    uint32_t shot1_t = 0;
+    uint16_t shot1_kicker_us = 0;
+    bool shot1_retracted = false;
+
+    for (int i = 0; i < 160; ++i, t += 10) {
+      ctrl.on_drive_cmd(drive_pkt, t);
+      assert(ctrl.on_launch_cmd(shot1_pkt, t));
+      ballboy::ActuatorInputs in{};
+      in.now_ms = t;
+      in.vbat_mv = vbat;
+      in.rpm_est = 0;           // Hall tach omitted on Pilot #1C!
+      in.exit_ir_blocked = false;  // Exit IR omitted on Pilot #1C!
+      in.sled_homed = true;
+      const auto out = loop.step(ctrl, in);
+      if (out.launch_out.gate_fire_pulse) {
+        assert(!shot1_fired);
+        shot1_fired = true;
+        shot1_t = t;
+        shot1_kicker_us = out.kicker_us;
+      }
+      if (shot1_fired && !shot1_confirmed &&
+          (out.launch_status & ballboy::proto::kLaunchStatusExitOk) != 0) {
+        shot1_confirmed = true;
+        assert((t - shot1_t) >= ballboy::kKickerExitSyntheticMs);
+        assert((t - shot1_t) <= ballboy::kKickerExitSyntheticMs + 20u);
+        assert(ctrl.build_launch_telem().ball_count == 1);
+      }
+      if (shot1_confirmed && out.kicker_us == ballboy::kKickerRestUs) {
+        shot1_retracted = true;
+        break;
+      }
+    }
+    assert(shot1_fired);
+    assert(shot1_kicker_us == ballboy::kKickerShot1Us);
+    assert(shot1_confirmed);
+    assert(shot1_retracted);
+    assert((ctrl.build_launch_telem().status_flags & ballboy::proto::kLaunchStatusJam) == 0);
+
+    // Back-to-back Shot #2 (stays armed in WarmHold -> waits for 1200 ms cooldown -> fires Shot #2!)
+    bool shot2_fired = false;
+    bool shot2_confirmed = false;
+    uint16_t shot2_kicker_us = 0;
+    for (int i = 0; i < 200; ++i, t += 10) {
+      ctrl.on_drive_cmd(drive_pkt, t);
+      assert(ctrl.on_launch_cmd(shot2_pkt, t));
+      ballboy::ActuatorInputs in{};
+      in.now_ms = t;
+      in.vbat_mv = vbat;
+      in.rpm_est = 0;
+      in.exit_ir_blocked = false;
+      in.sled_homed = true;
+      const auto out = loop.step(ctrl, in);
+      if (out.launch_out.gate_fire_pulse) {
+        assert(!shot2_fired);
+        shot2_fired = true;
+        shot2_kicker_us = out.kicker_us;
+      }
+      if (shot2_fired && (out.launch_status & ballboy::proto::kLaunchStatusExitOk) != 0) {
+        shot2_confirmed = true;
+        assert(ctrl.build_launch_telem().ball_count == 0);
+        break;
+      }
+    }
+    assert(shot2_fired);
+    assert(shot2_kicker_us == ballboy::kKickerShot2Us);
+    assert(shot2_confirmed);
+  }
+
+  // Mid-kick ESTOP MUST immediately retract kicker to Rest and NEVER emit phantom ExitOk!
+  {
+    ballboy::LauncherSafetyController ctrl;
+    ctrl.set_ball_count(2);
+    ballboy::BallBoyActuatorLoop loop;
+    uint8_t drive_pkt[4], estop_pkt[4], shot_pkt[4];
+    make_drive_pkt(drive_pkt, 0, 0, 0, 0);
+    make_drive_pkt(estop_pkt, 0, 0, 0, tennisbot::kCmdFlagEstopLatch);
+    make_launch_pkt(shot_pkt, 6500, 1,
+                    ballboy::proto::kLaunchFlagArm | ballboy::proto::kLaunchFlagTiltUp);
+    uint32_t t = 100;
+    bool fired = false;
+    for (int i = 0; i < 100; ++i, t += 10) {
+      ctrl.on_drive_cmd(drive_pkt, t);
+      ctrl.on_launch_cmd(shot_pkt, t);
+      ballboy::ActuatorInputs in{};
+      in.now_ms = t;
+      in.vbat_mv = 12600;
+      in.sled_homed = true;
+      const auto out = loop.step(ctrl, in);
+      if (out.launch_out.gate_fire_pulse) {
+        fired = true;
+        break;
+      }
+    }
+    assert(fired);
+    t += 50;
+    for (int i = 0; i < 60; ++i, t += 10) {
+      ctrl.on_drive_cmd(estop_pkt, t);
+      ctrl.on_launch_cmd(shot_pkt, t);
+      ballboy::ActuatorInputs in{};
+      in.now_ms = t;
+      in.vbat_mv = 12600;
+      in.sled_homed = true;
+      const auto out = loop.step(ctrl, in);
+      assert(out.kicker_us == ballboy::kKickerRestUs);
+      assert((out.launch_status & ballboy::proto::kLaunchStatusExitOk) == 0);
+      assert(ctrl.build_launch_telem().ball_count == 2);
+    }
+  }
+  std::printf("PASS: test_pilot1c_crank_kicker_2ball_open_loop_and_voltage_comp\n");
+}
+#endif
+
 int main() {
   test_checksum_rejection();
   test_watchdog_and_rpm_cap();
@@ -891,11 +1056,21 @@ int main() {
   test_forward_toss_stall_cutoff();
   test_tilt_settle_order_no_1tick_premature_fire();
   test_chassis_pause_no_false_jam_and_estop_preserved();
+#ifndef BALLBOY_PILOT_CRANK_KICKER
   test_bidirectional_600ms_stall_timer();
+#endif
   test_xy160d_150ms_reversal_coast_dead_time();
+#ifndef BALLBOY_PILOT_CRANK_KICKER
   test_sled_fsm_homing_and_fouled_exit_ir();
+#endif
   test_uint32_millis_wraparound();
   test_3s_18650_12850mv_boot_never_mislatches_lifepo4();
-  std::printf("ALL 15 BALLBOY LAUNCHER & ACTUATOR SAFETY TESTS PASSED!\n");
+  test_ble_reset_epoch_zeros_ball_count();
+#ifdef BALLBOY_PILOT_CRANK_KICKER
+  test_pilot1c_crank_kicker_2ball_open_loop_and_voltage_comp();
+  std::printf("ALL 15 PILOT #1C BALLBOY LAUNCHER & CRANK-KICKER TESTS PASSED!\n");
+#else
+  std::printf("ALL 16 BALLBOY LAUNCHER & ACTUATOR SAFETY TESTS PASSED!\n");
+#endif
   return 0;
 }

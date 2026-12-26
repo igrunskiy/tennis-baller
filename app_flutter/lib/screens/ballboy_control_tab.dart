@@ -96,6 +96,16 @@ class BallBoyControlTab extends StatelessWidget {
                           ? _opticYellow
                           : Colors.white54,
                     ),
+                    if (session.lastActualRpm > 0 || session.isPilot1c)
+                      _Pill(
+                        icon: Icons.speed,
+                        label: session.isPilot1c
+                            ? '${session.lastActualRpm} RPM (OL)'
+                            : '${session.lastActualRpm} RPM',
+                        color: session.lastActualRpm > 0
+                            ? _opticYellow
+                            : Colors.white60,
+                      ),
                   ],
                 ),
 
@@ -115,7 +125,9 @@ class BallBoyControlTab extends StatelessWidget {
                     color: const Color(0xFFFF3B30),
                     icon: Icons.warning_amber_rounded,
                     title: 'INTAKE / LAUNCHER JAM LATCHED',
-                    subtitle: 'Check barrel mouth, then press rear chassis button or Clear Jam.',
+                    subtitle: session.isPilot1c
+                        ? 'Check barrel mouth, then tap Clear Jam.'
+                        : 'Check barrel mouth, then press rear chassis button or Clear Jam.',
                     trailing: TextButton(
                       onPressed: session.clearJam,
                       child: const Text(
@@ -131,7 +143,7 @@ class BallBoyControlTab extends StatelessWidget {
 
                 const SizedBox(height: 14),
 
-                // 3-Ball Magazine Card
+                // Dynamic 2-Ball (Pilot #1C) / 3-Ball (Rev 7.2) Magazine Card
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -142,8 +154,11 @@ class BallBoyControlTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const Text(
                             'MAGAZINE',
@@ -155,12 +170,57 @@ class BallBoyControlTab extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${session.ballCount} / ${BallBoyProto.magazineCapacity} BALLS',
+                            '${session.ballCount} / ${session.magazineCapacity} BALLS',
                             key: const Key('ballboy_magazine_count'),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                               color: _opticYellow,
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            key: const Key('ballboy_reset_balls'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              side: const BorderSide(color: Colors.white24),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(0, 30),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: session.resetBallCount,
+                            icon: const Icon(Icons.refresh, size: 14),
+                            label: const Text(
+                              'RESET 0',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('ballboy_profile_rev72'),
+                            label: const Text('Rev 7.2 (3-Ball)'),
+                            selected: !session.isPilot1c,
+                            onSelected: (_) => session.setBuildProfile(
+                              BallBoyBuildProfile.rev72ThreeBall,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const Key('ballboy_profile_pilot1c'),
+                            label: const Text('Pilot #1C (2-Ball)'),
+                            selected: session.isPilot1c,
+                            onSelected: (_) => session.setBuildProfile(
+                              BallBoyBuildProfile.pilot1cTwoBall,
                             ),
                           ),
                         ],
@@ -179,9 +239,7 @@ class BallBoyControlTab extends StatelessWidget {
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                           const SizedBox(width: 8),
-                          for (int i = 0;
-                              i < BallBoyProto.magazineCapacity;
-                              i++)
+                          for (int i = 0; i < session.magazineCapacity; i++)
                             Container(
                               width: 44,
                               height: 44,
@@ -211,7 +269,7 @@ class BallBoyControlTab extends StatelessWidget {
                             key: const Key('ballboy_inc_ball'),
                             tooltip: 'Add 1 ball',
                             onPressed: session.ballCount <
-                                    BallBoyProto.magazineCapacity
+                                    session.magazineCapacity
                                 ? () =>
                                     session.setBallCount(session.ballCount + 1)
                                 : null,
@@ -398,14 +456,29 @@ class BallBoyControlTab extends StatelessWidget {
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            const Text(
-                              'Wind / Damp Trim',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.white70,
+                            Expanded(
+                              child: Text(
+                                session.isPilot1c
+                                    ? 'Open-Loop Speed Trim'
+                                    : 'Wind / Damp Trim',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
                               ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${session.previewCommandRpm} RPM',
+                              key: const Key('ballboy_target_rpm_preview'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white60,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
                             Text(
                               '${session.tossTrimPct >= 0 ? '+' : ''}${session.tossTrimPct.round()}%',
                               key: const Key('ballboy_toss_trim_label'),
@@ -419,10 +492,13 @@ class BallBoyControlTab extends StatelessWidget {
                         ),
                         Slider(
                           key: const Key('ballboy_toss_trim_slider'),
-                          value: session.tossTrimPct,
-                          min: -12.0,
-                          max: 12.0,
-                          divisions: 24,
+                          value: session.tossTrimPct.clamp(
+                            -session.maxTossTrimPct,
+                            session.maxTossTrimPct,
+                          ),
+                          min: -session.maxTossTrimPct,
+                          max: session.maxTossTrimPct,
+                          divisions: (session.maxTossTrimPct * 2).round(),
                           activeColor: _opticYellow,
                           onChanged: session.setTossTrimPct,
                         ),
@@ -686,7 +762,7 @@ class _DockedCourtView extends StatelessWidget {
     if (session.jamLatched) {
       bg = isBeacon ? const Color(0xFFFF3B30) : const Color(0xFF0A0202);
       fg = isBeacon ? Colors.white : const Color(0xFFFF6B6B);
-      headline = 'JAM — PRESS REAR BTN';
+      headline = session.isPilot1c ? 'JAM — CLEAR IN APP' : 'JAM — PRESS REAR BTN';
     } else if (session.isPaused) {
       bg = isBeacon ? const Color(0xFFFF3B30) : const Color(0xFF080202);
       fg = isBeacon ? Colors.white : const Color(0xFFFF6B6B);
@@ -741,7 +817,7 @@ class _DockedCourtView extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (int i = 0; i < BallBoyProto.magazineCapacity; i++)
+                    for (int i = 0; i < session.magazineCapacity; i++)
                       Container(
                         width: isBeacon ? 56 : 36,
                         height: isBeacon ? 56 : 36,
@@ -763,7 +839,7 @@ class _DockedCourtView extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  '${session.ballCount} / ${BallBoyProto.magazineCapacity} BALLS • $vbatStr',
+                  '${session.ballCount} / ${session.magazineCapacity} BALLS • $vbatStr',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

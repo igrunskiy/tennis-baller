@@ -158,10 +158,12 @@ class BallBoyActuatorLoop {
 
     // Pilot #1C: synthesize open-loop RPM estimate & synthetic exit edge when Hall/Exit-IR are omitted!
 #ifdef BALLBOY_PILOT_CRANK_KICKER
+    const float vbat_eff_mv_rpm = static_cast<float>(in.vbat_mv < 9500u ? 9500u : in.vbat_mv);
     const uint16_t eff_rpm =
         (in.rpm_est > 0u)
             ? in.rpm_est
-            : static_cast<uint16_t>(std::min<float>(12000.0f, std::fabs(slew_pct_) * 95.0f));
+            : static_cast<uint16_t>(std::min<float>(
+                  12000.0f, std::fabs(slew_pct_) * 95.0f * (vbat_eff_mv_rpm / 12000.0f)));
     const bool eff_exit_ir =
         in.exit_ir_blocked ||
         (kicker_active_ && ((in.now_ms - kicker_t0_ms_) >= kKickerExitSyntheticMs));
@@ -337,6 +339,10 @@ class BallBoyActuatorLoop {
       kicker_active_ = true;
       kicker_t0_ms_ = in.now_ms;
       kicker_tgt_us_ = (bc_before_step >= 2u) ? kKickerShot1Us : kKickerShot2Us;
+    } else if (chassis_paused_ || out.launch_out.flywheel_rpm_cmd == 0u ||
+               out.launch_out.intake_pull_cmd) {
+      kicker_active_ = false;
+      kicker_tgt_us_ = kKickerRestUs;
     }
     if (kicker_active_) {
       if ((in.now_ms - kicker_t0_ms_) >= kKickerStrokeMs) {

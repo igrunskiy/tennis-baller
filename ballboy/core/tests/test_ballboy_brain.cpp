@@ -1100,6 +1100,82 @@ static void test_multi_ball_close_net_cluster_plus_rebound_no_merge() {
   std::printf("PASS: test_multi_ball_close_net_cluster_plus_rebound_no_merge\n");
 }
 
+static void test_pilot1c_2ball_config_and_open_loop_toss_timing() {
+  ballboy::BallBoyConfig cfg{};
+  ballboy::pilot1c_config(&cfg);
+  assert(cfg.magazine_capacity == 2);
+
+  ballboy::BallBoyBrain brain;
+  brain.reset(cfg);
+
+  // 1. With 2 balls loaded (full Pilot #1C magazine), Clear/Scoop & Parked Catch MUST NOT pull a 3rd ball!
+  ballboy::BallObs net_ball{0.25f, 1.50f, 4.60f};
+  ballboy::BallBoyInput in{};
+  in.dt = 0.1f;
+  in.ball_count = 2;
+  in.balls = &net_ball;
+  in.n_balls = 1;
+  for (int i = 0; i < 6; ++i) {
+    in.t = i * 0.1f;
+    brain.step(in);
+  }
+  in.t = 0.6f;
+  in.remote_cmd = ballboy::kRemoteClearOrCancel;
+  auto out = brain.step(in);
+  assert(out.phase == ballboy::kBbParkedWatch);
+  assert(out.intake_pull == 0);
+
+  // 2. Shot #1 in Pilot #1C open-loop timing: kMinArmMs (0.70 s) + 0.46 s synthetic exit = 1.16 s (< 3.5 s timeout!)
+  ballboy::PlayerObs baseline_player{11.5f, 0.0f, 0.0f, 12.6f, 1, 1};
+  in.balls = nullptr;
+  in.n_balls = 0;
+  in.players = &baseline_player;
+  in.n_players = 1;
+  in.t = 1.0f;
+  in.remote_cmd = ballboy::kRemoteBall;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 1);
+  assert(out.tilt_up == 1);
+
+  // Still spinning/kicking at t = 2.00 s (1.00 s elapsed) -> stays in kBbSpinupToss
+  in.t = 2.00f;
+  in.remote_cmd = ballboy::kRemoteNone;
+  in.actual_rpm = 6500;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+
+  // Synthetic ExitOk arrives at t = 2.16 s (1.16 s elapsed) -> transitions to kBbWarmHold!
+  in.t = 2.16f;
+  in.ball_count = 1;
+  in.exit_confirmed = 1;
+  in.last_feed_seq_ack = 1;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+
+  // 3. Back-to-back Shot #2 during WarmHold (5.0 s window): fires after 1.20 s cooldown + 0.46 s synthetic exit!
+  in.t = 2.30f;
+  in.exit_confirmed = 0;
+  in.remote_cmd = ballboy::kRemoteBall;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbSpinupToss);
+  assert(out.feed_seq == 2);
+
+  // Synthetic ExitOk arrives at t = 3.36 s (1.06 s elapsed < 3.5 s) -> magazine now 0 -> ReturnPark!
+  in.t = 3.36f;
+  in.remote_cmd = ballboy::kRemoteNone;
+  in.ball_count = 0;
+  in.exit_confirmed = 1;
+  in.last_feed_seq_ack = 2;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbWarmHold);
+  in.t = 3.46f;
+  in.exit_confirmed = 0;
+  out = brain.step(in);
+  assert(out.phase == ballboy::kBbReturnPark);
+  std::printf("PASS: test_pilot1c_2ball_config_and_open_loop_toss_timing\n");
+}
+
 int main() {
   test_net_ball_tracker_11_5m_and_velocity();
   test_explicit_remote_dart_only();
@@ -1125,6 +1201,7 @@ int main() {
   test_abi_sizes_export();
   test_adversarial_bystander_muzzle_fire_block_and_abort();
   test_multi_ball_close_net_cluster_plus_rebound_no_merge();
-  std::printf("ALL 24 BALLBOY BRAIN TESTS PASSED!\n");
+  test_pilot1c_2ball_config_and_open_loop_toss_timing();
+  std::printf("ALL 25 BALLBOY BRAIN TESTS PASSED!\n");
   return 0;
 }
