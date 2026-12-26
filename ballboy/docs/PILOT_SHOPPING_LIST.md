@@ -49,16 +49,17 @@
 | 1 | **`GT2 6mm open-ended timing belt 2m + 20T 4mm bore pulleys`** | $8.00 | **No hunting for a rare `528 mm` closed loop!** Cut open belt to length & clamp both ends into `pusher_sled`! |
 | 1 | **`132-2GT-6 closed loop timing belt` (2-pack) + `16T GT2 pulley` (`2× 2.3mm` or `3mm` + `2× 8mm`)** | $10.00 | Launcher belts *(tip: `2.3 mm` bore pulleys are easiest as `3 mm` bore w/ thin brass shim sleeve or `RS-390` `2.3 mm` press-fit)* |
 | 1 | **`608-2RS bearings` (10-pack) + `8mm x 60mm steel dowel pin` (2-pack) + `CY-16A ball transfer`** | $14.00 | Standard skateboard bearings & `CY-16A` caster *(or Home Depot `1"` mini caster `$3`)* |
-| 1 | **`M3 & M4 metric bolt assortment`** + **`Dupont jumper wires`** + **`Velcro heavy duty strips`** | $10.00 | Mounts all brackets & electronics openly onto the flat plywood/HDPE board |
+| 1 | **`M3 & M4 metric bolt assortment` + `M4 knurled thumbscrews (6x)`** + **`Dupont jumper wires`** + **`Velcro + thin adhesive EVA foam strip`** | $12.00 | Bolts brackets cleanly onto deck, locks the `0°..–30°` phone tilt yoke & universal clamp (foam tape = zero-rattle grip on any phone!) |
+| *(opt)* | **`Ulanzi ST-06 / metal 1/4-20 tripod phone clamp`** *(optional)* | $8.00 | Skip printing the orange top jaw — bolts right into the built-in center `1/4"-20` hole on `pilot_phone_cage`! |
 
 ---
 
-## 3. What You Print on Your X1C for Pilot #1 (~5–6 Hours TOTAL, Just 2 Small Plates!)
+## 3. What You Print on Your X1C for Pilot #1 (~6–6.5 Hours TOTAL, Just 2 Small Plates!)
 
-- **Plate 1 — PETG/ASA (`0.28 mm` Draft, 3 walls, 15% infill, ~4 hrs):**
-  - From [`stl_rev7/`](../cad/stl_rev7/): `barrel_front`, `barrel_rear`, `intake_cowl_lower_left/right`, `intake_cowl_upper_left/right`, `pusher_sled`, `sleeve_keeper_ring` (×2), `trunnion_cap` (×2), `phone_z14_skeleton_frame`, `phone_z14_mast_adapter` *(or skip the 2 phone prints and clamp a `$6` bike phone mount to the rod!)*
-  - From [`stl_pilot/`](../cad/stl_pilot/): `pilot_trunnion_block` (×2), `pilot_servo_mount` (×1), `pilot_mast_foot_rear` (×2), `pilot_mast_foot_front` (×2)
+- **Plate 1 — PETG/ASA (`0.28 mm` Draft, 3 walls, 15% infill, ~5 hrs):**
+  - From [`stl_rev7/`](../cad/stl_rev7/): `pocket_rev7_barrel_front`, `pocket_rev7_barrel_rear`, `pocket_rev7_intake_cowl_lower_left/right`, `pocket_rev7_intake_cowl_upper_left/right`, `pocket_rev7_pusher_sled`, `pocket_rev7_sleeve_keeper_ring` (×2), `pocket_rev7_trunnion_cap` (×2)
+  - From [`stl_pilot/`](../cad/stl_pilot/): `pilot_trunnion_block` (×2), `pilot_servo_mount` (×1), `pilot_mast_foot_rear` (×2), `pilot_mast_foot_front` (×2), `pilot_tilt_yoke_left` (×1), `pilot_tilt_yoke_right` (×1), `pilot_phone_cage` (×1), `pilot_phone_top_jaw` (×1), `pilot_rear_x_brace` (×1)
 - **Plate 2 — Small TPU 90A/95A (`0.28 mm`, external spool, ~1.5 hrs):**
-  - From [`stl_rev7/`](../cad/stl_rev7/): `spoked_wheel_tpu` (×2) + `funnel_tpu` (×1)
+  - From [`stl_rev7/`](../cad/stl_rev7/): `pocket_rev7_spoked_wheel_tpu` (×2) + `pocket_rev7_funnel_tpu` (×1)
 
-**Everything Deferred to Phase 2 (After Pilot #1 Passes on Court!):** Sealed `base_pod` & `pod_lid_u`, folding mast hinges (`x_brace`, `lock_stay`), 3-LED status bar, piezo buzzer, rear Pause button, `5010` fan, clear polycarbonate phone guard, and printed TPU wings.
+**Everything Deferred to Phase 2 (After Pilot #1 Passes on Court!):** Sealed `base_pod` & `pod_lid_u`, folding mast hinges, 3-LED status bar, piezo buzzer, rear Pause button, `5010` fan, clear polycarbonate phone guard, and printed TPU wings.
