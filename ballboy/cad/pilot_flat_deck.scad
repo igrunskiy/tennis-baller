@@ -146,10 +146,10 @@ module pilot_phone_cage_world() {
       // Center bridge tie bar at Z=298 joining the twin guide rails into a closed rigid frame
       translate([61.0, 0, 298.0]) cube([6.0, 72.0, 8.0], center = true);
     }
-    // Full rear touchscreen & ventilation window between the twin guide rails (Y=-20..+20) and outside rails (Y=±36..±74)
-    translate([61.0, 0, 235.0]) cube([12.0, 32.0, 36.0], center = true);
+    // Full rear touchscreen & ventilation windows (center raised so 1/4"-20 tripod boss stays 100% solid!)
+    translate([61.0, 0, 244.0]) cube([12.0, 30.0, 28.0], center = true);
     for (sy = [-1, 1]) {
-      translate([61.0, sy * 56.0, 235.0]) cube([12.0, 32.0, 36.0], center = true);
+      translate([61.0, sy * 56.0, 236.0]) cube([12.0, 32.0, 34.0], center = true);
       // Twin 32 mm-long vertical M4 clamping slots (Z=258..290 -> continuous clamp for 60..92 mm tall phones!)
       hull() {
         translate([61.0, sy * 28.0, 258.0]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 4.6, center = true, $fn = 16);
@@ -159,8 +159,8 @@ module pilot_phone_cage_world() {
       translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
       translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z - PHONE_LOCK_R]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
     }
-    // Standard 1/4"-20 (Ø6.6 mm) tripod mount hole right in the lower center spine (optional $8 metal phone clamp!)
-    translate([61.0, 0, 214.0]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 6.6, center = true, $fn = 20);
+    // Standard 1/4"-20 (Ø6.6 mm) tripod mount hole centered cleanly inside solid lower rib (Z=218.5, 14 mm solid surround!)
+    translate([61.0, 0, 218.5]) rotate([0, 90, 0]) cylinder(h = 14.0, d = 6.6, center = true, $fn = 20);
   }
 }
 
@@ -494,3 +494,68 @@ if (PART == "step4_complete" || PART == "assembly") {
   // Court tennis ball right at first bite against the proud spinning rubber rollers!
   color([0.82, 0.94, 0.18]) translate([244, 0, 33.5]) sphere(d = 67.0, $fn = 28);
 }
+
+// --- Isolated Close-Up 3D CAD Preview of the Universal Open-Sides 0°..-30° Tilting Phone Holder ---
+module pilot_phone_holder_isolated(show_phone = true, tilt_deg = 15.0) {
+  // Upper 115 mm stub of all 4 aluminum rods so the yoke sockets & X-brace are framed tight & huge!
+  color([0.78, 0.81, 0.86]) {
+    for (sy = [-1, 1]) {
+      leg_strut([-33.0, sy * 66.0, 128.0], [16.0, sy * 66.0, 262.0], 6.35);
+      leg_strut([ 61.5, sy * 78.0, 128.0], [58.0, sy * 78.0, 198.0], 6.35);
+    }
+  }
+  // Upper rear diagonal X-brace
+  color([0.24, 0.27, 0.32])
+    translate([-5.3, 0, 203.0]) rotate([0, 20.1, 0]) rotate([0, -90, 0]) rotate([0, 0, 90]) translate([0, 0, -8.5])
+      pilot_rear_x_brace_local();
+  // Dual rigid side tilt-yoke brackets (0° to -30° curved slot + engraved 10° ticks!)
+  color([0.24, 0.27, 0.32]) {
+    pilot_tilt_yoke_world(1);
+    pilot_tilt_yoke_world(-1);
+  }
+  // 4x M4 knurled side pivot & arc-lock thumbscrews + stainless shaft
+  for (sy = [-1, 1]) {
+    color([0.12, 0.14, 0.18]) {
+      translate([PHONE_PIVOT_X, sy * 97.5, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 7.0, d = 14.0, center = true, $fn = 24);
+      translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(tilt_deg), sy * 97.5, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(tilt_deg)])
+        rotate([90, 0, 0]) cylinder(h = 7.0, d = 14.0, center = true, $fn = 24);
+    }
+    color([0.82, 0.84, 0.88]) {
+      translate([PHONE_PIVOT_X, sy * 88.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 18.0, d = 4.0, center = true, $fn = 16);
+      translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(tilt_deg), sy * 88.0, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(tilt_deg)])
+        rotate([90, 0, 0]) cylinder(h = 18.0, d = 4.0, center = true, $fn = 16);
+    }
+  }
+  // Tiltable universal open-sides bridge + sliding orange top jaw + foam grip pads + optional docked phone
+  translate([PHONE_PIVOT_X, 0, PHONE_PIVOT_Z])
+    rotate([0, tilt_deg, 0])
+      translate([-PHONE_PIVOT_X, 0, -PHONE_PIVOT_Z]) {
+        color([0.94, 0.95, 0.96]) pilot_phone_cage_world();
+        color([0.96, 0.42, 0.10]) pilot_phone_top_jaw_world(76.0);
+        // Dark charcoal EVA foam/rubber grip strips lining bottom & top jaws (zero rattle!)
+        color([0.18, 0.20, 0.23]) {
+          translate([71.5, 0, 211.8]) cube([14.0, 80.0, 1.8], center = true);
+          translate([71.5, 0, 286.2]) cube([14.0, 80.0, 1.8], center = true);
+        }
+        // 2x rear M4 clamping thumbscrews riding in twin 32 mm vertical slots
+        for (sy = [-1, 1]) {
+          color([0.12, 0.14, 0.18]) translate([49.0, sy * 28.0, 281.0]) rotate([0, 90, 0]) cylinder(h = 7.0, d = 13.0, center = true, $fn = 24);
+          color([0.82, 0.84, 0.88]) translate([57.5, sy * 28.0, 281.0]) rotate([0, 90, 0]) cylinder(h = 16.0, d = 4.0, center = true, $fn = 16);
+        }
+        if (show_phone) {
+          // Smartphone in protective case (158 x 76 x 11 mm) w/ triple-lens camera island facing +X court
+          color([0.10, 0.12, 0.16]) translate([71.5, 0, 249.0]) cube([11.0, 158.0, 74.0], center = true);
+          color([0.22, 0.25, 0.30]) translate([77.5, 53.0, 266.0]) cube([2.2, 32.0, 32.0], center = true);
+          for (lp = [[45, 273], [45, 259], [60, 266]]) {
+            color([0.04, 0.05, 0.08]) translate([78.8, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.0, d = 10.5, center = true, $fn = 20);
+            color([0.45, 0.55, 0.72]) translate([79.5, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 1.0, d = 5.5, center = true, $fn = 18);
+          }
+          // Subtle glass screen tint on -X rear face
+          color([0.14, 0.19, 0.28]) translate([65.6, 0, 249.0]) cube([0.8, 148.0, 66.0], center = true);
+        }
+      }
+}
+
+if (PART == "phone_holder_preview") pilot_phone_holder_isolated(true, 15.0);
+if (PART == "phone_holder_empty")   pilot_phone_holder_isolated(false, 25.0);
+

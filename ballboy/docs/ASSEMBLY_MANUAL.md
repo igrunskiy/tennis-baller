@@ -133,6 +133,8 @@ Print [`pilot_deck_drill_template_1to1.pdf`](./pilot_deck_drill_template_1to1.pd
 
 ![Step 4 Rear View — Universal 60–92 mm Slotted Phone Clamp, Dual Tilt Yokes, Curved Lock Slot & Upper Rear X-Brace](./renders/pilot_cad_step4_rear.png)
 
+![Step 4 Close-Up — Universal Open-Sides 0° to -30° Tilting Phone Holder (Front, Rear & Empty Clamp)](./renders/pilot_cad_phone_holder_closeup.png)
+
 ### Step 4 — Seat Barrel, Dual-Sided `0° .. -30°` Tilt Yoke & Universal Phone Clamp
 1. Route barrel wires through the trunnion centerline so they flex gently across `-8° .. +26°`, drop the barrel trunnions into **`pilot_trunnion_block` (×2)**, and bolt down **`trunnion_cap` (×2)**.
 2. Slide the **`2× 262 mm`** rear rods into `pilot_mast_foot_rear` and **`2× 183 mm`** front rods into `pilot_mast_foot_front`, lock each with an `M3` pinch screw, and plug the tops into **`pilot_tilt_yoke_left` & `pilot_tilt_yoke_right`** (lock with `M3` pinch screws).
