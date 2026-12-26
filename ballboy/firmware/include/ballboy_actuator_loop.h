@@ -213,16 +213,19 @@ class BallBoyActuatorLoop {
     const float vbat_scale = 12000.0f / static_cast<float>(in.vbat_mv < 9500u ? 9500u : in.vbat_mv);
     int8_t req_dir = 0;
     float target_pct = 0.0f;
+    auto clampf = [](float v, float lo, float hi) -> float {
+      return v < lo ? lo : (v > hi ? hi : v);
+    };
     if (out.launch_out.intake_pull_cmd && in.sled_homed) {
       req_dir = -1;
       const float err =
           static_cast<float>(proto::kFlywheelIntakeRpm) - static_cast<float>(in.rpm_est);
       const float pre_cmd = 18.0f * vbat_scale + err * 0.045f + pi_int_;
       if (std::fabs(slew_pct_ - (-pre_cmd)) <= 2.0f && pre_cmd > 12.0f && pre_cmd < 85.0f) {
-        pi_int_ = std::clamp(pi_int_ + err * (static_cast<float>(dt_ms) * 0.001f) * 0.06f,
-                             -15.0f, 30.0f);
+        pi_int_ = clampf(pi_int_ + err * (static_cast<float>(dt_ms) * 0.001f) * 0.06f,
+                         -15.0f, 30.0f);
       }
-      target_pct = -std::clamp(18.0f * vbat_scale + err * 0.045f + pi_int_, 12.0f, 85.0f);
+      target_pct = -clampf(18.0f * vbat_scale + err * 0.045f + pi_int_, 12.0f, 85.0f);
     } else if (out.launch_out.flywheel_rpm_cmd > 0 && !out.launch_out.intake_pull_cmd) {
       req_dir = +1;
       const float ff =
@@ -232,10 +235,10 @@ class BallBoyActuatorLoop {
       const float pre_cmd = ff + err * 0.012f + pi_int_;
       const bool not_slewing = (std::fabs(slew_pct_ - pre_cmd) <= 2.0f);
       if (not_slewing && pre_cmd > 12.0f && pre_cmd < 99.0f) {
-        pi_int_ = std::clamp(pi_int_ + err * (static_cast<float>(dt_ms) * 0.001f) * 0.025f,
-                             -10.0f, 20.0f);
+        pi_int_ = clampf(pi_int_ + err * (static_cast<float>(dt_ms) * 0.001f) * 0.025f,
+                         -10.0f, 20.0f);
       }
-      target_pct = std::clamp(ff + err * 0.012f + pi_int_, 12.0f, 100.0f);
+      target_pct = clampf(ff + err * 0.012f + pi_int_, 12.0f, 100.0f);
     } else {
       pi_int_ = 0.0f;
     }
