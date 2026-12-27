@@ -164,6 +164,71 @@ module pilot_phone_cage_world() {
   }
 }
 
+// --- 5b. Sleek Anti-Twist Bridge for Amazon ULANZI ST-06S Clamp (Replaces Printed Top Jaw + Foam!) ---
+// Drops ST-06S base into a 3 mm-deep anti-twist recess @ (X=70, Y=0, Z=211) w/ 1/4"-20 thru-bolt from below!
+// Places phone camera right at calibrated Z ≈ 289 mm with zero twist and prints flat in ~25 min!
+module pilot_phone_st06s_bridge_world() {
+  difference() {
+    union() {
+      // Main structural crossbar tying left & right yoke pivot cheeks (Y=-85..+85, Z=203..211)
+      translate([55.0, 0, 207.0]) cube([26.0, 170.0, 8.0], center = true);
+      // Left & right tilt-yoke pivot cheeks @ Y=±82 (match 0°..-30° tilt yokes 1-to-1!)
+      for (sy = [-1, 1]) {
+        translate([49.5, sy * 82.0, 232.0]) cube([23.0, 6.0, 58.0], center = true);
+      }
+      // Forward 1/4"-20 mounting shelf & anti-twist bezel for ULANZI ST-06S base (X=52..86, Y=-24..+24)
+      translate([69.0, 0, 208.5]) cube([34.0, 48.0, 11.0], center = true);
+      // Rear stiffening web bridging between the two side cheeks at X=44..50, Z=203..228
+      translate([47.0, 0, 215.5]) cube([6.0, 170.0, 25.0], center = true);
+    }
+    // 3 mm-deep anti-twist pocket (28 x 38 mm) capturing ST-06S base square so it CANNOT rotate under vibration!
+    translate([70.0, 0, 213.0]) cube([28.0, 38.0, 4.0], center = true);
+    // Vertical 1/4"-20 (Ø6.6 mm) tripod thru-hole + underside bolt-head recess
+    translate([70.0, 0, 207.0]) cylinder(h = 18.0, d = 6.6, center = true, $fn = 24);
+    // M4 pivot bore @ (54, 249) + M4 arc-lock bore @ (54, 217) through BOTH side pivot cheeks!
+    for (sy = [-1, 1]) {
+      translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
+      translate([PHONE_PIVOT_X, sy * 82.0, PHONE_PIVOT_Z - PHONE_LOCK_R]) rotate([90, 0, 0]) cylinder(h = 16.0, d = 4.4, center = true, $fn = 16);
+    }
+  }
+}
+
+// Exact millimeter visual model of Amazon ULANZI ST-06S (48W x 39D x 118H mm, red lock button, dual cold shoes!)
+module ulanzi_st06s_model(phone_h_mm = 76.0) {
+  // Base cold-shoe / 1/4"-20 foot seated inside anti-twist pocket @ (X=70, Y=0, Z=211..221)
+  color([0.14, 0.15, 0.18]) {
+    translate([70.0, 0, 215.5]) cube([26.0, 36.0, 9.0], center = true);
+    // Z-axis hinged riser neck (Z=220..236)
+    translate([67.0, 0, 228.0]) cube([16.0, 24.0, 16.0], center = true);
+  }
+  // Signature Ulanzi anodized red Z-axis hinge ring & ratcheting release button
+  color([0.82, 0.14, 0.14]) {
+    translate([67.0, 0, 224.0]) rotate([90, 0, 0]) cylinder(h = 27.0, d = 10.0, center = true, $fn = 20);
+    translate([65.0, -25.5, 294.0]) cube([10.0, 4.0, 12.0], center = true); // red push-lock button
+  }
+  // Main black clamp spine & lower/upper jaws gripping landscape smartphone (Z_bot = 236, Z_top = 236 + phone_h)
+  z_bot = 236.0;
+  z_top = z_bot + phone_h_mm;
+  color([0.12, 0.13, 0.16]) {
+    // Central vertical clamp spine (48 mm wide, X=58..68)
+    translate([63.0, 0, (z_bot + z_top) / 2]) cube([10.0, 46.0, phone_h_mm + 16.0], center = true);
+    // Lower fixed jaw (X=58..82)
+    translate([70.0, 0, z_bot - 4.0]) cube([24.0, 48.0, 8.0], center = true);
+    translate([80.5, 0, z_bot + 1.5]) cube([3.0, 46.0, 6.0], center = true);
+    // Upper ratcheting jaw (X=58..82) + top cold shoe slot!
+    translate([70.0, 0, z_top + 4.5]) cube([24.0, 48.0, 9.0], center = true);
+    translate([80.5, 0, z_top - 1.5]) cube([3.0, 46.0, 6.0], center = true);
+    translate([66.0, 0, z_top + 11.0]) cube([20.0, 24.0, 4.5], center = true); // top cold shoe
+    // 360-deg rear rotation dial on back of spine
+    translate([56.5, 0, (z_bot + z_top) / 2]) rotate([0, 90, 0]) cylinder(h = 4.0, d = 34.0, center = true, $fn = 28);
+  }
+  // Ribbed silicone jaw grip pads
+  color([0.22, 0.24, 0.27]) {
+    translate([72.0, 0, z_bot + 0.8]) cube([14.0, 44.0, 2.0], center = true);
+    translate([72.0, 0, z_top - 0.8]) cube([14.0, 44.0, 2.0], center = true);
+  }
+}
+
 // --- 6. Sliding Universal Top Clamp Jaw + Integrated Sun Visor (Clamps 60-92 mm Tall, 6-18 mm Thick! Prints Flat!) ---
 module pilot_phone_top_jaw_world(phone_h_mm = 76.0) {
   // Positioned cleanly at Z_jaw_bot = 211.0 + phone_h_mm (default 76 mm -> Z = 287 mm!)
@@ -373,6 +438,7 @@ if (PART == "pilot_servo_mount")        pilot_servo_mount_print();
 if (PART == "pilot_mast_foot_rear")     pilot_mast_foot(20.1);   // atan2(90, 246.5) = 20.1 deg -> meets rear yoke socket!
 if (PART == "pilot_mast_foot_front")    pilot_mast_foot(-2.5);   // atan2(-8, 182.5) = -2.5 deg -> meets front yoke socket!
 if (PART == "pilot_phone_cage")         translate([0, 0, -203.0]) pilot_phone_cage_world();
+if (PART == "pilot_phone_st06s_bridge") translate([0, 0, -203.0]) pilot_phone_st06s_bridge_world();
 if (PART == "pilot_phone_top_jaw")      translate([0, 0, 295.0]) rotate([180, 0, 0]) pilot_phone_top_jaw_world();
 if (PART == "pilot_tilt_yoke_left")     translate([0, 0, 94.0]) rotate([-90, 0, 0]) pilot_tilt_yoke_world(1);
 if (PART == "pilot_tilt_yoke_right")    translate([0, 0, 94.0]) rotate([ 90, 0, 0]) pilot_tilt_yoke_world(-1);
@@ -744,4 +810,103 @@ module pilot_phone_holder_isolated(show_phone = true, tilt_deg = 15.0) {
 
 if (PART == "phone_holder_preview") pilot_phone_holder_isolated(true, 15.0);
 if (PART == "phone_holder_empty")   pilot_phone_holder_isolated(false, 25.0);
+
+module pilot_rigid_mast_with_st06s(tilt_deg = 12.0, show_phone = true) {
+  // Exact 4-rod aluminum roll cage + dark 0°..-30° tilt yokes + sleek ST-06S bridge + Amazon ULANZI ST-06S clamp!
+  color([0.78, 0.81, 0.86]) {
+    for (sy = [-1, 1]) {
+      leg_strut([-74.0, sy * 66.0, 20.0], [16.0, sy * 66.0, 262.0], 6.35);
+      leg_strut([ 66.0, sy * 78.0, 20.0], [58.0, sy * 78.0, 198.0], 6.35);
+    }
+  }
+  color([0.24, 0.27, 0.32])
+    translate([-5.3, 0, 203.0]) rotate([0, 20.1, 0]) rotate([0, -90, 0]) rotate([0, 0, 90]) translate([0, 0, -8.5])
+      pilot_rear_x_brace_local();
+  color([0.24, 0.27, 0.32]) {
+    pilot_tilt_yoke_world(1);
+    pilot_tilt_yoke_world(-1);
+  }
+  for (sy = [-1, 1]) {
+    color([0.14, 0.16, 0.20]) {
+      translate([PHONE_PIVOT_X, sy * 97.0, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 6.5, d = 13.5, center = true, $fn = 20);
+      translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(tilt_deg), sy * 97.0, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(tilt_deg)])
+        rotate([90, 0, 0]) cylinder(h = 6.5, d = 13.5, center = true, $fn = 20);
+    }
+  }
+  translate([PHONE_PIVOT_X, 0, PHONE_PIVOT_Z])
+    rotate([0, tilt_deg, 0])
+      translate([-PHONE_PIVOT_X, 0, -PHONE_PIVOT_Z]) {
+        color([0.94, 0.95, 0.96]) pilot_phone_st06s_bridge_world();
+        // 1/4"-20 stainless hex bolt head underneath the bridge locking the ST-06S base!
+        color([0.82, 0.85, 0.88]) translate([70.0, 0, 200.5]) cylinder(h = 5.0, d = 11.5, $fn = 6, center = true);
+        ulanzi_st06s_model(76.0);
+        if (show_phone) {
+          // Landscape smartphone held cleanly in ULANZI ST-06S jaws (camera right at calibrated Z ≈ 289 mm!)
+          color([0.10, 0.12, 0.16]) translate([73.5, 0, 274.0]) cube([10.5, 158.0, 74.0], center = true);
+          color([0.22, 0.25, 0.30]) translate([79.2, 53.0, 291.0]) cube([2.2, 32.0, 32.0], center = true);
+          for (lp = [[45, 298], [45, 284], [60, 291]]) {
+            color([0.04, 0.05, 0.08]) translate([80.5, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.0, d = 10.5, center = true, $fn = 20);
+            color([0.45, 0.55, 0.72]) translate([81.2, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 1.0, d = 5.5, center = true, $fn = 18);
+          }
+          color([0.14, 0.19, 0.28]) translate([67.9, 0, 274.0]) cube([0.8, 148.0, 66.0], center = true);
+        }
+      }
+}
+
+if (PART == "step4_st06s_pickup") {
+  color([0.18, 0.38, 0.56]) translate([65, 0, -2.0]) cube([460, 310, 4.0], center = true);
+  color([0.95, 0.96, 0.98]) translate([265, 0, 0.2]) cube([8, 310, 1.0], center = true);
+  pilot_birch_deck();
+  pilot_bought_drive_and_caster();
+  pilot_deck_brackets_and_servo();
+  pilot_exposed_electronics();
+  pilot_hdpe_impact_guards();
+  for (sy = [-1, 1]) {
+    color([0.24, 0.27, 0.32]) translate([-16, sy * 46.5, 93.5]) rotate([180, 0, 0]) trunnion_cap_geom();
+  }
+  color([0.96, 0.78, 0.10]) leg_strut([-117.4, 23.5, 54.5], [-48.5, 23.5, 52.8], 3.5);
+  translate([-16.0, 0, 82.5]) rotate([0, 8.0, 0]) translate([-50.0, 0, 0]) rotate([0, 90, 0]) {
+    pilot_barrel_subassembly(show_upper_cowls = true, show_balls = true, kicker_deg = 15.0, cutaway_rear = false);
+  }
+  pilot_rigid_mast_with_st06s(12.0, true);
+  color([0.82, 0.94, 0.18]) translate([244, 0, 33.5]) sphere(d = 67.0, $fn = 28);
+}
+
+if (PART == "st06s_closeup") {
+  // Close-up of the upper 4-rod mast + tilt yokes + sleek anti-twist bridge + Amazon ULANZI ST-06S clamp!
+  color([0.78, 0.81, 0.86]) {
+    for (sy = [-1, 1]) {
+      leg_strut([-33.0, sy * 66.0, 128.0], [16.0, sy * 66.0, 262.0], 6.35);
+      leg_strut([ 61.5, sy * 78.0, 128.0], [58.0, sy * 78.0, 198.0], 6.35);
+    }
+  }
+  color([0.24, 0.27, 0.32])
+    translate([-5.3, 0, 203.0]) rotate([0, 20.1, 0]) rotate([0, -90, 0]) rotate([0, 0, 90]) translate([0, 0, -8.5])
+      pilot_rear_x_brace_local();
+  color([0.24, 0.27, 0.32]) {
+    pilot_tilt_yoke_world(1);
+    pilot_tilt_yoke_world(-1);
+  }
+  for (sy = [-1, 1]) {
+    color([0.14, 0.16, 0.20]) {
+      translate([PHONE_PIVOT_X, sy * 97.5, PHONE_PIVOT_Z]) rotate([90, 0, 0]) cylinder(h = 7.0, d = 14.0, center = true, $fn = 24);
+      translate([PHONE_PIVOT_X - PHONE_LOCK_R * sin(12.0), sy * 97.5, PHONE_PIVOT_Z - PHONE_LOCK_R * cos(12.0)])
+        rotate([90, 0, 0]) cylinder(h = 7.0, d = 14.0, center = true, $fn = 24);
+    }
+  }
+  translate([PHONE_PIVOT_X, 0, PHONE_PIVOT_Z])
+    rotate([0, 12.0, 0])
+      translate([-PHONE_PIVOT_X, 0, -PHONE_PIVOT_Z]) {
+        color([0.94, 0.95, 0.96]) pilot_phone_st06s_bridge_world();
+        color([0.82, 0.85, 0.88]) translate([70.0, 0, 200.5]) cylinder(h = 5.0, d = 11.5, $fn = 6, center = true);
+        ulanzi_st06s_model(76.0);
+        color([0.10, 0.12, 0.16]) translate([73.5, 0, 274.0]) cube([10.5, 158.0, 74.0], center = true);
+        color([0.22, 0.25, 0.30]) translate([79.2, 53.0, 291.0]) cube([2.2, 32.0, 32.0], center = true);
+        for (lp = [[45, 298], [45, 284], [60, 291]]) {
+          color([0.04, 0.05, 0.08]) translate([80.5, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 2.0, d = 10.5, center = true, $fn = 20);
+          color([0.45, 0.55, 0.72]) translate([81.2, lp[0], lp[1]]) rotate([0, 90, 0]) cylinder(h = 1.0, d = 5.5, center = true, $fn = 18);
+        }
+        color([0.14, 0.19, 0.28]) translate([67.9, 0, 274.0]) cube([0.8, 148.0, 66.0], center = true);
+      }
+}
 
